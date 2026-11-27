@@ -1,1 +1,1 @@
-# AveliousHackaTUM2026
+# AveliosHackaTUM2026
