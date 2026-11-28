@@ -53,6 +53,8 @@ export interface PatientVoice {
   connect(personaId: string): Promise<void>;
   disconnect(): void;
   setMode(mode: InputMode): void;
+  /** True when live voice has no usable microphone track (e.g. permission denied); typing stays available. */
+  voiceUnavailable?: boolean;
   sendText(text: string): void;
   sendSystemEvent(text: string): void;
   sendExamReaction(sessionId: string, reply: SpokenExamReply): void;

@@ -251,3 +251,15 @@ test('exam actions wait for the patient to finish speaking', async ({ page }) =>
   await page.evaluate(() => window.channel.onmessage({ data: JSON.stringify({ type: 'output_audio_buffer.stopped', response_id: 'greeting' }) }));
   await expect(action).toBeEnabled();
 });
+
+test('a denied microphone keeps typing available when Voice is pressed', async ({ page }) => {
+  await mockRealtimeConnection(page);
+  await page.goto('/?engine=live');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await expect(question).toBeVisible();
+  await page.getByRole('button', { name: 'Voice', exact: true }).click();
+  await expect(question).toBeVisible();
+  await expect(page.getByText(/Microphone unavailable/)).toBeVisible();
+  await expect(page.getByText('Listening', { exact: true })).toHaveCount(0);
+});

@@ -35,7 +35,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
   }, [pttActive, hold]);
-  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : 'Listening';
+  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : voice.mode === 'voice' ? 'Listening' : 'Ready for your question';
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
     <div className="mode-toggle" aria-label="Input mode">{(['text', 'voice'] as const).map(mode =>
@@ -46,6 +46,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
           : <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8" /></>}</svg>
         <span>{mode === 'voice' ? 'Voice' : 'Text'}</span>
       </button>)}</div>
+    {voice.voiceUnavailable && <p className="controls-hint" role="status">Microphone unavailable. Allow microphone access in your browser and start a new consultation to use voice. You can keep typing.</p>}
     {voice.mode === 'text' ? <div className="text-composer">
       <form className="text-entry" onSubmit={e => {
         e.preventDefault();

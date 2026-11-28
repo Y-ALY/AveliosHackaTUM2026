@@ -37,6 +37,7 @@ export function useRealtimePatient(): PatientVoice {
   const [error, setError] = useState<string | undefined>();
   const [patientSessionId, setPatientSessionId] = useState<string>();
   const [mode, setModeState] = useState<InputMode>("voice");
+  const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const [latencies, setLatencies] = useState<TurnLatency[]>([]);
   const [patientSpeaking, setPatientSpeaking] = useState(false);
@@ -524,6 +525,7 @@ export function useRealtimePatient(): PatientVoice {
           pc.addTransceiver("audio", { direction: "recvonly" });
           modeRef.current = "text";
           setModeState("text");
+          setVoiceUnavailable(true);
         }
 
         // 4. data channel
@@ -582,6 +584,8 @@ export function useRealtimePatient(): PatientVoice {
   );
 
   const setMode = useCallback((m: InputMode) => {
+    // Without a microphone track, Voice would listen to nothing: stay in text and say why.
+    if (m === "voice" && !micTrack()) { setVoiceUnavailable(true); return; }
     modeRef.current = m;
     setModeState(m);
     if (m === "text") { heldRef.current = false; clearPttTimer(); setStudentSpeaking(false); }
@@ -702,6 +706,7 @@ export function useRealtimePatient(): PatientVoice {
     connect,
     disconnect,
     setMode,
+    voiceUnavailable,
     sendText,
     sendSystemEvent,
     sendExamReaction: queueReaction,
