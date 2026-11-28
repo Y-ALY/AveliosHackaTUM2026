@@ -97,10 +97,10 @@ The selected patient's GLB is visible in the interview. Choose **View full body*
 
 ## Trust and consultation debrief
 
-For a microphone-free demo, run `npm ci` and `VITE_PATIENT_VOICE=mock npm run dev:web`. Open the debrief to inspect the example encounter, or start an interview, switch to Text, and try two turns such as “Thank you for sharing” and “Stop complaining.” Let the patient finish between turns. Add clinical notes, enter an assessment in Plan, and choose **Review consultation**.
+For a microphone-free review, run `npm ci` and `npm run dev:web`, open **Debrief**, then choose **Preview sample session** and **View review**. Compare the submitted diagnosis with the case diagnosis and inspect the evidence for a finding. To review your own encounter, run the case service, use **Case text**, enter your working diagnosis in **Plan**, then open **Debrief**.
 
-Spoken interviews use the same debrief with the current session’s log. Each completed student turn is scored in the background. The text model defaults to `gpt-4o-mini` and can be changed with `TRUST_MODEL`. If a score cannot be obtained, the log identifies the deterministic fallback as `mock`. Trust starts at 50/100. The fact thresholds in `shared/fact-trust.json` are provisional teaching settings. Existing case API clients that omit `trust_score` retain their original dialogue behavior.
+Case text and live voice both freeze the score for each exchange and score the dialogue in the background. Trust is an internal simulator metric that starts at 50/100. Specific acknowledgment of a concern with an invitation to correct it can increase trust. A negative change requires the patient to explicitly link blame or an observed interruption to reluctance to talk. The text model defaults to `gpt-4o-mini` and can be changed with `TRUST_MODEL`. When the model is unavailable the log identifies the fallback as `mock`. The fact thresholds in `shared/fact-trust.json` are provisional teaching settings. Existing case API clients that omit `trust_score` retain their original dialogue behavior.
 
 The debrief reads case history and completed exams from `GET /api/v1/sessions/{id}/debrief`. The session remains available after the voice connection ends, until the case server restarts. The example includes exam actions for exploring the debrief without a live interview.
 
-Run the text interview campaign and inspect its leakage, consistency, and latency report with the [evaluation guide](docs/EVALUATION.md).
+For results, reproduction commands and the two-minute Nora walkthrough, see the [evaluation summary](docs/eval/summary.md), [evaluation guide](docs/EVALUATION.md) and [demo script](docs/DEMO.md).
