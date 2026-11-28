@@ -1,8 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import type { LogEvent } from '../src/voice/types';
+import { voiceBrowser } from './helpers/voiceBrowser';
+
+test.use(voiceBrowser);
 
 test('mocked WebRTC reaches the real voice bridge, case session and speech route', async ({ page }) => {
   test.skip(process.env.TEST_VOICE_PROVIDER === 'gemini', 'Requires the OpenAI provider');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     const state = {
       denied: true,
@@ -62,12 +66,14 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
     Object.assign(window, { __voiceTest: state });
   });
   await page.goto('/?engine=live');
-  await page.getByRole('button', { name: /Start interview/ }).click();
-  await expect(page.getByText(/Microphone permission was denied/)).toBeVisible();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: /Microphone permission was denied/ })).toBeVisible();
   const keyboard = page.getByRole('textbox', { name: 'Your question to the patient' });
   await keyboard.fill('What were you doing just before you put your hand out?');
   await keyboard.press('Enter');
-  await expect(page.locator('.transcript-line.patient:visible').last()).toContainText('wet steps');
+  // The scene shows the patient's latest line: the Talk dialogue box or the Examine reaction.
+  const latest = page.locator('.scene-line .current-utterance:visible, .exam-reply:visible').last();
+  await expect(latest).toContainText('wet steps');
   await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('wet steps');
 
   await page.evaluate(() => { (window as any).__voiceTest.denied = false; });
@@ -75,10 +81,13 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.open)).toBe(true);
   await expect(page.getByRole('button', { name: 'Voice', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('button', { name: 'View full body' }).click();
-  await page.getByLabel('Body region').selectOption('right-wrist');
-  await page.getByRole('button', { name: 'Select region' }).click();
-  await expect(page.getByText('Selected spot: right wrist')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.evaluate(() => (window as any).__voiceTest.currentAudio.finish());
+  await page.getByRole('group', { name: 'Body areas' }).getByRole('button', { name: 'Arms' }).click();
+  await page.getByLabel('Spot').selectOption('right-wrist');
+  await page.getByRole('button', { name: 'Ask about this spot' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Next question refers to: Right wrist' })).toBeVisible();
+  const findingsButton = page.getByRole('button', { name: /^Exam findings/ });
   const requests: object[] = [];
   page.on('request', request => {
     if (request.url().endsWith('/answer_student')) requests.push(request.postDataJSON());
@@ -97,22 +106,21 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   };
 
   await utter('spot-utterance', 'Does it hurt there?');
-  const replies = page.locator('.transcript-line.patient:visible');
-  await expect(replies.last()).toContainText('Yes, it hurts there.');
+  await expect(latest).toContainText('Yes, it hurts there.');
   expect(requests).toHaveLength(1);
   expect(requests[0]).toHaveProperty('selection_id');
   await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('Yes, it hurts there.');
-  await expect(replies.filter({ hasText: 'wet steps' })).toContainText('interrupted');
-  await expect(page.locator('.findings-list article')).toHaveCount(0);
+  await expect(findingsButton).toContainText('0');
 
   await page.evaluate(() => (window as any).__voiceTest.currentAudio.finish());
-  await expect(replies.last()).not.toContainText('audio pending', { timeout: 7000 });
-  await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('wrist_extension');
-  await page.getByRole('button', { name: 'Perform action' }).click();
-  await expect(page.locator('.findings-list article')).toHaveCount(1);
-  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.instructions)).toContain('Tighten your voice');
+  await page.getByRole('button', { name: 'Extend the wrist here' }).click();
+  await expect(findingsButton).toContainText('1');
+  const examLine = 'Oof, it gets sharp when I bend it back like that.';
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1))).toMatchObject({
+    input: examLine, instructions: expect.stringContaining('Tighten your voice'),
+  });
   await utter('exam-utterance', 'How much did that hurt?');
-  await expect(replies.last()).toContainText('About a six.');
+  await expect(latest).toContainText('About a six.');
   expect(requests).toHaveLength(2);
   expect(requests[1]).toHaveProperty('exam_event_id');
   await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.instructions)).toContain('steady, conversational pace');
@@ -129,14 +137,31 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
     channel.emit({ type: 'conversation.item.input_audio_transcription.completed', item_id,
       transcript: 'What were you doing just before you put your hand out?' });
   });
-  await expect(replies.last()).toContainText('wet steps');
+  await expect(latest).toContainText('wet steps');
   expect(requests).toHaveLength(3);
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('wet steps');
+
+  // The Transcript keeps the delivery state of every line, including the reply cut off by a new question.
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  const transcript = page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient');
+  await expect(transcript.filter({ hasText: examLine })).toContainText('interrupted');
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'End interview' }).click();
   await page.evaluate(() => (window as any).__voiceTest.channel.emit({
     type: 'conversation.item.input_audio_transcription.completed', item_id: 'stale', transcript: 'This must be dropped.',
   }));
   expect(requests).toHaveLength(3);
+
+  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
+  const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  const mechanisms = (saved.log as LogEvent[]).filter(e => e.speaker === 'patient' && e.text.includes('wet steps'));
+  expect(mechanisms).toMatchObject([
+    { delivery: 'played', factsRevealed: ['mechanism'] },
+    { delivery: 'cut_off', factsRevealed: [] },
+  ]);
 });
 
 test('Gemini captures a held question and plays the grounded patient reply', async ({ page, context }) => {
@@ -144,9 +169,10 @@ test('Gemini captures a held question and plays the grounded patient reply', asy
   await context.grantPermissions(['microphone']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.getByRole('button', { name: /Start interview/ }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   const talk = page.getByRole('button', { name: 'Hold to talk' });
-  await expect(talk).toBeEnabled();
+  // The fake microphone and audio worklet can take longer than the default five-second assertion.
+  await expect(talk).toBeEnabled({ timeout: 15000 });
   const transcription = page.waitForResponse(response => response.url().endsWith('/recording'));
   const speech = page.waitForResponse(response => /\/speech\/1\/1$/.test(response.url()));
   await talk.focus();
@@ -155,10 +181,13 @@ test('Gemini captures a held question and plays the grounded patient reply', asy
   await page.waitForTimeout(600); // Capture audio frames from Chromium's fake microphone.
   await page.keyboard.up('Space');
   expect((await transcription).ok()).toBe(true);
-  await expect(page.locator('.transcript-line.patient:visible').last()).toContainText('wet steps');
+  const latest = page.locator('.scene-line .current-utterance:visible');
+  await expect(latest).toContainText('wet steps');
   const audio = await speech;
   expect(audio.headers()['content-type']).toBe('audio/wav');
   expect((await audio.body()).subarray(0, 4).toString()).toBe('RIFF');
-  await expect(page.locator('.transcript-line.patient:visible').last()).not.toContainText(/audio pending|text only|interrupted/);
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient').last()).not.toContainText(/audio pending|text only|interrupted/);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'End interview' }).click();
 });

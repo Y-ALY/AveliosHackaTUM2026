@@ -10,6 +10,12 @@
   "opening": "Hello.",
   "personality": "Nora is practical and wry. She tries to get on with her day, but is worried about missing a bakery shift. She speaks plainly and is more guarded when the wrist is provoked.",
   "resting_pain": 3,
+  "measurements": {
+    "pulse": "78 bpm",
+    "blood_pressure": "118/76 mmHg",
+    "oxygen": "99%",
+    "temperature": "36.7 °C"
+  },
   "history_source_ids": {
     "mechanism": [
       "northwestern-wrist-1"
@@ -79,6 +85,7 @@
   "findings": [
     {
       "id": "right-snuffbox-press",
+      "option_id": "palpate-right-wrist",
       "side": "right",
       "landmark": "Dorsoradial wrist at anatomical snuffbox",
       "action": "palpation",
@@ -100,6 +107,7 @@
     },
     {
       "id": "left-radial-wrist-press",
+      "option_id": "palpate-left-wrist",
       "side": "left",
       "landmark": "Contralateral dorsoradial wrist at anatomical snuffbox",
       "action": "palpation",
@@ -117,6 +125,7 @@
     },
     {
       "id": "right-wrist-extension",
+      "option_id": "extend-right-wrist",
       "side": "right",
       "landmark": "Right wrist joint",
       "action": "movement",

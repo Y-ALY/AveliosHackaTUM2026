@@ -39,6 +39,34 @@ test("a direct fact refusal records the student's question without approving a f
   assert.deepEqual(result.asked.map(item => item.topic), ["concern"]);
 });
 
+test("log-only evidence pairs a played reply with its own student question", () => {
+  const student = { speaker: "student", exchangeId: "e1", text: "Where does that hurt?" };
+  const patient = { speaker: "patient", exchangeId: "e1", text: FACTS.site, delivery: "played",
+    factsApproved: ["site"], factsRevealed: ["site"] };
+  const result = analyzeFacts({ facts: FACTS, voice: true, log: [patient,
+    { ...student, exchangeId: "e2", text: "When did it start?" }, student] });
+  const [row] = compareFacts(result, null);
+  assert.equal(row.question, student.text);
+  assert.equal(row.said, patient.text);
+  assert.equal(row.status, "heard");
+  assert.equal(row.delivery, "played");
+});
+
+test("a refused voice question keeps the recorded words and playback state", () => {
+  const turn = dialogue(1, { student_text: "location", reply: { text: "I'd rather leave that for later." },
+    unconfirmed_topics: ["site"] });
+  const student = { speaker: "student", exchangeId: "e1", text: "Where does that hurt?" };
+  const patient = { speaker: "patient", exchangeId: "e1", caseSequence: 1, text: "I'd rather", delivery: "cut_off" };
+  const getRow = (voice, log) => compareFacts(analyzeFacts({ facts: FACTS, history: [turn], voice, log }), null)[0];
+  const partial = getRow(true, [student, patient]);
+  assert.equal(partial.question, student.text);
+  assert.equal(partial.said, patient.text);
+  assert.equal(partial.status, "asked");
+  assert.equal(partial.delivery, "cut_off");
+  assert.equal(getRow(true, []).said, null);
+  assert.equal(getRow(false, []).said, turn.reply.text);
+});
+
 test("case keys mirror backend/cases overview and findings", async () => {
   for (const key of Object.values(CASE_KEYS)) {
     const data = await readCase(key.caseId);
@@ -202,6 +230,19 @@ test("plan is scored against the provisional rubric", () => {
   assert.ok(fixture.plan.includes(`differential: ${fixture.diagnosis}`), "submitted diagnosis is the plan's differential field");
 });
 
+test("a wrong selected referral earns no keyword credit and deducts once", () => {
+  const id = "shoulder-overhead";
+  const rubric = caseKeyFor(id).planRubric;
+  const wrong = "Referral booked: Orthopaedic surgeon, today.";
+  const plan = `differential: Rotator cuff-related pain\n\nmanagement: ${wrong}\n${wrong}`;
+  const result = scorePlan(plan, rubric, id);
+  assert.deepEqual(result.items.filter(item => item.met).map(item => item.id), ["impression"]);
+  assert.deepEqual([result.coverage, result.wrongChoices, result.score], [2, 1, 1]);
+  assert.equal(scorePlan(wrong, rubric, id).score, 0);
+  assert.equal(scorePlan(wrong, rubric, id).empty, false);
+  assert.equal(scorePlan("I discussed alternatives to surgery.", rubric, id).wrongChoices, 0);
+});
+
 test("trust timeline: uncalibrated threshold, exact quotes, recorded reasons, linked feedback, frozen snapshots", () => {
   assert.equal(SIGNIFICANT_TRUST_DROP, null);
   const { trust } = analyzeFixture();
@@ -281,4 +322,20 @@ test("a wrong surgery referral cannot earn follow-up credit for the word Referra
   assert.equal(wrong.items.find(item => item.id === "review").met, false);
   const good = scorePlan("management: Referral booked: GP review, within 2 weeks.", rubric, id);
   assert.equal(good.items.find(item => item.id === "review").met, true);
+});
+
+test("the comparison keeps exchange ids and lists asked questions outside the authored facts", () => {
+  const facts = analyzeFacts({
+    facts: { onset: "Yesterday evening." },
+    history: [{ kind: "dialogue", sequence: 4, student_text: "Blood type?", reply: { text: "I don't know my blood type." }, unconfirmed_topics: ["Blood type?"] }],
+  });
+  const rows = compareFacts(facts, null);
+  const other = rows.find(row => row.topic === "Blood type?");
+  assert.ok(other, "asked question outside the case is listed");
+  assert.equal(other.spec, null);
+  assert.equal(other.status, "asked");
+  assert.equal(other.question, "Blood type?");
+  assert.equal(other.said, "I don't know my blood type.");
+  assert.equal(other.sequence, 4);
+  assert.ok(rows.every(row => "exchangeId" in row));
 });

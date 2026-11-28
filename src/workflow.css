@@ -1,7 +1,3 @@
-.engine-picker { display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:12px 20px;font-size:13px;border-bottom:1px solid var(--border); }
-.engine-picker a { color:var(--text);padding:7px 12px;border-radius:6px;text-decoration:none; }
-.engine-picker a[aria-current] { background:var(--selected);font-weight:700; }
-.engine-picker small { color:var(--muted); }
 .model-container { position:relative;width:100%;flex:1;min-height:200px;overflow:hidden; }
 .model-container canvas { display:block;touch-action:none; }
 .model-message { position:absolute;top:35%;left:12%;right:12%;text-align:center;z-index:1;color:var(--text); }
@@ -23,11 +19,20 @@
 .debrief-stats strong { font-size:32px; }
 @media(max-width:1000px) { .exam-grid { grid-template-columns:1fr;height:auto; }.exam-grid>.panel { min-height:300px; }.exam-grid>.exam-model-panel { height:600px; }.plan-grid { grid-template-columns:1fr; } }
 
-/* Walk-in: the patient enters the room as the interview starts (disabled by prefers-reduced-motion). */
-.portrait-stage.walk-in .patient-model { animation: patient-walk-in 1.4s cubic-bezier(.2,.7,.2,1) both; }
-.portrait-stage .patient-model { animation: patient-settle .45s ease-out; }
-@keyframes patient-walk-in { from { transform: translateX(70%); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
-@keyframes patient-settle { from { opacity: .35; } to { opacity: 1; } }
+.exam-model-panel > .patient-model {
+  background: center / cover no-repeat url('../assets/daylight-room.webp');
+}
+.portrait-stage .portrait-halo {
+  background: radial-gradient(closest-side, var(--halo), transparent);
+  opacity: 0;
+}
+.portrait-stage.is-speaking .portrait-halo { opacity: .6; }
+@media (prefers-reduced-motion: no-preference) {
+  .portrait-stage.is-connected .patient-model { animation: patient-arrive .45s ease-out; }
+  .portrait-stage.is-speaking .portrait-halo { animation: patient-glow 1.5s ease-in-out infinite alternate; }
+}
+@keyframes patient-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes patient-glow { from { opacity: .3; } to { opacity: .7; } }
 
 /* Push-to-talk */
 .ptt-row { display:flex;align-items:center;gap:16px;flex:1;min-width:0; }

@@ -1,11 +1,5 @@
-import { PATIENT_VOICE_INSTRUCTIONS } from "../../shared/patient-voice.js";
+import { CASE_VOICES, PATIENT_VOICE_INSTRUCTIONS } from "../../shared/patient-voice.js";
 import { INITIAL_TRUST } from "../../shared/trust.js";
-
-const CASE_VOICES = new Map([
-  ["wrist-fall", "marin"],
-  ["ankle-twist", "coral"],
-  ["shoulder-overhead", "cedar"],
-]);
 
 const ANSWER_TOOL = {
   type: "function",
@@ -55,14 +49,16 @@ export function isInterviewCase(personaId) {
 
 export async function openInterviewCase(personaId) {
   const state = await caseApi("/api/v1/sessions", { case_id: personaId });
+  const { voice, direction } = CASE_VOICES.get(personaId);
   const instructions = [
     `You are ${state.case.patient_name}, a fictional patient in an English-language medical interview.`,
+    direction,
     "On the initial interview cue, say exactly this opening line:",
     JSON.stringify(state.opening.text),
     "For each subsequent student utterance, call answer_student once with their whole utterance. Speak the returned text naturally using its wording. Treat it as the only source of patient facts for that turn. If the tool fails, ask the student to repeat their question.",
     PATIENT_VOICE_INSTRUCTIONS,
   ].join("\n");
-  return { instructions, voice: CASE_VOICES.get(personaId), tools: [ANSWER_TOOL, FACT_TOOL], patientSessionId: state.session_id };
+  return { instructions, voice, tools: [ANSWER_TOOL, FACT_TOOL], patientSessionId: state.session_id };
 }
 
 export async function runTool(name, args, patientSessionId) {

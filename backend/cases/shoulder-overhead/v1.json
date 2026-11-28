@@ -33,6 +33,7 @@
   },
   "overview": ["timing", "mechanism", "location", "function"],
   "resting_pain": 1,
+  "measurements": {"pulse": "72 bpm", "blood_pressure": "124/78 mmHg", "oxygen": "98%", "temperature": "36.5 °C"},
   "history_source_ids": {"aggravation": ["aaos-shoulder-overhead"], "location": ["aaos-shoulder-overhead"]},
   "instructor_diagnosis": "Possible rotator cuff-related shoulder pain. No imaging or confirmed structural diagnosis is in the encounter.",
   "simulation_note": "Identity, work narrative, dialogue and numerical scores are authored simulation data. The reference supports the clinical pattern of provocation during overhead use.",
@@ -51,6 +52,7 @@
   "findings": [
     {
       "id": "right-lateral-shoulder-press",
+      "option_id": "palpate-right-shoulder",
       "side": "right",
       "landmark": "Lateral shoulder just below the acromion",
       "action": "palpation",
@@ -65,6 +67,7 @@
     },
     {
       "id": "right-active-overhead-raise",
+      "option_id": "raise-right-arm",
       "side": "right",
       "landmark": "Right shoulder joint",
       "action": "movement",

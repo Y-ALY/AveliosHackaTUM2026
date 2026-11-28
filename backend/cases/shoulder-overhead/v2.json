@@ -41,6 +41,12 @@
     "function"
   ],
   "resting_pain": 1,
+  "measurements": {
+    "pulse": "72 bpm",
+    "blood_pressure": "124/78 mmHg",
+    "oxygen": "98%",
+    "temperature": "36.5 °C"
+  },
   "history_source_ids": {
     "aggravation": [
       "aaos-shoulder-overhead"
@@ -66,6 +72,7 @@
   "findings": [
     {
       "id": "right-lateral-shoulder-press",
+      "option_id": "palpate-right-shoulder",
       "side": "right",
       "landmark": "Lateral shoulder just below the acromion",
       "action": "palpation",
@@ -84,6 +91,7 @@
     },
     {
       "id": "right-active-overhead-raise",
+      "option_id": "raise-right-arm",
       "side": "right",
       "landmark": "Right shoulder joint",
       "action": "movement",

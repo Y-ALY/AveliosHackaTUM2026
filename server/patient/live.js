@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { scoreTrust } from '../trust/index.js';
 import { TrustSession } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
-import { planReactions } from '../../src/plan/planExtras.js';
+import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
 import { caseApi, isInterviewCase } from './cases.js';
 
 const voices = {
@@ -234,13 +234,18 @@ export function installLiveRoutes(app) {
     const session = sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'The live encounter is no longer active.' });
     const keys = ['summary', 'differential', 'investigations', 'management'];
-    const plan = req.body?.plan;
-    if (!plan || keys.some(key => typeof plan[key] !== 'string' || plan[key].length > 10000)) {
+    const { plan, line } = req.body ?? {};
+    if (line !== undefined ? typeof line !== 'string'
+      : !plan || keys.some(key => typeof plan[key] !== 'string' || plan[key].length > 10000)) {
       return res.status(422).json({ error: 'Invalid consultation plan.' });
     }
     const state = await caseApi(casePath(req.params.id));
     if (state.revision !== session.revision) return res.sendStatus(409);
-    const text = planReactions(state.case.id, plan).join(' ');
+    // A chosen line is spoken only when it is one of this case's authored plan reactions.
+    if (line !== undefined && !authoredPlanLines(state.case.id).includes(line)) {
+      return res.status(422).json({ error: 'Only an authored plan reaction can be spoken.' });
+    }
+    const text = line ?? planReactions(state.case.id, plan).join(' ');
     session.plan.clear();
     const id = crypto.randomUUID();
     session.plan.set(id, text);

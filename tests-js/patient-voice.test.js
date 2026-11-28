@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { answerStudent, isInterviewCase, openInterviewCase } from "../server/patient/cases.js";
-import { examVoiceResponse, painDelivery } from "../shared/patient-voice.js";
+import { CASE_VOICES, examVoiceResponse, painDelivery, planVoiceResponse } from "../shared/patient-voice.js";
 
 test("verified pain selects neutral, strained, severe, or extreme speech", () => {
   for (const [score, tone] of [
@@ -55,4 +55,29 @@ test("spoken questions use only the selected case service and session", async (t
     ["/api/v1/sessions", { case_id: "wrist-fall" }],
     [`/api/v1/sessions/${id}/utterances`, { text: "How much did that hurt?", trust_score: 50 }],
   ]);
+});
+
+test("each case has its own voice and audible direction for interviews, exams and plans", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    session_id: "voice-case", case: { patient_name: "Patient" }, opening: { text: "Hello." },
+  }));
+  const voices = new Set(), directions = new Set();
+  for (const id of ["wrist-fall", "ankle-twist", "shoulder-overhead"]) {
+    const interview = await openInterviewCase(id);
+    const { direction } = CASE_VOICES.get(id);
+    assert.ok(interview.instructions.includes(direction));
+    const exam = examVoiceResponse({ text: "Ow.", pain_score: 8 }, id);
+    assert.ok(exam.instructions.includes(direction));
+    assert.match(exam.instructions, /breathe sharply once/);
+    const plan = planVoiceResponse("How long would I wear that?", id);
+    assert.ok(plan.instructions.includes(direction));
+    assert.ok(plan.instructions.endsWith('"How long would I wear that?"'));
+    assert.deepEqual(plan.input, []);
+    assert.equal(plan.tool_choice, "none");
+    assert.doesNotMatch(direction, /bakery|tray|shift|band|show|library|shelv/i);
+    voices.add(interview.voice);
+    directions.add(direction);
+  }
+  assert.equal(voices.size, 3);
+  assert.equal(directions.size, 3);
 });

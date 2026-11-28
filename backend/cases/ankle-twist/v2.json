@@ -41,6 +41,12 @@
     "function"
   ],
   "resting_pain": 2,
+  "measurements": {
+    "pulse": "82 bpm",
+    "blood_pressure": "116/72 mmHg",
+    "oxygen": "98%",
+    "temperature": "36.8 °C"
+  },
   "history_source_ids": {
     "mechanism": [
       "aaos-ankle-sprain"
@@ -66,6 +72,7 @@
   "findings": [
     {
       "id": "left-lateral-ankle-press",
+      "option_id": "palpate-left-ankle",
       "side": "left",
       "landmark": "Anterolateral ankle soft tissue near the lateral malleolus",
       "action": "palpation",
@@ -85,6 +92,7 @@
     },
     {
       "id": "right-lateral-ankle-press",
+      "option_id": "palpate-right-ankle",
       "side": "right",
       "landmark": "Contralateral anterolateral ankle soft tissue",
       "action": "palpation",
@@ -101,6 +109,7 @@
     },
     {
       "id": "left-active-inversion",
+      "option_id": "invert-left-ankle",
       "side": "left",
       "landmark": "Left ankle joint",
       "action": "movement",

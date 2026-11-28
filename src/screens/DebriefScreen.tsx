@@ -6,7 +6,10 @@ import type { CaseKey } from '../debrief/caseKeys.js';
 import type { DebriefFixture } from '../debrief/fixture';
 import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
 import { analyzeCommunication, studentLines } from '../debrief/communication.js';
-import { CommunicationSection, ComparisonSection, DiagnosisLead, Empty, ExamSection, FindingsSection, PlanSection, Tag, TrustSection } from '../debrief/DebriefSections';
+import { CommunicationSection, Empty, ExamSection, FindingsSection, PlanSection, TrustSection } from '../debrief/DebriefSections';
+import { factRows } from '../debrief/factRows.js';
+import FactTable from '../debrief/FactTable';
+import { ChartWindow } from '../v9/ChartWindow';
 import '../debrief.css';
 
 export interface DebriefScreenProps {
@@ -20,12 +23,12 @@ export interface DebriefScreenProps {
   diagnosis?: string;
   /** Patient engine: "live" applies voice delivery rules (tool approvals need confirmed audio). */
   engine?: string;
-  onExport?: () => void;
+  preview: boolean;
+  startedAt: number | null;
+  endedAt: number | null;
   completedPlanSections?: number;
   mock?: boolean;
 }
-
-const previewRequested = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debrief') === 'fixture';
 
 function liveExplanation(live: LiveSession): ReactNode {
   switch (live.status) {
@@ -37,9 +40,9 @@ function liveExplanation(live: LiveSession): ReactNode {
   }
 }
 
-export default function DebriefScreen({ log, notes, plan, personaId, patientSessionId, diagnosis = '', engine, onExport, completedPlanSections, mock = false }: DebriefScreenProps) {
-  const [preview, setPreview] = useState(previewRequested);
-  const [reviewOpen, setReviewOpen] = useState(false);
+export default function DebriefScreen({ log, notes, plan, personaId, patientSessionId, diagnosis = '', engine, preview, startedAt, endedAt, completedPlanSections, mock = false }: DebriefScreenProps) {
+  const [reviewedAt] = useState(Date.now);
+  const [activeSection, setActiveSection] = useState('Summary');
   const [fixture, setFixture] = useState<DebriefFixture | null>(null);
   const [fixtureError, setFixtureError] = useState(false);
   const [keys, setKeys] = useState<{ caseKeyFor(id: string): CaseKey | undefined } | null>(null);
@@ -69,10 +72,10 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
     const expectedFacts = mockPersona ? [] : session.status === 'ready' ? session.view.expected_facts ?? caseKey?.coreTopics ?? [] : [];
     const factAnalysis = analyzeFacts({ facts, expectedFacts, history, log: source.log, voice: source.voice });
     const notesAnalysis = analyzeNotes(source.notes, factAnalysis?.items);
+    const rows = compareFacts(factAnalysis, notesAnalysis);
     return {
       facts: factAnalysis,
-      notes: notesAnalysis,
-      comparison: compareFacts(factAnalysis, notesAnalysis),
+      comparison: factRows(rows, caseKey?.caseId),
       exams: session.status === 'ready' ? analyzeExams({ exams: caseKey?.exams, history }) : null,
       plan: caseKey ? scorePlan(source.plan, caseKey.planRubric, caseKey.caseId) : null,
       communication: analyzeCommunication(studentLines({ log: source.log, history })),
@@ -80,8 +83,8 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
     };
   }, [session, caseKey, mockPersona, source.log, source.notes, source.plan, source.voice]);
 
-  const patientName = session.status === 'ready' ? session.view.case.patient_name : caseKey?.patientName;
-  const title = session.status === 'ready' ? session.view.case.title : caseKey?.title;
+  const persona = personas.find(person => person.id === source.personaId);
+  const patientName = session.status === 'ready' ? session.view.case.patient_name : persona?.name ?? 'Unknown patient';
   const caseDiagnosis = session.status === 'ready' ? session.view.case_diagnosis ?? null : null;
   const why = mockPersona ? 'Scripted mock interviews have no backend case session.' : liveExplanation(session);
   const diagnosisWhy = session.status === 'ready' ? 'This case service did not return a diagnosis (it needs the /debrief endpoint).' : why;
@@ -97,58 +100,69 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
     window.addEventListener('beforeprint', before); window.addEventListener('afterprint', after);
     return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
   }, []);
-  const printedOn = new Date().toLocaleString();
+  const start = showingFixture ? fixture.log.at(0)?.t : startedAt;
+  const end = showingFixture ? fixture.log.at(-1)?.t : endedAt ?? reviewedAt;
+  const seconds = start != null && end != null ? Math.max(0, Math.floor((end - start) / 1000)) : null;
+  const header = [
+    { label: 'Name', value: patientName },
+    { label: 'Age', value: persona ? `${persona.age} years` : 'Unavailable' },
+    { label: 'Duration', value: seconds == null ? 'Unavailable' : `${Math.floor(seconds / 60)} min ${seconds % 60} s` },
+    { label: 'Interview mode', value: source.voice ? 'Voice' : mockPersona ? 'Mock text' : 'Text' },
+    { label: 'Session ID', value: (session.status === 'ready' ? session.view.session_id : patientSessionId)?.slice(0, 8) ?? 'Unavailable' },
+    { label: 'Audio', value: 'Spoken details count only when playback is confirmed' },
+  ];
+  const [diagnosisTitle, imaging] = caseDiagnosis?.split(/(?<=\.) (?=(?:No imaging|Imaging)\b)/) ?? [];
+  const { facts, exams } = analysis;
+  const sections = [
+    { label: 'Summary', target: 'debrief-summary' },
+    { label: 'Key history details', target: 'debrief-findings', detail: facts?.expected.total ? `${facts.expected.heard} of ${facts.expected.total}` : undefined },
+    { label: 'Asked, not confirmed', target: facts ? 'debrief-asked' : 'debrief-findings', detail: facts?.asked.length },
+    { label: 'Approved, not heard', target: facts ? 'debrief-approved' : 'debrief-findings', detail: facts?.notHeard.length },
+    { label: 'Case, responses and notes', target: 'debrief-compare' },
+    { label: 'Exam review', target: 'debrief-exams', detail: exams?.performed.length },
+    { label: 'Plan scoring', target: 'debrief-plan', detail: 'Provisional' },
+    { label: 'Communication', target: 'debrief-communication', detail: analysis.communication?.turns },
+    { label: 'Patient trust over time', target: 'debrief-trust', detail: 'Internal simulator metric' },
+  ];
 
-  return <section className="debrief">
-    <div className="station-heading">
-      <div><span className="eyebrow">04 / DEBRIEF</span><h1>Reflect on your consultation</h1>
-        <p>{patientName ? <>{patientName}{title ? ` · ${title}` : ''}</> : 'No patient selected yet.'}</p>
-        <p className="debrief-print-meta">Avelios Virtual Patient · consultation debrief · {printedOn}{preview ? ' · SAMPLE DATA' : ''}</p></div>
-      <div className="debrief-actions">
-        {onExport && <button className="primary" onClick={onExport}>Export complete session</button>}
-        <button className="secondary" onClick={() => window.print()}>Save as PDF</button>
-        {preview ? <button className="secondary" onClick={() => setPreview(false)}>← Back to my session</button>
-          : <button className="secondary" onClick={() => setPreview(true)}>Preview sample session</button>}
-      </div>
-    </div>
-
-    {(!preview || showingFixture) && <DiagnosisLead caseDiagnosis={caseDiagnosis} submitted={source.diagnosis} open={reviewOpen} onToggle={() => setReviewOpen(open => !open)} unavailable={diagnosisWhy} />}
-    {!preview && <div className="debrief-stats"><p>{completedPlanSections ?? 0}/4 plan sections completed</p></div>}
-    {preview && <div className="debrief-banner" role="note"><strong>SAMPLE DATA</strong>{fixtureError ? 'The sample session could not be loaded.' : fixture
-      ? <span>{fixture.provenance} None of this is your consultation.</span> : <span>Loading sample session…</span>}</div>}
-
-    {!preview && <div className="debrief-sources" aria-label="Data sources">
-      <Tag tone={session.status === 'ready' ? 'good' : mockPersona ? 'neutral' : 'warn'}>
-        {session.status === 'ready' ? `case session ${session.view.session_id.slice(0, 8)}` : mockPersona ? 'scripted mock' : session.status === 'loading' ? 'loading case session' : 'no case history'}</Tag>
-      <Tag>{source.voice ? 'voice: audio must be confirmed' : 'text replies'}</Tag>
-      <Tag tone={log.length ? 'good' : 'warn'}>{log.length} log events</Tag>
-      <Tag tone={notes.trim() ? 'good' : 'warn'}>{notes.trim() ? 'notes' : 'no notes'}</Tag>
-    </div>}
-
+  return <div className="debrief">
     {preview && !fixture ? <Empty title={fixtureError ? 'Sample unavailable' : 'Loading sample…'} />
-      : keys && !caseKey ? <Empty title={`No debrief key for persona “${source.personaId || 'none'}”.`}>
-        Facts, exams and a rubric exist for wrist-fall, ankle-twist and shoulder-overhead. Use “Preview sample session” to see a complete debrief.</Empty>
-      : <>
-        <div id="debrief-review" hidden={!reviewOpen}>
-          <div className="debrief-summary">
-            <Stat label="Expected facts heard" value={analysis.facts ? `${analysis.facts.expected.heard}/${analysis.facts.expected.total}` : '—'} hint={analysis.facts ? `${analysis.facts.missed.length} missed` : 'no fact list'} />
-            <Stat label="Asked, not confirmed" value={analysis.facts ? String(analysis.facts.asked.length) : '—'} hint={analysis.facts ? `${analysis.facts.notHeard.length} approved, not heard` : 'no fact list'} />
-            <Stat label="Key exams" value={analysis.exams && analysis.exams.expected.length ? `${analysis.exams.expected.filter(e => e.done).length}/${analysis.exams.expected.length}` : '—'} hint={analysis.exams ? `${analysis.exams.performed.length} performed` : 'no exam history'} />
-            <Stat label="Plan score" value={analysis.plan && !analysis.plan.empty ? `${analysis.plan.percent}%` : '—'} hint={analysis.plan ? (analysis.plan.empty ? 'no plan written' : `${analysis.plan.score}/${analysis.plan.max} · provisional`) : 'no rubric'} />
-          </div>
-          <div className="debrief-grid">
-            <FindingsSection caseId={caseKey?.caseId} facts={analysis.facts} unavailable={factsUnavailable} />
-            <ComparisonSection rows={analysis.comparison} notesEmpty={!source.notes.trim()} hasFacts={!!analysis.facts} />
-            <ExamSection exams={analysis.exams} unavailable={why} />
-            <PlanSection plan={source.plan} score={analysis.plan} caseKey={caseKey} />
+      : <ChartWindow title="Debrief" header={header} badge={showingFixture ? 'Sample · incomplete encounter' : undefined}>
+        <p className="debrief-print-meta">Avelios Virtual Patient · consultation debrief · {new Date(reviewedAt).toLocaleString()}</p>
+        <div className="debrief-layout">
+          <nav className="debrief-nav" aria-label="Debrief sections">
+            {sections.map(({ label, target, detail }) => <a key={label} href={`#${target}`}
+              onClick={() => setActiveSection(label)} aria-current={activeSection === label ? 'location' : undefined}>
+              {label}{detail != null && <small>{detail}</small>}
+            </a>)}
+          </nav>
+          <div className="debrief-report">
+            <section id="debrief-summary" className="debrief-summary" aria-label="Summary">
+              <div><span className="t-label">Case diagnosis</span>
+                <h2 className="debrief-diagnosis">{diagnosisTitle ?? 'The case diagnosis is not available.'}</h2>
+                {(imaging || !caseDiagnosis) && <p className="debrief-meta">{imaging === 'No imaging result is part of the encounter.'
+                  ? 'No imaging result is available for this case.' : imaging ?? diagnosisWhy}</p>}
+              </div>
+              <div><h3 className="t-label">Your diagnosis as entered</h3>
+                <p className="debrief-verbatim">{source.diagnosis.trim() ? source.diagnosis : 'No diagnosis submitted.'}</p>
+              </div>
+              <div><h3 className="t-label">Score</h3>
+                {facts?.expected.total ? <p><strong>{facts.expected.heard} of {facts.expected.total}</strong> key history details heard</p>
+                  : <p className="debrief-meta">No key history details available.</p>}
+                {analysis.plan && !analysis.plan.empty ? <p><strong>{analysis.plan.percent}%</strong> provisional plan score</p>
+                  : <p className="debrief-meta">{analysis.plan ? 'No plan was written.' : 'No rubric available.'}</p>}
+              </div>
+            </section>
+            <FactTable rows={analysis.comparison} notesEmpty={!source.notes.trim()} hasFacts={!!facts && !mockPersona} />
+            <FindingsSection caseId={caseKey?.caseId} facts={facts} unavailable={factsUnavailable} />
+            <ExamSection exams={exams} unavailable={why} />
+            <PlanSection plan={source.plan} score={analysis.plan} caseKey={caseKey} completed={preview ? undefined : completedPlanSections} />
             <CommunicationSection analysis={analysis.communication} />
             <TrustSection timeline={analysis.trust} />
+            {showingFixture && <details className="debrief-details"><summary>About the sample session</summary><p>{fixture.provenance}</p></details>}
+            {keys && !caseKey && <Empty title={`No debrief key for persona “${source.personaId || 'none'}”.`} />}
           </div>
         </div>
-      </>}
-  </section>;
-}
-
-function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return <div className="debrief-stat"><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>;
+      </ChartWindow>}
+  </div>;
 }
