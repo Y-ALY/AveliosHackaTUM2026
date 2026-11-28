@@ -181,6 +181,7 @@ def test_generation_uses_trust_and_only_eligible_encounter_context(encounter):
     (draft("It took a few hours before I felt it.", ["timing"]), False),
     (draft("I've got pins and needles now.", ["sensation"]), None),
     (draft("I had some ibuprofen last night.", ["medications"]), False),
+    (draft("The wet steps. I caught it with my right hand.", ["mechanism"]), False),
     (draft("I had 250mg of paracetamol.", ["medications"]), None),
     (draft("I landed right on my palm.", ["mechanism"]), None),
     (draft("I could barely turn the key this morning. It feels stiff now.", ["function"]), None),

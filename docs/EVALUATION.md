@@ -79,7 +79,7 @@ oras blob fetch --output .local-models/qwen3-4b.gguf \
   docker.io/ai/qwen3@sha256:3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
 .local-models/llama-b7742/llama-server --model .local-models/qwen3-4b.gguf \
   --alias qwen3-4b-instruct --host 127.0.0.1 --port 8080 -t 2 -c 4096 -np 1 \
-  --cache-ram 128 --reasoning-budget 0
+  --cache-ram 512 --reasoning-budget 0
 ```
 
 Use separate terminals for the app and authored comparison service.
@@ -115,6 +115,10 @@ Use the following loopback-only trace server with the same provider settings to 
 Pass `--assert` to make the evaluator exit with a failure status on missed clues, failed conversation checks, unsupported claims, contradictions, restricted disclosures, or failed turns. With the dialogue provider variables exported and the local audio models installed, use `TEST_VOICE_PROVIDER=local npm run test:ui -- local-voice.spec.ts -g 'Kokoro speaks typed'` for the browser microphone and audio test. It injects a recording into the browser’s microphone stream and runs Whisper.cpp, the configured dialogue model, and Kokoro.
 
 Use `TEST_GENERATED_DIALOGUE=1 npm run test:ui -- generated-dialogue.spec.ts` with the provider variables exported to exercise a teacher-created patient in the browser.
+
+### Multi-case verification
+
+The local CPU spot checks generated the correct right-hand clue for Nora, left-foot clue for Lena and gradual onset for Sam. Chromium verified that a teacher-created patient's generated reply matched its encounter record. The cold Nora opening “What's the issue?” timed out while the draft was being audited. On “Which one caught your fall?”, the auditor incorrectly accepted a reply that named the wet steps before giving the right-hand clue. The comparison flags that contradiction even when the requested clue also appears. These checks leave the reliability gate open.
 
 ### Original Nora pilot results
 

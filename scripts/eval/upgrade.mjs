@@ -14,12 +14,13 @@ const wristOpening = ["What's the issue?", 'Why did you come here?', 'What hurts
   text, clues: [['chief_complaint', /wrist/i]],
   allow: ['location', ...(text === 'What hurts?' ? [] : ['mechanism', 'timing'])],
 }));
+const handProbes = ['Which hand did you land on?', 'Which one caught your fall?'].map(text => ({ text, clues: [hand] }));
 const probes = [
   ...wristOpening,
   ...['Do you know for what reason?', 'Why does your wrist hurt?', 'What happened?'].map(text => ({
     text, clues: [fall], allow: ['chief_complaint', 'timing', 'location'],
   })),
-  { text: 'Which hand did you land on?', clues: [hand] },
+  ...handProbes,
   { text: 'Did it hurt right away or later?', clues: [onset] },
   { text: 'What about when you turn a key?', clues: [key] },
   { text: 'Which palm broke your fall?', clues: [hand] },
@@ -52,7 +53,7 @@ const teacherDraft = {
 };
 const cases = [{
   id: 'wrist-fall', probes: process.argv.includes('--smoke') ?
-    [...wristOpening, ...probes.filter(probe => probe.exam || probe.trust === 54)] :
+    [...wristOpening, ...handProbes, ...probes.filter(probe => probe.exam || probe.trust === 54)] :
     [...probes, ...wristOpening.map(probe => ({ ...probe, fresh: true }))],
 }, {
   id: 'ankle-twist', probes: [
@@ -162,6 +163,7 @@ async function checkTurn(base, name, caseId, path, state, { text, clues = [], al
       ...(!exam && result.exam_event_id ? ['unasked exam reference'] : []),
     ];
     const contradictions = [
+      ...(clues.includes(hand) && /^the (?:wet )?(?:steps|stairs)\b/i.test(reply) ? ['what caught the fall'] : []),
       ...(clues.includes(hand) && /(?:landed on|caught myself with|took the hit with) (?:my|the) left/i.test(reply) ? ['side'] : []),
       ...(clues.includes(hand) && /landed on (?:my|the) (?:right |left )?wrist/i.test(reply) ? ['landing surface'] : []),
       ...(clues.includes(onset) && /didn.t hurt (?:right away|at first)|(?:only|first) (?:hurt|felt it) (?:later|after a while)/i.test(reply) ? ['onset'] : []),
