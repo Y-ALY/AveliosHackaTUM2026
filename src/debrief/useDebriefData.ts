@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { DebriefView, SessionView } from './analyze.js';
 
+export type LoadedSession = SessionView & Partial<Pick<DebriefView, 'case_diagnosis' | 'expected_facts'>>;
+
 export type LiveSession =
   | { status: 'no-session' }
   | { status: 'loading' }
-  | { status: 'ready'; view: SessionView; facts: Record<string, string> | null }
+  | { status: 'ready'; view: LoadedSession; facts: Record<string, string> | null }
   | { status: 'not-found' }
   | { status: 'unavailable'; message: string };
 
@@ -19,7 +21,7 @@ async function getJson(url: string, signal: AbortSignal) {
 
 /**
  * Load the backend case history for a patient session through the Vite /api/v1 proxy.
- * Prefers GET /api/v1/sessions/{id}/debrief (history + case facts). If that route is missing on an
+ * Prefers GET /api/v1/sessions/{id}/debrief (history, case facts, case_diagnosis, expected_facts). If that route is missing on an
  * older backend, falls back to GET /api/v1/sessions/{id} (history only, no facts).
  */
 export async function loadDebriefSession(sessionId: string, signal: AbortSignal): Promise<LiveSession> {
