@@ -12,9 +12,12 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
-from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter
+from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
 from .exam import ExamInputError, ExamResolver
-from .models import CaseSummary, DebriefView, DialogueTurn, ExamRequest, ExamTurn, SessionView, StartSession, Utterance
+from .models import (
+    CaseSummary, DebriefView, DialogueTurn, ExamRequest, ExamTurn, FactDecision,
+    FactRequest, SessionView, StartSession, Utterance,
+)
 from .sessions import SessionStore, UnknownSessionError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,6 +112,15 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
             raise HTTPException(404, "Session not found") from None
         except ExamInputError as error:
             raise HTTPException(422, str(error)) from None
+
+    @app.post("/api/v1/sessions/{session_id}/facts", response_model_exclude_none=True)
+    def lookup_fact(session_id: UUID, request: FactRequest) -> FactDecision:
+        try:
+            with sessions.access(session_id) as session:
+                # A lookup approves wording. Playback records whether the student heard it.
+                return decide_fact(session.case, request.id, request.trust_score)
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
 
     @app.post("/api/v1/sessions/{session_id}/utterances")
     def submit_utterance(session_id: UUID, request: Utterance) -> DialogueTurn:
