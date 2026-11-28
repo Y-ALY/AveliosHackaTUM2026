@@ -2,6 +2,32 @@
 const realFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (url, init) => {
   const target = new URL(url);
+  if (target.origin === 'https://generativelanguage.googleapis.com') {
+    const body = JSON.parse(init.body);
+    const reply = part => Response.json({ candidates: [{ content: { parts: [part] } }] });
+    const prompt = body.contents[0].parts[0];
+    if (prompt.inlineData) {
+      const audio = Buffer.from(prompt.inlineData.data, 'base64');
+      if (prompt.inlineData.mimeType !== 'audio/wav' || audio.toString('ascii', 0, 4) !== 'RIFF'
+        || audio.length <= 44 || !audio.subarray(44).some(sample => sample !== 0)) {
+        return Response.json({ error: 'Expected a nonempty WAV recording' }, { status: 422 });
+      }
+      return reply({ text: JSON.stringify({ text: 'What were you doing just before you put your hand out?' }) });
+    }
+    if (body.generationConfig.responseModalities?.includes('AUDIO')) {
+      if (!prompt.speechMetadata?.style || prompt.text.includes('Speak the following line')) {
+        return Response.json({ error: 'Expected a patient line with separate delivery instructions' }, { status: 422 });
+      }
+      const pcm = Buffer.alloc(4800);
+      return reply({ inlineData: { mimeType: 'audio/L16; rate=24000', data: pcm.toString('base64') } });
+    }
+    const input = JSON.parse(prompt.text);
+    const output = body.generationConfig.responseJsonSchema.properties.intents
+      ? { intents: [{ topic: 'mechanism', exam_event_id: null }] }
+      : { exchangeId: input.exchangeId, delta: 0, reason: 'Provider stub trust score',
+          feedbackFlag: null, feedbackExchangeId: null, studentQuote: '', patientQuote: '' };
+    return reply({ text: JSON.stringify(output) });
+  }
   if (target.origin !== 'https://api.openai.com') return realFetch(url, init);
 
   const body = JSON.parse(init.body);

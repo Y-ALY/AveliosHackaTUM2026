@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test';
 const webPort = process.env.PW_WEB_PORT ?? '5179';
 const casePort = process.env.PW_CASE_PORT ?? '8000';
 const voicePort = process.env.PW_VOICE_PORT ?? '3006';
+const voiceProvider = process.env.TEST_VOICE_PROVIDER === 'gemini' ? 'gemini' : 'openai';
 // PW_EXECUTABLE (or PLAYWRIGHT_CHROMIUM_EXECUTABLE) selects an installed Chromium browser; otherwise Microsoft Edge.
 const executablePath = process.env.PW_EXECUTABLE ?? process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 
@@ -18,7 +19,7 @@ export default defineConfig({
     ...(executablePath ? {} : { channel: 'msedge' }),
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream'],
     },
   },
   webServer: [
@@ -26,7 +27,8 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI, timeout: 120000 },
     // The voice bridge runs with a stubbed provider, so the live path is exercised without credentials.
     { command: 'node --import ./tests-ui/provider-stub.mjs server/index.js', url: `http://127.0.0.1:${voicePort}/api/health`,
-      env: { PORT: voicePort, OPENAI_API_KEY: 'playwright-provider-stub', AVELIOS_CASE_API_URL: `http://127.0.0.1:${casePort}` }, reuseExistingServer: false },
+      env: { PORT: voicePort, VOICE_PROVIDER: voiceProvider, OPENAI_API_KEY: 'playwright-provider-stub',
+        GEMINI_API_KEY: 'playwright-provider-stub', AVELIOS_CASE_API_URL: `http://127.0.0.1:${casePort}` }, reuseExistingServer: false },
     { command: `npm run dev:web -- --host 127.0.0.1 --port ${webPort} --strictPort`, url: `http://127.0.0.1:${webPort}`,
       env: { PORT: voicePort, VITE_CASE_API_PROXY: `http://127.0.0.1:${casePort}` }, reuseExistingServer: false },
   ],

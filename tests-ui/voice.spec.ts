@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('mocked WebRTC reaches the real voice bridge, case session and speech route', async ({ page }) => {
+  test.skip(process.env.TEST_VOICE_PROVIDER === 'gemini', 'Requires the OpenAI provider');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     const state = {
@@ -142,4 +143,31 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
     type: 'conversation.item.input_audio_transcription.completed', item_id: 'stale', transcript: 'This must be dropped.',
   }));
   expect(requests).toHaveLength(3);
+});
+
+test('Gemini captures a held question and plays the grounded patient reply', async ({ page, context }) => {
+  test.skip(process.env.TEST_VOICE_PROVIDER !== 'gemini', 'Requires the Gemini provider');
+  await context.grantPermissions(['microphone']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const talk = page.getByRole('button', { name: 'Hold to talk' });
+  await expect(talk).toBeEnabled();
+  const transcription = page.waitForResponse(response => response.url().endsWith('/recording'));
+  const speech = page.waitForResponse(response => /\/speech\/1\/1$/.test(response.url()));
+  await talk.focus();
+  await page.keyboard.down('Space');
+  await expect(page.getByRole('button', { name: /Talking/ })).toBeVisible();
+  await page.waitForTimeout(600); // Capture audio frames from Chromium's fake microphone.
+  await page.keyboard.up('Space');
+  expect((await transcription).ok()).toBe(true);
+  const latest = page.locator('.scene-line .current-utterance:visible');
+  await expect(latest).toContainText('wet steps');
+  const audio = await speech;
+  expect(audio.headers()['content-type']).toBe('audio/wav');
+  expect((await audio.body()).subarray(0, 4).toString()).toBe('RIFF');
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient').last()).not.toContainText(/audio pending|text only|interrupted/);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'End interview' }).click();
 });
