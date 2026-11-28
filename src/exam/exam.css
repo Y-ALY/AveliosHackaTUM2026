@@ -85,3 +85,7 @@
   .exam-stage .exam-model-panel { position: relative; inset: auto; order: 1; min-height: 270px; flex: 1; }
   .exam-selection { order: 2; width: 100%; margin-top: 0; }
 }
+.exam-spot { display: grid; gap: 4px; margin-bottom: 8px; font: 600 var(--t-label)/1.3 var(--font-sans); color: var(--muted); }
+.exam-spot select { min-width: 0; font: 400 var(--t-body)/1.3 var(--font-sans); color: var(--ink); }
+.exam-reference { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; overflow-wrap: anywhere; }
+.exam-reference .text-button { font-size: var(--t-label); }

@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from time import perf_counter
 from types import MappingProxyType
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,16 +13,34 @@ from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
-from .exam import ExamInputError, ExamResolver
-from .models import (
-    CaseSummary, DebriefView, DialogueTurn, ExamOptions, ExamRequest, ExamTurn, FactDecision,
-    FactRequest, SessionView, StartSession, Utterance,
-)
-from .sessions import SessionStore, UnknownSessionError
+from .exam import ExamInputError, ExamResolver, stable_region_id
+from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
+                     FactRequest, SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
+from .sessions import Session, SessionStore, UnknownSessionError
 
 ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger("uvicorn.error").getChild("avelios")
 DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"
+
+
+def previous_write(session: Session, operation: str, request: EncounterWrite):
+    if request.revision is not None and request.revision != session.revision:
+        raise HTTPException(409, "Encounter changed. Refresh the session.")
+    if request.request_id is None:
+        return None
+    record = session.writes.get((operation, request.request_id))
+    if record is None:
+        return None
+    original, result = record
+    if original != request:
+        raise HTTPException(409, "Request ID was already used with a different payload")
+    return result
+
+
+def record_write(session: Session, operation: str, request: EncounterWrite, result):
+    if request.request_id is not None:
+        session.writes[(operation, request.request_id)] = (request, result)
+    return result
 
 
 def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
@@ -62,7 +80,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
 
     @app.get("/api/v1/cases")
     def list_cases() -> list[CaseSummary]:
-        return [case.summary() for case in cases.cases.values()]
+        return [cases.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in cases.cases)]
 
     @app.post("/api/v1/sessions", status_code=201)
     def start_session(request: StartSession) -> SessionView:
@@ -104,18 +122,41 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
             with sessions.access(session_id) as session:
                 session.history.clear()
                 session.exams.clear()
+                session.selections.clear()
+                session.writes.clear()
+                session.revision += 1
                 return session.view()
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
+
+    @app.post("/api/v1/sessions/{session_id}/selections")
+    def select_spot(session_id: UUID, request: SelectionRequest) -> SelectionView:
+        try:
+            with sessions.access(session_id) as session:
+                previous = previous_write(session, "selection", request)
+                if previous is not None:
+                    return previous
+                side, region = exam.contact(session.case, request)
+                selection = SelectionView(selection_id=uuid4(), point=request.point, node=request.node,
+                                          side=side, region=region, region_id=stable_region_id(side, region))
+                session.selections[selection.selection_id] = selection
+                return record_write(session, "selection", request, selection)
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
+        except ExamInputError as error:
+            raise HTTPException(422, str(error)) from None
 
     @app.post("/api/v1/sessions/{session_id}/exams")
     def submit_exam(session_id: UUID, request: ExamRequest) -> ExamTurn:
         try:
             with sessions.access(session_id) as session:
+                previous = previous_write(session, "exam", request)
+                if previous is not None:
+                    return previous
                 record = exam.resolve(session.case, request, len(session.history) + 1)
                 session.exams[record.turn.event_id] = record
                 session.history.append(record.turn)
-                return record.turn
+                return record_write(session, "exam", request, record.turn)
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
         except ExamInputError as error:
@@ -134,18 +175,36 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
     def submit_utterance(session_id: UUID, request: Utterance) -> DialogueTurn:
         try:
             with sessions.access(session_id) as session:
+                previous = previous_write(session, "dialogue", request)
+                if previous is not None:
+                    return previous
+                if request.revision is not None and (request.case_version is None or request.request_id is None):
+                    raise HTTPException(422, "Versioned questions require the case version and request ID")
+                if request.case_version is not None and request.case_version != session.case.version:
+                    raise HTTPException(409, "Case version changed")
+                if request.selection_id and request.exam_event_id:
+                    raise HTTPException(422, "Choose either a selected spot or an exam event")
+                selection = session.selections.get(request.selection_id)
+                if request.selection_id and selection is None:
+                    raise HTTPException(422, "Selected spot is unavailable in this encounter")
+                if request.revision is not None and request.exam_event_id and request.exam_event_id not in session.exams:
+                    raise HTTPException(422, "Exam event is unavailable in this encounter")
                 context = DialogueContext(
-                    session.case, tuple(session.history), MappingProxyType(session.exams),
+                    session.case, tuple(session.history), MappingProxyType(session.exams), selection,
                 )
-                result = dialogue.reply(request, context)
+                utterance = request
+                if request.revision is not None and request.trust_score is None:
+                    utterance = request.model_copy(update={"trust_score": 50})
+                result = dialogue.reply(utterance, context)
                 turn = DialogueTurn(
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
-                    trust_at_disclosure=request.trust_score if result.facts_revealed else None,
-                    facts_revealed=list(result.facts_revealed), unconfirmed_topics=list(result.unconfirmed_topics),
+                    facts_revealed=list(result.facts_revealed), interpreter=result.interpreter,
+                    trust_at_disclosure=utterance.trust_score if result.facts_revealed else None,
+                    unconfirmed_topics=list(result.unconfirmed_topics),
                 )
                 session.history.append(turn)
-                return turn
+                return record_write(session, "dialogue", request, turn)
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
 

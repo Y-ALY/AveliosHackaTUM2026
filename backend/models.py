@@ -40,10 +40,23 @@ class StartSession(Input):
     case_version: Version | None = None
 
 
-class Utterance(Input):
+class EncounterWrite(Input):
+    revision: Version | None = None
+    request_id: UUID | None = None
+
+
+class Intent(Input):
+    topic: Identifier
+    exam_event_id: UUID | None = None
+
+
+class Utterance(EncounterWrite):
     trust_score: TrustScore | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     exam_event_id: UUID | None = None
+    selection_id: UUID | None = None
+    case_version: Version | None = None
+    intents: Annotated[list[Intent], Field(min_length=1, max_length=6)] | None = None
 
 
 class FactRequest(Input):
@@ -57,22 +70,37 @@ class FactDecision(BaseModel):
     withheld_id: str | None = None
 
 
-class Palpation(Input):
+class Contact(EncounterWrite):
     asset: AssetRef
+    point: Point
+    node: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    protocol: Literal[1, 2] = 1
+
+
+class SelectionRequest(Contact):
+    revision: Version
+    request_id: UUID
+
+
+class SelectionView(BaseModel):
+    selection_id: UUID
+    point: Point
+    node: str
+    side: Side
+    region: str
+    region_id: str
+
+
+class Palpation(Contact):
     action: Literal["palpation"]
-    point: Point
-    node: Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
-class Movement(Input):
-    asset: AssetRef
+class Movement(Contact):
     action: Literal["movement"]
-    point: Point
-    node: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     maneuver: Maneuver
 
 
-class Regional(Input):
+class Regional(EncounterWrite):
     asset: AssetRef
     action: Literal["regional"]
     option_id: Identifier
@@ -108,6 +136,7 @@ class DialogueTurn(TurnBase):
     facts_revealed: list[str] = Field(default_factory=list)
     trust_at_disclosure: int | None = None
     unconfirmed_topics: list[str] = Field(default_factory=list)
+    interpreter: Literal["semantic", "local"] = "local"
     exam_event_id: UUID | None = None
 
 
@@ -119,6 +148,7 @@ class ExamTurn(TurnBase):
     maneuver: Maneuver | None = None
     side: ExamSide
     region: str
+    region_id: str | None = None
     finding: str | None = None
     vital: Vital | None = None
     sound: Sound | None = None
@@ -128,6 +158,8 @@ class SessionView(BaseModel):
     session_id: UUID
     case: CaseSummary
     opening: Reply
+    revision: Version = 1
+    selection: SelectionView | None = None
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
 
 

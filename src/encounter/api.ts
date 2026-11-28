@@ -6,12 +6,17 @@ export type ExamSound = 'heart' | 'lungs';
 export interface ExamOption { id: string; region: ExamRegion; label: string }
 export interface EncounterTurn {
   kind: 'dialogue' | 'exam'; sequence: number; reply: Reply; facts_revealed?: string[];
-  student_text?: string; event_id?: string; action?: string; region?: string; side?: string; maneuver?: string;
+  student_text?: string; trust_at_disclosure?: number; unconfirmed_topics?: string[]; interpreter?: string;
+  event_id?: string; action?: string; region?: string; region_id?: string | null; side?: string; maneuver?: string;
   finding?: string | null; vital?: ExamVital | null; sound?: ExamSound | null;
 }
-export interface Session { session_id: string; case: CaseSummary; opening: Reply; history: EncounterTurn[] }
-export type ExamInput = { asset: CaseSummary['asset'] } & (
-  | { action: 'palpation' | 'movement'; point: number[]; node: string; maneuver?: string }
+export interface EncounterContext { selection_id?: string; exam_event_id?: string }
+export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
+export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[] }
+/** Versioned writes carry the encounter revision and a request ID so a retry cannot apply twice. */
+type EncounterWrite = { revision?: number; request_id?: string };
+export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (
+  | { action: 'palpation' | 'movement'; point: number[]; node: string; maneuver?: string; protocol?: 1 | 2 }
   | { action: 'regional'; option_id: string }
 );
 export interface Asset { id: string; version: number; url: string; cameras: Record<'face' | 'body', { position: number[]; target: number[]; fov_degrees: number }> }

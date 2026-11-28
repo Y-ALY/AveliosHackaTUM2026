@@ -1,0 +1,145 @@
+import { test, expect } from '@playwright/test';
+
+test('mocked WebRTC reaches the real voice bridge, case session and speech route', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const state = {
+      denied: true,
+      open: false,
+      output: [] as { input: string; instructions: string; voice: string }[],
+      sent: [] as Record<string, unknown>[],
+      channel: undefined as unknown as RTCDatagram,
+      currentAudio: undefined as unknown as TestAudio,
+    };
+    class RTCDatagram extends EventTarget {
+      readyState = 'open';
+      onmessage?: (event: MessageEvent) => void;
+      onclose?: () => void;
+      send(data: string) { state.sent.push(JSON.parse(data)); }
+      close() { this.readyState = 'closed'; this.onclose?.(); }
+      emit(data: object) { this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) })); }
+    }
+    class TestPeer {
+      channel = new RTCDatagram();
+      addTransceiver() {}
+      createDataChannel() { state.channel = this.channel; return this.channel; }
+      async createOffer() { return { type: 'offer', sdp: 'test SDP' }; }
+      async setLocalDescription() {}
+      async setRemoteDescription() { state.open = true; }
+      close() { state.open = false; }
+    }
+    class TestAudio {
+      src = '';
+      onplaying?: () => void;
+      onended?: () => void;
+      onerror?: () => void;
+      interrupted = false;
+      async play() {
+        const response = await fetch(this.src);
+        if (!response.ok) throw new Error('Speech not served');
+        const sample = await response.json();
+        if (this.interrupted) return;
+        state.output.push(sample);
+        this.onplaying?.();
+        state.currentAudio = this;
+      }
+      pause() { this.interrupted = true; }
+      finish() { this.onended?.(); }
+      removeAttribute() {}
+      load() {}
+    }
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (url, options) => String(url) === 'https://api.openai.com/v1/realtime/calls'
+      ? Promise.resolve(new Response('test SDP answer')) : nativeFetch(url, options);
+    Object.defineProperty(window, 'RTCPeerConnection', { value: TestPeer });
+    Object.defineProperty(window, 'Audio', { value: TestAudio });
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      if (state.denied) throw new DOMException('Denied by the test', 'NotAllowedError');
+      const tracks = [{ enabled: true, stop() {} }];
+      return { getTracks: () => tracks, getAudioTracks: () => tracks };
+    } });
+    Object.assign(window, { __voiceTest: state });
+  });
+  await page.goto('/?engine=live');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: /Microphone permission was denied/ })).toBeVisible();
+  const keyboard = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await keyboard.fill('What were you doing just before you put your hand out?');
+  await keyboard.press('Enter');
+  // The scene shows the patient's latest line: the Talk dialogue box or the Examine reaction.
+  const latest = page.locator('.scene-line .current-utterance:visible, .exam-reply:visible').last();
+  await expect(latest).toContainText('wet steps');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('wet steps');
+
+  await page.evaluate(() => { (window as any).__voiceTest.denied = false; });
+  await page.getByRole('button', { name: 'Retry microphone' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.open)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Voice', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('group', { name: 'Body areas' }).getByRole('button', { name: 'Arms' }).click();
+  await page.getByLabel('Spot').selectOption('right-wrist');
+  await page.getByRole('button', { name: 'Ask about this spot' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Next question refers to: Right wrist' })).toBeVisible();
+  const findingsButton = page.getByRole('button', { name: /^Exam findings/ });
+  const requests: object[] = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/answer_student')) requests.push(request.postDataJSON());
+  });
+
+  const utter = async (id: string, text: string) => {
+    await page.evaluate(({ id, text }) => {
+      const channel = (window as any).__voiceTest.channel;
+      channel.emit({ type: 'input_audio_buffer.speech_started', item_id: id });
+      channel.emit({ type: 'conversation.item.input_audio_transcription.delta', item_id: id, delta: text.slice(0, 10) });
+      channel.emit({ type: 'input_audio_buffer.speech_stopped', item_id: id });
+      channel.emit({ type: 'input_audio_buffer.committed', item_id: id });
+      channel.emit({ type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript: text });
+      channel.emit({ type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript: text });
+    }, { id, text });
+  };
+
+  await utter('spot-utterance', 'Does it hurt there?');
+  await expect(latest).toContainText('until you examine');
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toHaveProperty('selection_id');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('until you examine');
+  await expect(findingsButton).toContainText('0');
+
+  await page.evaluate(() => (window as any).__voiceTest.currentAudio.finish());
+  await page.getByRole('button', { name: 'Extend the wrist here' }).click();
+  await expect(findingsButton).toContainText('1');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.instructions)).toContain('Tighten your voice');
+  await utter('exam-utterance', 'How much did that hurt?');
+  await expect(latest).toContainText('About a six.');
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toHaveProperty('exam_event_id');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.instructions)).toContain('steady, conversational pace');
+  expect(await page.evaluate(() => (window as any).__voiceTest.sent)).toEqual([]);
+
+  await page.getByRole('checkbox', { name: 'Push to talk' }).check();
+  await page.locator('.ptt-button:visible').press('Space');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.sent.filter((event: { type: string }) =>
+    event.type === 'input_audio_buffer.commit').length)).toBe(1);
+  await page.evaluate(() => {
+    const channel = (window as any).__voiceTest.channel;
+    const item_id = 'push-to-talk-utterance';
+    channel.emit({ type: 'input_audio_buffer.committed', item_id });
+    channel.emit({ type: 'conversation.item.input_audio_transcription.completed', item_id,
+      transcript: 'What were you doing just before you put your hand out?' });
+  });
+  await expect(latest).toContainText('wet steps');
+  expect(requests).toHaveLength(3);
+
+  // The Transcript keeps the delivery state of every line, including the reply cut off by a new question.
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  const transcript = page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient');
+  await expect(transcript.filter({ hasText: 'wet steps' }).first()).toContainText('interrupted');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'End interview' }).click();
+  await page.evaluate(() => (window as any).__voiceTest.channel.emit({
+    type: 'conversation.item.input_audio_transcription.completed', item_id: 'stale', transcript: 'This must be dropped.',
+  }));
+  expect(requests).toHaveLength(3);
+});

@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PatientAsset } from '../patientAssets';
 import type { Persona } from '../personas';
 import type { PatientVoice } from '../voice/types';
-import { caseRequest, sessionPath, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Session } from '../encounter/api';
+import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Selection, type Session } from '../encounter/api';
 import PatientModel, { type PatientModelHit } from '../components/PatientModel';
 import { patientExpression } from '../encounter/patientExpression';
 import { SceneDrawer } from '../v9/SceneShell';
 import ExamPopover from '../exam/ExamPopover';
 import { useExamAudio } from '../exam/useExamAudio';
-import { recordedVitals, regionForHit } from '../exam/regions';
+import { MOVEMENTS, contactRegion, contactTitle, recordedVitals, regionForContact, type Contact } from '../exam/regions';
 import '../exam/exam.css';
 
 const regions = ['head', 'chest', 'abdomen', 'arms', 'legs'] as const;
@@ -30,11 +30,20 @@ interface ExamScreenProps {
   onRefresh: () => void;
   findingsOpen: boolean;
   onFindingsOpenChange: (open: boolean) => void;
+  /** The spot or exam the next question refers to. */
+  reference: EncounterContext;
+  onReference: (context: EncounterContext) => void;
   children?: ReactNode;
 }
 
-export default function ExamScreen({ session, voice, persona, asset, active, mock, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, children }: ExamScreenProps) {
-  const [hit, setHit] = useState<PatientModelHit | null>(null);
+export default function ExamScreen({ session, voice, persona, asset, active, mock, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
+  const [hit, setHit] = useState<(PatientModelHit & { contact: Contact; anchor?: string }) | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [retry, setRetry] = useState<(() => void) | null>(null);
+  const lastContact = useRef<{ point: number[]; node: string; time: number } | null>(null);
+  const encounter = useRef(session);
+  encounter.current = session;
+  useEffect(() => () => { encounter.current = null; }, []);
   const [sites, setSites] = useState<Record<number, { region: ExamRegion; point?: PatientModelHit['point'] }>>({});
   const trigger = useRef<HTMLElement | null>(null);
   const [region, setRegion] = useState<ExamRegion | null>(null);
@@ -50,7 +59,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return () => window.clearTimeout(timer);
   }, [reaction]);
   const pending = useRef(false);
-  const blocked = busy || voice.patientSpeaking || voice.studentSpeaking;
+  const blocked = busy || voice.patientSpeaking || voice.studentSpeaking || Boolean(voice.waitingForReply);
   const id = session?.session_id;
   const audio = useExamAudio(active);
 
@@ -64,25 +73,73 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return () => { current = false; };
   }, [active, id, attempt]);
 
-  const examine = async (input: ExamInput & { point?: PatientModelHit['point'] }) => {
-    if (!session || !region || pending.current || blocked) return;
-    pending.current = true; setBusy(true); setError('');
+  /**
+   * Every contact is a versioned write: it carries the encounter revision and a request ID, so a retry after a
+   * network failure cannot record the exam twice. The next spoken or typed question waits for it to settle.
+   */
+  const write = async <T,>(path: 'exams' | 'selections', input: object, apply: (result: T) => EncounterContext) => {
+    if (!session || pending.current) return;
+    const body = { ...input, revision: session.revision, request_id: crypto.randomUUID() };
+    const stillCurrent = () => encounter.current?.session_id === session.session_id && encounter.current.revision === session.revision;
+    const submit = async () => {
+      if (pending.current || !stillCurrent()) return;
+      pending.current = true; setBusy(true); setError(''); setRetry(null);
+      let complete: (value?: EncounterContext) => void = () => {};
+      voice.waitForContact?.(new Promise(resolve => { complete = resolve; }));
+      try {
+        const result = await caseRequest<T>(`${sessionPath(session.session_id)}/${path}`, body);
+        if (!stillCurrent()) return;
+        const context = apply(result);
+        onReference(context);
+        complete(context);
+        onRefresh();
+      } catch (e) {
+        if (!stillCurrent()) return;
+        setError(e instanceof Error ? e.message : 'The case service did not accept the exam.');
+        if (e instanceof TypeError || (e instanceof Error && e.name === 'TimeoutError')) setRetry(() => () => void submit());
+      } finally {
+        complete();
+        pending.current = false;
+        if (stillCurrent()) setBusy(false);
+      }
+    };
+    await submit();
+  };
+
+  const examine = (input: ExamInput & { point?: PatientModelHit['point'] }) => {
+    if (!session || !region || blocked) return;
+    const examRegion = region;
     const playback = audio.prepare();
-    try {
-      const result = await caseRequest<EncounterTurn>(`${sessionPath(session.session_id)}/exams`, input);
-      setSites(previous => ({ ...previous, [result.sequence]: { region, point: input.point } }));
+    void write<EncounterTurn>('exams', input, result => {
+      setSites(previous => ({ ...previous, [result.sequence]: { region: examRegion, point: input.point } }));
       setReaction(result);
-      voice.sendExamReaction(session.session_id, result.reply);
-      onRefresh();
+      voice.sendExamReaction(session.session_id, result.reply, result.sequence);
       if (result.sound) void audio.play(result.sound, playback);
-    } catch (e) { setError(`${e instanceof Error ? e.message : e} Refresh the findings before retrying if the request timed out.`); }
-    finally { pending.current = false; setBusy(false); }
+      return { exam_event_id: result.event_id };
+    });
+  };
+
+  const contact = (point: PatientModelHit) => ({ asset: session!.case.asset, protocol: asset.protocol, point: point.point, node: point.node });
+
+  const askAboutSpot = () => {
+    if (!session || !hit || blocked) return;
+    void write<Selection>('selections', contact(hit), spot => {
+      setSelection(spot);
+      return { selection_id: spot.selection_id };
+    });
   };
 
   const hitPatient = (next: PatientModelHit) => {
     if (!session || blocked) return;
-    setRegion(regionForHit(next));
-    setHit(next);
+    // A double click on the same spot is one contact.
+    const now = performance.now();
+    const previous = lastContact.current;
+    if (previous?.node === next.node && now - previous.time < 350
+      && Math.hypot(...next.point.map((value, index) => value - previous.point[index])) < .006) return;
+    lastContact.current = { ...next, time: now };
+    const spot = contactRegion(asset, next);
+    setRegion(regionForContact(asset, next, spot));
+    setHit({ ...next, contact: spot });
     trigger.current = document.activeElement as HTMLElement;
   };
   const closeActions = () => {
@@ -96,6 +153,14 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const vitals = recordedVitals(exams);
   const sounds = [...new Set(exams.flatMap(turn => turn.sound ? [turn.sound] : []))];
   const latest = reaction ?? exams.at(-1);
+  // In a consultation, show the patient's latest line, whether it answered a question or reacted to an exam.
+  const patientLine = (voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1)?.text : undefined)
+    ?? latest?.reply.text;
+  const spot = selection ?? session?.selection ?? null;
+  const referredExam = exams.find(turn => turn.event_id === reference.exam_event_id);
+  const referenceText = referredExam ? `${[referredExam.side, referredExam.region].filter(Boolean).join(' ')} · ${(referredExam.maneuver || referredExam.action || 'exam').replaceAll('_', ' ')}`
+    : reference.selection_id && spot ? contactTitle({ side: spot.side as Contact['side'], label: spot.region }) : '';
+  const movement = hit ? MOVEMENTS[hit.contact.label] : undefined;
   const regionalResult = exams.filter(turn => (sites[turn.sequence]?.region ?? turn.region) === region).at(-1);
   const pins = exams.flatMap((turn, index) => {
     const point = sites[turn.sequence]?.point;
@@ -109,6 +174,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
       <div className="exam-stage">
         <div className="exam-model-panel">
           <PatientModel asset={asset} view="body" name={persona.name} pins={pins}
+            marker={reference.selection_id && spot?.selection_id === reference.selection_id ? spot.point : undefined}
             expression={patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply.expression)}
             speaking={voice.patientSpeaking} onHit={session && !blocked ? hitPatient : undefined} />
         </div>
@@ -127,12 +193,20 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
                 setRegion(region === item && !hit ? null : item);
               }}>{item[0].toUpperCase() + item.slice(1)}</button>)}
           </div>
-          {region && session && <ExamPopover region={region} hit={hit} disabled={blocked}
+          {region && session && <ExamPopover region={region} spot={hit ? contactTitle(hit.contact) : undefined}
+            movement={movement} disabled={blocked}
             options={options?.filter(option => option.region === region) ?? []} result={regionalResult}
-            onOption={option_id => void examine({ action: 'regional', option_id, asset: session.case.asset })}
-            onPointExam={(site, maneuver) => void examine({
-              ...site, asset: session.case.asset, action: maneuver ? 'movement' : 'palpation', maneuver,
+            onOption={option_id => examine({ action: 'regional', option_id, asset: session.case.asset })}
+            onPointExam={isMovement => hit && examine({
+              ...contact(hit), action: isMovement ? 'movement' : 'palpation', maneuver: isMovement ? movement?.maneuver : undefined,
             })}
+            onAskSpot={askAboutSpot}
+            spots={asset.regions.filter(anchor => regionForContact(asset, anchor) === region)}
+            spotId={hit?.anchor ?? ''}
+            onSpot={id => {
+              const anchor = asset.regions.find(item => item.id === id);
+              setHit(anchor ? { point: anchor.point, node: anchor.node, anchor: anchor.id, contact: contactRegion(asset, anchor) } : null);
+            }}
             onClose={closeActions}>
             {optionsError ? <div className="error-banner" role="alert">{optionsError}
               <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry exam options</button></div>
@@ -143,9 +217,11 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
       <div className="scene-dialogue exam-dialogue">
         <div className="scene-card">
           <div className="scene-nametag"><h1>{session?.case.patient_name ?? persona.name}</h1><span>Responding to the exam</span></div>
-          {error && <p role="alert" className="error-banner">{error}</p>}
+          {error && <div role="alert" className="error-banner">{error}{retry && <button type="button" onClick={retry}>Retry</button>}</div>}
+          {referenceText && <p className="exam-reference t-label" role="status">Next question refers to: {referenceText}
+            <button type="button" className="text-button" disabled={busy} onClick={() => onReference({})}>Clear</button></p>}
           <div className="scene-turn">
-            <div aria-live="polite">{latest ? <p className="exam-reply">“{latest.reply.text}”</p>
+            <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
               : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}
             </div>
             {children}
@@ -175,6 +251,8 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
               <h3>{heading}</h3>
               {turn.finding && <p className="exam-finding">{turn.finding}</p>}
               <blockquote><span className="t-label">Patient</span>“{turn.reply.text}”</blockquote>
+              <button className="text-button" type="button" disabled={busy} aria-pressed={reference.exam_event_id === turn.event_id}
+                onClick={() => onReference({ exam_event_id: turn.event_id })}>Ask about this exam</button>
               <button className="text-button" type="button" onClick={() => onNotesChange(notes ? `${notes}\n${entry}` : entry)}>Add to notes</button>
             </article>;
           })}</div>

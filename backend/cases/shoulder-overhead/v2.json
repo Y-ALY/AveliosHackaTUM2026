@@ -1,0 +1,108 @@
+{
+  "id": "shoulder-overhead",
+  "version": 2,
+  "title": "Shoulder pain with overhead use",
+  "patient_name": "Sam Idris",
+  "asset": {
+    "id": "sam-exam",
+    "version": 2
+  },
+  "opening": "My right shoulder hurts when I reach up for anything.",
+  "personality": "Sam is methodical and reserved. They report small, concrete details and try to downplay how frustrating it is to ask for help at work.",
+  "history": {
+    "identity": "I'm Sam Idris. I'm 42.",
+    "mechanism": "There wasn't a fall or one sharp moment. I first noticed it after a week of rearranging the higher shelves at work.",
+    "timing": "About six weeks ago. It crept up over a few days.",
+    "location": "At the outside of my right shoulder, just below the top.",
+    "rest": "With my arm down, about a one out of ten. I barely notice it.",
+    "aggravation": "It's sharp when I reach above shoulder height. Lying on that side at night also makes it ache.",
+    "relief": "Lowering my arm usually settles it within a minute. Sleeping on my other side helps.",
+    "function": "I can work at desk height. Putting books on the top shelf or getting my arm into a coat takes some planning now.",
+    "negatives": "No neck pain, numbness or tingling. I don't feel ill, and I didn't fall or get hit.",
+    "swelling": "I haven't noticed any swelling, bruising or redness.",
+    "medications": "I tried one 400-milligram ibuprofen tablet on Sunday. I don't take regular medication.",
+    "allergies": "No known allergies.",
+    "background": "I haven't injured that shoulder before and don't have any ongoing medical conditions.",
+    "social": "I work at a library. We put a lot more on high shelves than you might think.",
+    "concern": "I'd like to get back to a full shelving shift without asking somebody else to do the upper rows.",
+    "progress": "It used to bother me only at work. This week I noticed it putting on my coat, too.",
+    "sensation": "No numbness or tingling. My hand feels normal.",
+    "fever": "No fever or chills.",
+    "dominance": "I'm right-handed.",
+    "pain_quality": "It's a faint ache with my arm down, then a sharp catch when I reach up.",
+    "radiation": "I feel it around the outside of the shoulder and top of the arm. It doesn't go down to my hand."
+  },
+  "overview": [
+    "timing",
+    "mechanism",
+    "location",
+    "function"
+  ],
+  "resting_pain": 1,
+  "measurements": {
+    "pulse": "72 bpm",
+    "blood_pressure": "124/78 mmHg",
+    "oxygen": "98%",
+    "temperature": "36.5 °C"
+  },
+  "history_source_ids": {
+    "aggravation": [
+      "aaos-shoulder-overhead"
+    ],
+    "location": [
+      "aaos-shoulder-overhead"
+    ]
+  },
+  "instructor_diagnosis": "Possible rotator cuff-related shoulder pain. No imaging or confirmed structural diagnosis is in the encounter.",
+  "simulation_note": "Identity, work narrative, dialogue and numerical scores are authored simulation data. The reference supports the clinical pattern of provocation during overhead use.",
+  "mentor_review": [
+    "Review differentiated resting and overhead pain and the location of lateral shoulder palpation.",
+    "Review the sleeve proxy and recalibrate its movement target if a new model is used."
+  ],
+  "sources": [
+    {
+      "id": "aaos-shoulder-overhead",
+      "title": "AAOS OrthoInfo, Shoulder Impingement/Rotator Cuff Tendinitis",
+      "url": "https://orthoinfo.aaos.org/en/diseases--conditions/shoulder-impingementrotator-cuff-tendinitis/",
+      "supports": "Lateral shoulder pain, tenderness and symptoms with lifting or lowering the arm."
+    }
+  ],
+  "findings": [
+    {
+      "id": "right-lateral-shoulder-press",
+      "option_id": "palpate-right-shoulder",
+      "side": "right",
+      "landmark": "Lateral shoulder just below the acromion",
+      "action": "palpation",
+      "finding": "Mild lateral tenderness to palpation",
+      "pain_score": 3,
+      "severity": "mild",
+      "reaction_text": "A bit sore there. I can manage that.",
+      "expression": "concerned",
+      "reference_terms": [
+        "outer shoulder"
+      ],
+      "source_ids": [
+        "aaos-shoulder-overhead"
+      ],
+      "mentor_review": true
+    },
+    {
+      "id": "right-active-overhead-raise",
+      "option_id": "raise-right-arm",
+      "side": "right",
+      "landmark": "Right shoulder joint",
+      "action": "movement",
+      "maneuver": "overhead_raise",
+      "finding": "Pain reproduced during active overhead elevation",
+      "pain_score": 7,
+      "severity": "severe",
+      "reaction_text": "There it is. A sharp catch as my hand goes up. I'd like to lower it now.",
+      "expression": "wince",
+      "source_ids": [
+        "aaos-shoulder-overhead"
+      ],
+      "mentor_review": true
+    }
+  ]
+}

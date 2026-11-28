@@ -1,4 +1,5 @@
-﻿import type { SpokenExamReply } from "../../shared/patient-voice.js";
+import type { EncounterContext } from "../encounter/api";
+import type { SpokenExamReply } from "../../shared/patient-voice.js";
 
 export type Phase = "interview" | "exam" | "plan" | "debrief";
 export type Speaker = "student" | "patient";
@@ -10,6 +11,7 @@ export interface TranscriptLine {
   speaker: Speaker;
   text: string;
   final: boolean;
+  delivery?: "pending" | "spoken" | "interrupted" | "text-only";
   t: number;
 }
 
@@ -36,13 +38,23 @@ export interface LogEvent {
   factsApproved?: string[];
   unconfirmedTopics?: string[];
   factsRevealed?: string[];
+  interpreter?: string;
   latencyMs?: number;
   t: number;
 }
 
 export interface PatientVoice {
   status: ConnectionStatus;
+  isPreview?: boolean;
   error?: string;
+  microphoneError?: string;
+  microphoneReady?: boolean;
+  audioError?: string;
+  waitingForReply?: boolean;
+  retryMicrophone?(): void;
+  retryAudio?(): void;
+  setTurnContext?(context: EncounterContext): void;
+  waitForContact?(contact: Promise<EncounterContext | undefined>): void;
   patientSessionId?: string;
   mode: InputMode;
   transcript: TranscriptLine[];
@@ -57,7 +69,7 @@ export interface PatientVoice {
   voiceUnavailable?: boolean;
   sendText(text: string): void;
   sendSystemEvent(text: string): void;
-  sendExamReaction(sessionId: string, reply: SpokenExamReply): void;
+  sendExamReaction(sessionId: string, reply: SpokenExamReply, sequence?: number): void;
   /** Resolves true when the complete authored plan line was played in this session. */
   sendPlanReaction?(sessionId: string, line: string): Promise<boolean>;
   updateInstructions(instructions: string): void;

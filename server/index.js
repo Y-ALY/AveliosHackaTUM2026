@@ -3,6 +3,7 @@ import express from "express";
 import { mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { installLiveRoutes, liveConfigured } from "./patient/live.js";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
 import { reviewPrescription, validPrescriptionInput } from "./prescription/index.js";
@@ -18,12 +19,13 @@ const TURN_DETECTION = process.env.TURN_DETECTION ?? "semantic"; // "semantic" |
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOG_DIR = path.resolve(__dirname, "..", "logs");
 
-if (!OPENAI_API_KEY) {
+if (!liveConfigured()) {
   console.error("[server] OPENAI_API_KEY missing. Put it in .env");
 }
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
+installLiveRoutes(app);
 
 function turnDetection() {
   if (TURN_DETECTION === "server") {
@@ -51,7 +53,7 @@ function safeId(id) {
 // --- 1. Mint ephemeral key ---------------------------------------------------
 app.get("/api/session", async (req, res) => {
   try {
-    if (!OPENAI_API_KEY) return res.status(503).json({ error: "Set OPENAI_API_KEY in .env to start a spoken interview." });
+    if (!liveConfigured()) return res.status(503).json({ error: "Set OPENAI_API_KEY in .env to start a spoken interview." });
     const config = await getSessionConfig(req.query.persona);
     if (!config) return res.status(404).json({ error: "Unknown patient case." });
     const { instructions, voice, tools, patientSessionId } = config;
@@ -139,8 +141,13 @@ app.post("/api/log", async (req, res) => {
   }
 });
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION }));
+app.get("/api/health", (_req, res) => res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: liveConfigured() }));
 
-app.listen(PORT, () => {
+app.use((error, _req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = Number.isInteger(error.status) ? error.status : 502;
+  res.status(status).json({ error: status < 500 ? error.message : "The voice or case service is unavailable. Try again or use Case text." });
+});
+app.listen(PORT, "127.0.0.1", () => {
   console.log(`[server] listening on http://localhost:${PORT}  model=${REALTIME_MODEL}  vad=${TURN_DETECTION}`);
 });

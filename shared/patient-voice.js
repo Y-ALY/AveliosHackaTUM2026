@@ -24,6 +24,11 @@ export function painDelivery(score) {
   return score <= 8 ? "severe" : "extreme";
 }
 
+/** Text-to-speech delivery for a case reply, from its verified pain score. */
+export function speechDelivery(score) {
+  return delivery[painDelivery(score)];
+}
+
 function spokenLine(text, caseId, cue) {
   return {
     input: [],

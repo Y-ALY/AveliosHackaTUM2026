@@ -180,6 +180,620 @@
           "fov_degrees": 40
         }
       }
+    },
+    {
+      "id": "adult-exam",
+      "version": 2,
+      "protocol": 2,
+      "url": "/assets/adult-exam-v2.glb",
+      "format": "glb",
+      "sha256": "1543862f798df2001c40ce44e905c4ea0a87d30b5a4dc7bccd3da0849476f143",
+      "placeholder": false,
+      "source": "https://github.com/kblood/CharacterCreator/tree/852e48f316b90a0937234886630e4fb4cdfd1f78/output",
+      "author": "MakeHuman Community and Kasper Olesen, adapted for Avelios",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "required_attribution": null,
+      "modifications": "Original patient morph combinations, neutral exam pose, baked garment fit, material adjustments and facial blink shapes",
+      "components": [
+        "base_body",
+        "hair_braid01",
+        "clothing_dress"
+      ],
+      "space": {
+        "units": "meters",
+        "up": "+Y",
+        "front": "+Z",
+        "patient_left": "+X"
+      },
+      "bounds": {
+        "min": [
+          -0.293294,
+          0.0,
+          -0.1858112
+        ],
+        "max": [
+          0.293294,
+          1.6808128,
+          0.1982999
+        ]
+      },
+      "cameras": {
+        "face": {
+          "target": [
+            0,
+            1.525,
+            0.031
+          ],
+          "position": [
+            0.007,
+            1.5419999999999998,
+            0.58
+          ],
+          "fov_degrees": 36
+        },
+        "body": {
+          "target": [
+            0,
+            0.857214528,
+            0
+          ],
+          "position": [
+            0,
+            0.907638912,
+            2.95
+          ],
+          "fov_degrees": 38
+        }
+      },
+      "joints": {
+        "left": {
+          "shoulder": [
+            0.1628866,
+            1.3271668,
+            0.0212082
+          ],
+          "elbow": [
+            0.2456194,
+            1.0985868,
+            0.0164006
+          ],
+          "wrist": [
+            0.2756633,
+            0.8771871,
+            0.0346214
+          ],
+          "ankle": [
+            0.1292531,
+            0.0711672,
+            0.0076511
+          ],
+          "knee": [
+            0.1178001,
+            0.4696154,
+            0.029193
+          ]
+        },
+        "right": {
+          "shoulder": [
+            -0.1628868,
+            1.3271668,
+            0.0212082
+          ],
+          "elbow": [
+            -0.2456194,
+            1.0985868,
+            0.0164006
+          ],
+          "wrist": [
+            -0.2756634,
+            0.8771871,
+            0.0346213
+          ],
+          "ankle": [
+            -0.1292531,
+            0.0711673,
+            0.0076511
+          ],
+          "knee": [
+            -0.1178001,
+            0.4696156,
+            0.029193
+          ]
+        }
+      },
+      "regions": [
+        {
+          "id": "torso",
+          "label": "Torso",
+          "node": "Dress",
+          "point": [
+            -1e-07,
+            1.1471668,
+            0.1515455
+          ]
+        },
+        {
+          "id": "head",
+          "label": "Head",
+          "node": "Skin",
+          "point": [
+            -1e-07,
+            1.5471668,
+            0.1475185
+          ]
+        },
+        {
+          "id": "left-wrist",
+          "label": "Left wrist",
+          "node": "Skin",
+          "point": [
+            0.2756633,
+            0.8771871,
+            0.058683
+          ]
+        },
+        {
+          "id": "left-ankle",
+          "label": "Left ankle",
+          "node": "Skin",
+          "point": [
+            0.1292531,
+            0.0711672,
+            0.0641301
+          ]
+        },
+        {
+          "id": "left-shoulder",
+          "label": "Left shoulder",
+          "node": "Dress",
+          "point": [
+            0.1628866,
+            1.3021668,
+            0.0854371
+          ]
+        },
+        {
+          "id": "right-wrist",
+          "label": "Right wrist",
+          "node": "Skin",
+          "point": [
+            -0.2756634,
+            0.8771871,
+            0.058683
+          ]
+        },
+        {
+          "id": "right-ankle",
+          "label": "Right ankle",
+          "node": "Skin",
+          "point": [
+            -0.1292531,
+            0.0711673,
+            0.0641299
+          ]
+        },
+        {
+          "id": "right-shoulder",
+          "label": "Right shoulder",
+          "node": "Dress",
+          "point": [
+            -0.1628868,
+            1.3021668,
+            0.0842043
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lena-exam",
+      "version": 2,
+      "protocol": 2,
+      "url": "/assets/lena-exam-v2.glb",
+      "format": "glb",
+      "sha256": "e07548ddba0fcb6815e831cb0c77d200af97ee04a0b1c311ec4a78f91d8b048f",
+      "placeholder": false,
+      "source": "https://github.com/kblood/CharacterCreator/tree/852e48f316b90a0937234886630e4fb4cdfd1f78/output",
+      "author": "MakeHuman Community and Kasper Olesen, adapted for Avelios",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "required_attribution": null,
+      "modifications": "Original patient morph combinations, neutral exam pose, baked garment fit, material adjustments and facial blink shapes",
+      "components": [
+        "base_body",
+        "hair_ponytail01",
+        "clothing_tshirt",
+        "clothing_shorts"
+      ],
+      "space": {
+        "units": "meters",
+        "up": "+Y",
+        "front": "+Z",
+        "patient_left": "+X"
+      },
+      "bounds": {
+        "min": [
+          -0.2871431,
+          0.0,
+          -0.1220568
+        ],
+        "max": [
+          0.2871433,
+          1.6274253,
+          0.1801425
+        ]
+      },
+      "cameras": {
+        "face": {
+          "target": [
+            0,
+            1.475,
+            0.031
+          ],
+          "position": [
+            0.007,
+            1.492,
+            0.58
+          ],
+          "fov_degrees": 36
+        },
+        "body": {
+          "target": [
+            0,
+            0.829986903,
+            0
+          ],
+          "position": [
+            0,
+            0.8788096620000001,
+            2.95
+          ],
+          "fov_degrees": 38
+        }
+      },
+      "joints": {
+        "left": {
+          "shoulder": [
+            0.1596192,
+            1.2878836,
+            0.0201869
+          ],
+          "elbow": [
+            0.2394003,
+            1.0660359,
+            0.0150056
+          ],
+          "wrist": [
+            0.2697579,
+            0.8485283,
+            0.0353477
+          ],
+          "ankle": [
+            0.1267937,
+            0.0686675,
+            0.0059456
+          ],
+          "knee": [
+            0.1146698,
+            0.4571943,
+            0.0261941
+          ]
+        },
+        "right": {
+          "shoulder": [
+            -0.1596192,
+            1.2878838,
+            0.0201869
+          ],
+          "elbow": [
+            -0.2394003,
+            1.0660357,
+            0.0150056
+          ],
+          "wrist": [
+            -0.2697579,
+            0.8485282,
+            0.0353477
+          ],
+          "ankle": [
+            -0.1267937,
+            0.0686677,
+            0.0059456
+          ],
+          "knee": [
+            -0.1146697,
+            0.4571944,
+            0.0261941
+          ]
+        }
+      },
+      "regions": [
+        {
+          "id": "torso",
+          "label": "Torso",
+          "node": "Top",
+          "point": [
+            0.0,
+            1.1078838,
+            0.1532845
+          ]
+        },
+        {
+          "id": "head",
+          "label": "Head",
+          "node": "Skin",
+          "point": [
+            0.0,
+            1.5078838,
+            0.1392781
+          ]
+        },
+        {
+          "id": "left-wrist",
+          "label": "Left wrist",
+          "node": "Skin",
+          "point": [
+            0.2697579,
+            0.8485283,
+            0.058976
+          ]
+        },
+        {
+          "id": "left-ankle",
+          "label": "Left ankle",
+          "node": "Skin",
+          "point": [
+            0.1267937,
+            0.0686675,
+            0.0618198
+          ]
+        },
+        {
+          "id": "left-shoulder",
+          "label": "Left shoulder",
+          "node": "Top",
+          "point": [
+            0.1596192,
+            1.2628837,
+            0.0863204
+          ]
+        },
+        {
+          "id": "right-wrist",
+          "label": "Right wrist",
+          "node": "Skin",
+          "point": [
+            -0.2697579,
+            0.8485282,
+            0.0589761
+          ]
+        },
+        {
+          "id": "right-ankle",
+          "label": "Right ankle",
+          "node": "Skin",
+          "point": [
+            -0.1267937,
+            0.0686677,
+            0.0618197
+          ]
+        },
+        {
+          "id": "right-shoulder",
+          "label": "Right shoulder",
+          "node": "Top",
+          "point": [
+            -0.1596192,
+            1.2628838,
+            0.0863205
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sam-exam",
+      "version": 2,
+      "protocol": 2,
+      "url": "/assets/sam-exam-v2.glb",
+      "format": "glb",
+      "sha256": "f7c300978a66fd58fa5538d53755bac818fbac8213b9d14870e5f988d301487a",
+      "placeholder": false,
+      "source": "https://github.com/kblood/CharacterCreator/tree/852e48f316b90a0937234886630e4fb4cdfd1f78/output",
+      "author": "MakeHuman Community and Kasper Olesen, adapted for Avelios",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "required_attribution": null,
+      "modifications": "Original patient morph combinations, neutral exam pose, baked garment fit, material adjustments and facial blink shapes",
+      "components": [
+        "base_body",
+        "hair_short04",
+        "clothing_shirt",
+        "clothing_shorts"
+      ],
+      "space": {
+        "units": "meters",
+        "up": "+Y",
+        "front": "+Z",
+        "patient_left": "+X"
+      },
+      "bounds": {
+        "min": [
+          -0.3457893,
+          0.0,
+          -0.1348367
+        ],
+        "max": [
+          0.3552257,
+          1.7936193,
+          0.1918254
+        ]
+      },
+      "cameras": {
+        "face": {
+          "target": [
+            0,
+            1.645,
+            0.031
+          ],
+          "position": [
+            0.007,
+            1.662,
+            0.58
+          ],
+          "fov_degrees": 36
+        },
+        "body": {
+          "target": [
+            0,
+            0.9147458430000001,
+            0
+          ],
+          "position": [
+            0,
+            0.9685544220000001,
+            2.95
+          ],
+          "fov_degrees": 38
+        }
+      },
+      "joints": {
+        "left": {
+          "shoulder": [
+            0.1903058,
+            1.4287375,
+            0.0209701
+          ],
+          "elbow": [
+            0.27428,
+            1.1857424,
+            0.0130142
+          ],
+          "wrist": [
+            0.3191525,
+            0.9240206,
+            0.0602611
+          ],
+          "ankle": [
+            0.1538965,
+            0.0764763,
+            -0.0093323
+          ],
+          "knee": [
+            0.1304204,
+            0.524765,
+            0.0096092
+          ]
+        },
+        "right": {
+          "shoulder": [
+            -0.1903057,
+            1.4287375,
+            0.0209701
+          ],
+          "elbow": [
+            -0.2742799,
+            1.1857424,
+            0.0130142
+          ],
+          "wrist": [
+            -0.3191523,
+            0.9240206,
+            0.060261
+          ],
+          "ankle": [
+            -0.1538965,
+            0.0764762,
+            -0.0093323
+          ],
+          "knee": [
+            -0.1304204,
+            0.5247649,
+            0.0096092
+          ]
+        }
+      },
+      "regions": [
+        {
+          "id": "torso",
+          "label": "Torso",
+          "node": "Top",
+          "point": [
+            1e-07,
+            1.2487376,
+            0.1676262
+          ]
+        },
+        {
+          "id": "head",
+          "label": "Head",
+          "node": "Skin",
+          "point": [
+            1e-07,
+            1.6487375,
+            0.1682737
+          ]
+        },
+        {
+          "id": "left-wrist",
+          "label": "Left wrist",
+          "node": "Skin",
+          "point": [
+            0.3191525,
+            0.9240206,
+            0.0891452
+          ]
+        },
+        {
+          "id": "left-ankle",
+          "label": "Left ankle",
+          "node": "Skin",
+          "point": [
+            0.1538965,
+            0.0764763,
+            0.0617741
+          ]
+        },
+        {
+          "id": "left-shoulder",
+          "label": "Left shoulder",
+          "node": "Top",
+          "point": [
+            0.1903058,
+            1.4037375,
+            0.0901515
+          ]
+        },
+        {
+          "id": "right-wrist",
+          "label": "Right wrist",
+          "node": "Skin",
+          "point": [
+            -0.3191523,
+            0.9240206,
+            0.0891452
+          ]
+        },
+        {
+          "id": "right-ankle",
+          "label": "Right ankle",
+          "node": "Skin",
+          "point": [
+            -0.1538965,
+            0.0764762,
+            0.0617742
+          ]
+        },
+        {
+          "id": "right-shoulder",
+          "label": "Right shoulder",
+          "node": "Top",
+          "point": [
+            -0.1903057,
+            1.4037375,
+            0.0918478
+          ]
+        }
+      ]
     }
   ]
 }
