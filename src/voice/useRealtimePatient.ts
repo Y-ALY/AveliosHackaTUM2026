@@ -16,6 +16,7 @@ import type {
 const REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 
 const GREETING_CUE = "[Interview cue: greet the student now.]";
+const SPOKEN_RESPONSE = { output_modalities: ["audio"], tool_choice: "none" };
 /** Keep the mic open briefly after release so the last syllable reaches the server before commit. */
 const PTT_TAIL_MS = 250;
 
@@ -66,7 +67,7 @@ export function useRealtimePatient(): PatientVoice {
   const activeResponseRef = useRef(false);
   const manualResponseRef = useRef(0);
   const reactionsRef = useRef(new Map<string, Reaction>());
-  const waitingForToolsRef = useRef(false);
+  const waitingForToolsRef = useRef<string | null>(null);
   const pendingToolsRef = useRef(new Map<string, PendingTool[]>());
   const hiddenItemsRef = useRef(new Set<string>()); // system-event items, not shown in transcript
   // push-to-talk
@@ -193,7 +194,7 @@ export function useRealtimePatient(): PatientVoice {
       send({ type: "response.cancel" });
       send({ type: "output_audio_buffer.clear" }); // WebRTC only: stop audio already queued
     }
-    const response = system ? { metadata: { purpose: "system" } } : {
+    const response = system ? { ...SPOKEN_RESPONSE, metadata: { purpose: "system" } } : {
       metadata: { exchangeId: turnRef.current.exchangeId }, instructions: trustInstructions(baseInstructionsRef.current, turnRef.current.trust),
     };
     activeResponseRef.current = send({ type: "response.create", response });
@@ -228,17 +229,20 @@ export function useRealtimePatient(): PatientVoice {
       },
       body: JSON.stringify({ ...args, trust_score: context.trust }),
     })
-      .then((r) => r.json())
-      .catch((e) => ({ error: String(e) }))
+      .then((r) => r.ok ? r.json() : null)
+      .catch(() => null)
       .then((result) => {
-        if (!result?.error && dcRef.current === channel) {
+        if (result?.error || typeof result?.text !== "string" || !result.text.trim()) {
+          return { call_id, output: "Could you repeat the question?" };
+        }
+        if (dcRef.current === channel) {
           const ids = name === "reveal_fact" && result.id ? [result.id] : result.factsRevealed;
-          if (Array.isArray(ids) && typeof result.text === "string") {
+          if (Array.isArray(ids)) {
             context.approvals.push({ text: result.text, ids: ids.filter((id: unknown) => typeof id === "string") });
           }
           if (Number.isInteger(result.caseSequence)) context.caseSequence = result.caseSequence;
         }
-        return { call_id, output: JSON.stringify(result) };
+        return { call_id, output: result.text };
       });
   };
 
@@ -355,23 +359,29 @@ export function useRealtimePatient(): PatientVoice {
         pendingToolsRef.current.delete(ev.response?.id);
         if (pending.length) {
           // Send outputs only after the response finished, otherwise response.create collides.
-          waitingForToolsRef.current = true;
+          const responseId = ev.response.id;
+          if (context === turnRef.current && !context.interrupted) waitingForToolsRef.current = responseId;
           const request = manualResponseRef.current;
           const channel = dcRef.current;
           Promise.all(pending).then((outs) => {
             if (dcRef.current !== channel || closingRef.current) return;
-            waitingForToolsRef.current = false;
+            if (waitingForToolsRef.current === responseId) waitingForToolsRef.current = null;
             for (const o of outs) {
               send({
                 type: "conversation.item.create",
                 item: { type: "function_call_output", call_id: o.call_id, output: o.output },
               });
             }
-            if (request === manualResponseRef.current && (!context || context.turn === turnRef.current.turn) && !activeResponseRef.current) {
+            if (ev.response.status === "completed" && context?.exchangeId && context === turnRef.current && !context.interrupted
+                && request === manualResponseRef.current && !activeResponseRef.current) {
               // This is the spoken continuation of the same tool turn, even if its score just arrived.
-              const instructions = trustInstructions(baseInstructionsRef.current, (context ?? turnRef.current).trust);
-              const metadata = context?.exchangeId ? { exchangeId: context.exchangeId } : { purpose: "system" };
-              activeResponseRef.current = send({ type: "response.create", response: { instructions, metadata } });
+              const instructions = [
+                trustInstructions(baseInstructionsRef.current, context.trust),
+                "The case lookup is complete. Say exactly the quoted patient line once.",
+                JSON.stringify(outs.map(o => o.output).join(" ")),
+              ].join("\n");
+              const metadata = { exchangeId: context.exchangeId };
+              activeResponseRef.current = send({ type: "response.create", response: { ...SPOKEN_RESPONSE, input: [], instructions, metadata } });
             } else {
               if (context?.exchangeId) logPlayback(context, "", "unconfirmed");
               speakNextReaction();
@@ -429,7 +439,7 @@ export function useRealtimePatient(): PatientVoice {
     setPatientSessionId(undefined);
     pendingToolsRef.current.clear();
     clearReactions();
-    waitingForToolsRef.current = false;
+    waitingForToolsRef.current = null;
     setPatientSpeaking(false);
     setStudentSpeaking(false);
     setStatus("idle");
@@ -639,6 +649,8 @@ export function useRealtimePatient(): PatientVoice {
     if (!pttRef.current || modeRef.current !== "voice" || dcRef.current?.readyState !== "open" || heldRef.current === held) return;
     heldRef.current = held;
     if (held) {
+      // The next exchange gets its ID on commit, but the previous answer is already interrupted.
+      turnRef.current.interrupted = true;
       if (pttTimerRef.current) clearPttTimer(); // re-pressed during the tail: keep appending to the same turn
       else {
         pttInterruptedRef.current = playingRef.current && audioIsAudible();

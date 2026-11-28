@@ -24,6 +24,14 @@ ACKNOWLEDGEMENTS = {"hi", "hello", "hey", "sure", "right", "got it", "i see", "u
 REFUSAL = "I'd rather leave that for later."
 QUOTED_REFUSAL = re.compile(r"you said you(?:'d| would) rather leave (?:it|that) for later")
 ACCEPTED_REFUSAL = re.compile(r"(?:we can|let's) leave (?:it|that) for later")
+OPEN_INVITATION = re.compile(
+    r"if there(?:'s| is) anything else (?:that (?:might be|is) )?bothering you,? "
+    r"(?:i(?:'d| would) like to (?:know|hear) about it|let me know)"
+)
+HOW_PAIN_BEGAN = re.compile(
+    r"(?:(?:(?:can|could) you )?tell me (?:(?:a (?:bit|little) )?more )?(?:about )?)?"
+    r"how (?:did (?:the|your) pain (?:first )?(?:begin|start)|(?:the|your) pain (?:first )?(?:began|started))"
+)
 QUESTION_PREFACE = re.compile(
     r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see)[, ]+(?="
     r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
@@ -94,7 +102,11 @@ TOPICS = {
                  r"anything else (?:bothering|wrong))\b",
     "swelling": r"\b(?:swell\w*|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
     "medications": r"\b(?:meds?|medications?|medicines?|painkillers?|paracetamol|acetaminophen|"
-                   r"ibuprofen|tablets?|prescriptions?|tak(?:e|en|ing) anything)\b",
+                   r"ibuprofen|tablets?|prescriptions?|tak(?:e|en|ing) anything|"
+                   r"^(?:what(?: else)? (?:did you take|have you taken)|"
+                   r"(?:was there|is there|did) anything(?: else)? (?:that )?you took) "
+                   r"(?:(?:right now|today|last night) )?(?:for |(?:to |that (?:(?:may|might) have )?)?help(?:ed)? (?:with )?)"
+                   r"(?:the |your )?pain)\b",
     "allergies": r"\ballerg\w*\b",
     "background": r"\b(?:have you (?:ever )?(?:had (?:this|it|that) before|hurt (?:it|that) before)|"
                   r"before (?:this|the fall)|previous (?:injur\w*|trauma)|"
@@ -221,6 +233,8 @@ def describe_exam(text: str, record: ExamRecord) -> tuple[str, int]:
 
 
 def matching_topics(clause: str) -> list[str]:
+    if HOW_PAIN_BEGAN.fullmatch(clause):
+        return ["mechanism"]
     specific = {key: pattern.search(clause) for key, pattern in SPECIFIC.items()}
     matched = {key: pattern.search(clause) for key, pattern in TOPICS.items()}
     for general, narrower in {
@@ -283,7 +297,7 @@ class LocalDialogueAdapter:
         referenced: set[UUID] = set()
         for clause in clauses:
             clause = QUESTION_PREFACE.sub("", clause)
-            if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS:
+            if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause):
                 continue
             if QUOTED_REFUSAL.fullmatch(clause) and any(patient_declined(t) for t in reversed(context.history)):
                 continue
