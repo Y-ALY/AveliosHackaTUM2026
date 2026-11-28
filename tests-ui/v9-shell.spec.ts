@@ -63,6 +63,7 @@ for (const width of [1100, 1300, 1700]) {
       await expectClean(page, 'Plan with Transcript open');
 
       await phase(page, 'Debrief');
+      await page.getByText('View review', { exact: true }).click();
       await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();
       await expectClean(page, 'Debrief');
     });
