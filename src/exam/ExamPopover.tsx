@@ -9,6 +9,8 @@ interface ExamPopoverProps {
   children?: ReactNode;
   movement?: { label: string };
   disabled: boolean;
+  /** Choosing a spot and asking about it, which may continue while the patient speaks. */
+  selectDisabled?: boolean;
   result?: EncounterTurn;
   onOption(id: string): void;
   onPointExam?(movement: boolean): void;
@@ -20,7 +22,7 @@ interface ExamPopoverProps {
   onClose(): void;
 }
 
-export default function ExamPopover({ region, spot, options, movement, disabled, result, children, onOption, onPointExam, onAskSpot, spots = [], spotId = '', onSpot, onClose }: ExamPopoverProps) {
+export default function ExamPopover({ region, spot, options, movement, disabled, selectDisabled = disabled, result, children, onOption, onPointExam, onAskSpot, spots = [], spotId = '', onSpot, onClose }: ExamPopoverProps) {
   const title = spot ?? region[0].toUpperCase() + region.slice(1);
   return <section className="exam-popover" aria-label={`${title} examination`}>
     <header>
@@ -28,7 +30,7 @@ export default function ExamPopover({ region, spot, options, movement, disabled,
       <button type="button" className="exam-close" aria-label="Close exam actions" onClick={onClose}>×</button>
     </header>
     {spots.length > 0 && onSpot && <label className="exam-spot">Spot
-      <select value={spotId} disabled={disabled} onChange={event => onSpot(event.target.value)}>
+      <select value={spotId} disabled={selectDisabled} onChange={event => onSpot(event.target.value)}>
         <option value="">{spot && !spotId ? spot : 'Choose a spot'}</option>
         {spots.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select></label>}
@@ -36,7 +38,7 @@ export default function ExamPopover({ region, spot, options, movement, disabled,
       {spot && onPointExam && <button type="button" disabled={disabled} onClick={() => onPointExam(false)}>Palpate here</button>}
       {spot && onPointExam && movement && <button type="button" disabled={disabled}
         onClick={() => onPointExam(true)}>{movement.label}</button>}
-      {spot && onAskSpot && <button type="button" disabled={disabled} onClick={onAskSpot}>Ask about this spot</button>}
+      {spot && onAskSpot && <button type="button" disabled={selectDisabled} onClick={onAskSpot}>Ask about this spot</button>}
       {options.map(option => <button key={option.id} type="button" disabled={disabled}
         onClick={() => onOption(option.id)}>{option.label}</button>)}
     </div>

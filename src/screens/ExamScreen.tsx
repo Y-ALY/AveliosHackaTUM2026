@@ -59,7 +59,9 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return () => window.clearTimeout(timer);
   }, [reaction]);
   const pending = useRef(false);
-  const blocked = busy || voice.patientSpeaking || voice.studentSpeaking || Boolean(voice.waitingForReply);
+  // Choosing a spot or area stays open while the patient speaks; an exam waits until the reply has finished.
+  const selecting = busy || voice.studentSpeaking || Boolean(voice.waitingForReply);
+  const blocked = selecting || voice.patientSpeaking;
   const id = session?.session_id;
   const audio = useExamAudio(active);
 
@@ -122,7 +124,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const contact = (point: PatientModelHit) => ({ asset: session!.case.asset, protocol: asset.protocol, point: point.point, node: point.node });
 
   const askAboutSpot = () => {
-    if (!session || !hit || blocked) return;
+    if (!session || !hit || selecting) return;
     void write<Selection>('selections', contact(hit), spot => {
       setSelection(spot);
       return { selection_id: spot.selection_id };
@@ -130,7 +132,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   };
 
   const hitPatient = (next: PatientModelHit) => {
-    if (!session || blocked) return;
+    if (!session || selecting) return;
     // A double click on the same spot is one contact.
     const now = performance.now();
     const previous = lastContact.current;
@@ -176,7 +178,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           <PatientModel asset={asset} view="body" name={persona.name} pins={pins}
             marker={reference.selection_id && spot?.selection_id === reference.selection_id ? spot.point : undefined}
             expression={patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply.expression)}
-            speaking={voice.patientSpeaking} onHit={session && !blocked ? hitPatient : undefined} />
+            speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined} />
         </div>
         <div className="exam-summary">
           <p className="exam-hint t-label">Select a body area to examine</p>
@@ -186,7 +188,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
         </div>
         <div className="exam-selection">
           <div className="exam-areas" role="group" aria-label="Body areas">
-            {regions.map(item => <button key={item} type="button" disabled={!session || blocked}
+            {regions.map(item => <button key={item} type="button" disabled={!session || selecting}
               aria-expanded={region === item} onClick={event => {
                 trigger.current = event.currentTarget;
                 setHit(null);
@@ -194,7 +196,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
               }}>{item[0].toUpperCase() + item.slice(1)}</button>)}
           </div>
           {region && session && <ExamPopover region={region} spot={hit ? contactTitle(hit.contact) : undefined}
-            movement={movement} disabled={blocked}
+            movement={movement} disabled={blocked} selectDisabled={selecting}
             options={options?.filter(option => option.region === region) ?? []} result={regionalResult}
             onOption={option_id => examine({ action: 'regional', option_id, asset: session.case.asset })}
             onPointExam={isMovement => hit && examine({

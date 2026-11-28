@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { voiceBrowser } from './helpers/voiceBrowser';
+
+test.use(voiceBrowser);
 
 test('Space talks on the visible station and activates focused controls normally', async ({ page }) => {
   // Exercise the UI's PatientVoice contract without a microphone or a hosted session.
