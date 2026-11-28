@@ -197,3 +197,23 @@ test("the same clinic can take a referral and a later follow-up, but not duplica
   assert.equal(addFollowUp(both, "No follow-up needed", "routine", "wrist-fall", sent), both, "no-follow-up conflicts with a booked follow-up");
   assert.equal(addReferral("", "No follow-up needed", "routine", "wrist-fall"), "", "no-follow-up is not a referral");
 });
+
+test("edited management keeps referral identity only for the edited referral", async () => {
+  const { reconcileReferrals } = await import("../src/plan/planExtras.js");
+  const ref = "Referral booked: Fracture clinic, today.";
+  assert.deepEqual(reconcileReferrals(ref, ref + "\nSplint.", [ref]), [ref], "unchanged line stays a referral");
+  assert.deepEqual(reconcileReferrals(ref, "", [ref]), [], "a cleared referral is forgotten");
+  assert.deepEqual(reconcileReferrals("", "Referral booked: Fracture clinic, today.", []), [], "a new identical follow-up is not a referral");
+  assert.deepEqual(reconcileReferrals(ref, "Referral booked: Fracture clinic, routine.", [ref]), ["Referral booked: Fracture clinic, routine."], "a timing edit keeps the referral");
+  const both = `${ref}\nReferral booked: Fracture clinic, within 6 weeks.`;
+  assert.deepEqual(reconcileReferrals(both, "Referral booked: Fracture clinic, routine.\nReferral booked: Fracture clinic, within 6 weeks.", [ref]),
+    ["Referral booked: Fracture clinic, routine."], "the follow-up line is not taken over");
+});
+
+test("plan choices keep every booked timing in plan order and score the service once", () => {
+  const plan = "Referral booked: Physiotherapy, routine.\nReferral booked: Physiotherapy, within 1 week.";
+  const physio = planChoices("ankle-twist", plan).filter(choice => choice.id === "physio");
+  assert.equal(physio.length, 1);
+  assert.deepEqual(physio[0].timings, ["routine", "within 1 week"]);
+  assert.equal(physio[0].timing, "routine");
+});

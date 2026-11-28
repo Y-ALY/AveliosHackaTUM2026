@@ -89,6 +89,25 @@ export function addFollowUp(management, service, timing, caseId, referralLines =
   return lines.includes(line) ? management : appendLine(management, line);
 }
 
+/** Which booking lines are still referrals after Management is edited by hand.
+ *  A kept line stays; a referral whose line was edited follows the new same-service line that appeared in
+ *  that edit; anything else (cleared, or a later identical booking) is no longer a referral. */
+export function reconcileReferrals(previous, next, referralLines) {
+  const split = text => String(text ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+  const before = new Set(split(previous));
+  const after = split(next);
+  const service = line => /^Referral booked: (.+), [^,]+\.$/.exec(line)?.[1];
+  const added = after.filter(line => !before.has(line) && service(line));
+  const result = [];
+  for (const line of referralLines) {
+    if (after.includes(line)) { if (!result.includes(line)) result.push(line); continue; }
+    if (!before.has(line)) continue;
+    const edited = added.find(candidate => service(candidate) === service(line) && !result.includes(candidate));
+    if (edited) result.push(edited);
+  }
+  return result;
+}
+
 export function bookingsIn(management) {
   return appointmentsIn(management).map(({ service, timing }) => bookingLine(service, timing));
 }
@@ -234,11 +253,16 @@ export function planChoices(caseId, planText) {
     if (lines.includes(medicationLine(option.label))) choices.push({ kind: "medication", ...option });
   }
   for (const option of list.referral) {
+    // Every booked timing for this service, in plan order; the service is scored once.
+    const timings = [...new Set(lines.map(line => {
+      const parts = /^Referral booked: (.+), ([^,]+)\.$/.exec(line);
+      return parts && parts[1] === option.label && TIMINGS.includes(parts[2]) ? parts[2] : null;
+    }).filter(Boolean))];
+    const timing = timings[0];
     // Older exported plans recorded the no-follow-up decision as a booking.
-    const timing = TIMINGS.find(t => lines.includes(`Referral booked: ${option.label}, ${t}.`));
     if (option.label === NO_FOLLOW_UP && (timing || lines.includes(noFollowUpDecision))) {
       choices.push({ kind: "referral", ...option });
-    } else if (timing) choices.push({ kind: "referral", timing, ...option });
+    } else if (timing) choices.push({ kind: "referral", timing, timings, ...option });
   }
   const order = { wrong: 0, okay: 1, good: 2 };
   return choices.sort((a, b) => order[a.verdict] - order[b.verdict]);

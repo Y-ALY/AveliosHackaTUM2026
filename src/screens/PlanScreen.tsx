@@ -3,7 +3,7 @@ import type { Session } from '../encounter/api';
 import { personas } from '../personas';
 import { ChartWindow } from '../v9/ChartWindow';
 import type { PatientVoice } from '../voice/types';
-import { TIMINGS, NO_FOLLOW_UP, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
+import { TIMINGS, NO_FOLLOW_UP, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, reconcileReferrals, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 
 /** Referral priority maps onto the existing booking timings. */
 const PRIORITY_TIMING = { Urgent: 'today', Soon: 'within 1 week', Routine: 'routine' } as const;
@@ -72,10 +72,11 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const withBooking = addFollowUp(plan.management, specialty, due, caseId, referralLines);
   const canBook = withBooking !== plan.management;
   const referralDue = referral === 'Emergency department today' ? 'today' : PRIORITY_TIMING[priority];
-  const withReferral = addReferral(plan.management, referral, referralDue, caseId, referralLines.filter(line => plan.management.includes(line)));
+  const withReferral = addReferral(plan.management, referral, referralDue, caseId, referralLines);
   const canRefer = withReferral !== plan.management;
   const updateField = (key: keyof Plan, value: string) => {
     if (key === 'management') {
+      setReferralLines(lines => reconcileReferrals(plan.management, value, lines));
       const now = Date.now();
       setMedicationTimes(previous => new Map(medicationsIn(value).map(line => [line, previous.get(line) ?? now])));
     }

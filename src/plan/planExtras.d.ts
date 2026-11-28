@@ -17,7 +17,7 @@ export declare function planReactions(caseId: string, plan: Partial<Plan>, max?:
 export type Verdict = 'good' | 'okay' | 'wrong';
 export interface PickOption { id: string; label: string; verdict: Verdict | null; reason: string }
 export interface PickList { medication: PickOption[]; referral: PickOption[] }
-export interface PlanChoice extends PickOption { kind: 'medication' | 'referral'; timing?: string; verdict: Verdict }
+export interface PlanChoice extends PickOption { kind: 'medication' | 'referral'; timing?: string; timings?: string[]; verdict: Verdict }
 export declare const PICK_LISTS: Record<string, PickList>;
 export declare function pickList(caseId: string): PickList;
 export declare function medicationLine(label: string): string;
@@ -31,3 +31,4 @@ export declare function planChoices(caseId: string | undefined, planText: string
 export declare function bookingEntries(management: string, caseId?: string): { service: string; timing: string }[];
 export declare function addReferral(management: string, service: string, timing: string, caseId?: string, referralLines?: string[]): string;
 export declare function addFollowUp(management: string, service: string, timing: string, caseId?: string, referralLines?: string[]): string;
+export declare function reconcileReferrals(previous: string, next: string, referralLines: string[]): string[];

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { choosePatient } from './helpers/entry';
 import { expect, test } from '@playwright/test';
 
 const draft = 'Topical NSAID gel, student-entered dose and schedule';
@@ -112,4 +113,41 @@ test('a referral and the follow-up decision stay independent in both orders', as
   await expect(management).toHaveValue(/Referral booked: Fracture clinic, today\.\nReferral booked: Fracture clinic, within 6 weeks\./);
   await expect(page.locator('.plan-appointment')).toContainText('Fracture clinic · within 6 weeks');
   await expect(page.locator('.plan-referrals')).toContainText('Fracture clinic · today');
+});
+
+test('hand edits keep referral identity honest', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Fracture clinic');
+  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
+  await page.getByRole('button', { name: 'Send referral' }).click();
+  await management.fill('Referral booked: Fracture clinic, routine.');
+  await expect(page.locator('.plan-referrals')).toContainText('Fracture clinic · routine');
+  await expect(page.locator('.plan-appointment')).not.toContainText('Fracture clinic');
+
+  await management.fill('');
+  await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
+  await page.getByRole('combobox', { name: 'Interval' }).selectOption('today');
+  await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+  await expect(page.locator('.plan-appointment')).toContainText('Fracture clinic · today');
+  await expect(page.locator('.plan-referrals')).not.toContainText('Fracture clinic');
+});
+
+test('the debrief lists every booked timing for a service in plan order', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await choosePatient(page, 'Lena Ortiz · 24');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.locator('.scene-line')).toBeVisible();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Physiotherapy');
+  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Routine');
+  await page.getByRole('button', { name: 'Send referral' }).click();
+  await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Physiotherapy');
+  await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 1 week');
+  await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Booked: Physiotherapy (routine; within 1 week)');
 });
