@@ -36,6 +36,7 @@ class StartSession(Input):
 
 
 class Utterance(Input):
+    trust_score: Annotated[int, Field(ge=0, le=100, strict=True)] | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     exam_event_id: UUID | None = None
 
@@ -72,6 +73,7 @@ class TurnBase(BaseModel):
 class DialogueTurn(TurnBase):
     kind: Literal["dialogue"] = "dialogue"
     student_text: str
+    facts_revealed: list[str] = Field(default_factory=list)
     exam_event_id: UUID | None = None
 
 
@@ -89,3 +91,7 @@ class SessionView(BaseModel):
     case: CaseSummary
     opening: Reply
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
+
+
+class DebriefView(SessionView):
+    facts: dict[str, str]
