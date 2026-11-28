@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { appendLine } from './planExtras.js';
+import { appendLine, medicationLine, pickList, PRESCRIPTION_PREFIX } from './planExtras.js';
 
 interface Feedback {
   status: 'reviewed';
@@ -15,12 +15,15 @@ const unavailable = 'Prescription review is unavailable. You can still add your 
 export default function PrescriptionReview({ caseId, management, heardMedication, onAdd }: {
   caseId: string; management: string; heardMedication?: string; onAdd: (management: string) => void;
 }) {
+  const options = pickList(caseId).medication;
+  const [medication, setMedication] = useState(options[0].label);
   const [draft, setDraft] = useState('');
   const [feedback, setFeedback] = useState<Feedback | 'pending' | 'unavailable' | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
   const prescription = draft.trim().replace(/\s+/g, ' ');
-  const withPrescription = appendLine(management, `Prescription: ${prescription}`);
+  const withPrescription = appendLine(management, PRESCRIPTION_PREFIX + prescription);
+  const canSign = Boolean(prescription) && withPrescription !== management;
 
   async function review() {
     if (!prescription || request.current) return;
@@ -43,30 +46,42 @@ export default function PrescriptionReview({ caseId, management, heardMedication
     }
   }
 
-  return <div className="plan-prescription">
-    <label htmlFor="prescription-draft">Free-text prescription</label>
-    <p className="t-label" id="prescription-help">Enter one proposed medicine, formulation, dose, route and schedule. Check your draft or add it to Management.</p>
-    <textarea id="prescription-draft" rows={2} maxLength={1000} aria-describedby="prescription-help" value={draft} onChange={e => {
-      request.current?.abort(); request.current = null;
-      setDraft(e.target.value); setFeedback(null);
-    }} />
-    <div className="plan-actions">
-      <button className="secondary" type="button" disabled={!prescription || feedback === 'pending'} onClick={review}>Check prescription</button>
-      <button className="secondary" type="button" disabled={!prescription || withPrescription === management} onClick={() => onAdd(withPrescription)}>Add prescription to plan</button>
+  return <form className="plan-form" aria-labelledby="plan-prescription-title" onSubmit={e => {
+    e.preventDefault();
+    if (canSign) onAdd(withPrescription);
+  }}>
+    <header><h2 id="plan-prescription-title">E-prescription</h2></header>
+    <div className="plan-fields plan-inline-fields">
+      <label>Medication<select id="plan-medication" value={medication} onChange={e => setMedication(e.target.value)}>
+        {options.map(option => <option key={option.id}>{option.label}</option>)}
+      </select></label>
+      <button type="button" className="secondary" onClick={() => onAdd(appendLine(management, medicationLine(medication)))}>Add medication</button>
     </div>
-    <div role="status">
-      {feedback === 'pending' && <p>Checking this draft against the simulated case…</p>}
-      {feedback === 'unavailable' && <p>{unavailable}</p>}
-      {feedback && typeof feedback === 'object' && <div className="plan-review">
-        <h3>Educational prescription review</h3>
-        <dl>
-          <dt>Drug choice</dt><dd>{feedback.drug}</dd>
-          <dt>Dose and schedule</dt><dd>{feedback.dose}</dd>
-          <dt>Prior medication</dt><dd>{heardMedication && <p>Patient’s recorded answer: “{heardMedication}”</p>}{feedback.priorMedication}</dd>
-          <dt>Contraindications and interactions</dt><dd>{feedback.contraindications}</dd>
-        </dl>
-        {feedback.reference && <a href={feedback.reference} target="_blank" rel="noreferrer">NHS adult medicine reference ↗</a>}
-      </div>}
+    <div className="plan-prescription">
+      <label htmlFor="prescription-draft">Free-text prescription</label>
+      <p className="t-label" id="prescription-help">Enter one proposed medicine, formulation, dose, route and schedule. Sign to add this draft to Management.</p>
+      <textarea id="prescription-draft" rows={2} maxLength={1000} aria-describedby="prescription-help" value={draft} onChange={e => {
+        request.current?.abort(); request.current = null;
+        setDraft(e.target.value); setFeedback(null);
+      }} />
+      <div className="plan-actions">
+        <button className="secondary" type="button" disabled={!prescription || feedback === 'pending'} onClick={review}>Check prescription</button>
+        <button type="submit" disabled={!canSign}>Sign prescription</button>
+      </div>
+      <div role="status">
+        {feedback === 'pending' && <p>Checking this draft against the simulated case…</p>}
+        {feedback === 'unavailable' && <p>{unavailable}</p>}
+        {feedback && typeof feedback === 'object' && <div className="plan-review">
+          <h3>Educational prescription review</h3>
+          <dl>
+            <dt>Drug choice</dt><dd>{feedback.drug}</dd>
+            <dt>Dose and schedule</dt><dd>{feedback.dose}</dd>
+            <dt>Prior medication</dt><dd>{heardMedication && <p>Patient’s recorded answer: “{heardMedication}”</p>}{feedback.priorMedication}</dd>
+            <dt>Contraindications and interactions</dt><dd>{feedback.contraindications}</dd>
+          </dl>
+          {feedback.reference && <a href={feedback.reference} target="_blank" rel="noreferrer">NHS adult medicine reference ↗</a>}
+        </div>}
+      </div>
     </div>
-  </div>;
+  </form>;
 }

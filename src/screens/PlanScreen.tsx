@@ -1,15 +1,27 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Session } from '../encounter/api';
 import { personas } from '../personas';
 import { ChartWindow } from '../v9/ChartWindow';
 import type { PatientVoice } from '../voice/types';
-import { TIMINGS, NO_FOLLOW_UP, addBooking, appendLine, appointmentsIn, medicationLine, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
+import { TIMINGS, NO_FOLLOW_UP, addBooking, appendLine, appointmentsIn, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 import PrescriptionReview from '../plan/PrescriptionReview';
 import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
 
 export interface Plan { summary: string; differential: string; investigations: string; management: string }
 export const emptyPlan: Plan = { summary: '', differential: '', investigations: '', management: '' };
+
+const chartClock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+function ChartEntry({ type, time, children }: { type: 'Exam' | 'Medication'; time?: number; children: ReactNode }) {
+  return <article className="plan-row plan-record">
+    <span className={`plan-type plan-type-${type.toLowerCase()}`}>{type}</span>
+    <div><div className="t-label">{time === undefined ? 'Today' :
+      <time dateTime={new Date(time).toISOString()}>Today, {chartClock.format(time)}</time>}</div>
+      {children}
+    </div>
+  </article>;
+}
 
 export interface PlanScreenProps {
   session?: Session | null;
@@ -32,10 +44,11 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const [code, setCode] = useState('');
   const [certainty, setCertainty] = useState('Suspected');
   const [side, setSide] = useState('Not applicable');
-  const [medication, setMedication] = useState(options.medication[0].label);
   const [specialty, setSpecialty] = useState(options.referral[0].label);
   const [timing, setTiming] = useState(TIMINGS[1]);
+  const [medicationTimes, setMedicationTimes] = useState(() => new Map<string, number>());
   const medications = medicationsIn(plan.management);
+  const exams = examChartRows(session?.history ?? [], voice?.log ?? []);
   const noFollowUp = specialty === NO_FOLLOW_UP;
   const hasNoFollowUp = planChoices(caseId, plan.management).some(choice => choice.id === 'no-follow-up');
   const bookings = appointmentsIn(plan.management, caseId);
@@ -44,10 +57,13 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const due = specialty === 'Emergency department today' ? 'today' : timing;
   const withBooking = addBooking(plan.management, specialty, due, caseId);
   const canBook = withBooking !== plan.management;
-  const book = () => {
-    if (canBook) onChange({ ...plan, management: withBooking });
+  const updateField = (key: keyof Plan, value: string) => {
+    if (key === 'management') {
+      const now = Date.now();
+      setMedicationTimes(previous => new Map(medicationsIn(value).map(line => [line, previous.get(line) ?? now])));
+    }
+    onChange({ ...plan, [key]: value });
   };
-  const prescribe = () => onChange({ ...plan, management: appendLine(plan.management, medicationLine(medication)) });
 
   return <div className="plan-screen">
     <ChartWindow title="Patient chart" header={[
@@ -57,13 +73,19 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
       { label: 'Visit', value: 'Acute, today' },
     ]}>
       <nav className="plan-shortcuts" aria-label="Patient chart sections">
-        <a href="#plan-summary">Chart entries</a><a href="#plan-code">Diagnosis</a>
+        <a href="#plan-entries-title">Chart entries</a><a href="#plan-code">Diagnosis</a>
         <a href="#plan-medication">E-prescription</a><a href="#plan-referral">Referral</a>
         <a href="#plan-appointment">Appointment</a>
       </nav>
       <div className="plan-columns">
         <section className="plan-entries" aria-labelledby="plan-entries-title">
-          <h2 id="plan-entries-title">Chart entries</h2>
+          <h2 id="plan-entries-title" tabIndex={-1}>Chart entries</h2>
+          {exams.map(exam => <ChartEntry key={exam.sequence} type="Exam" time={exam.time}>
+            {exam.description}{exam.site && <div className="t-label">{exam.site}</div>}
+          </ChartEntry>)}
+          {medications.map((line, i) => <ChartEntry key={`${line}-${i}`} type="Medication" time={medicationTimes.get(line)}>
+            {line.slice(line.indexOf(': ') + 2)}
+          </ChartEntry>)}
           {([
             ['summary', 'History', 'Clinical summary'],
             ['differential', 'Diagnosis', 'Working diagnosis & alternatives'],
@@ -72,7 +94,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
           ] as const).map(([key, badge, label]) => <div className="plan-row" key={key}>
             <span className={`plan-type plan-type-${key}`}>{badge}</span>
             <div><label htmlFor={`plan-${key}`}>{label}</label>
-              <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => onChange({ ...plan, [key]: e.target.value })} />
+              <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => updateField(key, e.target.value)} />
             </div>
           </div>)}
         </section>
@@ -92,19 +114,10 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
               </select></label>
             </div>
           </form>
-          <form className="plan-form" aria-labelledby="plan-prescription-title" onSubmit={e => { e.preventDefault(); prescribe(); }}>
-            <header><h2 id="plan-prescription-title">E-prescription</h2><button type="submit">Sign prescription</button></header>
-            <div className="plan-fields plan-inline-fields">
-              <label>Medication<select id="plan-medication" value={medication} onChange={e => setMedication(e.target.value)}>
-                {options.medication.map(o => <option key={o.id}>{o.label}</option>)}
-              </select></label>
-            </div>
-            {medications.length > 0 && <ul className="plan-bookings">{medications.map((m, i) => <li key={`${m}-${i}`}>{m.replace('Medication: ', '')}</li>)}</ul>}
-            <PrescriptionReview caseId={caseId} management={plan.management}
-              heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
-              onAdd={management => onChange({ ...plan, management })} />
-          </form>
-          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); book(); }}>
+          <PrescriptionReview caseId={caseId} management={plan.management}
+            heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
+            onAdd={management => updateField('management', management)} />
+          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); if (canBook) updateField('management', withBooking); }}>
             <header id="plan-appointment" tabIndex={-1}><h2 id="plan-referral-title">Referral and follow-up</h2>
               <button type="submit" disabled={!canBook}>{noFollowUp ? 'Record decision' : 'Book appointment'}</button>
             </header>
