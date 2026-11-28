@@ -1,0 +1,25 @@
+{
+  "case": {"id": "wrist-fall", "version": 1},
+  "asset": {"id": "adult-exam", "version": 1},
+  "mentor_review": "Confirm the dorsoradial wrist landmarks and movement target on this proxy or recalibrate the next asset version.",
+  "regions": [
+    {
+      "finding_id": "right-snuffbox-press",
+      "node": "RightHand",
+      "center": [-0.313901, 0.893578, -0.015991],
+      "radius_m": 0.014
+    },
+    {
+      "finding_id": "left-radial-wrist-press",
+      "node": "LeftHand",
+      "center": [0.315240, 0.893694, -0.016414],
+      "radius_m": 0.014
+    },
+    {
+      "finding_id": "right-wrist-extension",
+      "node": "RightForearm",
+      "center": [-0.320277, 0.930806, 0.020410],
+      "radius_m": 0.072
+    }
+  ]
+}
