@@ -90,9 +90,15 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
   await expect(comm).toContainText('paraesthesia');
   await expect(comm).toContainText('Lines to rephrase');
   await expect(page.locator('.debrief-ask').first()).toContainText('Try asking:');
+  const diagnosis = page.getByText('No diagnosis submitted.', { exact: true });
+  await expect(diagnosis).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save as PDF' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide review' }).click();
+  await expect(diagnosis).toBeHidden();
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.topbar')).toBeHidden();
+  await expect(diagnosis).toBeVisible();
+  await expect(comm).toBeVisible();
   await expect(page.locator('.debrief-print-meta')).toBeVisible();
   await page.pdf({ path: 'test-results/debrief.pdf', format: 'A4', printBackground: true });
 });

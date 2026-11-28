@@ -112,6 +112,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
       </div>
     </div>
 
+    {(!preview || showingFixture) && <DiagnosisLead caseDiagnosis={caseDiagnosis} submitted={source.diagnosis} open={reviewOpen} onToggle={() => setReviewOpen(open => !open)} unavailable={diagnosisWhy} />}
     {!preview && <div className="debrief-stats"><p>{completedPlanSections ?? 0}/4 plan sections completed</p></div>}
     {preview && <div className="debrief-banner" role="note"><strong>SAMPLE DATA</strong>{fixtureError ? 'The sample session could not be loaded.' : fixture
       ? <span>{fixture.provenance} None of this is your consultation.</span> : <span>Loading sample session…</span>}</div>}
@@ -128,7 +129,6 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
       : keys && !caseKey ? <Empty title={`No debrief key for persona “${source.personaId || 'none'}”.`}>
         Facts, exams and a rubric exist for wrist-fall, ankle-twist and shoulder-overhead. Use “Preview sample session” to see a complete debrief.</Empty>
       : <>
-        <DiagnosisLead caseDiagnosis={caseDiagnosis} submitted={source.diagnosis} open={reviewOpen} onToggle={() => setReviewOpen(open => !open)} unavailable={diagnosisWhy} />
         <div id="debrief-review" hidden={!reviewOpen}>
           <div className="debrief-summary">
             <Stat label="Expected facts heard" value={analysis.facts ? `${analysis.facts.expected.heard}/${analysis.facts.expected.total}` : '—'} hint={analysis.facts ? `${analysis.facts.missed.length} missed` : 'no fact list'} />

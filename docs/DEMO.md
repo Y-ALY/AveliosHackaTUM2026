@@ -2,6 +2,8 @@
 
 Have Nora’s wrist case and the debrief sample ready. The two exchanges below are verbatim from archived text interviews. The presenter enters the example notes. The archive recorded the dialogue but did not collect student notes.
 
+For offline playback, use the [two-minute narrated backup video](nora-demo.mp4). It includes the archived exchanges, the example notes and the integrated debrief screen. The audio is synthesized narration.
+
 | Time | Show | Presenter cue |
 | --- | --- | --- |
 | 0:00–0:15 | Open Nora’s interview. | “Nora fell yesterday and her right wrist still hurts. Both students see the same opening. Watch what each one can write down about work.” |

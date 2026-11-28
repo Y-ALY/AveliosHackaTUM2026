@@ -85,7 +85,7 @@ export function analyzeCommunication(lines) {
   const tips = [];
   if (questions >= 3 && openRatio < 0.3) tips.push("Start topics with open questions (\"What happened?\", \"Tell me about the pain\") before narrowing down with yes/no questions.");
   if (jargon.size) tips.push(`Explain or replace medical terms: ${[...jargon.keys()].slice(0, 4).join(", ")}.`);
-  if (judgingCount) tips.push("Review the quoted wording for possible blame or pressure.");
+  if (judgingCount) tips.push("Check whether the quoted wording could sound blaming or rushed.");
   if (stackedCount) tips.push("Ask one question at a time. Stacked questions usually get only the last one answered.");
   if (!tips.length) tips.push("Good balance. Keep inviting the patient to tell their story in their own words.");
   return {
