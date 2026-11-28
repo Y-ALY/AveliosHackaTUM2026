@@ -5,6 +5,7 @@ import type { ConnectionStatus, InputMode, LogEvent, PatientVoice, TranscriptLin
 import { heardFacts, type AudioDelivery } from './patientPlayback.js';
 import { TranscriptionTurns } from './transcription';
 import { createQuestionRecorder } from './questionRecorder';
+import { revealedChars } from './visibleText';
 
 const calls = 'https://api.openai.com/v1/realtime/calls';
 const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
@@ -23,6 +24,8 @@ async function post<T>(path: string, body: unknown, signal: AbortSignal, timeout
 
 type Snapshot = { context: EncounterContext; settling?: Promise<EncounterContext | undefined>; interrupted: boolean; generation: number; ended?: number; previousSequence?: number; origin: "voice" | "typed" };
 type Playback = { audio: HTMLAudioElement; url: string; lineId: string; exchangeId: string; started: boolean; sequence?: number;
+  /** Advances the line's visible text with the audio; a fallback timer shows it all if audio never starts. */
+  reveal?: ReturnType<typeof setInterval>; revealFallback?: ReturnType<typeof setTimeout>;
   /** Reports once whether the whole line played. */
   done?: (played: boolean) => void };
 type Mic = {
@@ -58,6 +61,8 @@ const freshRuntime = (): Runtime => ({
 });
 
 function releasePlayback(playback: Playback) {
+  clearInterval(playback.reveal);
+  clearTimeout(playback.revealFallback);
   playback.audio.onplaying = playback.audio.onended = playback.audio.onerror = null;
   playback.audio.pause();
   playback.audio.removeAttribute('src');
@@ -103,7 +108,13 @@ export function useRealtimePatient(): PatientVoice {
   const isCurrent = (state: Runtime) => runtime.current === state && !state.abort.signal.aborted;
   const appendLog = (event: LogEvent) => setLog(items => [...items, event]);
   const mark = useCallback((id: string, delivery: TranscriptLine['delivery']) => {
-    setTranscript(items => items.map(line => line.id === id ? { ...line, delivery } : line));
+    // Once a line is no longer waiting on or playing audio, show all of it.
+    setTranscript(items => items.map(line => line.id === id
+      ? { ...line, delivery, revealed: delivery === 'pending' ? line.revealed : undefined } : line));
+  }, []);
+
+  const reveal = useCallback((id: string, revealed: number | undefined) => {
+    setTranscript(items => items.map(line => line.id === id && line.revealed !== revealed ? { ...line, revealed } : line));
   }, []);
 
   const updateDelivery = useCallback((exchangeId: string, delivery: AudioDelivery) => {
@@ -147,8 +158,25 @@ export function useRealtimePatient(): PatientVoice {
       setPatientSpeaking(false);
       setAudioError('Patient audio could not play. Read the transcript or retry audio.');
     };
+    // If audio never starts (slow speech generation, blocked autoplay), do not hide the reply for long.
+    playing.revealFallback = setTimeout(() => { if (active() && !playing.started) reveal(lineId, undefined); }, 8000);
     audio.onplaying = () => {
       if (!active()) return;
+      clearTimeout(playing.revealFallback);
+      clearInterval(playing.reveal);
+      // Without a known length there is nothing to pace against: show the line as the voice starts.
+      if (!(Number.isFinite(audio.duration) && audio.duration > 0)) reveal(lineId, undefined);
+      else playing.reveal = setInterval(() => {
+        if (!active()) return clearInterval(playing.reveal);
+        const { duration, currentTime } = audio;
+        if (Number.isFinite(duration) && duration > 0) {
+          setTranscript(items => items.map(line => {
+            if (line.id !== lineId || line.revealed === undefined) return line;
+            const revealed = Math.max(line.revealed, revealedChars(line.text, currentTime / duration));
+            return revealed === line.revealed ? line : { ...line, revealed };
+          }));
+        }
+      }, 80);
       if (!playing.started && ended !== undefined && sequence !== undefined) {
         setLatencies(items => [...items, { turn: sequence, ms: Math.round(performance.now() - ended), inputOrigin: origin }]);
       }
@@ -176,8 +204,9 @@ export function useRealtimePatient(): PatientVoice {
     const t = Date.now();
     const exchangeId = event.exchangeId ?? id;
     const interrupted = snapshot && snapshot.generation !== state.channelGeneration;
+    // Text appears with the voice: hidden until playback starts, then revealed in step with it.
     setTranscript(items => [...items, { id, speaker: 'patient', text, t, final: true,
-      delivery: interrupted ? 'interrupted' : 'pending' }]);
+      delivery: interrupted ? 'interrupted' : 'pending', revealed: interrupted ? undefined : 0 }]);
     appendLog({ speaker: 'patient', text, t, turn: event.caseSequence ?? 0, ...event, exchangeId,
       delivery: 'unconfirmed', factsRevealed: [] });
     if (!interrupted) play(state, url, id, exchangeId, event.caseSequence, snapshot?.ended, snapshot?.origin, done);
