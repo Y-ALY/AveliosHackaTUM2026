@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Persona } from '../personas';
+import type { InputMode } from '../voice/types';
 import { SceneDrawer, SceneShell } from '../v9/SceneShell';
 import './entry.css';
 
@@ -8,15 +9,16 @@ interface EntryScreenProps {
   personas: readonly Persona[];
   onPersona(persona: Persona): void;
   engine: 'local' | 'live' | 'mock';
+  inputMode: InputMode;
   busy: boolean;
   error?: string;
   onBegin(): void;
   settings: ReactNode;
   /** Link for another engine that keeps the current URL settings and selected patient. */
-  engineHref(engine: 'local' | 'live'): string;
+  engineHref(engine: 'local' | 'live', input?: InputMode): string;
 }
 
-export default function EntryScreen({ persona, personas, onPersona, engine, busy, error, onBegin, settings, engineHref }: EntryScreenProps) {
+export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, error, onBegin, settings, engineHref }: EntryScreenProps) {
   const [drawer, setDrawer] = useState<'Patients' | 'Settings' | null>(null);
   const active = drawer ?? 'Settings';
   const patients = <fieldset role="radiogroup" aria-labelledby="patient-list-title" className="entry-patients" disabled={busy}>
@@ -43,10 +45,11 @@ export default function EntryScreen({ persona, personas, onPersona, engine, busy
         {error && <p className="entry-error" role="alert">{error}</p>}
         <div className="entry-actions">
           <nav className="entry-modes" aria-label="Consultation mode">
-            <a href={engineHref('live')} aria-current={engine === 'live' ? 'page' : undefined}>
+            <a href={engineHref('live', 'voice')} aria-current={engine === 'live' && inputMode === 'voice' ? 'page' : undefined}>
               <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" /></svg>Voice
             </a>
-            <a href={engineHref('local')} aria-current={engine === 'local' ? 'page' : undefined}>
+            <a href={engine === 'live' ? engineHref('live', 'text') : engineHref('local')}
+              aria-current={engine === 'local' || (engine === 'live' && inputMode === 'text') ? 'page' : undefined}>
               <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h1m3 0h1m3 0h1m3 0h1M7 14h10" /></svg>Text
             </a>
           </nav>
@@ -54,7 +57,8 @@ export default function EntryScreen({ persona, personas, onPersona, engine, busy
             {busy ? 'Connecting…' : error ? 'Retry' : 'Begin consultation'}
           </button>
         </div>
-        {engine === 'live' && <span className="t-label">Voice: your browser will ask for microphone access when you begin. You can switch to text any time.</span>}
+        {engine === 'live' && <span className="t-label">{inputMode === 'text' ? 'Type your questions. The patient replies aloud.'
+          : 'Voice: your browser will ask for microphone access when you begin. You can switch to text any time.'}</span>}
       </section>
       <button type="button" className="entry-choose" aria-haspopup="dialog" disabled={busy} onClick={() => setDrawer('Patients')}>
         Choose another patient <span aria-hidden="true">→</span>

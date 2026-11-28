@@ -47,7 +47,7 @@ QUESTION_PREFACE = re.compile(
 )
 OVERVIEW = re.compile(
     r"^(?:what (?:brings you (?:in|here)|is(?: the)? (?:problem|matter)|"
-    r"can i do for you|(?:is|are) your symptoms)|what's (?:wrong|going on|the matter|the problem)|"
+    r"can i do for you|(?:is|are) your symptoms|is your issue)|what's (?:wrong|going on|the matter|the problem|your issue)|"
     r"(?:can|could) you tell me (?:(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
     r"tell me (?:(?:your|the) (?:story|whole story)|(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
     r"why are you (?:here|here today)|how are you feeling|what's up|(?:chief|main) complaint|"

@@ -54,6 +54,13 @@ for (const width of [1100, 1300, 1700]) {
 
       await phase(page, 'Plan');
       await expectClean(page, 'Plan');
+      await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+      const transcript = page.getByRole('dialog', { name: 'Transcript' });
+      await expect(transcript).toBeVisible();
+      await expect.poll(() => page.locator('.plan-screen').evaluate(plan =>
+        plan.getBoundingClientRect().right <= document.querySelector('.scene-drawer[open]')!.getBoundingClientRect().left + 1,
+      )).toBe(true);
+      await expectClean(page, 'Plan with Transcript open');
 
       await phase(page, 'Debrief');
       await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();

@@ -6,7 +6,9 @@ import { voiceBrowser } from './helpers/voiceBrowser';
 test.use(voiceBrowser);
 
 test('mocked WebRTC reaches the real voice bridge, case session and speech route', async ({ page }) => {
-  test.skip(process.env.TEST_VOICE_PROVIDER === 'gemini', 'Requires the OpenAI provider');
+  test.skip(['gemini', 'local'].includes(process.env.TEST_VOICE_PROVIDER ?? ''), 'Requires the OpenAI provider');
+  // A separately configured direct case proxy can point to a different in-memory store.
+  await page.route(/\/api\/v1\/sessions\//, route => route.fulfill({ status: 404, json: { detail: 'Session not found' } }));
   await page.addInitScript(() => {
     const state = {
       denied: true,
@@ -154,6 +156,7 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   expect(requests).toHaveLength(3);
 
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));

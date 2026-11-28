@@ -19,7 +19,11 @@ console.log(`Case service — ${status(caseService)}${Array.isArray(caseService.
 console.log(`Voice bridge — ${status(bridge)}`);
 const configured = bridge.value?.liveVoiceConfigured === true;
 console.log(`Voice provider — ${bridge.status !== 'fulfilled' ? 'bridge unreachable' : bridge.value?.voiceProvider || 'unconfigured'}`);
+if (bridge.value?.localVoice && (bridge.value.voiceProvider === 'local' || process.env.VOICE_PROVIDER === 'local')) {
+  console.log(`Kokoro — ${bridge.value.localVoice.kokoro ? 'ready' : 'run npm run setup:voice'}`);
+  console.log(`Whisper.cpp — ${bridge.value.localVoice.whisper ? 'ready' : 'install whisper-cli and run npm run setup:voice'}`);
+}
 const expected = { live: 'Live voice', local: 'Case text', mock: 'Scripted preview' }[process.env.VITE_PATIENT_VOICE];
 console.log(`Default mode — ${expected || (configured ? 'Live voice' : 'Case text')}`);
-if (configured) console.log('Verify provider access, microphone capture and audio playback in the browser.');
+if (configured) console.log('Verify microphone capture and audio playback in the browser.');
 if ([frontend, caseService, bridge].some(item => item.status === 'rejected')) process.exitCode = 1;

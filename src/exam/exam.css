@@ -36,7 +36,7 @@
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: start;
   gap: 8px;
-  width: min(42vw, 600px);
+  width: min(72%, 42vw, 600px);
   margin-top: 8px;
   pointer-events: none;
 }
@@ -74,9 +74,6 @@
   font-size: var(--t-label); font-weight: 600;
 }
 .patient-model:has(.patient-model-message) .patient-finding-pins { visibility: hidden; }
-@media (min-width: 1100px) {
-  .scene-shell:has(.scene-drawer[open]) .exam-stage { margin-right: var(--drawer-width); }
-}
 @media (max-width: 760px) {
   .exam-summary { gap: 6px; }
   .exam-vitals { gap: 4px; }

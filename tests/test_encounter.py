@@ -510,7 +510,7 @@ def regional_exam(client, session, option_id):
 def test_menu_only_exposes_choices_and_every_choice_records_an_exam(client, case_id):
     session = start(client, case_id)
     url = path(session)
-    case = json.loads((CASE_DATA / case_id / "v1.json").read_text())
+    case = json.loads((CASE_DATA / case_id / "v1.json").read_text(encoding="utf-8"))
     menu = client.get(url + "/exam-options").json()
     assert set(menu) == {"options"}
     options = menu["options"]
@@ -555,7 +555,7 @@ def test_accessible_exam_matches_calibrated_hit_and_recall(client, assets, case_
     hit = touch(client, session, assets[session["case"]["asset"]["id"]], target, maneuver)
     selected = regional_exam(client, session, option)
     assert selected["sequence"] == hit["sequence"] + 1 and selected["event_id"] != hit["event_id"]
-    case = json.loads((CASE_DATA / case_id / "v1.json").read_text())
+    case = json.loads((CASE_DATA / case_id / "v1.json").read_text(encoding="utf-8"))
     authored = next(item for item in case["findings"] if item["option_id"] == option)
     assert selected["finding"] == authored["finding"]
     for field in ("region", "action", "side", "maneuver", "finding", "reply"):

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
-import type { LogEvent, Phase, TranscriptLine } from './voice/types';
+import type { InputMode, LogEvent, Phase, TranscriptLine } from './voice/types';
 import EntryScreen from './screens/EntryScreen';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
@@ -40,7 +40,7 @@ export default function App() {
         const health = await response.json();
         if (controller.signal.aborted) return;
         setEngine(health.liveVoiceConfigured ? 'live' : 'local');
-        if (!health.liveVoiceConfigured) setNotice('Live voice needs a Gemini or OpenAI API key on the server.');
+        if (!health.liveVoiceConfigured) setNotice('Run npm run setup:voice to set up local voice.');
       })
       .catch(() => {
         if (controller.signal.aborted) return;
@@ -94,10 +94,10 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     // Only the latest request may update the session, so a slow earlier response cannot roll it back.
     const ordinal = ++refreshOrdinal.current;
     const current = () => currentSessionId.current === id && ordinal === refreshOrdinal.current;
-    void caseRequest<Session>(sessionPath(id)).then(result => {
+    void caseRequest<Session>(sessionPath(id, selectedEngine === 'live')).then(result => {
       if (current()) { setSession(result); setSessionError(''); }
     }).catch(e => { if (current()) setSessionError(e.message); });
-  }, [encounterId]);
+  }, [encounterId, selectedEngine]);
   useEffect(() => { refreshSession(); }, [phase, voice.log.length, refreshSession]);
   const [notes, setNotes] = useState(readSavedNotes);
   // Persist every notes change (including quick quotes added while the drawer is closed).
@@ -123,10 +123,12 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     onNotesChange(`${notes}${notes ? '\n\n' : ''}${item.speaker === 'patient' ? 'Patient' : 'Student'}: “${item.text}”`);
     setQuoted(item.id);
   };
-  const engineHref = (engine: string) => {
+  const engineHref = (engine: string, input?: InputMode) => {
     const params = new URLSearchParams(location.search);
     params.set('engine', engine);
     params.set('patient', persona.id);
+    if (input) params.set('input', input);
+    else params.delete('input');
     return `?${params}`;
   };
   const showEntry = !sampleReview && voice.status !== 'live' && (startedAt === null || newConsultation);
@@ -210,7 +212,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
 
   if (showEntry) return <EntryScreen persona={persona} personas={personas} onPersona={setPersona}
-    engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
+    engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} inputMode={voice.mode} engineHref={engineHref} settings={settings}
     busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)} onBegin={onStart} />;
 
   return <div ref={scene}>
@@ -229,7 +231,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
           </div>
           <div hidden={phase !== 'exam'}>
             <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? ''}`}
-              session={examSession} voice={voice} persona={persona}
+              session={examSession} voice={voice} persona={persona} live={selectedEngine === 'live'}
               asset={asset} active={phase === 'exam'} mock={useMock} notes={notes}
               onNotesChange={value => { onNotesChange(value); setDrawer('Notes'); }} onRefresh={refreshSession} reference={reference} onReference={onReference}
               findingsOpen={drawer === 'Exam findings'} onFindingsOpenChange={open => setDrawer(open ? 'Exam findings' : null)}>

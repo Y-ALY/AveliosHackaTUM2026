@@ -38,6 +38,7 @@
 }
 .scene-card {
   position: relative;
+  container-type: inline-size;
   padding: clamp(20px, 2.2vw, 34px) clamp(16px, 2.7vw, 42px);
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -100,9 +101,12 @@
 .talk-scene .mic-status { min-width: 0; margin: 0 auto 0 0; }
 .talk-scene .mic-status strong { font-size: var(--t-body); }
 .talk-scene .text-composer { flex: 1 0 100%; }
-.talk-scene .text-entry input { font-size: var(--t-body); }
-.talk-scene .ptt-row { flex-wrap: wrap; }
+.talk-scene .text-entry { flex-wrap: wrap; }
+.talk-scene .text-entry input { flex-basis: 9rem; font-size: var(--t-body); }
+.talk-scene .ptt-row { flex: 1 0 100%; flex-wrap: wrap; gap: 8px 12px; }
+.talk-scene .ptt-button { min-width: min(190px, 100%); max-width: 100%; }
 .talk-scene .controls-hint { flex: 1 0 100%; margin: 0; }
+.talk-scene .ptt-row .controls-hint { flex: 1 1 12rem; }
 .talk-scene :is(button, textarea, input, select, .ptt-toggle) { font-size: var(--t-body); }
 .talk-scene .scene-line .current-utterance { font-size: var(--t-dialog); }
 .talk-scene :is(.mic-status small, .controls-hint, .composer-hint, .scene-quote-status) {
@@ -112,15 +116,13 @@
 .scene-drawer :is(.notes-panel, .dialogue-panel):not(:fullscreen) { background: transparent; border: 0; box-shadow: none; }
 .scene-drawer .notes-panel:not(:fullscreen) { --rule: var(--line); }
 .scene-drawer .notes-panel:not(:fullscreen) .panel-heading { padding: 10px 6px 16px; }
-.scene-drawer .notes-panel:not(:fullscreen) textarea { width: calc(100% - 12px); margin-inline: 6px; background-color: transparent; }
+.scene-drawer .notes-panel:not(:fullscreen) textarea { min-height: 0; width: calc(100% - 12px); margin-inline: 6px; background-color: transparent; }
 .scene-drawer .notes-panel:not(:fullscreen) .panel-footer { padding: 12px 6px 0; }
-@media (min-width: 1100px) {
-  .scene-shell[data-phase="interview"]:has(.scene-drawer[open]) .scene-tools > button { display: none; }
-  .scene-shell:has(.scene-drawer[open]) .portrait-stage > .patient-model { margin-left: 6%; }
+@container (max-width: 620px) {
+  .scene-turn { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 @media (max-width: 760px) {
   .talk-scene .portrait-stage > .patient-model { width: 86%; margin-left: 4%; }
-  .scene-turn { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .scene-card { padding: 16px; }
   .scene-nametag { gap: 7px; }
   .scene-nametag span { line-height: 1.1; }

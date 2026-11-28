@@ -10,6 +10,8 @@ const calls = 'https://api.openai.com/v1/realtime/calls';
 const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
 const speechPath = (session: Session, sequence: number) => `${voicePath(session.session_id)}/speech/${session.revision}/${sequence}`;
 const detached = 'Microphone transcription disconnected. Retry the microphone or keep using the keyboard.';
+type VoiceProvider = 'openai' | 'gemini' | 'local';
+const usesRecordedQuestions = (provider?: VoiceProvider) => provider === 'gemini' || provider === 'local';
 
 async function post<T>(path: string, body: unknown, signal: AbortSignal, timeout = 15000, contentType = 'application/json'): Promise<T> {
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': contentType },
@@ -22,9 +24,13 @@ async function post<T>(path: string, body: unknown, signal: AbortSignal, timeout
 }
 
 type Snapshot = { context: EncounterContext; settling?: Promise<EncounterContext | undefined>; interrupted: boolean; generation: number; ended?: number; previousSequence?: number; origin: "voice" | "typed" };
-type Playback = { audio: HTMLAudioElement; url: string; lineId: string; exchangeId: string; started: boolean; sequence?: number;
+type SpokenLine = {
+  text: string; url: string; lineId: string; exchangeId: string;
+  sequence?: number; questionEnded?: number; origin?: TurnLatency['inputOrigin'];
+};
+type Playback = { line: SpokenLine; started: boolean; cancel: () => void;
   /** Reports once whether the whole line played. */
-  done?: (played: boolean) => void };
+  done: (played: boolean) => void };
 type Mic = {
   stream?: MediaStream;
   peer?: RTCPeerConnection;
@@ -40,7 +46,7 @@ type Mic = {
 };
 type Runtime = {
   abort: AbortController;
-  session?: Session & { voice_provider?: 'openai' | 'gemini' };
+  session?: Session & { voice_provider?: VoiceProvider };
   context: EncounterContext;
   settling?: Promise<EncounterContext | undefined>;
   channelGeneration: number;
@@ -51,18 +57,11 @@ type Runtime = {
   playback?: Promise<boolean>;
   mic?: Mic;
   playing?: Playback;
-  retry?: Playback;
+  retry?: SpokenLine;
 };
 const freshRuntime = (): Runtime => ({
   abort: new AbortController(), context: {}, channelGeneration: 0, pending: 0, queue: Promise.resolve(),
 });
-
-function releasePlayback(playback: Playback) {
-  playback.audio.onplaying = playback.audio.onended = playback.audio.onerror = null;
-  playback.audio.pause();
-  playback.audio.removeAttribute('src');
-  playback.audio.load();
-}
 
 function closeMic(mic?: Mic) {
   if (!mic) return;
@@ -82,7 +81,7 @@ function send(mic: Mic, event: object) {
 
 export function useRealtimePatient(): PatientVoice {
   const [status, setStatus] = useState<ConnectionStatus>('idle');
-  const [mode, setModeState] = useState<InputMode>('voice');
+  const [mode, setModeState] = useState<InputMode>(() => new URLSearchParams(location.search).get('input') === 'text' ? 'text' : 'voice');
   const [error, setError] = useState<string>();
   const [microphoneError, setMicrophoneError] = useState<string>();
   const [microphoneReady, setMicrophoneReady] = useState(false);
@@ -97,7 +96,7 @@ export function useRealtimePatient(): PatientVoice {
   const [pushToTalk, setPushToTalkState] = useState(false);
   const [requiresPushToTalk, setRequiresPushToTalk] = useState(false);
   // forcedText: the microphone failed, so Text is a fallback rather than the student's choice.
-  const preferences = useRef({ mode: 'voice' as InputMode, pushToTalk: false, forcedText: false });
+  const preferences = useRef({ mode, pushToTalk: false, forcedText: false });
   const runtime = useRef<Runtime>(freshRuntime());
 
   const isCurrent = (state: Runtime) => runtime.current === state && !state.abort.signal.aborted;
@@ -116,59 +115,88 @@ export function useRealtimePatient(): PatientVoice {
     const current = state.playing;
     if (!current) return false;
     state.playing = undefined;
-    releasePlayback(current);
-    current.done?.(false);
-    mark(current.lineId, 'interrupted');
-    updateDelivery(current.exchangeId, current.started ? 'cut_off' : 'unconfirmed');
+    current.cancel();
+    current.done(false);
+    mark(current.line.lineId, 'interrupted');
+    updateDelivery(current.line.exchangeId, current.started ? 'cut_off' : 'unconfirmed');
     setPatientSpeaking(false);
     return current.started;
   }, [mark, updateDelivery]);
 
-  const play = (state: Runtime, url: string, lineId: string, exchangeId: string, sequence?: number, ended?: number, origin?: TurnLatency['inputOrigin'], done?: Playback['done']) => {
+  const play = (state: Runtime, line: SpokenLine, done?: Playback['done']) => {
     stopPlayback(state);
     state.retry = undefined;
     setAudioError(undefined);
-    const audio = new Audio();
-    const playing: Playback = { audio, url, lineId, exchangeId, sequence, started: false };
+    const { text, url, lineId, exchangeId, sequence, questionEnded, origin } = line;
+    let settlePlayback!: Playback['done'];
     state.playback = new Promise<boolean>(settle => {
-      playing.done = played => { done?.(played); settle(played); };
+      settlePlayback = settle;
     });
+    const playing: Playback = {
+      line, started: false, cancel: () => {},
+      done: played => { settlePlayback(played); done?.(played); },
+    };
     state.playing = playing;
     mark(lineId, 'pending');
     const active = () => isCurrent(state) && state.playing === playing;
-    const failed = () => {
+    const finish = (complete: boolean) => {
       if (!active()) return;
       state.playing = undefined;
-      state.retry = { ...playing, done: undefined };
-      releasePlayback(playing);
-      playing.done?.(false);
-      mark(lineId, playing.started ? 'interrupted' : 'text-only');
-      updateDelivery(exchangeId, playing.started ? 'cut_off' : 'unconfirmed');
+      playing.cancel();
+      mark(lineId, complete ? 'spoken' : playing.started ? 'interrupted' : 'text-only');
+      updateDelivery(exchangeId, complete ? 'played' : playing.started ? 'cut_off' : 'unconfirmed');
+      if (complete && sequence !== undefined) state.lastHeardSequence = sequence;
+      playing.done(complete);
       setPatientSpeaking(false);
-      setAudioError('Patient audio could not play. Read the transcript or retry audio.');
+      if (!complete) {
+        state.retry = line;
+        setAudioError('Patient audio could not play. Retry audio to hear the last reply.');
+      }
     };
-    audio.onplaying = () => {
+    const started = () => {
       if (!active()) return;
-      if (!playing.started && ended !== undefined && sequence !== undefined) {
-        setLatencies(items => [...items, { turn: sequence, ms: Math.round(performance.now() - ended), inputOrigin: origin }]);
+      if (!playing.started && questionEnded !== undefined && sequence !== undefined) {
+        setLatencies(items => [...items, { turn: sequence, ms: Math.round(performance.now() - questionEnded), inputOrigin: origin }]);
       }
       playing.started = true;
       setPatientSpeaking(true);
     };
-    audio.onended = () => {
-      if (!active()) return;
-      state.playing = undefined;
-      releasePlayback(playing);
-      // An ended event without playback is not evidence that the student heard the line.
-      mark(lineId, playing.started ? 'spoken' : 'text-only');
-      updateDelivery(exchangeId, playing.started ? 'played' : 'unconfirmed');
-      if (playing.started && sequence !== undefined) state.lastHeardSequence = sequence;
-      playing.done?.(playing.started);
+    const audio = new Audio();
+    let providerActive = true;
+    const fallback = () => {
+      if (!active() || !providerActive) return;
+      playing.cancel();
       setPatientSpeaking(false);
+      const synth = window.speechSynthesis;
+      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { finish(false); return; }
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'en';
+      let began = false;
+      const timeout = setTimeout(() => finish(false), 8000);
+      utterance.onstart = () => { clearTimeout(timeout); began = true; started(); };
+      utterance.onend = () => finish(began);
+      utterance.onerror = () => finish(false);
+      playing.cancel = () => {
+        clearTimeout(timeout);
+        utterance.onstart = utterance.onend = utterance.onerror = null;
+        synth.cancel();
+      };
+      try { synth.speak(utterance); } catch { finish(false); }
     };
-    audio.onerror = failed;
+    const timeout = setTimeout(fallback, 25000);
+    playing.cancel = () => {
+      providerActive = false;
+      clearTimeout(timeout);
+      audio.onplaying = audio.onended = audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    };
+    audio.onplaying = () => { clearTimeout(timeout); started(); };
+    audio.onended = () => playing.started ? finish(true) : fallback();
+    audio.onerror = fallback;
     audio.src = url;
-    void audio.play().catch(failed);
+    void audio.play().catch(fallback);
   };
 
   const patientLine = (state: Runtime, text: string, url: string, event: Partial<LogEvent> = {}, snapshot?: Snapshot, done?: Playback['done']) => {
@@ -180,7 +208,8 @@ export function useRealtimePatient(): PatientVoice {
       delivery: interrupted ? 'interrupted' : 'pending' }]);
     appendLog({ speaker: 'patient', text, t, turn: event.caseSequence ?? 0, ...event, exchangeId,
       delivery: 'unconfirmed', factsRevealed: [] });
-    if (!interrupted) play(state, url, id, exchangeId, event.caseSequence, snapshot?.ended, snapshot?.origin, done);
+    if (!interrupted) play(state, { text, url, lineId: id, exchangeId, sequence: event.caseSequence,
+      questionEnded: snapshot?.ended, origin: snapshot?.origin }, done);
     else done?.(false);
   };
 
@@ -289,7 +318,7 @@ export function useRealtimePatient(): PatientVoice {
       track.enabled = false;
       track.onended = () => micFailed(state, mic, detached);
       const session = state.session;
-      if (session.voice_provider === 'gemini') {
+      if (usesRecordedQuestions(session.voice_provider)) {
         const recorder = await createQuestionRecorder(stream, async audio => {
           const snapshot = mic.manual;
           if (!alive() || !snapshot) return;
@@ -407,7 +436,10 @@ export function useRealtimePatient(): PatientVoice {
       setAudioError(undefined);
       setError(undefined);
       setTranscript(items => items.filter(line => line.final));
-    } else if (state.playing) releasePlayback(state.playing);
+    } else if (state.playing) {
+      state.playing.cancel();
+      state.playing.done(false);
+    }
     runtime.current = freshRuntime();
   }, [stopPlayback]);
   useEffect(() => () => close(false), [close]);
@@ -422,7 +454,7 @@ export function useRealtimePatient(): PatientVoice {
       const session = await post<NonNullable<Runtime['session']>>('/api/voice/encounters', { case_id: id }, state.abort.signal);
       if (!isCurrent(state)) return;
       state.session = session;
-      const forcePushToTalk = session.voice_provider === 'gemini';
+      const forcePushToTalk = usesRecordedQuestions(session.voice_provider);
       setRequiresPushToTalk(forcePushToTalk);
       if (forcePushToTalk) {
         preferences.current.pushToTalk = true;
@@ -504,7 +536,7 @@ export function useRealtimePatient(): PatientVoice {
   }, [capture]);
 
   const setPushToTalk = (next: boolean) => {
-    if (runtime.current.session?.voice_provider === 'gemini') return;
+    if (usesRecordedQuestions(runtime.current.session?.voice_provider)) return;
     const mic = runtime.current.mic;
     if (mic?.held) holdToTalk(false);
     preferences.current.pushToTalk = next;
@@ -529,7 +561,7 @@ export function useRealtimePatient(): PatientVoice {
     retryMicrophone: () => { const state = runtime.current; if (state.session) void connectMic(state); },
     retryAudio: () => {
       const state = runtime.current;
-      if (state.retry) play(state, state.retry.url, state.retry.lineId, state.retry.exchangeId, state.retry.sequence);
+      if (state.retry) play(state, { ...state.retry, questionEnded: undefined });
     },
     sendText: raw => {
       const state = runtime.current;

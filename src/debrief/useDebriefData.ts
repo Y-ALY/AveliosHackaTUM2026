@@ -20,16 +20,16 @@ async function getJson(url: string, signal: AbortSignal) {
 }
 
 /**
- * Load the backend case history for a patient session through the Vite /api/v1 proxy.
+ * Load the backend case history through the voice bridge for live encounters.
  * Prefers GET /api/v1/sessions/{id}/debrief (history, case facts, case_diagnosis, expected_facts). If that route is missing on an
  * older backend, falls back to GET /api/v1/sessions/{id} (history only, no facts).
  */
-export async function loadDebriefSession(sessionId: string, signal: AbortSignal): Promise<LiveSession> {
-  const base = `/api/v1/sessions/${encodeURIComponent(sessionId)}`;
+export async function loadDebriefSession(sessionId: string, signal: AbortSignal,
+  base = `/api/v1/sessions/${encodeURIComponent(sessionId)}`): Promise<LiveSession> {
   try {
     let { response, body } = await getJson(`${base}/debrief`, signal);
     let facts: Record<string, string> | null = null;
-    if (response.status === 404 && body?.detail !== 'Session not found') {
+    if (response.status === 404 && (body?.detail ?? body?.error) !== 'Session not found') {
       ({ response, body } = await getJson(base, signal));
     } else if (response.ok && body && typeof body.facts === 'object') {
       facts = (body as DebriefView).facts;
@@ -40,19 +40,19 @@ export async function loadDebriefSession(sessionId: string, signal: AbortSignal)
     return { status: 'ready', view: body, facts };
   } catch (error) {
     if (signal.aborted) throw error;
-    return { status: 'unavailable', message: 'Could not reach the case service. Is the FastAPI backend running and proxied at /api/v1?' };
+    return { status: 'unavailable', message: 'Could not reach the case service. Check that the interview services are running.' };
   }
 }
 
-export function useDebriefSession(sessionId: string | undefined, enabled: boolean): LiveSession {
+export function useDebriefSession(sessionId: string | undefined, enabled: boolean, base?: string): LiveSession {
   const [state, setState] = useState<LiveSession>({ status: sessionId ? 'loading' : 'no-session' });
   useEffect(() => {
     if (!enabled) return;
     if (!sessionId) { setState({ status: 'no-session' }); return; }
     const controller = new AbortController();
     setState({ status: 'loading' });
-    loadDebriefSession(sessionId, controller.signal).then(setState, () => { /* aborted */ });
+    loadDebriefSession(sessionId, controller.signal, base).then(setState, () => { /* aborted */ });
     return () => controller.abort();
-  }, [sessionId, enabled]);
+  }, [sessionId, enabled, base]);
   return state;
 }
