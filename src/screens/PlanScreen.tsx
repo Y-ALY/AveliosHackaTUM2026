@@ -26,6 +26,10 @@ function ChartEntry({ type, time, children }: { type: 'Exam' | 'Medication'; tim
   </article>;
 }
 
+/** What was ordered, named on the button before the result is given to the student. */
+const RESULT_TESTS: Record<string, string> = { 'wrist-fall': 'X-ray of the wrist', 'ankle-twist': 'X-ray of the ankle',
+  'shoulder-overhead': 'Ultrasound of the shoulder' };
+
 export interface PlanScreenProps {
   session?: Session | null;
   plan: Plan;
@@ -42,9 +46,12 @@ export interface PlanScreenProps {
   /** Booking lines sent from the Referral form (owned by App so the export can record each action's kind). */
   referralLines?: string[];
   onReferralLinesChange?: Dispatch<SetStateAction<string[]>>;
+  /** Start the results visit, where the student breaks the imaging result to the patient. */
+  onResults?: () => void;
+  resultsBusy?: boolean;
 }
 
-export default function PlanScreen({ plan, onChange, onDebrief, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange }: PlanScreenProps) {
+export default function PlanScreen({ plan, onChange, onDebrief, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange, onResults, resultsBusy }: PlanScreenProps) {
   const options = pickList(caseId);
   const [code, setCode] = useState('');
   const [certainty, setCertainty] = useState('Suspected');
@@ -199,6 +206,8 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
       </div>
     </ChartWindow>
     <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName} patientAdvice={patientAdvice}
-      live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} onDebrief={onDebrief} />
+      live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} onDebrief={onDebrief}
+      results={onResults && session?.results_available && session.visit !== 'results'
+        ? { test: RESULT_TESTS[session.case.id] ?? 'result', onStart: onResults, busy: resultsBusy } : undefined} />
   </div>;
 }

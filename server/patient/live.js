@@ -138,7 +138,9 @@ export function enqueueTurn(session, request, execute) {
     await session.ledger.patient(id, result.reply.text);
     const trust = session.ratings.get(id);
     session.ratings.delete(id);
-    const affect = dialogueAffect(request.text, trust?.feedbackFlag, trust?.trustAfter);
+    // A reply that carries its own expression (the patient taking in bad news) sets the face and the voice.
+    const affect = result.reply?.expression && result.reply.expression !== 'neutral'
+      ? examAffect(result.reply) : dialogueAffect(request.text, trust?.feedbackFlag, trust?.trustAfter);
     session.affects.set(result.sequence, affect);
     return { ...result, trust, affect };
   });
@@ -210,13 +212,13 @@ export function installLiveRoutes(app) {
   // Live reads and exam writes must use the same case service that opened the encounter.
   app.get(['/api/voice/:id/case', '/api/voice/:id/case/:operation'], async (req, res) => {
     const { id, operation } = req.params;
-    if (!uuid.test(id) || (operation && !['debrief', 'exam-options'].includes(operation))) return res.sendStatus(404);
+    if (!uuid.test(id) || (operation && !['debrief', 'exam-options', 'results-review'].includes(operation))) return res.sendStatus(404);
     res.json(await caseApi(operation ? `${casePath(id)}/${operation}` : casePath(id)));
   });
 
   app.post('/api/voice/:id/case/:operation', async (req, res) => {
     const { id, operation } = req.params;
-    if (!uuid.test(id) || !['selections', 'exams'].includes(operation)) return res.sendStatus(404);
+    if (!uuid.test(id) || !['selections', 'exams', 'results'].includes(operation)) return res.sendStatus(404);
     res.json(await caseApi(`${casePath(id)}/${operation}`, req.body));
   });
 

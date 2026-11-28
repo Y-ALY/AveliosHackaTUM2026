@@ -45,6 +45,8 @@ export interface LogEvent {
   factsRevealed?: string[];
   interpreter?: string;
   latencyMs?: number;
+  /** How the patient looked and sounded saying this line, when the reply set it (e.g. taking in bad news). */
+  affect?: import('../../shared/patient-affect.js').PatientAffect;
   t: number;
 }
 

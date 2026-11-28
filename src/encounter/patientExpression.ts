@@ -6,6 +6,13 @@ export function patientExpression(log: LogEvent[], reaction?: Parameters<typeof 
   if (exam !== 'neutral') return exam;
   const immediate = dialogueAffect(question);
   if (immediate !== 'neutral') return immediate;
+  // The patient's latest line can carry its own expression, such as distress on hearing bad news.
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (log[i].speaker !== 'patient') continue;
+    const affect = log[i].affect;
+    if (affect && affect !== 'neutral') return affect;
+    break;
+  }
   for (let i = log.length - 1; i >= 0; i--) {
     const turn = log[i];
     if (turn.trustAfter === undefined) continue;

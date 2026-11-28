@@ -12,7 +12,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   return <div className="debrief-empty" role="status"><strong>{title}</strong>{children && <p>{children}</p>}</div>;
 }
 
-function Section({ id, title, badge, wide, children }: { id: string; title: string; badge?: ReactNode; wide?: boolean; children: ReactNode }) {
+export function Section({ id, title, badge, wide, children }: { id: string; title: string; badge?: ReactNode; wide?: boolean; children: ReactNode }) {
   return <section id={id} className={`debrief-section${wide ? ' wide' : ''}`} aria-labelledby={`${id}-title`}>
     <div className="debrief-section-head"><h2 id={`${id}-title`}>{title}</h2>{badge}</div>
     <div className="debrief-section-body">{children}</div>

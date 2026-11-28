@@ -9,8 +9,16 @@ const deliveryText: Record<PlanDelivery, string> = {
 };
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, onSpeakPlan, onPlanExplained, onDebrief }: {
+/** "X-ray of the wrist" → "X-ray", "Ultrasound of the shoulder" → "ultrasound". */
+const resultName = (test: string) => {
+  const name = test.split(' of ')[0];
+  return /^[A-Z]-/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
+};
+
+export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, onSpeakPlan, onPlanExplained, onDebrief, results }: {
   hasBooking: boolean; line?: string; patientName: string; live: boolean;
+  /** The imaging result is back: go and tell the patient. */
+  results?: { test: string; onStart: () => void; busy?: boolean };
   patientAdvice: string[];
   onSpeakPlan?: (line: string) => Promise<boolean>; onDebrief: () => void;
   onPlanExplained?: (line: string, delivery: PlanDelivery) => void;
@@ -66,6 +74,8 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
       <button className="secondary" type="button" disabled={!line || closed.current || reaction?.delivery === 'pending'} onClick={closeVisit}>
         {closed.current ? 'Visit closed' : reaction && reaction.delivery !== 'pending' ? 'Retry patient reaction' : 'Explain the plan'}
       </button>
+      {results && <button className="secondary" type="button" disabled={results.busy || reaction?.delivery === 'pending'}
+        onClick={results.onStart}>The {resultName(results.test)} is back: tell {firstName}</button>}
       <button className="primary" type="button" disabled={reaction?.delivery === 'pending'} onClick={onDebrief}>Finish and view debrief</button>
     </div>
   </section>;

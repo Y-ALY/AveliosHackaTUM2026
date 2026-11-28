@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
+import { examAffect } from '../../shared/patient-affect.js';
 import { TrustSession } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
 import { CaseRequestError, caseRequest, sessionPath, type Session, type EncounterTurn, type EncounterContext } from './api';
@@ -84,6 +85,7 @@ export function useCasePatient(): PatientVoice {
         exchangeId: requestId, caseSequence: result.sequence, trustAtDisclosure,
         factsRevealed: result.facts_revealed, factsApproved: result.facts_revealed,
         unconfirmedTopics: result.unconfirmed_topics, interpreter: result.interpreter,
+        ...(result.reply.expression !== 'neutral' && { affect: examAffect(result.reply) }),
       });
       setLatencies(items => [...items, { turn: currentTurn, ms: Math.round(performance.now() - start) }]);
       await score.patient(requestId, result.reply.text);

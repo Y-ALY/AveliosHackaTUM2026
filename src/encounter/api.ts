@@ -12,7 +12,11 @@ export interface EncounterTurn {
 }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
-export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[] }
+export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[];
+  /** "results" once the student is back with the imaging result to break the news. */
+  visit?: 'history' | 'results'; results?: ResultsReport | null; results_available?: boolean }
+/** The imaging result the student brings back. The patient never states it. */
+export interface ResultsReport { test: string; finding: string; teaching: string }
 /** Versioned writes carry the encounter revision and a request ID so a retry cannot apply twice. */
 type EncounterWrite = { revision?: number; request_id?: string };
 export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (

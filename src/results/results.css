@@ -1,0 +1,28 @@
+.results-brief {
+  position: absolute;
+  z-index: 3;
+  top: 84px;
+  right: 24px;
+  width: min(360px, calc(100% - 48px));
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow), 0 0 0 1px var(--border);
+  color: var(--text);
+}
+.results-brief h2 { margin: 6px 0 4px; font-size: 17px; }
+.results-finding { margin: 0 0 8px; font-weight: 600; }
+.results-brief details { font-size: 13px; color: var(--muted); }
+.results-brief summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.results-brief ol { margin: 6px 0 0; padding-left: 18px; }
+.results-brief li { margin: 2px 0; }
+
+.spikes-steps { display: grid; gap: 8px; margin: 10px 0 14px; padding: 0; list-style: none; }
+.spikes-steps li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
+.spikes-letter {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px;
+  font-weight: 800; background: var(--surface-soft); color: var(--muted);
+}
+.spikes-steps .met .spikes-letter { background: var(--success); color: var(--on-accent); }
+.spikes-steps .missed .spikes-letter { background: var(--error-surface); color: var(--danger); }
+.spikes-steps p { margin: 2px 0; }

@@ -22,6 +22,7 @@ import { getPatientAsset } from './patientAssets';
 import { personas, type Persona } from './personas';
 import TeacherDashboard from './teaching/TeacherDashboard';
 import TeachingSubmission from './teaching/TeachingSubmission';
+import ResultsBrief from './results/ResultsBrief';
 import './workflow.css';
 
 const query = new URLSearchParams(location.search);
@@ -223,6 +224,22 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, planActions: planActions(plan.management, referralLines, consultationPersonaId), phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  // The imaging result is back: the student goes back in to tell the patient (the results visit).
+  const [resultsBusy, setResultsBusy] = useState(false);
+  const startResults = async () => {
+    const id = voice.patientSessionId;
+    if (!id || resultsBusy) return;
+    setResultsBusy(true);
+    try {
+      setSession(await caseRequest<Session>(`${sessionPath(id, selectedEngine === 'live')}/results`, {}));
+      setSessionError('');
+      changePhase('interview');
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : 'The result could not be loaded.');
+    } finally {
+      setResultsBusy(false);
+    }
+  };
   const changePhase = (next: Phase) => {
     setDrawer(null);
     if (phase === 'debrief' && next !== phase) setSampleReview(false);
@@ -301,6 +318,8 @@ function Consultation({ selectedEngine, useVoice, notice }: {
       {asset ? (
         <>
           <div className="scene-talk-wrap" hidden={phase !== 'interview'}>
+            {session?.visit === 'results' && session.results && session.session_id === voice.patientSessionId
+              && <ResultsBrief report={session.results} patientName={session.case.patient_name} />}
             <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
               modelStatus={modelStatus} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
           </div>
@@ -326,7 +345,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
           t: Date.now(), turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system',
           text: `Plan explained (${delivery}): ${line}`,
         }])}
-        voice={voice} live={selectedEngine === 'live'} /></div>
+        voice={voice} live={selectedEngine === 'live'} onResults={startResults} resultsBusy={resultsBusy} /></div>
       {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
         patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} preview={sampleReview} startedAt={startedAt} endedAt={endedAt} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
       {phase === 'debrief' && encounterId && !teacherPreview && !sampleReview && !useMock && <TeachingSubmission

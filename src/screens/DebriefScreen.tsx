@@ -11,6 +11,7 @@ import { CommunicationSection, Empty, ExamSection, FindingsSection, PlanSection,
 import { factRows } from '../debrief/factRows.js';
 import { nextPractice } from '../debrief/reportCard';
 import FactTable from '../debrief/FactTable';
+import BadNewsSection from '../debrief/BadNewsSection';
 import { ChartWindow } from '../v9/ChartWindow';
 import '../debrief.css';
 
@@ -118,6 +119,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
   const diagnosisWithImaging = caseDiagnosis?.match(/^(.+?\.)\s+((?:No imaging|Imaging)\b.*)$/s);
   const keyFindings = facts?.heard.filter(item => item.expected) ?? [];
   const example = keyFindings.find(item => item.text && item.said?.includes(item.text));
+  const resultsVisit = session.status === 'ready' && (session.view as { visit?: string }).visit === 'results' && !showingFixture;
   const sections = [
     { label: 'Summary', target: 'debrief-summary' },
     { label: 'Key history details', target: 'debrief-findings', detail: facts?.expected.total ? `${facts.expected.heard} of ${facts.expected.total}` : undefined },
@@ -126,6 +128,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
     { label: 'Case, responses and notes', target: 'debrief-compare' },
     { label: 'Exam review', target: 'debrief-exams', detail: exams?.performed.length },
     { label: 'Plan scoring', target: 'debrief-plan', detail: 'Provisional' },
+    ...(resultsVisit ? [{ label: 'Breaking the news', target: 'debrief-bad-news', detail: 'SPIKES' }] : []),
     { label: 'Communication', target: 'debrief-communication', detail: analysis.communication?.turns },
     { label: 'Patient trust over time', target: 'debrief-trust', detail: 'Internal simulator metric' },
   ];
@@ -169,6 +172,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
               <FactTable rows={analysis.comparison} notesEmpty={!source.notes.trim()} hasFacts={!!facts && !mockPersona} />
               <ExamSection exams={exams} unavailable={why} />
               <PlanSection plan={source.plan} score={analysis.plan} caseKey={caseKey} completed={preview ? undefined : completedPlanSections} />
+              {resultsVisit && <BadNewsSection casePath={casePath} />}
               <CommunicationSection analysis={analysis.communication} />
               <TrustSection timeline={analysis.trust} />
               <dl className="debrief-session">{sessionDetails.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
