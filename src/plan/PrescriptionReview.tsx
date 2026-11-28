@@ -45,12 +45,12 @@ export default function PrescriptionReview({ caseId, management, heardMedication
 
   return <div className="plan-prescription">
     <label htmlFor="prescription-draft">Free-text prescription</label>
-    <p id="prescription-help">Enter one proposed medicine, formulation, dose, route and schedule. Check your draft or add it to Management.</p>
-    <textarea id="prescription-draft" rows={3} maxLength={1000} aria-describedby="prescription-help" value={draft} onChange={e => {
+    <p className="t-label" id="prescription-help">Enter one proposed medicine, formulation, dose, route and schedule. Check your draft or add it to Management.</p>
+    <textarea id="prescription-draft" rows={2} maxLength={1000} aria-describedby="prescription-help" value={draft} onChange={e => {
       request.current?.abort(); request.current = null;
       setDraft(e.target.value); setFeedback(null);
     }} />
-    <div className="plan-booking">
+    <div className="plan-actions">
       <button className="secondary" type="button" disabled={!prescription || feedback === 'pending'} onClick={review}>Check prescription</button>
       <button className="secondary" type="button" disabled={!prescription || withPrescription === management} onClick={() => onAdd(withPrescription)}>Add prescription to plan</button>
     </div>

@@ -32,13 +32,13 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await page.getByRole('button', { name: 'Check prescription' }).click();
   await expect(page.getByText(/Prescription review is unavailable/)).toBeVisible();
   await page.getByRole('button', { name: 'Add prescription to plan' }).click();
-  await page.getByRole('combobox', { name: 'Service' }).selectOption('Fracture clinic');
-  await page.getByRole('button', { name: 'Book', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Book', exact: true })).toBeDisabled();
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Fracture clinic');
+  await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Book appointment', exact: true })).toBeDisabled();
   await expect(page.locator('.plan-appointment')).toContainText('within 1 week');
-  await page.getByRole('button', { name: /explain the plan and close visit/i }).click();
+  await page.getByRole('button', { name: /explain the plan/i }).click();
   await expect(page.locator('.plan-reactions blockquote')).toBeVisible();
-  await page.getByRole('button', { name: /review consultation/i }).click();
+  await page.getByRole('button', { name: /finish and view debrief/i }).click();
   await page.getByRole('button', { name: 'View review' }).click();
   const reviewedExams = page.getByRole('region', { name: 'Exam actions' });
   await expect(reviewedExams).toContainText('118/76 mmHg');
@@ -64,6 +64,24 @@ test('the measured exam, patient response, notes and booked plan reach the revie
 
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await expect(page.locator('.plan-reactions blockquote')).toBeVisible();
+});
+
+test('the diagnosis form appends a coded line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 810 });
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: /Start interview|Begin consultation/ }).click();
+  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Finish and view debrief' })).toBeInViewport({ ratio: 1 });
+  const differential = page.getByRole('textbox', { name: 'Working diagnosis & alternatives' });
+  await differential.fill('Wrist injury');
+  const add = page.getByRole('button', { name: 'Add to diagnosis' });
+  await expect(add).toBeDisabled();
+  await page.getByRole('textbox', { name: 'ICD-10-GM code' }).fill('S62.0');
+  await page.getByRole('combobox', { name: 'Certainty' }).selectOption('Suspected');
+  await page.getByRole('combobox', { name: 'Side' }).selectOption('Right');
+  await add.click();
+  await expect(differential).toHaveValue('Wrist injury\nS62.0 · Suspected · Right');
 });
 
 for (const [caseId, pulse] of [['ankle-twist', '82 bpm'], ['shoulder-overhead', '72 bpm']]) {

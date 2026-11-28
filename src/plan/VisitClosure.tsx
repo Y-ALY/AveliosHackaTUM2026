@@ -9,8 +9,8 @@ const deliveryText: Record<PlanDelivery, string> = {
 };
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ bookings, line, patientName, live, onSpeakPlan, onPlanExplained, onDebrief }: {
-  bookings: { service: string; timing: string }[]; line?: string; patientName: string; live: boolean;
+export default function VisitClosure({ hasBooking, line, patientName, live, onSpeakPlan, onPlanExplained, onDebrief }: {
+  hasBooking: boolean; line?: string; patientName: string; live: boolean;
   onSpeakPlan?: (line: string) => Promise<boolean>; onDebrief: () => void;
   onPlanExplained?: (line: string, delivery: PlanDelivery) => void;
 }) {
@@ -45,29 +45,24 @@ export default function VisitClosure({ bookings, line, patientName, live, onSpea
     report(played ? 'played' : 'unconfirmed');
   }
 
-  return <section className="panel plan-extra plan-extra-wide" aria-labelledby="plan-close-title">
-    <h2 id="plan-close-title">Close the visit with {firstName}</h2>
-    <div className="plan-appointment" role="status">
-      {bookings.length > 0 && <>
-        <h3>{bookings.length === 1 ? 'Simulated appointment booked' : 'Simulated appointments booked'}</h3>
-        <ul>{bookings.map(({ service, timing }) => <li key={service + timing}><strong>{service}</strong><span>{timing}</span></li>)}</ul>
-      </>}
-    </div>
-    {reaction && !bookings.length && <p>No appointment booked in this simulation.</p>}
-    <div className="plan-booking">
-      <button className="secondary" type="button" disabled={!line || closed.current || reaction?.delivery === 'pending'} onClick={closeVisit}>
-        {closed.current ? 'Visit closed' : reaction && reaction.delivery !== 'pending' ? 'Retry patient reaction' : 'Explain the plan and close visit'}
-      </button>
-      <button className="primary" type="button" disabled={reaction?.delivery === 'pending'} onClick={onDebrief}>Review consultation →</button>
-    </div>
-    <div className="plan-reactions" role="status">
-      {reaction && <>
-        <h3>Patient reaction</h3>
-        {reaction.delivery === 'pending' ? <p>Waiting for {firstName}’s spoken reaction…</p> : <>
-          <blockquote><span className="t-label">{patientName}</span>“{reaction.line}”</blockquote>
-          <p>{deliveryText[reaction.delivery]}</p>
+  return <section className="scene-card plan-dialogue" aria-labelledby="plan-close-title">
+    <div>
+      <div className="scene-nametag"><h2 id="plan-close-title">{patientName}</h2><span>Listening to your plan</span></div>
+      <div className="plan-reactions" role="status">
+        {reaction && <>
+          {reaction.delivery === 'pending' ? <p>Waiting for {firstName}’s spoken reaction…</p> : <>
+            <blockquote>“{reaction.line}”</blockquote>
+            <p>{deliveryText[reaction.delivery]}</p>
+          </>}
+          {!hasBooking && <p>No appointment booked in this simulation.</p>}
         </>}
-      </>}
+      </div>
+    </div>
+    <div className="plan-actions">
+      <button className="secondary" type="button" disabled={!line || closed.current || reaction?.delivery === 'pending'} onClick={closeVisit}>
+        {closed.current ? 'Visit closed' : reaction && reaction.delivery !== 'pending' ? 'Retry patient reaction' : 'Explain the plan'}
+      </button>
+      <button className="primary" type="button" disabled={reaction?.delivery === 'pending'} onClick={onDebrief}>Finish and view debrief</button>
     </div>
   </section>;
 }

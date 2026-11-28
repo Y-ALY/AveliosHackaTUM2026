@@ -30,7 +30,7 @@ test('one case remains shared through interview, examination, plan and export', 
   await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill('Student differential for review.');
   await page.getByRole('textbox', { name: 'Proposed investigations' }).fill('Discuss appropriate imaging with supervisor.');
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Explain next steps and arrange review.');
-  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await page.getByRole('button', { name: /finish and view debrief/i }).click();
   await expect(page.locator('.debrief-stats')).toContainText('4/4');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export complete session' }).click();

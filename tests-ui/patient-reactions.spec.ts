@@ -193,8 +193,8 @@ test('the closing card distinguishes queued, interrupted, played and unavailable
   await planTab.click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await management.fill('Splint the wrist.');
-  await page.getByRole('button', { name: /explain the plan and close visit/i }).click();
-  const review = page.getByRole('button', { name: /review consultation/i });
+  await page.getByRole('button', { name: /explain the plan/i }).click();
+  const review = page.getByRole('button', { name: /finish and view debrief/i });
   const result = page.locator('.plan-reactions');
   await expect(result).toContainText('Waiting for Nora');
   await expect(review).toBeDisabled();
@@ -220,7 +220,7 @@ test('the closing card distinguishes queued, interrupted, played and unavailable
   await planTab.click();
   await expect(management).toHaveValue('Splint the wrist.');
   await management.fill('Review the wrist again.');
-  await page.getByRole('button', { name: /explain the plan and close visit/i }).click();
+  await page.getByRole('button', { name: /explain the plan/i }).click();
   await expect(result).toContainText('Live voice is unavailable');
   await expect(review).toBeEnabled();
 });
