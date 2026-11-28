@@ -1,5 +1,6 @@
 """Generate the neutral adult exam proxy as an uncompressed glTF 2.0 GLB."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -145,10 +146,14 @@ def build_scene():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=ROOT / "assets")
+    output = parser.parse_args().output
+    output.mkdir(parents=True, exist_ok=True)
     scene = build_scene()
     filename = "adult-exam-v1.glb"
     encoded = trimesh.exchange.gltf.export_glb(scene, include_normals=True)
-    (ROOT / "assets" / filename).write_bytes(encoded)
+    (output / filename).write_bytes(encoded)
     bounds = np.round(scene.bounds, 4).tolist()
     manifest = {
         "manifest_version": 1,
@@ -173,7 +178,7 @@ def main():
             },
         }],
     }
-    (ROOT / "assets" / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

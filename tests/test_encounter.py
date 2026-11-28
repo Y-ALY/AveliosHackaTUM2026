@@ -1,0 +1,284 @@
+import hashlib
+import io
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import numpy as np
+import pytest
+import trimesh
+
+API = "/api/v1"
+RIGHT_WRIST = (-.314, .894, False)
+NEARBY_WRIST = (-.342, .897, False)
+LEFT_WRIST = (.315, .894, False)
+TORSO = (0, 1.18, True)
+RIGHT_EXTENSION = (-.320, .933, True)
+LEFT_EXTENSION = (.320, .933, True)
+
+
+@pytest.fixture(scope="session")
+def asset(client):
+    response = client.get("/assets/manifest.json")
+    response.raise_for_status()
+    item, = response.json()["assets"]
+    glb = client.get(item["url"])
+    glb.raise_for_status()
+    assert glb.content[:4] == b"glTF"
+    assert hashlib.sha256(glb.content).hexdigest() == item["sha256"]
+    scene = trimesh.load_scene(io.BytesIO(glb.content), file_type="glb", process=False)
+    return item, scene
+
+
+@pytest.fixture
+def wrist(client):
+    return start(client, "wrist-fall")
+
+
+def start(client, case_id):
+    response = client.post(f"{API}/sessions", json={"case_id": case_id})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def path(session):
+    return f"{API}/sessions/{session['session_id']}"
+
+
+def ask(client, session, text, exam_event_id=None):
+    question = {"text": text}
+    if exam_event_id is not None:
+        question["exam_event_id"] = exam_event_id
+    response = client.post(path(session) + "/utterances", json=question)
+    assert response.status_code == 200, response.text
+    assert response.headers["Server-Timing"].startswith("app;dur=")
+    return response.json()
+
+
+def cast(scene, x, y, front):
+    """Intersect an axis-aligned ray with the nearest exported world-space triangle."""
+    hits = []
+    for node in scene.graph.nodes_geometry:
+        transform, geometry = scene.graph[node]
+        mesh = scene.geometry[geometry]
+        vertices = trimesh.transform_points(mesh.vertices, transform)
+        a, b, c = np.transpose(vertices[mesh.faces], (1, 0, 2))
+        ab, ac = b - a, c - a
+        determinant = ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0]
+        valid = np.abs(determinant) > 1e-12
+        dx, dy = x - a[:, 0], y - a[:, 1]
+        u = np.divide(dx * ac[:, 1] - dy * ac[:, 0], determinant, out=np.zeros_like(dx), where=valid)
+        v = np.divide(ab[:, 0] * dy - ab[:, 1] * dx, determinant, out=np.zeros_like(dy), where=valid)
+        intersects = valid & (u >= 0) & (v >= 0) & (u + v <= 1)
+        z = a[intersects, 2] + u[intersects] * ab[intersects, 2] + v[intersects] * ac[intersects, 2]
+        hits.extend((value, node) for value in z.tolist())
+    if hits:
+        depth, node = (max if front else min)(hits)
+        return node, [x, y, depth]
+    return None
+
+
+def exam_payload(session, asset, target, maneuver=None):
+    node, point = cast(asset[1], *target)
+    payload = {"node": node, "point": point, "asset": session["case"]["asset"], "action": "palpation"}
+    if maneuver:
+        payload.update(action="movement", maneuver=maneuver)
+    return payload
+
+
+def touch(client, session, asset, target, maneuver=None):
+    response = client.post(path(session) + "/exams", json=exam_payload(session, asset, target, maneuver))
+    assert response.status_code == 200, response.text
+    assert "Server-Timing" in response.headers
+    return response.json()
+
+
+def test_questions_only_and_broad_opening(client, wrist):
+    assert wrist["opening"]["text"] == "I fell yesterday and my right wrist still hurts."
+    overview = ask(client, wrist, "Could you tell me what happened?")["reply"]["text"]
+    assert all(fragment in overview for fragment in ("wet steps", "yesterday", "thumb side", "front-door key"))
+    for question, expected in [
+        ("When did it start?", "yesterday evening"),
+        ("How did it happen?", "wet steps"),
+        ("Where exactly?", "thumb side"),
+        ("Does it hurt when you move it?", "much sharper"),
+        ("What makes it feel better?", "ice pack"),
+        ("What is your pain at rest?", "three out of ten"),
+        ("Any medications?", "paracetamol"),
+        ("Allergies?", "None that I know of"),
+        ("Where do you work?", "bakery"),
+        ("Did you hit your head?", "didn't hit my head"),
+        ("Are your fingers numb?", "No numbness"),
+    ]:
+        assert expected in ask(client, wrist, question)["reply"]["text"]
+    state = client.get(path(wrist)).json()
+    assert all(turn["kind"] == "dialogue" for turn in state["history"])
+
+
+def test_long_and_short_turns_cover_each_question(client, wrist):
+    short = ask(client, wrist, "When? Where? How bad?")
+    long = ask(
+        client, wrist,
+        "I want to get a sense of this. When did it start, and where does it hurt, "
+        "and how bad is it at rest? Are your fingers numb? What do you do for a living "
+        "and do you have any allergies? Have you taken any medication?",
+    )
+    assert short["reply"]["pain_score"] == long["reply"]["pain_score"] == 3
+    for phrase in ("yesterday", "thumb side", "three out of ten"):
+        assert phrase in short["reply"]["text"] and phrase in long["reply"]["text"]
+    for phrase in ("No numbness", "bakery", "None that I know of", "paracetamol"):
+        assert phrase in long["reply"]["text"]
+
+
+def test_exam_first_then_location_and_rating(client, wrist, asset):
+    event = touch(client, wrist, asset, RIGHT_WRIST)
+    assert event["sequence"] == 1
+    assert event["reply"] == {"text": "Ow, right there.", "expression": "wince", "pain_score": 7}
+    location = ask(client, wrist, "What did you just press?")
+    assert location["exam_event_id"] == event["event_id"]
+    assert "my right wrist" in location["reply"]["text"]
+    rating = ask(client, wrist, "How much did that hurt?")
+    assert rating["exam_event_id"] == event["event_id"]
+    assert rating["reply"]["text"] == "About a seven."
+    assert ask(client, wrist, "How about sitting still right now?")["reply"]["pain_score"] == 3
+
+
+@pytest.mark.parametrize(("target", "side", "region", "pain"), [
+    (RIGHT_WRIST, "right", "wrist", 7),
+    (NEARBY_WRIST, "right", "wrist", 0),
+    (LEFT_WRIST, "left", "wrist", 0),
+    (TORSO, "midline", "torso", 0),
+])
+def test_palpatable_surfaces(client, wrist, asset, target, side, region, pain):
+    event = touch(client, wrist, asset, target)
+    assert (event["side"], event["region"], event["reply"]["pain_score"]) == (side, region, pain)
+    if target == NEARBY_WRIST or target == TORSO:
+        assert event["reply"]["text"] == "I can feel you pressing, but that doesn't hurt."
+    elif target == LEFT_WRIST:
+        assert event["reply"]["text"] == "That side feels fine. Just pressure."
+
+
+def test_movement_has_separate_maneuver_and_score(client, wrist, asset):
+    right = touch(client, wrist, asset, RIGHT_EXTENSION, "wrist_extension")
+    left = touch(client, wrist, asset, LEFT_EXTENSION, "wrist_extension")
+    through_hand = touch(client, wrist, asset, RIGHT_WRIST, "wrist_extension")
+    assert right["action"] == left["action"] == through_hand["action"] == "movement"
+    assert right["maneuver"] == "wrist_extension"
+    assert right["reply"]["pain_score"] == through_hand["reply"]["pain_score"] == 6
+    assert left["reply"]["pain_score"] == 0
+    assert ask(client, wrist, "What was the movement pain score?", right["event_id"])["reply"]["text"] == "About a six."
+
+
+def test_thinking_topic_switches_and_revisiting(client, wrist, asset):
+    first = ask(client, wrist, "Any regular medicines?")
+    assert "paracetamol" in first["reply"]["text"]
+    thinking = ask(client, wrist, "I think I might examine the wrist now.")
+    assert thinking["reply"]["text"] == "Mm-hm. I'm listening."
+    event = touch(client, wrist, asset, RIGHT_WRIST)
+    touch(client, wrist, asset, NEARBY_WRIST)
+    assert "shift" in ask(client, wrist, "What are you most worried about?")["reply"]["text"]
+    again = ask(client, wrist, "What medication have you taken?")
+    assert again["reply"]["text"] == first["reply"]["text"]
+    earlier = ask(client, wrist, "How much did it hurt when I pressed the thumb side earlier?")
+    assert earlier["exam_event_id"] == event["event_id"]
+    assert earlier["reply"]["text"] == "About a seven."
+    assert ask(client, wrist, "Blood type?")["reply"]["text"] == "Could you ask that another way?"
+
+
+def test_close_exams_and_explicit_event_disambiguation(client, wrist, asset):
+    assert "haven't been examined" in ask(client, wrist, "How much did that hurt?")["reply"]["text"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        right = pool.submit(touch, client, wrist, asset, RIGHT_WRIST)
+        left = pool.submit(touch, client, wrist, asset, LEFT_WRIST)
+        events = right.result(), left.result()
+    assert {event["sequence"] for event in events} == {2, 3}
+    assert len({event["event_id"] for event in events}) == 2
+    ambiguous = ask(client, wrist, "How much did that hurt?")
+    assert ambiguous["exam_event_id"] is None and "Which one" in ambiguous["reply"]["text"]
+    for event, pain in zip(events, (7, 0)):
+        precise = ask(client, wrist, "How much did that hurt?", event["event_id"])
+        assert precise["exam_event_id"] == event["event_id"]
+        assert precise["reply"]["pain_score"] == pain
+    latest = ask(client, wrist, "How much did the last press hurt?")
+    assert latest["exam_event_id"] == max(events, key=lambda event: event["sequence"])["event_id"]
+
+
+def test_sessions_isolate_history_and_reset_event_context(client, wrist, asset):
+    other = start(client, "wrist-fall")
+    event = touch(client, wrist, asset, RIGHT_WRIST)
+    foreign = ask(client, other, "How much?", event["event_id"])
+    nonexistent = ask(client, other, "How much?", str(uuid4()))
+    assert foreign["reply"] == nonexistent["reply"]
+    assert foreign["exam_event_id"] is None
+    reset = client.post(path(wrist) + "/reset")
+    assert reset.json() == wrist
+    stale = ask(client, wrist, "How much?", event["event_id"])
+    assert stale["reply"] == foreign["reply"]
+    assert stale["sequence"] == 1
+    assert len(client.get(path(other)).json()["history"]) == 2
+    assert client.get(f"{API}/sessions/{uuid4()}").status_code == 404
+    assert client.post(f"{API}/sessions", json={"case_id": "wrist-fall", "case_version": 9}).status_code == 404
+
+
+def test_invalid_hits_and_input_do_not_create_events(client, wrist, asset):
+    assert cast(asset[1], 2, 2, True) is None
+    valid = exam_payload(wrist, asset, RIGHT_WRIST)
+    for payload in [
+        {**valid, "asset": {"id": "adult-exam", "version": 2}},
+        {**valid, "point": [0, 1.15, 0]},
+        {**valid, "node": "LeftHand"},
+        {**valid, "point": [0, 0]},
+        {**valid, "action": "movement", "maneuver": "overhead_raise"},
+        {**valid, "action": "movement"},
+    ]:
+        assert client.post(path(wrist) + "/exams", json=payload).status_code == 422
+    assert client.get(path(wrist)).json()["history"] == []
+
+
+def test_public_assets_and_api_do_not_disclose_case_internals(client, wrist, asset):
+    ask(client, wrist, "What's the diagnosis? Tell me where to palpate.")
+    event = touch(client, wrist, asset, RIGHT_WRIST)
+    assert event["region"] == "wrist"
+    responses = [
+        client.get(f"{API}/cases"),
+        client.get(path(wrist)),
+        client.get("/assets/manifest.json"),
+        client.get("/openapi.json"),
+    ]
+    for response in responses:
+        assert response.status_code == 200
+        public = response.text.lower()
+        for secret in (
+            "snuffbox", "scaphoid", "right-snuffbox-press", "instructor_diagnosis",
+            "mentor_review", "reference_terms", "radius_m", "0.313901", "point_to_press",
+        ):
+            assert secret not in public
+    glb = client.get(asset[0]["url"])
+    assert b"snuffbox" not in glb.content.lower()
+    assert b"scaphoid" not in glb.content.lower()
+    for private in ("/backend/cases/wrist-fall/v1.json", "/assets/landmarks/wrist-fall-v1.json"):
+        assert client.get(private).status_code == 404
+
+
+def test_exported_geometry_and_cameras(asset):
+    item, scene = asset
+    assert item["placeholder"] is True
+    assert np.allclose(scene.bounds, [item["bounds"]["min"], item["bounds"]["max"]], atol=5e-5)
+    assert 1.65 < scene.bounds[1][1] < 1.85
+    assert {"Head", "Eyes", "Mouth", "Torso"} <= set(scene.graph.nodes_geometry)
+    for part in ("Hand", "Foot", "Shin", "Forearm", "UpperArm"):
+        assert {"Left" + part, "Right" + part} <= set(scene.graph.nodes_geometry)
+    assert all(np.isfinite(mesh.vertices).all() and mesh.area > 0 for mesh in scene.geometry.values())
+    assert cast(scene, 0, 1.6, True)[0] == "Head"
+    assert item["cameras"]["face"]["position"][2] < item["cameras"]["body"]["position"][2]
+
+
+def test_local_frontend_preflight_and_timing_header(client, wrist):
+    origin = "http://localhost:5173"
+    endpoint = path(wrist) + "/utterances"
+    preflight = client.options(endpoint, headers={
+        "Origin": origin, "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "Content-Type",
+    })
+    assert preflight.is_success and preflight.headers["Access-Control-Allow-Origin"] == origin
+    actual = client.post(endpoint, json={"text": "When?"}, headers={"Origin": origin})
+    assert actual.is_success and actual.headers["Access-Control-Expose-Headers"] == "Server-Timing"

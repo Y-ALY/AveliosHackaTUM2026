@@ -24,6 +24,7 @@ class Finding(BaseModel):
     reaction_text: str
     expression: Expression
     source_ids: list[Identifier] = Field(default_factory=list)
+    reference_terms: list[str] = Field(default_factory=list)
     mentor_review: bool
 
 

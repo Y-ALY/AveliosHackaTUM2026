@@ -1,25 +1,56 @@
+import logging
+import os
 from pathlib import Path
+from time import perf_counter
+from types import MappingProxyType
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
+from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter
 from .exam import ExamInputError, ExamResolver
-from .models import CaseSummary, ExamRequest, ExamTurn, SessionView, StartSession
-from .sessions import SessionStore
+from .models import CaseSummary, DialogueTurn, ExamRequest, ExamTurn, SessionView, StartSession, Utterance
+from .sessions import SessionStore, UnknownSessionError
 
 ROOT = Path(__file__).resolve().parents[1]
+logger = logging.getLogger("uvicorn.error").getChild("avelios")
+DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"
 
 
-def create_app() -> FastAPI:
+def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
     app = FastAPI(title="Avelios Virtual Interview Patient", version="1.0.0")
     cases = Casebook(ROOT / "backend" / "cases")
     sessions = SessionStore()
+    dialogue = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter()
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[origin.strip() for origin in os.getenv("AVELIOS_CORS_ORIGINS", DEFAULT_ORIGINS).split(",") if origin.strip()],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+        expose_headers=["Server-Timing"],
+    )
+
+    @app.middleware("http")
+    async def measure_latency(request: Request, call_next):
+        started = perf_counter()
+        response = await call_next(request)
+        if request.url.path.startswith("/api/v1/"):
+            duration_ms = (perf_counter() - started) * 1000
+            response.headers["Server-Timing"] = f"app;dur={duration_ms:.2f}"
+            route = request.scope.get("route")
+            logger.info(
+                "%s %s status=%d duration_ms=%.2f", request.method,
+                getattr(route, "path", "/api/v1/*"), response.status_code, duration_ms,
+            )
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, error: RequestValidationError):
@@ -44,7 +75,7 @@ def create_app() -> FastAPI:
         try:
             with sessions.access(session_id) as session:
                 return session.view()
-        except KeyError:
+        except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
 
     @app.post("/api/v1/sessions/{session_id}/reset")
@@ -52,21 +83,40 @@ def create_app() -> FastAPI:
         try:
             with sessions.access(session_id) as session:
                 session.history.clear()
+                session.exams.clear()
                 return session.view()
-        except KeyError:
+        except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
 
     @app.post("/api/v1/sessions/{session_id}/exams")
     def submit_exam(session_id: UUID, request: ExamRequest) -> ExamTurn:
         try:
             with sessions.access(session_id) as session:
-                turn = exam.resolve(session.case, request, len(session.history) + 1)
-                session.history.append(turn)
-                return turn
-        except KeyError:
+                record = exam.resolve(session.case, request, len(session.history) + 1)
+                session.exams[record.turn.event_id] = record
+                session.history.append(record.turn)
+                return record.turn
+        except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
         except ExamInputError as error:
             raise HTTPException(422, str(error)) from None
+
+    @app.post("/api/v1/sessions/{session_id}/utterances")
+    def submit_utterance(session_id: UUID, request: Utterance) -> DialogueTurn:
+        try:
+            with sessions.access(session_id) as session:
+                context = DialogueContext(
+                    session.case, tuple(session.history), MappingProxyType(session.exams),
+                )
+                result = dialogue.reply(request, context)
+                turn = DialogueTurn(
+                    sequence=len(session.history) + 1, student_text=request.text,
+                    reply=result.reply, exam_event_id=result.exam_event_id,
+                )
+                session.history.append(turn)
+                return turn
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
 
     return app
 

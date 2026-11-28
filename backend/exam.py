@@ -47,6 +47,13 @@ class ExamInputError(ValueError):
     pass
 
 
+@dataclass(frozen=True)
+class ExamRecord:
+    turn: ExamTurn
+    request: ExamRequest
+    finding: Finding | None
+
+
 @dataclass
 class Surface:
     triangles: np.ndarray
@@ -128,7 +135,7 @@ class ExamResolver:
         if self.landmarks.keys() != casebook.cases.keys():
             raise ValueError("Every published case version requires a landmark map")
 
-    def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamTurn:
+    def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
         if request.asset != case.asset:
             raise ExamInputError("Asset ID or version does not match this session")
         surface = self.surfaces[(case.asset.id, case.asset.version)].get(request.node)
@@ -146,14 +153,16 @@ class ExamResolver:
             distance = float(np.linalg.norm(point - region.center))
             if distance <= region.radius_m:
                 matches.append((distance, finding))
-        if matches:
-            _, finding = min(matches, key=lambda candidate: (candidate[0], candidate[1].id))
+        closest = min(matches, key=lambda candidate: (candidate[0], candidate[1].id), default=None)
+        finding = closest[1] if closest else None
+        if finding:
             reply = Reply(text=finding.reaction_text, expression=finding.expression, pain_score=finding.pain_score)
         elif maneuver:
             reply = Reply(text="I can move it like that. It doesn't hurt.", pain_score=0)
         else:
             reply = Reply(text="I can feel you pressing, but that doesn't hurt.", pain_score=0)
-        return ExamTurn(
+        turn = ExamTurn(
             sequence=sequence, event_id=uuid4(), action=request.action, maneuver=maneuver,
             side=side, region=region_label, reply=reply,
         )
+        return ExamRecord(turn, request, finding)

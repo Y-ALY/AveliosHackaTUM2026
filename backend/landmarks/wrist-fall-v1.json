@@ -20,6 +20,12 @@
       "node": "RightForearm",
       "center": [-0.320277, 0.930806, 0.020410],
       "radius_m": 0.072
+    },
+    {
+      "finding_id": "right-wrist-extension",
+      "node": "RightHand",
+      "center": [-0.313901, 0.893578, -0.015991],
+      "radius_m": 0.070
     }
   ]
 }
