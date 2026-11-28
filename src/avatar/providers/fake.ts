@@ -1,8 +1,9 @@
 import type { AvatarProvider, AvatarSpeech } from '../types';
 
 /**
- * A drawn stand-in for the video patient: a canvas stream in the video element and the patient's audio played
- * as given. No service, no cost. For tests and offline rehearsal of the video flow (AVATAR_PROVIDER=fake).
+ * A test signal in place of the video patient: a labelled card whose level bars follow the patient's voice.
+ * It checks the connection, timing, barge-in and cost guards with no service and no cost
+ * (AVATAR_PROVIDER=fake). It is deliberately not a face, so it is never mistaken for the patient.
  */
 export function createFakeProvider(): AvatarProvider {
   let frame = 0;
@@ -11,23 +12,40 @@ export function createFakeProvider(): AvatarProvider {
   let output: HTMLAudioElement | undefined;
   let current: { cancel(): void } | undefined;
   const endListeners = new Set<(cause: 'ended' | 'dropped') => void>();
+  const levels = new Array(24).fill(0);
 
   const draw = (canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d')!;
+    const { width, height } = canvas;
     const paint = (time: number) => {
       if (closed) return;
-      context.fillStyle = '#d9cbb8';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = '#e8c4a8';
-      context.beginPath();
-      context.ellipse(256, 220, 120, 150, 0, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = '#3b2a22';
-      for (const x of [210, 302]) { context.beginPath(); context.arc(x, 200, 10, 0, Math.PI * 2); context.fill(); }
-      const open = speaking ? 6 + 10 * Math.abs(Math.sin(time / 90)) : 2;
-      context.beginPath();
-      context.ellipse(256, 290, 34, open, 0, 0, Math.PI * 2);
-      context.fill();
+      const background = context.createLinearGradient(0, 0, 0, height);
+      background.addColorStop(0, '#2c3a36');
+      background.addColorStop(1, '#1d2725');
+      context.fillStyle = background;
+      context.fillRect(0, 0, width, height);
+      context.textAlign = 'center';
+      context.fillStyle = '#e9efe9';
+      context.font = '600 30px "DM Sans", Arial, sans-serif';
+      context.fillText('Video test signal', width / 2, 190);
+      context.fillStyle = '#a9b8b1';
+      context.font = '20px "DM Sans", Arial, sans-serif';
+      context.fillText('No avatar service. Set AVATAR_PROVIDER=simli', width / 2, 226);
+      context.fillText('for the video patient.', width / 2, 254);
+      // Level bars: they move only while the patient's voice is playing.
+      const barWidth = 10;
+      const gap = 6;
+      const left = width / 2 - (levels.length * (barWidth + gap) - gap) / 2;
+      for (let index = 0; index < levels.length; index++) {
+        const target = speaking ? .25 + .75 * Math.abs(Math.sin(time / 140 + index * .9) * Math.sin(time / 310 + index * .37)) : .06;
+        levels[index] += (target - levels[index]) * .25;
+        const bar = 8 + levels[index] * 90;
+        context.fillStyle = speaking ? '#8fd0a5' : '#5d6e68';
+        context.fillRect(left + index * (barWidth + gap), 360 - bar / 2, barWidth, bar);
+      }
+      context.fillStyle = speaking ? '#8fd0a5' : '#7f8f89';
+      context.font = '600 18px "DM Sans", Arial, sans-serif';
+      context.fillText(speaking ? 'Patient speaking' : 'Waiting for the patient', width / 2, 450);
       frame = requestAnimationFrame(paint);
     };
     frame = requestAnimationFrame(paint);

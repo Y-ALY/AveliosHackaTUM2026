@@ -145,7 +145,8 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const avatar = useAvatarSession({
     caseId: consultationPersonaId,
     available: selectedEngine === 'live' && !consultationPersonaId.startsWith('custom-'),
-    live: voice.status === 'live',
+    // Connect alongside the consultation, so the video is ready for the patient's opening line.
+    live: voice.status === 'live' || voice.status === 'connecting',
     visible: phase === 'interview' && pageVisible,
     activity: `${voice.transcript.length}:${voice.studentSpeaking}:${voice.patientSpeaking}`,
   });

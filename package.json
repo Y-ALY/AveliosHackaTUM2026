@@ -7,6 +7,7 @@
     "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs --reload\"",
     "demo": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node server/index.js\" \"node scripts/run-case.mjs --authored\"",
     "dev:case": "node scripts/run-case.mjs --reload",
+    "avatar:check": "node scripts/avatar-check.mjs",
     "test:ui": "playwright test",
     "dev:web": "vite",
     "dev:server": "node --watch server/index.js",

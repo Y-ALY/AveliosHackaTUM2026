@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { INITIAL, accepting, transition, type AvatarMachine, type AvatarReason } from './machine.js';
-import { setAvatarSink } from './speechSink';
+import { setAvatarPending, setAvatarSink } from './speechSink';
 import type { AvatarGrant, AvatarProvider, AvatarProviderName } from './types';
 
 /** A hidden Talk view keeps its video this long, so a quick look at the exam doesn't pay for a reconnect. */
@@ -88,6 +88,7 @@ export function useAvatarSession({ caseId, available, live, visible, activity }:
     const state = runtime.current;
     state.generation++;
     setAvatarSink(undefined);
+    setAvatarPending(undefined);
     state.release?.();
     state.release = undefined;
     const { provider, grant } = state;
@@ -107,6 +108,8 @@ export function useAvatarSession({ caseId, available, live, visible, activity }:
     const generation = ++state.generation;
     const current = () => runtime.current.generation === generation;
     if (!resume) dispatch({ type: 'connect' });
+    let settled!: () => void;
+    setAvatarPending(new Promise<void>(resolve => { settled = resolve; }));
     try {
       const response = await fetch('/api/avatar/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ case_id: caseId }), signal: AbortSignal.timeout(15000) });
@@ -154,6 +157,9 @@ export function useAvatarSession({ caseId, available, live, visible, activity }:
       state.provider = undefined;
       setAvatarSink(undefined);
       dispatch({ type: 'failed' });
+    } finally {
+      settled();
+      if (current()) setAvatarPending(undefined);
     }
   }, [caseId, close, config?.provider, media]);
 

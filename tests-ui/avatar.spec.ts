@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { monoPcmWav } from '../server/patient/wav.js';
 
-// The video patient with the drawn stand-in provider: no service, no cost. The real voice bridge and case session
+// The video patient flow with the test-signal provider: no service, no cost. The real voice bridge and case session
 // answer; the avatar endpoints and speech are routed so the reply has real audio of a known length.
 test.use({
   launchOptions: async ({ launchOptions }, use) => {
@@ -53,12 +53,14 @@ const avatarAudio = (page: Page) => page.evaluate(() => {
   return { src: audio.src, paused: audio.paused, ended: audio.ended };
 });
 
-test('the video patient fades in over the 3D patient and says the reply in the patient voice', async ({ page }) => {
+test('the video fades in over the 3D patient and says the reply in the patient voice', async ({ page }) => {
   const { sessions } = await setUp(page);
   await expect(page.locator('.avatar-layer')).toHaveAttribute('data-showing', 'true');
   await expect(page.locator('.portrait-stage')).toHaveClass(/has-video/);
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   expect(sessions).toEqual(['avatar-1']);
+  // The opening line waits for the video to connect, so the face says it rather than the speakers over a still face.
+  await expect.poll(async () => (await avatarAudio(page)).src, { timeout: 10000 }).toMatch(/^blob:/);
   // The video is muted; its voice is the separate audio element, playing the voice server's audio for the line.
   expect(await page.locator('.avatar-layer video').evaluate((video: HTMLVideoElement) => video.muted)).toBe(true);
 
@@ -73,10 +75,10 @@ test('the video patient fades in over the 3D patient and says the reply in the p
 
 test('a new question cuts the video patient off, as it does the audio voice', async ({ page }) => {
   await setUp(page, { seconds: 6 });
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   await ask(page, 'What were you doing just before you put your hand out?');
   await expect.poll(async () => (await avatarAudio(page)).paused, { timeout: 10000 }).toBe(false);
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   await ask(page, 'Where do you work?');
   await page.getByRole('button', { name: 'Transcript', exact: true }).click();
   const lines = page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient');
@@ -85,10 +87,10 @@ test('a new question cuts the video patient off, as it does the audio voice', as
 
 test('one drop reconnects; a second falls back to the 3D patient and audio, with a retry', async ({ page }) => {
   const { sessions, ended } = await setUp(page);
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   await page.evaluate(() => (window as any).__fakeAvatar.end('dropped'));
   await expect.poll(() => sessions.length).toBe(2);
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   expect(ended).toContain('avatar-1');
 
   await page.evaluate(() => (window as any).__fakeAvatar.end('dropped'));
@@ -100,7 +102,7 @@ test('one drop reconnects; a second falls back to the 3D patient and audio, with
   await expect(page.locator('.scene-line .current-utterance')).toContainText('wet steps');
 
   await page.getByRole('button', { name: 'Retry video' }).click();
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   expect(sessions).toHaveLength(3);
 });
 
@@ -117,12 +119,12 @@ test('inactivity ends the paid session until the student resumes it', async ({ p
 
 test('leaving the Talk view and leaving the page end the paid session', async ({ page }) => {
   const { sessions, ended } = await setUp(page);
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   // A quick look at the exam keeps the video; returning needs no new session.
   const phases = page.getByRole('navigation', { name: 'Consultation phases' });
   await phases.getByRole('button', { name: 'Examine', exact: true }).click();
   await phases.getByRole('button', { name: 'Talk', exact: true }).click();
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   expect(sessions).toEqual(['avatar-1']);
   expect(ended).toEqual([]);
   // Leaving the page: the end goes out as a beacon, which the browser still sends while the page unloads.
@@ -139,12 +141,12 @@ test('leaving the Talk view and leaving the page end the paid session', async ({
 
 test('the provider closing the session offers a reconnect instead of reconnecting by itself', async ({ page }) => {
   const { sessions } = await setUp(page);
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   await page.evaluate(() => (window as any).__fakeAvatar.end('ended'));
   await expect(status(page)).toContainText('Video session ended');
   await page.waitForTimeout(500);
   expect(sessions).toHaveLength(1);
   await page.getByRole('button', { name: 'Reconnect video' }).click();
-  await expect(status(page)).toHaveText('Video patient');
+  await expect(status(page)).toHaveText('Video test signal');
   expect(sessions).toHaveLength(2);
 });

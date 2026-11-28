@@ -12,10 +12,17 @@ import crypto from "node:crypto";
 
 const SIMLI_URL = "https://api.simli.ai";
 const CASES = {
-  // case id: the patient, for the env variable that names their face.
+  // case id: the env variable that can name another face for the patient.
   "wrist-fall": "SIMLI_FACE_WRIST_FALL",
   "ankle-twist": "SIMLI_FACE_ANKLE_TWIST",
   "shoulder-overhead": "SIMLI_FACE_SHOULDER_OVERHEAD",
+};
+// Simli's own preset faces (docs.simli.com/api-reference/preset-faces), chosen to look like each patient's 3D model,
+// so the same person is recognisable from Talk to the exam. Only SIMLI_API_KEY is needed to use them.
+export const PRESET_FACES = {
+  "wrist-fall": "c060fe44-9b14-43e8-b92c-83a0e230db11", // Kate: dark bob, fair skin, like Nora's model
+  "ankle-twist": "a6d08e06-038a-4b32-84ae-b02e0f0f1140", // Zahra: dark hair pulled back, like Lena's model
+  "shoulder-overhead": "99767950-9d68-4783-a305-9118006d3363", // Mateo: short dark hair, like Sam's model
 };
 
 const seconds = (value, fallback, min, max) => {
@@ -38,7 +45,7 @@ export function avatarConfig(env = process.env) {
     provider,
     requested: kind,
     apiKey: provider === "simli" ? env.SIMLI_API_KEY.trim() : "",
-    faces: Object.fromEntries(Object.entries(CASES).map(([id, name]) => [id, env[name]?.trim() || ""])),
+    faces: Object.fromEntries(Object.entries(CASES).map(([id, name]) => [id, env[name]?.trim() || PRESET_FACES[id]])),
     maxSeconds: seconds(env.AVATAR_MAX_SESSION_S, 900, 60, 3600),
     idleSeconds: seconds(env.AVATAR_IDLE_S, 180, 30, 600),
     maxConcurrent: seconds(env.AVATAR_MAX_CONCURRENT, 2, 1, 10),

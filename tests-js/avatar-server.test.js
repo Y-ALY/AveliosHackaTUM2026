@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import express from 'express';
-import { avatarConfig, createAvatarService, installAvatarRoutes } from '../server/avatar/index.js';
+import { PRESET_FACES, avatarConfig, createAvatarService, installAvatarRoutes } from '../server/avatar/index.js';
 
 const KEY = 'sk-simli-secret-test-key';
 const simliEnv = {
@@ -71,12 +71,19 @@ test('the concurrency limit holds, ending frees a slot, and ending twice is harm
 test('unknown cases, missing faces and provider failures are refused without holding a slot', async () => {
   const service = createAvatarService({ env: simliEnv, fetch: simli([], { error: 'bad key' }, 401) });
   await assert.rejects(service.start('unknown'), { status: 404 });
-  await assert.rejects(service.start('shoulder-overhead'), { status: 404 }); // No face configured for Sam.
   await assert.rejects(service.start('wrist-fall'), { status: 502, message: /rejected the API key/ });
   assert.equal(service.active(), 0);
   const unreachable = createAvatarService({ env: simliEnv, fetch: async () => { throw new Error('offline'); } });
   await assert.rejects(unreachable.start('wrist-fall'), { status: 502 });
   assert.equal(unreachable.active(), 0);
+});
+
+test('each patient falls back to the preset face chosen to match their 3D model', async () => {
+  const calls = [];
+  const service = createAvatarService({ env: { AVATAR_PROVIDER: 'simli', SIMLI_API_KEY: KEY }, fetch: simli(calls) });
+  for (const id of ['wrist-fall', 'ankle-twist', 'shoulder-overhead']) await service.start(id).then(s => service.end(s.id));
+  assert.deepEqual(calls.map(call => call.body.faceId), Object.values(PRESET_FACES));
+  assert.equal(avatarConfig({ ...simliEnv }).faces['wrist-fall'], 'face-nora');
 });
 
 test('the fake provider needs no key and returns no token', async () => {

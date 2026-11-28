@@ -10,9 +10,21 @@ export interface AvatarSink {
 }
 
 let sink: AvatarSink | undefined;
+let pending: Promise<void> | undefined;
 
 export function setAvatarSink(next: AvatarSink | undefined) {
   sink = next;
+}
+
+/** While the video patient is connecting, a line waits for it rather than playing before the face appears. */
+export function setAvatarPending(connecting: Promise<void> | undefined) {
+  pending = connecting;
+}
+
+/** Resolves once the video patient is ready, has failed, or `ms` have passed, whichever is first. */
+export function awaitAvatar(ms: number) {
+  if (sink || !pending) return undefined;
+  return Promise.race([pending, new Promise<void>(resolve => setTimeout(resolve, ms))]);
 }
 
 export function avatarSink() {

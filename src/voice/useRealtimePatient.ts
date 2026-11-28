@@ -8,7 +8,7 @@ import { TranscriptionTurns } from './transcription';
 import { createQuestionRecorder } from './questionRecorder';
 import { revealedChars } from './visibleText';
 import { meterSpeech, primeSpeechMeter, releaseSpeech } from './speechLevel';
-import { avatarSink } from '../avatar/speechSink';
+import { avatarSink, awaitAvatar } from '../avatar/speechSink';
 
 const calls = 'https://api.openai.com/v1/realtime/calls';
 const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
@@ -256,6 +256,7 @@ export function useRealtimePatient(): PatientVoice {
       meterSpeech(audio);
       return audio.play();
     };
+    const route = () => {
     const avatar = avatarSink();
     if (avatar) {
       // The video patient says the same audio, lip-synced. Its start and end decide "played" exactly as the
@@ -307,6 +308,11 @@ export function useRealtimePatient(): PatientVoice {
     } else {
       void playAudio(url).catch(fallback);
     }
+    };
+    // The video patient is still connecting: give it a moment so the line is said by the face, not over it.
+    const waiting = awaitAvatar(6000);
+    if (waiting) void waiting.then(() => { if (active() && providerActive) route(); });
+    else route();
   };
 
   const patientLine = (state: Runtime, text: string, url: string, event: Partial<LogEvent> & { affect?: PatientAffect } = {}, snapshot?: Snapshot, done?: Playback['done']) => {

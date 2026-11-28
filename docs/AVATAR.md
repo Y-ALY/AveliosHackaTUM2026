@@ -15,19 +15,23 @@ In Live voice, the Talk view can show a real-time video patient instead of the 3
 
 ## Setup
 
-```sh
-npm install                      # adds simli-client
-# .env (never commit it)
-AVATAR_PROVIDER=simli
-SIMLI_API_KEY=...
-SIMLI_FACE_WRIST_FALL=...        # Nora
-SIMLI_FACE_ANKLE_TWIST=...       # Lena
-SIMLI_FACE_SHOULDER_OVERHEAD=... # Sam
-npm run demo
-```
+1. Create a Simli account at app.simli.com and copy the API key.
+2. In `.env` (never commit it):
+   ```sh
+   AVATAR_PROVIDER=simli
+   SIMLI_API_KEY=...
+   ```
+3. `npm install` (adds simli-client), then `npm run avatar:check`: it asks Simli for a session token for each
+   patient and prints `ok` or the reason it failed. No video session is opened and the key is never printed.
+4. `npm run demo`, open Live voice.
 
-Pick stock faces that fit each patient's age and manner; don't use a real person's likeness. A patient without a
-face keeps the 3D face. `AVATAR_PROVIDER=fake` runs the whole flow with a drawn stand-in and no service or cost.
+Each patient has a Simli preset face chosen to look like their 3D model, so the same person carries from Talk to the
+exam: **Kate** for Nora (dark bob, fair skin), **Zahra** for Lena (dark hair pulled back) and **Mateo** for Sam
+(short dark hair). To use other faces, set `SIMLI_FACE_WRIST_FALL`, `SIMLI_FACE_ANKLE_TWIST` or
+`SIMLI_FACE_SHOULDER_OVERHEAD`. Don't use a real person's likeness.
+
+`AVATAR_PROVIDER=fake` shows a labelled **Video test signal** instead of a face: it checks the connection, timing,
+barge-in and cost guards with no service or cost. It is not for a demo.
 
 ## How it fits together
 
@@ -59,7 +63,8 @@ Sessions are billed by connected time. Each one has several independent stops:
 
 ## Failure behaviour
 
-The 3D face stays underneath the video the whole time. The video fades in only after its first frame is painted,
+The video connects alongside the consultation, and a line waits up to 6 s for it, so the opening line is said by the
+face rather than by the speakers over a still face. The 3D face stays underneath the video the whole time. The video fades in only after its first frame is painted,
 and fades out on any pause or error. While the avatar is unavailable, replies play through the normal audio voice,
 so the consultation continues. If the browser blocks the avatar's sound, a **Turn on sound** button appears.
 
