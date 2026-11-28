@@ -7,7 +7,7 @@ from uuid import UUID
 
 from .casebook import Case
 from .conversation import (
-    ANYTHING_ELSE, EXAM_ANNOUNCEMENT, QUESTION_START, RESPONSES, UNKNOWN_HISTORY, LinePicker, all_lines,
+    ANYTHING_ELSE, EXAM_ANNOUNCEMENT, QUESTION_START, REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY, LinePicker, all_lines,
     line_options, said, small_talk,
 )
 from .exam import ExamRecord
@@ -46,14 +46,18 @@ QUESTION_PREFACE = re.compile(
     r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
 )
 OVERVIEW = re.compile(
-    r"^(?:what (?:brings you (?:in|here)|is(?: the)? (?:problem|matter)|"
+    r"^(?:what(?:'s| has)? (?:brings?|brought) you (?:in|here|(?:in )?to (?:the |our )?(?:clinic|hospital|practice|surgery|"
+    r"department|emergency department|a&e|er|doctor|gp))|what (?:is(?: the)? (?:problem|matter)|"
     r"can i do for you|(?:is|are) your symptoms|is your issue)|what's (?:wrong|going on|the matter|the problem|your issue)|"
     r"(?:can|could) you tell me (?:(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
     r"tell me (?:(?:your|the) (?:story|whole story)|(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
     r"why are you (?:here|here today)|how are you feeling|what's up|(?:chief|main) complaint|"
     r"what (?:can|could) you tell me about (?:your symptoms|your pain|your injury))(?: today| to you)?$"
 )
-WHAT_HAPPENED = re.compile(r"(?:(?:can|could) you tell me |tell me )?what happened(?: to you)?(?: today)?")
+WHAT_HAPPENED = re.compile(
+    r"(?:(?:can|could|would) you (?:please )?)?(?:(?:tell me|describe|explain) (?:(?:a (?:bit|little) )?(?:more )?about )?)?"
+    r"what (?:exactly )?happened(?: to you| to your (?:wrist|ankle|shoulder))?(?: (?:today|yesterday|exactly))?"
+)
 UNKNOWN_FACT = "I'm not sure about that."
 BRIEF_TOPIC = re.compile(
     r"^(?:pain|painful|meds|medications?|allergies|hobbies|blood type|"
@@ -98,7 +102,8 @@ TOPICS = {
     "mechanism": r"\b(?:what were you doing (?:just )?before|fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
                  r"how (?:did (?:it|this) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
-    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|part of your (?:wrist|ankle|shoulder))|"
+    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|hand|arm|foot|leg|part of your (?:wrist|ankle|shoulder))|"
+                r"(?:left|right) or (?:left|right)|"
                 r"location|point to|show me where|radiat\w*|spread)\b",
     "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|do(?:ing)? nothing|"
             r"keeping it still|if you (?:sit|keep it) still|when (?:you(?:'re| are) )?still|without mov\w*|"
@@ -109,6 +114,9 @@ TOPICS = {
             r"describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|"
             r"dull|sharp|how (?:much|bad)|pain level)\b",
     "aggravation": r"\b(?:aggravat\w*|what makes (?:it|the pain) worse|what worsens|hurts more|"
+                   r"(?:does |is there )?anything (?:that )?makes? (?:it|the pain) worse|makes? (?:it|the pain) worse|"
+                   r"worst (?:the pain|it) (?:has been|gets|got)|at its worst|"
+                   r"(?:at|during the) night|when (?:you(?:'re| are) )?(?:lying|sleeping)|(?:lie|lying|sleep\w*) on|"
                    r"when (?:does) it hurt|with (?:movement|motion|activity|use)|"
                    r"(?:when|if) you (?:move|bend|grip|walk|reach|lift|rotate|raise)|"
                    r"does (?:moving|bending|gripping|walking|reaching|lifting|raising)\b|"
@@ -120,11 +128,11 @@ TOPICS = {
                 r"function|limitations?|daily (?:life|activities)|hinder\w*|difficult\w*|trouble|"
                 r"what can(?:not|'t) you do|what (?:have you had|are you having) trouble with|affect(?:ing|s)? your|"
                 r"(?:put|bear|take) weight|weight.?bearing|climb stairs)\b",
-    "negatives": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|weakness|fever|hit your head|"
+    "negatives": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|weakness|fever|hit your head|neck (?:pain|stiffness)|"
                  r"can you (?:feel|move) your (?:fingers|toes)|black(?:ed)? out|lose consciousness|"
                  r"loss of consciousness|other (?:injuries|symptoms)|anything else hurt|"
                  r"anything else (?:bothering|wrong))\b",
-    "swelling": r"\b(?:swell\w*|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
+    "swelling": r"\b(?:swell\w*|swollen|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
     "medications": r"\b(?:meds?|medications?|medicines?|painkillers?|paracetamol|acetaminophen|"
                    r"ibuprofen|tablets?|prescriptions?|tak(?:e|en|ing) anything|"
                    r"^(?:what(?: else)? (?:did you take|have you taken)|"
@@ -133,6 +141,9 @@ TOPICS = {
                    r"(?:the |your )?pain)\b",
     "allergies": r"\ballerg\w*\b",
     "background": r"\b(?:have you (?:ever )?(?:had (?:this|it|that) before|hurt (?:it|that) before)|"
+                  r"(?:problems?|issues?|trouble|injur\w*) with (?:this|that|your|the) (?:wrist|ankle|shoulder)(?: \w+)* before|"
+                  r"(?:ever )?(?:hurt|injured|broken) (?:this|that|your|the) (?:wrist|ankle|shoulder) before|"
+                  r"(?:other |any )?medical conditions?|"
                   r"before (?:this|the fall)|previous (?:injur\w*|trauma)|"
                   r"(?:past|medical|health) history|health conditions?|medical problems?|"
                   r"prior (?:injur\w*|trauma)|surger\w*|operation\w*)\b",
@@ -147,7 +158,8 @@ TOPICS = {key: re.compile(pattern) for key, pattern in TOPICS.items()}
 SPECIFIC = {
     "regular_medications": r"\b(?:(?:regular|daily|usual) (?:meds?|medications?|medicines?|prescriptions?)|"
                            r"(?:take|taking) (?:anything|meds?|medications?|medicines?) (?:regularly|every day))\b",
-    "work_capacity": r"\b(?:can|could) you work\b",
+    "work_capacity": r"\b(?:(?:can|could) you (?:still )?(?:go to )?work|(?:are|were) you able to (?:go to )?work|"
+                     r"(?:time|day) off work|off work|(?:manage|cope with|do) your (?:job|work|shifts?))\b",
     "substances": r"\b(?:substance use|drinking or smoking history)\b",
     "smoking": r"\b(?:smok\w*|cigarettes?|tobacco)\b",
     "alcohol": r"\b(?:alcohol|do you drink(?: alcohol)?|alcoholic drinks?|beers?|wine)\b",
@@ -158,8 +170,11 @@ SPECIFIC = {
     "fever": r"\b(?:fever|chills)\b",
     "dominance": r"\b(?:dominant|handed|which hand do you (?:write|use))\b",
     "hobbies": r"\b(?:hobb\w*|sports?|exercise)\b",
-    "pain_quality": r"\b(?:describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|quality)\b",
-    "radiation": r"\b(?:radiat\w*|spread|go anywhere else|does it travel)\b",
+    "pain_quality": r"\b(?:describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|quality|"
+                    r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting)(?: pain| ache)? or (?:more (?:of )?)?(?:a )?"
+                    r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting))\b",
+    "radiation": r"\b(?:radiat\w*|spread|go anywhere else|does it travel|"
+                 r"(?:go(?:es)?|shoot\w*|travel\w*|mov\w*|run\w*) (?:down|up|into) (?:your|the|my) (?:arm|leg|hand|foot|neck|back))\b",
     "weakness": r"\b(?:weak\w*|can you move your (?:fingers|toes))\b",
 }
 SPECIFIC = {key: re.compile(pattern) for key, pattern in SPECIFIC.items()}
@@ -276,15 +291,30 @@ def matching_topics(clause: str) -> list[str]:
         "function": ("work_capacity",),
         "medications": ("regular_medications",),
         "negatives": ("head_injury", "sensation", "fever", "weakness"),
-        "location": ("radiation",),
+        "location": ("radiation", "dominance"),
         "rest": ("pain_quality",),
     }.items():
         if any(specific.get(key) for key in narrower):
             matched.pop(general, None)
+    # "How much alcohol…" or "How much paracetamol…" asks for an amount, not a pain rating.
+    rest = matched.get("rest")
+    if rest and rest.group() == "how much" and not re.search(r"\b(?:pain\w*|hurt\w*|ach\w*|sore)\b", clause):
+        matched.pop("rest", None)
+    # "Any allergies to medications?" asks about allergies only.
+    if matched.get("allergies") and re.search(r"allerg\w* (?:to|from) (?:any )?(?:medic|drug|tablet|painkiller|antibiotic)", clause):
+        matched.pop("medications", None)
+        specific["regular_medications"] = None
+    # "When you fell, did you land on your hand?" sets the scene. It doesn't ask when.
+    if re.match(r"(?:when|as|after) you (?:fell|slipped|landed|tripped|twisted|rolled|hurt)\b[^,]*, ", clause):
+        matched.pop("timing", None)
     if specific["head_injury"] and re.search(r"\b(?:when|as) you (?:fell|slipped|landed)", clause):
         matched.pop("mechanism", None)
         matched.pop("timing", None)
     if matched.get("concern") and matched.get("social") and "work" in clause:
+        matched.pop("social")
+    # "How is it affecting your work?" asks about function, not the job itself.
+    social = matched.get("social")
+    if social and social.group() == "work" and (matched.get("function") or specific["work_capacity"]):
         matched.pop("social")
     if matched.get("progress") and not re.search(r"what.+better|makes.+better", clause):
         matched.pop("relief", None)
@@ -305,7 +335,7 @@ def matching_topics(clause: str) -> list[str]:
     timing = matched.get("timing")
     if timing and timing.group() in {"when", "how long"} and clause not in {"when", "how long", "since when"} and not re.search(
         r"\b(?:hurt\w*|pain\w*|ache\w*|sore|bother\w*|swell\w*|start\w*|begin\w*|happen\w*|fall|fell|"
-        r"roll\w*|twist\w*|injur\w*|notice\w*|been like this|have you had (?:it|this|that)|did (?:it|this) start|"
+        r"roll\w*|twist\w*|injur\w*|notice\w*|been like this|(?:been )?going on|have you had (?:it|this|that)|did (?:it|this) start|"
         r"was (?:that|this))\b", clause
     ):
         matched.pop("timing", None)
@@ -331,7 +361,22 @@ def split_clauses(text: str) -> list[tuple[str, bool]]:
         clauses.append((text[start:delimiter.start()], "?" in delimiter.group()))
         start = delimiter.end()
     clauses.append((text[start:], False))
-    return [(clause.strip(" ,:"), asked) for clause, asked in clauses if clause.strip(" ,:")]
+    clauses = [(clause.strip(" ,:"), asked) for clause, asked in clauses if clause.strip(" ,:")]
+    # "When you move it, does it hurt?" is one question: a leading when- or if-clause sets its scene.
+    merged: list[tuple[str, bool]] = []
+    for clause, asked in clauses:
+        if merged and not merged[-1][1] and SUBORDINATE.match(merged[-1][0]) and "," not in merged[-1][0]:
+            clause, asked = f"{merged.pop()[0]}, {clause}", asked
+        merged.append((clause, asked))
+    return merged
+
+
+SUBORDINATE = re.compile(r"(?:and |so )?(?:when|if|after|before|while|as) (?:you|i|it|that|the)\b")
+# A specific question the case doesn't author is answered by the broader topic that contains it.
+BROADER = {
+    "pain_quality": "rest", "radiation": "location", "work_capacity": "function", "head_injury": "negatives",
+    "sensation": "negatives", "weakness": "negatives", "fever": "negatives",
+}
 
 
 def mentioned_again(lead_in: str, fact: str) -> str:
@@ -394,6 +439,8 @@ class LocalDialogueAdapter:
 
         def reveal(topics: list[str]) -> None:
             for key in topics:
+                if key not in context.case.history and BROADER.get(key) in context.case.history:
+                    key = BROADER[key]
                 decision = decide_fact(context.case, key, utterance.trust_score, pick("refusal"))
                 if decision.id is None:
                     replies.append(decision.text)
@@ -497,6 +544,11 @@ class LocalDialogueAdapter:
             conversation = small_talk(clause)
             if conversation:
                 replies.append(pick(conversation))
+                continue
+            if REPEAT_REQUEST.fullmatch(clause) and (len(clauses) == 1 or not re.fullmatch(r"(?:sorry|pardon)(?: me)?", clause)):
+                last = next((turn.reply.text for turn in reversed(context.history)), context.case.opening)
+                sure = pick("repeat_request")
+                replies.append(f"{sure} {last.removeprefix(sure + ' ')}")
                 continue
             if ANYTHING_ELSE.fullmatch(clause) or (invitation_only and OPEN_INVITATION.fullmatch(clause)):
                 invited()

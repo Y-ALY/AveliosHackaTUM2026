@@ -63,6 +63,61 @@ def test_everyday_wording_reaches_the_fact(client, question, fact):
     assert turn["facts_revealed"] == [fact]
 
 
+@pytest.mark.parametrize(("case_id", "question", "expected"), [
+    ("wrist-fall", "So what's brought you to the clinic today?", ["chief_complaint"]),
+    ("wrist-fall", "Can you tell me a bit more about what happened?", ["mechanism"]),
+    ("wrist-fall", "Is it a sharp pain or more of a dull ache?", ["pain_quality"]),
+    ("ankle-twist", "Is it a sharp or a dull pain?", ["rest"]),  # Lena has no separate pain description.
+    ("wrist-fall", "What's the worst the pain has been?", ["aggravation"]),
+    ("wrist-fall", "Does anything make it worse?", ["aggravation"]),
+    ("shoulder-overhead", "Does it hurt at night?", ["aggravation"]),
+    ("wrist-fall", "Have you had any problems with this wrist before?", ["background"]),
+    ("wrist-fall", "Do you have any other medical conditions?", ["background"]),
+    ("wrist-fall", "Do you have any allergies to medications?", ["allergies"]),
+    ("wrist-fall", "Are you able to work at the moment?", ["work_capacity"]),
+    ("shoulder-overhead", "How is it affecting your work?", ["function"]),
+    ("wrist-fall", "Was it your left or right hand?", ["location"]),
+    ("wrist-fall", "Are you right or left handed?", ["dominance"]),
+    ("wrist-fall", "I see. And when you fell, did you land on an outstretched hand?", ["mechanism"]),
+    ("wrist-fall", "When you bend it back, does it hurt?", ["aggravation"]),
+    ("ankle-twist", "Is it swollen?", ["swelling"]),
+    ("shoulder-overhead", "How long has this been going on?", ["timing"]),
+    ("shoulder-overhead", "Does the pain go down your arm?", ["radiation"]),
+    ("shoulder-overhead", "Any neck pain?", ["negatives"]),
+])
+def test_common_history_questions_reach_their_fact(client, case_id, question, expected):
+    turn = ask(client, start(client, case_id), question, trust_score=70)
+    assert turn["facts_revealed"] == expected
+
+
+def test_an_amount_question_is_not_a_pain_rating(client):
+    turn = ask(client, start(client, "wrist-fall"), "How much alcohol do you drink in a week?", trust_score=70)
+    assert turn["facts_revealed"] == ["alcohol"]
+    assert turn["reply"]["pain_score"] is None
+
+
+def test_asking_to_repeat_says_the_last_reply_again(client):
+    wrist = start(client, "wrist-fall")
+    location = ask(client, wrist, "Where does it hurt?")["reply"]["text"]
+    for request in ("Sorry, could you repeat that?", "What did you say?", "Sorry?"):
+        again = ask(client, wrist, request)
+        assert again["reply"]["text"] == f"Sure. {location}"
+        assert again["facts_revealed"] == []
+    assert ask(client, start(client, "ankle-twist"), "Pardon?")["reply"]["text"] == "Sure! Hello."
+
+
+def test_an_apology_before_a_question_is_not_a_repeat_request(client):
+    turn = ask(client, start(client, "wrist-fall"), "Sorry, what brings you in today?")
+    assert turn["facts_revealed"] == ["chief_complaint"]
+
+
+def test_a_greeting_by_name_with_a_request_to_ask_questions(client):
+    turn = ask(client, start(client, "wrist-fall"),
+               "Hi Nora, I'm one of the medical students. Is it okay if I ask you a few questions?")
+    assert turn["reply"]["text"] == "Hi, nice to meet you. Yes, that's fine."
+    assert ask(client, start(client, "wrist-fall"), "Is that right?")["reply"]["text"] == "Yes, I think so."
+
+
 def test_a_repeated_fact_is_acknowledged_once_per_reply(client):
     wrist = start(client, "wrist-fall")
     authored = facts(client, wrist)

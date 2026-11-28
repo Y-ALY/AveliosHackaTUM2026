@@ -9,11 +9,11 @@ LINES = json.loads((Path(__file__).resolve().parents[1] / "shared/patient-lines.
 
 SMALL_TALK = {
     # A greeting with a self-introduction gets a reply to the introduction, so it is matched first.
-    "introduction": r"(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there)?,? )?"
+    "introduction": r"(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? )?"
                     r"(?:my name(?: is|'s) .+|"
                     r"i(?:'m| am) (?:dr|doctor|the (?:student|doctor)|one of the (?:students|doctors)|"
                     r"an? (?:[a-z-]+ )?(?:medical )?student)\b.*)|"
-                    r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there)?,? i(?:'m| am) "
+                    r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? i(?:'m| am) "
                     r"(?!sorry|going|gonna|about to|wondering|thinking|not\b|worried|just\b)[a-z].*",
     "greeting": r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| doctor)?(?:,? i(?:'m| am) .+)?",
     "wellbeing": r"(?:how are you(?: doing)?|how's it going)(?: today)?",
@@ -27,13 +27,22 @@ SMALL_TALK = {
     "consent": r"(?:(?:can|could|may) i|(?:is it|would it be) (?:ok|okay|all right|alright) if i|"
                r"would you mind if i|do you mind if i) (?:just |quickly )?(?:take a (?:quick )?look|"
                r"have a (?:quick )?look|examine|check|feel|press|palpate|test|move|listen to|look at|measure|"
-               r"start the exam)\b.*",
+               r"start the exam|ask (?:you )?(?:a (?:few|couple of) |some )?(?:quick )?(?:more )?questions?)\b.*",
     "schedule": r"(?:when|what time) (?:do|did|will) you (?:start|finish|leave|go to) work",
+    "confirm": r"(?:(?:is|was) that (?:right|correct|ok(?:ay)?)|(?:have|did) i (?:got|get) (?:that|it|everything) right|"
+               r"does that sound (?:right|correct|about right|ok(?:ay)?)|(?:is that|that's) (?:a )?fair summary)",
     "personal": r"(?:.*\b(?:favourite|favorite|grow up|born|from originally|where are you from|"
                 r"where do you live|movies?|films?|music|tv shows?|weekend|holidays?|vacation)\b.*|"
                 r"(?:do|would) you (?:ever )?(?:like|enjoy|prefer) .+)",
 }
 SMALL_TALK = {key: re.compile(pattern) for key, pattern in SMALL_TALK.items()}
+
+# Asking the patient to say the last reply again.
+REPEAT_REQUEST = re.compile(
+    r"(?:sorry,? )?(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
+    r"(?:can|could) you say that one more time|what did you (?:just )?say|(?:sorry|pardon)(?: me)?|come again|"
+    r"i didn't (?:quite )?(?:catch|hear) (?:that|you|what you said))"
+)
 
 # Telling the patient what comes next, e.g. "Okay, I'm going to examine your wrist now."
 EXAM_ANNOUNCEMENT = re.compile(

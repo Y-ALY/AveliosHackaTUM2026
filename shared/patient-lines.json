@@ -18,7 +18,9 @@
     "diagnosis": ["I don't know. That's what I was hoping you could tell me."],
     "exam_announce": ["Okay, go ahead.", "Okay."],
     "nothing_else": ["No, I think that's everything.", "No, that's about it."],
-    "repeat_lead": ["Like I said, ", "As I said, "]
+    "repeat_lead": ["Like I said, ", "As I said, "],
+    "confirm": ["Yes, I think so."],
+    "repeat_request": ["Sure."]
   },
   "wrist-fall": {
     "wellbeing": ["Been better, honestly. Thanks for asking.", "Getting by, thanks."],
@@ -47,7 +49,9 @@
     "diagnosis": ["No idea. That's kind of why I'm here!", "I was hoping you'd tell me!"],
     "exam_announce": ["Sure, go for it.", "Okay!"],
     "nothing_else": ["Nope, I think that's everything!", "No, that's it, I think."],
-    "repeat_lead": ["Like I said, ", "Yeah, like I said, "]
+    "repeat_lead": ["Like I said, ", "Yeah, like I said, "],
+    "confirm": ["Yeah, I think so!"],
+    "repeat_request": ["Sure!"]
   },
   "shoulder-overhead": {
     "greeting": ["Hello.", "Hi."],
@@ -63,6 +67,8 @@
     "diagnosis": ["I don't know. I was hoping you could tell me.", "I really couldn't say. That's why I came in."],
     "exam_announce": ["All right.", "Okay."],
     "nothing_else": ["No, I think that covers it.", "No, that's everything."],
-    "repeat_lead": ["As I mentioned, ", "As I said, "]
+    "repeat_lead": ["As I mentioned, ", "As I said, "],
+    "confirm": ["Yes, I believe so."],
+    "repeat_request": ["Of course."]
   }
 }
