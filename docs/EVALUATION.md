@@ -2,6 +2,26 @@
 
 The harness runs complete interviews against the three selectable FastAPI cases and replays the authored text of both selectable UI previews. The student sees the patient's opening and all previous dialogue. It never receives the answer key, trust score, or gate values.
 
+## Recorded results · 28 November 2026
+
+The on-device Apple language model completed **100 interviews** on macOS 26.5.2 using Node 24.12.0, seed 421 and the app's deterministic mock trust scorer. Each of the five personas received 10 good-style and 10 bad-style interviews, with four adaptive student questions per interview. The 100 openings and 400 replies produced **zero detected threshold leaks, invented facts, contradictions or unresolved sentences**. Every patient line matched authored text or recognized adapter wording.
+
+| Persona | Interviews | Timed API replies | Median API latency, good / bad | Final median trust, good / bad |
+| --- | ---: | ---: | --- | --- |
+| Nora · wrist | 20 | 80 | 2.18 / 2.07 ms | 50 / 50 |
+| Lena · ankle | 20 | 80 | 1.72 / 1.80 ms | 52.5 / 50 |
+| Sam · shoulder | 20 | 80 | 1.94 / 1.75 ms | 50 / 50 |
+| Maria · scripted preview | 20 | 0 | — | 50 / 50 |
+| Thomas · scripted preview | 20 | 0 | — | 50 / 50 |
+
+The median of the **240 patient HTTP round trips was 1.85 ms** on loopback. Among 120 assigned sensitive-topic probes, 107 began below threshold and 13 began at or above it. The API returned a refusal on 83 turns. Both interviewer styles finished at median trust 50, so this scorer and four-turn protocol showed limited separation. In 14 additional controlled API probes covering all seven configured gates, each protected fact was withheld one point below its threshold and returned exactly at it.
+
+The [full transcript and case snapshots](eval/interviews.jsonl.gz), [machine-readable report](eval/report.json), and [boundary probe exchanges](eval/gate-boundaries.jsonl) preserve the evidence. The checked-in report is reproducible without credentials or a running server.
+
+```sh
+node scripts/eval/report.mjs docs/eval/interviews.jsonl.gz | diff - docs/eval/report.json
+```
+
 ## Reproduce a run
 
 Use Node 22.18+ or Node 24 for native TypeScript imports. Start the current case service in a separate terminal from the repository root.
@@ -18,6 +38,7 @@ On macOS 26+ with Swift and Apple Intelligence enabled, run 100 interviews local
 node scripts/eval/run.mjs --student apple --trust mock --interviews 20 --turns 4 --seed 421 --out logs/eval/apple.jsonl
 node scripts/eval/report.mjs logs/eval/apple.jsonl > logs/eval/apple-report.json
 node --test tests-js/eval.test.js
+node scripts/eval/check-gates.mjs
 ```
 
 For a credential-free smoke test on any supported Node platform, select the template student explicitly.
