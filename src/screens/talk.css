@@ -70,7 +70,7 @@
 .scene-tool-icon, .scene-control-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .scene-control-icon { display: none; }
 .scene-tools .timer { flex-direction: row; }
-.scene-tools .timer strong { font-size: 15px; letter-spacing: 0; font-weight: 600; }
+.scene-tools .timer strong { font: 500 20px/1 Georgia, serif; letter-spacing: 0; }
 .scene-tools .timer span { display: none; }
 .scene-dialogue { grid-row: 3; margin: 0 clamp(14px, 3vw, 56px) clamp(16px, 3vw, 40px); }
 .scene-corner { display: flex; justify-content: flex-end; margin: 0 5px 12px; }
@@ -108,8 +108,8 @@
   color: #fffaf1;
   border-radius: 12px;
 }
-.scene-nametag h1 { margin: 0; color: inherit; font: 500 36px/1.05 Georgia, serif; letter-spacing: -.035em; }
-.scene-nametag span, .scene-quote-status { font-size: 13px; }
+.scene-nametag h1 { margin: 0; color: inherit; font: 500 20px/1.15 Georgia, serif; }
+.scene-nametag span { color: #d7e3df; font-size: 13px; font-weight: 600; }
 .scene-turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .9fr); align-items: center; gap: clamp(16px, 3vw, 48px); }
 .scene-line p, .scene-line .current-utterance {
   display: block;
@@ -120,12 +120,13 @@
   border-radius: 3px;
   color: var(--ink);
   background: transparent;
-  font-size: clamp(24px, 2.3vw, 28px);
+  font-size: 24px;
   line-height: 1.4;
   text-align: left;
   overflow-wrap: anywhere;
 }
 .scene-line .current-utterance:hover { box-shadow: none; color: var(--accent); }
+.scene-line p { font-size: 16px; }
 .scene-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .scene-start label { flex-basis: 100%; font-size: 13px; }
 .scene-start select { padding: 10px; font: inherit; color: var(--ink); border: 1px solid var(--border); border-radius: 10px; background: var(--paper); }
@@ -159,14 +160,14 @@
 .talk-scene .mode-toggle, .talk-scene .end-interview, .talk-scene .mic-status { order: 0; }
 .talk-scene :is(.text-composer, .ptt-row, .controls-hint, .ptt-toggle) { order: 1; }
 .talk-scene .mic-status { min-width: 0; margin: 0 auto 0 0; }
-.talk-scene .mic-status strong { font-size: 15px; }
-.talk-scene .mic-status small, .talk-scene .controls-hint, .talk-scene .composer-hint, .talk-scene .ptt-toggle { font-size: 13px; }
+.talk-scene .mic-status strong { font-size: 16px; }
 .talk-scene .text-composer { flex: 1 0 100%; }
 .talk-scene .text-entry input { font-size: 16px; }
 .talk-scene .ptt-row { flex-wrap: wrap; }
 .talk-scene .controls-hint { flex: 1 0 100%; margin: 0; }
 .scene-drawer {
   position: fixed;
+  z-index: 3;
   inset: 0 0 0 auto;
   margin: 0;
   width: min(92vw, var(--drawer-width));
@@ -182,28 +183,37 @@
   overscroll-behavior: contain;
 }
 .scene-drawer[open] { display: flex; flex-direction: column; }
-.scene-drawer.drawer-left { inset: 0 auto 0 0; border-radius: 0 20px 20px 0; }
-.scene-drawer::backdrop { background: #1e231a38; overscroll-behavior: contain; overflow: hidden; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; }
-.drawer-head h2 { font: 500 28px/1.2 Georgia, serif; margin: 0; }
-.scene-drawer > .panel { flex: 1; min-height: 0; height: auto; }
-.scene-drawer > .panel:fullscreen { width: 100vw; height: 100dvh; }
+.drawer-tabs { display: flex; gap: 4px; }
+.drawer-tabs button { background: transparent; color: var(--ink); padding: 9px 14px; border-radius: 8px; }
+.drawer-tabs [aria-selected=true] { background: var(--teal); color: #fffaf1; }
+.scene-drawer [role=tabpanel]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.scene-drawer .panel { flex: 1; min-height: 0; height: auto; }
+.scene-drawer .panel:fullscreen { width: 100vw; height: 100dvh; }
+.scene-drawer :is(h2, h3) { font: 500 20px/1.2 Georgia, serif; margin: 0; }
+.scene-drawer .conversation-mark { display: none; }
+.talk-scene :is(button, textarea, input, select, .ptt-toggle, .engine-picker a),
+.talk-scene .scene-drawer :is(.utterance, .empty-transcript p, textarea) { font-size: 16px; }
+.talk-scene .scene-line .current-utterance { font-size: 24px; }
+.talk-scene :is(.mic-status small, .controls-hint, .composer-hint, .scene-start label, .scene-quote-status, .panel-footer, .panel-hint, .small-tag, .speaker, .engine-picker small, .demo-banner, .scene-drawer small) {
+  font-size: 13px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: normal;
+}
+.scene-corner .latency-badge { font-weight: 600; }
+.talk-scene .controls-hint kbd { font-size: inherit; }
 .scene-settings:not([hidden]) { display: grid; gap: 16px; }
 .scene-settings .engine-picker { justify-content: flex-start; }
 .scene-settings .demo-banner { margin: 0; }
 .scene-settings .topbar-actions { flex-wrap: wrap; }
 @media (prefers-reduced-motion: no-preference) {
   .scene-drawer[open] { animation: scene-drawer-in .2s ease-out; }
-  .drawer-left { --drawer-entry: -100%; }
-  @keyframes scene-drawer-in { from { transform: translateX(var(--drawer-entry, 100%)); } }
+  @keyframes scene-drawer-in { from { transform: translateX(100%); } }
 }
 @media (min-width: 1100px) {
-  .talk-scene:has(.drawer-left[open]) :is(.scene-bar, .scene-dialogue) { margin-left: calc(var(--drawer-width) + 16px); }
-  .talk-scene:has(.drawer-right[open]) :is(.scene-bar, .scene-dialogue) { margin-right: calc(var(--drawer-width) + 16px); }
+  .talk-scene:has(.scene-drawer[open]) :is(.scene-bar, .scene-dialogue) { margin-right: calc(var(--drawer-width) + 16px); }
 }
 @media (max-width: 760px) {
   .scene-bar { flex-wrap: wrap; align-content: flex-start; }
-  .scene-bar nav button { font-size: 14px; padding: 9px 12px; }
+  .scene-bar nav button { padding: 9px 12px; }
   .scene-tools { margin-left: auto; }
   .scene-tools > button, .scene-tools .timer { padding: 8px 12px; }
   .talk-scene .portrait-stage > .patient-model { width: 86%; margin-left: 4%; }

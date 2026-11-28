@@ -84,7 +84,7 @@ export default function App() {
   </nav>;
   const sessionActions = <div className="topbar-actions"><ThemeToggle /><button className="secondary export-button" onClick={exportSession}>Export session ↗</button></div>;
   const engineChoices = <>
-    <div className="demo-banner">Training simulation <span>{useMock ? 'Scripted mock · no audio' : selectedEngine === 'live' ? 'Live voice' : 'Case text · no audio'}</span></div>
+    <div className="demo-banner">Training simulation <span>{useMock ? 'Scripted mock · no audio' : selectedEngine === 'live' ? 'Live voice' : 'Case text · no microphone required'}</span></div>
     <div className="engine-picker">{[['local', 'Case text'], ['live', 'Live voice'], ['mock', 'Mock fallback']].map(([value, label]) => <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={`?engine=${value}`}>{label}</a>)}<small>Changing mode starts a new session. Export first to keep your plan.</small></div>
   </>;
   return <div className={`app-shell${inTalk ? ' talk-layout' : ''}`}>

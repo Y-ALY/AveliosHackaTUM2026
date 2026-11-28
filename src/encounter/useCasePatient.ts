@@ -72,7 +72,7 @@ export function useCasePatient(): PatientVoice {
   };
   return { status, error, patientSessionId, mode: 'text', transcript, log, latencies, patientSpeaking: false, studentSpeaking: false,
     connect, disconnect: () => { generation.current++; connected.current = false; busy.current = false; scoring.current?.close(); setStatus('idle'); },
-    setMode: mode => { if (mode === 'voice') setError('Choose Live voice in the session settings to use the microphone.'); },
+    setMode: mode => { if (mode === 'voice') setError('Choose Live voice to use the microphone. Case text accepts typed questions.'); },
     sendText, sendSystemEvent: text => setLog(items => [...items, { speaker: 'system', text, turn: 0, t: Date.now() }]),
     sendExamReaction: (id, reply) => { if (id === session.current) line('patient', reply.text, 0); },
     updateInstructions: () => {},

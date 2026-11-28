@@ -40,7 +40,7 @@ export default function InterviewScreen({
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
 
   useEffect(() => {
-    if (active && drawer) dialog.current?.showModal();
+    if (active && drawer) dialog.current?.show();
     else dialog.current?.close();
   }, [active, drawer]);
 
@@ -94,19 +94,34 @@ export default function InterviewScreen({
               {voice.status === 'connecting' ? 'Connecting…' : 'Start interview'}
             </button>
           </div>}
-          <InterviewControls voice={voice} visible={active && !drawer} />
+          <InterviewControls voice={voice} visible={active && drawer !== 'Session'} />
         </div>
         {quoted && quoted === line?.id && <small className="scene-quote-status" role="status">Added to notes</small>}
       </div>
     </div>
 
-    <dialog ref={dialog} closedby="any" className={`scene-drawer ${drawer === 'Notes' ? 'drawer-left' : 'drawer-right'}`}
+    <dialog ref={dialog} closedby={drawer === 'Session' ? 'any' : 'closerequest'} className="scene-drawer"
       aria-label={drawer ?? undefined} onClose={() => setDrawer(null)}>
-      <div className="drawer-head"><h2>{drawer}</h2><button type="button" className="secondary"
+      <div className="drawer-head">{drawer === 'Session' ? <h2>Session</h2> :
+        <div className="drawer-tabs" role="tablist" aria-label="Interview records">
+          {(['Notes', 'Log'] as const).map(name => <button key={name} id={`talk-tab-${name}`} role="tab" type="button"
+            aria-controls={`talk-panel-${name}`} aria-selected={drawer === name} tabIndex={drawer === name ? 0 : -1}
+            onClick={() => setDrawer(name)} onKeyDown={event => {
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+              event.preventDefault();
+              const next = event.key === 'Home' ? 'Notes' : event.key === 'End' ? 'Log' : name === 'Log' ? 'Notes' : 'Log';
+              setDrawer(next);
+              document.getElementById(`talk-tab-${next}`)?.focus();
+            }}>{name}</button>)}
+        </div>}<button type="button" className="secondary"
         onClick={() => dialog.current?.close()} aria-label={`Close ${drawer ?? 'panel'}`}>Close</button></div>
-      {drawer === 'Notes' && <NotesPanel notes={notes} onNotesChange={onNotesChange} />}
-      {drawer === 'Log' && <><DialoguePanel lines={voice.transcript} onQuote={quote} />
-        {quoted && <small role="status">Quote added to notes</small>}</>}
+      <div role="tabpanel" id="talk-panel-Notes" aria-labelledby="talk-tab-Notes" hidden={drawer !== 'Notes'}>
+        {drawer === 'Notes' && <NotesPanel notes={notes} onNotesChange={onNotesChange} />}
+      </div>
+      <div role="tabpanel" id="talk-panel-Log" aria-labelledby="talk-tab-Log" hidden={drawer !== 'Log'}>
+        {drawer === 'Log' && <><DialoguePanel lines={voice.transcript} onQuote={quote} />
+          {quoted && <small role="status">Quote added to notes</small>}</>}
+      </div>
       <div className="scene-settings" hidden={drawer !== 'Session'}>
         {sessionOptions}
         <button type="button" className="secondary" onClick={() => { dialog.current?.close(); onShowBody(); }}>View full body</button>
