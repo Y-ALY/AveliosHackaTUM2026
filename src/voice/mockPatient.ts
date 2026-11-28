@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PatientVoice, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
-import { personas, type Persona } from '../personas';
+import { personas } from '../personas';
 import { INITIAL_TRUST, mockTrustScore, TrustSession } from '../../shared/trust.js';
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
@@ -19,7 +19,7 @@ export function useRealtimePatient(): PatientVoice {
   const ledger = useRef<TrustSession | null>(null);
   const lastPatient = useRef('');
   const exchange = useRef<{ id: string; trust: number }>({ id: '', trust: INITIAL_TRUST });
-  const persona = useRef<Persona>(personas[0]);
+  const persona = useRef<(typeof personas)[number]>(personas[0]);
   const cancel = useCallback(() => {
     ledger.current?.close();
     generation.current++;

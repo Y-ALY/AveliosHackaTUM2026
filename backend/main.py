@@ -17,6 +17,8 @@ from .exam import ExamInputError, ExamResolver, stable_region_id
 from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
                      FactRequest, SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
 from .sessions import Session, SessionStore, UnknownSessionError
+from .teaching import TeachingStore, teaching_router
+from .teaching_review import review_router
 
 ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger("uvicorn.error").getChild("avelios")
@@ -43,10 +45,13 @@ def record_write(session: Session, operation: str, request: EncounterWrite, resu
     return result
 
 
-def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
+def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: Path | None = None) -> FastAPI:
     app = FastAPI(title="Avelios Virtual Interview Patient", version="1.0.0")
     cases = Casebook(ROOT / "backend" / "cases")
     sessions = SessionStore()
+    teaching = TeachingStore(teaching_path or Path(os.getenv("AVELIOS_TEACHING_DB", str(ROOT / "logs" / "teaching.sqlite3"))))
+    app.include_router(teaching_router(teaching, cases, sessions))
+    app.include_router(review_router(teaching, cases))
     dialogue = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter()
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
@@ -80,11 +85,12 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
 
     @app.get("/api/v1/cases")
     def list_cases() -> list[CaseSummary]:
-        return [cases.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in cases.cases)]
+        built_in = [cases.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in cases.cases)]
+        return built_in + [case.summary() for case in teaching.cases()]
 
     @app.post("/api/v1/sessions", status_code=201)
     def start_session(request: StartSession) -> SessionView:
-        case = cases.get(request.case_id, request.case_version)
+        case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
         session = sessions.start(case)
@@ -101,8 +107,11 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
 
     @app.get("/api/v1/sessions/{session_id}/debrief")
     def get_debrief(session_id: UUID) -> DebriefView:
-        view = get_session(session_id)
-        case = cases.cases[(view.case.id, view.case.version)]
+        try:
+            with sessions.access(session_id) as session:
+                view, case = session.view(), session.case
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
         return DebriefView(
             **view.model_dump(), facts=case.history,
             case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,

@@ -11,6 +11,10 @@ export const SPECIALTIES = [
   "Sports medicine",
   "Radiology (imaging)",
   "GP review",
+  "Supervising clinician review",
+  "Gynaecology",
+  "Urology",
+  "Emergency department today",
 ];
 
 export const TIMINGS = ["today", "within 1 week", "within 2 weeks", "within 6 weeks", "routine"];

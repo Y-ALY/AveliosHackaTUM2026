@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs\"",
-    "dev:case": "node scripts/run-case.mjs",
+    "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs --reload\"",
+    "dev:case": "node scripts/run-case.mjs --reload",
     "test:ui": "playwright test",
     "dev:web": "vite",
     "dev:server": "node --watch server/index.js",

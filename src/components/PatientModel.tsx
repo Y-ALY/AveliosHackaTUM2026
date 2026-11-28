@@ -153,7 +153,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = false;
-    controls.zoomToCursor = true;
+    controls.zoomToCursor = false;
+    controls.enablePan = false;
     controls.minDistance = .18;
     controls.maxDistance = 8;
     controls.maxTargetRadius = 2;
@@ -297,6 +298,14 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     let holdTimer: ReturnType<typeof setTimeout> | undefined;
     let home: { position: Vector3; target: Vector3 } | null = null;
     const stopZoom = () => { cancelAnimationFrame(tween); tween = 0; clearTimeout(holdTimer); home = null; };
+    const restoreHome = () => {
+      if (!home) return;
+      const { position, target } = home;
+      stopZoom();
+      camera.position.copy(position);
+      controls.target.copy(target);
+      controls.update();
+    };
     const glide = (toPosition: Vector3, toTarget: Vector3, ms: number, done?: () => void) => {
       cancelAnimationFrame(tween);
       const fromPosition = camera.position.clone();
@@ -325,18 +334,20 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       const direction = new Vector3().subVectors(back.position, back.target);
       const distance = Math.max(.55, Math.min(direction.length() * .4, 1.1));
       glide(world.clone().add(direction.normalize().multiplyScalar(distance)), world, 650, () => {
-        holdTimer = setTimeout(() => { if (home === back) { home = null; glide(back.position, back.target, 750); } }, 1600);
+        holdTimer = setTimeout(() => {
+          if (home === back) glide(back.position, back.target, 750, () => { home = null; });
+        }, 1600);
       });
     };
     controls.addEventListener('change', () => {
       if (tweening) return;
-      if (tween || home) stopZoom();
+      restoreHome();
       hideMarker();
     });
     const changeMotion = () => {
       if (motionPreference?.matches) {
         breathStart = -Infinity;
-        stopZoom();
+        restoreHome();
       }
       draw();
     };
@@ -396,7 +407,12 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       }
     };
     const stopContact = () => { contact = null; };
-    canvas.addEventListener('wheel', stopContact, { passive: true });
+    const onWheel = () => { stopContact(); restoreHome(); };
+    const onPinchStart = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' && !event.isPrimary) restoreHome();
+    };
+    canvas.addEventListener('wheel', onWheel, { capture: true, passive: true });
+    canvas.addEventListener('pointerdown', onPinchStart, true);
     canvas.addEventListener('contextmenu', stopContact);
     const hitBody = (event: PointerEvent) => {
       const start = contact;
@@ -449,6 +465,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     canvas.addEventListener('pointerleave', stopContact);
     const handleKeyboard = (event: KeyboardEvent) => {
       if (activeView !== 'body') return;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-'].includes(event.key)) return;
+      restoreHome();
       const offset = new Vector3().subVectors(camera.position, controls.target);
       const orbit = new Spherical().setFromVector3(offset);
       switch (event.key) {
@@ -518,7 +536,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       selectionMarker.removeFromParent();
       selectionMarker.geometry.dispose();
       selectionMarker.material.dispose();
-      canvas.removeEventListener('wheel', stopContact);
+      canvas.removeEventListener('wheel', onWheel, true);
+      canvas.removeEventListener('pointerdown', onPinchStart, true);
       canvas.removeEventListener('contextmenu', stopContact);
       motionPreference?.removeEventListener('change', changeMotion);
       sizeObserver.disconnect();

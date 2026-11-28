@@ -1,11 +1,14 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
+from random import choice
 from threading import Lock
 from uuid import UUID, uuid4
 
 from .casebook import Case
 from .exam import ExamRecord
 from .models import DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView, SessionView
+from .symptoms import onset_reply
 
 
 class UnknownSessionError(LookupError):
@@ -42,6 +45,15 @@ class SessionStore:
         self.lock = Lock()
 
     def start(self, case: Case) -> Session:
+        if case.symptom_onset or case.symptom_areas:
+            history = dict(case.history)
+            if case.symptom_onset:
+                history["timing"] = onset_reply(case.symptom_onset, case.onset_precision, date.today(), case.symptom_onset_time)
+            if case.symptom_areas:
+                areas = [choice(case.symptom_areas)] if case.symptom_area_mode == "one" else case.symptom_areas
+                detail = " and ".join(areas) if len(areas) <= 2 else ", ".join(areas[:-1]) + ", and " + areas[-1]
+                history["location"] = f"I feel it around {detail}."
+            case = case.model_copy(update={"history": history})
         session = Session(case)
         with self.lock:
             self.sessions[session.id] = session

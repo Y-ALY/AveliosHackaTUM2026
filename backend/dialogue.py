@@ -138,6 +138,9 @@ TOPICS = {
 }
 TOPICS = {key: re.compile(pattern) for key, pattern in TOPICS.items()}
 SPECIFIC = {
+    "nationality": r"\b(?:nationality|citizenship)\b",
+    "gender": r"\b(?:gender(?: identity)?|how do you identify)\b",
+    "clinical_context": r"\b(?:(?:relevant|reproductive) anatomy|reproductive history|pregnancy (?:possible|potential)|could you be pregnant)\b",
     "regular_medications": r"\b(?:(?:regular|daily|usual) (?:meds?|medications?|medicines?|prescriptions?)|"
                            r"(?:take|taking) (?:anything|meds?|medications?|medicines?) (?:regularly|every day))\b",
     "work_capacity": r"\b(?:can|could) you work\b",
@@ -356,6 +359,11 @@ class LocalDialogueAdapter:
         revealed: list[str] = []
         unconfirmed: list[str] = []
 
+        def conversation_reply(topic: str) -> str:
+            if topic == "reassurance" and context.case.reassurance_reply:
+                return context.case.reassurance_reply
+            return conversational_reply(context.case.id, topic)
+
         def reveal(topics: list[str]) -> None:
             for key in topics:
                 decision = decide_fact(context.case, key, utterance.trust_score)
@@ -370,6 +378,8 @@ class LocalDialogueAdapter:
                 replies.append("Which spot do you mean?")
             elif EXAM_REFERENCE.search(clause) or re.search(r"\b(?:press|touch)\w*\b", clause):
                 replies.append(NO_SPOT_EXAM)
+            elif context.case.dialogue_style:
+                reveal(["location"])
             elif not applicable_spot_history(context):
                 replies.append("No, that's not where it hurts.")
             elif clause.startswith(("where", "which spot")):
@@ -432,14 +442,14 @@ class LocalDialogueAdapter:
                     unconfirmed.append("diagnosis")
                     replies.append(DIAGNOSIS_REPLY)
                 elif topic in RESPONSES:
-                    replies.append(conversational_reply(context.case.id, topic))
+                    replies.append(conversation_reply(topic))
                 else:
                     unconfirmed.append(" / ".join(question_like))
                     replies.append(conversational_reply(context.case.id, "unknown"))
         for clause in ([] if semantic else clauses):
             conversation = small_talk(clause)
             if conversation:
-                replies.append(conversational_reply(context.case.id, conversation))
+                replies.append(conversation_reply(conversation))
                 continue
             if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause):
                 continue
@@ -482,8 +492,12 @@ class LocalDialogueAdapter:
         if not replies:
             replies.append(conversational_reply(context.case.id, "acknowledge"))
         pain = scores[0] if scores and len(set(scores)) == 1 else None
+        reply_text = " ".join(dict.fromkeys(replies))
+        style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
+        if revealed and context.case.dialogue_style in style_prefix:
+            reply_text = style_prefix[context.case.dialogue_style] + reply_text
         return DialogueResult(
-            Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),
+            Reply(text=reply_text, pain_score=pain),
             next(iter(referenced)) if len(referenced) == 1 else None,
             tuple(dict.fromkeys(revealed)),
             "semantic" if semantic else "local",
