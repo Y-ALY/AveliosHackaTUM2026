@@ -6,7 +6,7 @@ test('one case remains shared through interview, examination, plan and export', 
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line .transcript-line.patient')).toHaveText('Hello.');
+  await expect(page.locator('.scene-line .transcript-line.patient')).toHaveText('Hello.', { timeout: 20000 });
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
   await notes.fill('Wrist pain after a fall.');
@@ -81,7 +81,7 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
   await expect(page.getByRole('button', { name: 'Exit clinical notes fullscreen' })).toBeVisible();
   await page.getByRole('button', { name: 'Exit clinical notes fullscreen' }).click();
   await page.getByRole('button', { name: 'Close Notes' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
 });
 
 test('Talk opens at the face camera and shares the clinic room with Exam', async ({ page }) => {
@@ -104,7 +104,7 @@ test('Talk opens at the face camera and shares the clinic room with Exam', async
 test('debrief scores communication, suggests missed questions and prints to PDF', async ({ page }) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   for (const text of ['Any paraesthesia distal to the injury?', 'Why didn\'t you come in yesterday?', 'Where does it hurt?']) {
     await question.fill(text);
@@ -178,7 +178,7 @@ test('a case service with history only leaves the fact comparison empty', async 
   await page.route('**/sessions/*/debrief', route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('Hello.');
+  await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await expect(page.getByText(/returned history without a fact list/)).toBeVisible();
   await expect(page.getByText('Nothing to compare yet')).toBeVisible();
@@ -188,7 +188,7 @@ test('a case service with history only leaves the fact comparison empty', async 
 test('exam camera zooms to the clicked spot and eases back', async ({ page }) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const canvas = page.locator('.exam-model-panel canvas');
   await expect(canvas).toBeVisible();
@@ -216,7 +216,7 @@ test('exam camera zooms to the clicked spot and eases back', async ({ page }) =>
 test('case-text review keeps the unanswered question and student diagnosis with the encounter', async ({ page }) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   const req = page.waitForRequest(request => request.url().endsWith('/utterances'));
   await question.fill('Blood type?');

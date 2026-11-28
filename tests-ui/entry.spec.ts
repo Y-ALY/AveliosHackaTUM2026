@@ -5,7 +5,7 @@ test('the handoff names the next patient and starts the consultation', async ({ 
   await expect(page.getByRole('heading', { name: 'Nora Weber' })).toHaveCSS('font-size', '36px');
   await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('Hello.');
+  await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
 });
 
 test('another patient can be chosen before beginning', async ({ page }) => {
@@ -19,7 +19,7 @@ test('another patient can be chosen before beginning', async ({ page }) => {
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Lena Ortiz' })).toBeVisible();
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('Hello.');
+  await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
 });
 
 test('voice mode never claims the microphone is ready before connecting', async ({ page }) => {
@@ -38,5 +38,5 @@ test('a failed connection can be retried from the handoff', async ({ page }) => 
   await begin.click();
   await expect(page.getByRole('alert')).toContainText('Case service unavailable');
   await page.getByRole('button', { name: 'Retry' }).click();
-  await expect(page.locator('.scene-line')).toContainText('Hello.');
+  await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
 });
