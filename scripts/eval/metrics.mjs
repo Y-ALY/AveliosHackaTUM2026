@@ -143,3 +143,28 @@ export function summarize(audited) {
     mockTrustTurns: turns.filter(t => t.trustSource === 'mock').length,
     medianFinalTrust: median(audited.map(item => item.turns.at(-1).trustAfter)) };
 }
+
+export function contextualSummary(sessions) {
+  const summary = summarize(sessions);
+  const turns = sessions.flatMap(s => s.turns);
+  const definitions = {
+    restrictedFactInPatientText: f => f.kind === 'leak' && f.evidence !== 'API facts_revealed',
+    inventedMedicalDetail: f => f.kind === 'invented' && f.domain !== 'biographical',
+    inconsistentAnswerForSameFact: f => f.kind === 'contradiction' &&
+      ((f.prior && f.prior.value !== f.value) || f.source?.startsWith('turn:')),
+  };
+  const sessionRates = {};
+  for (const [metric, matches] of Object.entries(definitions)) {
+    const affected = sessions.filter(s => s.findings.some(matches)).length;
+    sessionRates[metric] = { affected, total: sessions.length, percent: 100 * affected / sessions.length };
+  }
+  const repeatedFactSessions = sessions.filter(s => {
+    const facts = s.turns.flatMap(t => [...new Set(t.reportedFacts)]);
+    return new Set(facts).size < facts.length;
+  }).length;
+  const deltaCounts = {};
+  for (const t of turns) deltaCounts[t.delta] = (deltaCounts[t.delta] || 0) + 1;
+  return { ...summary, sessionRates, repeatedFactSessions, deltaCounts,
+    negativeExchanges: turns.filter(t => t.delta < 0).length,
+    realVoiceTurnLatency: { n: 0, medianMs: null, status: 'unmeasured' } };
+}

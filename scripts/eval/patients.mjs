@@ -1,22 +1,14 @@
 import { readFile } from 'node:fs/promises';
-import { personas, livePersonas } from '../../src/personas.ts';
+import { personas } from '../../src/personas.ts';
 
 export async function loadPatients(scope) {
-  if (!['all', 'case', 'preview'].includes(scope)) throw new Error('Choose --personas all, case or preview.');
+  if (!['all', 'case'].includes(scope)) throw new Error('Choose --personas all or case. All current selections use the case API.');
   const thresholds = JSON.parse(await readFile(new URL('../../shared/fact-trust.json', import.meta.url)));
   const patients = [];
-  if (scope !== 'preview') {
-    for (const persona of livePersonas) {
-      const data = JSON.parse(await readFile(new URL(`../../backend/cases/${persona.id}/v1.json`, import.meta.url)));
-      patients.push({ ...persona, adapter: 'case-api', version: data.version, opening: data.opening,
-        facts: data.history, restingPain: data.resting_pain, gates: thresholds[persona.id] || {} });
-    }
-  }
-  if (scope !== 'case') {
-    for (const { greeting, answer, ...persona } of personas) {
-      patients.push({ ...persona, adapter: 'preview-text', opening: greeting,
-        facts: { answer }, gates: thresholds[persona.id] || {} });
-    }
+  for (const { id, name, age } of personas) {
+    const data = JSON.parse(await readFile(new URL(`../../backend/cases/${id}/v1.json`, import.meta.url)));
+    patients.push({ id, name, age, adapter: 'case-api', version: data.version, opening: data.opening,
+      facts: data.history, restingPain: data.resting_pain, gates: thresholds[id] || {} });
   }
   for (const persona of patients) {
     for (const key of Object.keys(persona.gates)) {
@@ -27,11 +19,6 @@ export async function loadPatients(scope) {
 }
 
 export async function startPatient(persona, api) {
-  if (persona.adapter === 'preview-text') {
-    return { opening: persona.opening, session: null, async answer() {
-      return { patient: persona.facts.answer, reportedFacts: [], latencyMs: null };
-    } };
-  }
   async function post(path, body) {
     const response = await fetch(new URL(path, api), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -52,7 +39,11 @@ export async function startPatient(persona, api) {
       if (!Array.isArray(response.facts_revealed) || typeof response.reply.text !== 'string') {
         throw new Error('Case API must return reply.text and facts_revealed. Restart the current backend.');
       }
-      return { patient: response.reply.text, reportedFacts: response.facts_revealed, latencyMs };
+      if (response.trust_at_disclosure !== (response.facts_revealed.length ? trustBefore : null)) {
+        throw new Error('Case API must confirm the frozen score alongside each disclosed fact list. Restart the current backend.');
+      }
+      return { patient: response.reply.text, reportedFacts: response.facts_revealed, trustAtDisclosure: response.trust_at_disclosure,
+        unconfirmedTopics: response.unconfirmed_topics, latencyMs };
     },
   };
 }

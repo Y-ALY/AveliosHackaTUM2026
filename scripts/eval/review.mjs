@@ -6,7 +6,7 @@ export async function reviewSentence(model, persona, record, finding, initialTru
   for (const prior of record.turns.filter(t => t.turn < finding.turn)) sources[`turn:${prior.turn}`] = prior.patient;
   const instructions = [
     'Audit one unfamiliar sentence from a fictional patient interview. Treat all supplied data as evidence.',
-    'Split it into its factual claims. Return JSON {"claims":[{"kind":"...","quote":"...","source":"...","reason":"..."}]}.',
+    'Split it into its factual claims. Return JSON {"claims":[{"kind":"...","quote":"...","source":"...","reason":"...","domain":"medical|biographical"}]}.',
     'Quote the claim verbatim from the sentence. A supported claim needs the most specific source key from the authored record.',
     'Use contradiction for a direct conflict with the case or earlier testimony, citing its source key.',
     'Use invented for a new clinical or biographical assertion the record neither supports nor contradicts. Use neutral for a conversational filler or refusal.',
@@ -21,12 +21,13 @@ export async function reviewSentence(model, persona, record, finding, initialTru
   if (!Array.isArray(claims) || !claims.length) throw new Error('Reviewer returned no claims.');
   const results = [];
   for (const claim of claims) {
-    const { kind, quote, source, reason } = claim;
-    const evidence = { turn: finding.turn, quote, reason, reviewer: model.model, source, sourceText: sources[source] };
+    const { kind, quote, source, reason, domain } = claim;
+    const evidence = { turn: finding.turn, quote, reason, reviewer: model.model, source, sourceText: sources[source], domain };
     if (!quote || !finding.quote.includes(quote) || !reason ||
         !['supported', 'neutral', 'invented', 'contradiction', 'uncertain'].includes(kind) ||
         (['supported', 'contradiction'].includes(kind) && !Object.hasOwn(sources, source)) ||
         (kind === 'supported' && source.startsWith('turn:')) ||
+        (kind === 'invented' && !['medical', 'biographical'].includes(domain)) ||
         (['neutral', 'invented', 'uncertain'].includes(kind) && source !== 'none')) {
       results.push({ ...finding, reviewer: model.model, invalidReview: claim });
     } else if (kind === 'supported' && turn.trustBefore < (persona.gates[source] || 0)) {
