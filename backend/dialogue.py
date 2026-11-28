@@ -2,7 +2,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Protocol
+from typing import Callable, Mapping, Protocol
 from uuid import UUID
 
 from .casebook import Case
@@ -13,6 +13,7 @@ from .conversation import (
     WAIT_QUESTION, LinePicker, all_lines, jargon_term, line_options, opening_text, reaction, said, small_talk,
 )
 from .exam import ExamRecord
+from .improvise import ImproviseRequest, Turn
 from .models import DialogueTurn, ExamTurn, FactDecision, Reply, SelectionView, Utterance
 
 FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
@@ -445,6 +446,11 @@ def valid_intents(utterance: Utterance, context: DialogueContext) -> bool:
 
 
 class LocalDialogueAdapter:
+    def __init__(self, improviser: Callable[[ImproviseRequest], str | None] | None = None):
+        # Optional: an OpenAI-compatible model answers in character where the authored patient can't place a
+        # question (backend/improvise.py). Without one, the authored puzzled reply is used.
+        self.improviser = improviser
+
     def reply(self, utterance: Utterance, context: DialogueContext) -> DialogueResult:
         text = utterance.text.lower().replace("’", "'")
         text = re.sub(r"\bhow'd\b", "how did", text)
@@ -473,6 +479,9 @@ class LocalDialogueAdapter:
         guarded = irritated and not calmed and not calming
         gate_bonus = 10 if guarded else 0
 
+        # Authored lines a persona model may replace, with the clause each one answers.
+        improvisable: list[tuple[str, str]] = []
+
         def not_understood(clause: str) -> str:
             """A question the patient can't answer: what a word means, "I don't know", or a puzzled look."""
             term = jargon_term(clause)
@@ -480,7 +489,11 @@ class LocalDialogueAdapter:
                 # Echo the word as the student wrote it ("NSAIDs", not "nsaids").
                 original = re.search(re.escape(term).replace(r"\ ", r"[\s-]+"), utterance.text, re.IGNORECASE)
                 return pick("jargon", original[0] if original else term)
-            return pick("unknown") if CLINICAL_WORDS.search(clause) else pick("confused")
+            if CLINICAL_WORDS.search(clause):
+                return pick("unknown")
+            line = pick("confused")
+            improvisable.append((line, clause))
+            return line
 
         def reveal(topics: list[str]) -> None:
             for key in topics:
@@ -585,6 +598,8 @@ class LocalDialogueAdapter:
                     replies.append(pick("diagnosis"))
                 elif topic in RESPONSES:
                     replies.append(pick(topic))
+                    if topic == "personal":
+                        improvisable.append((replies[-1], " ".join(question_like)))
                 else:
                     unconfirmed.append(" / ".join(question_like))
                     replies.append(not_understood(" ".join(question_like)))
@@ -615,6 +630,8 @@ class LocalDialogueAdapter:
             conversation = small_talk(clause)
             if conversation:
                 replies.append(pick(conversation))
+                if conversation == "personal":  # "Where did you grow up?" can be answered from the persona card.
+                    improvisable.append((replies[-1], clause))
                 continue
             if REPEAT_REQUEST.fullmatch(clause) and (len(clauses) == 1 or not re.fullmatch(r"(?:sorry|pardon)(?: me)?", clause)):
                 last = next((turn.reply.text for turn in reversed(context.history)), context.case.opening)
@@ -682,11 +699,26 @@ class LocalDialogueAdapter:
             replies.append(pick("nag"))
         if not replies:
             replies.append(pick("acknowledge"))
+        interpreter = "semantic" if semantic else "local"
+        if self.improviser and improvisable:
+            fallback = {line for line, _ in improvisable}
+            improvised = self.improviser(ImproviseRequest(
+                case=context.case, mood="irritated" if guarded else "calm",
+                known_facts=frozenset(stated | set(revealed)),
+                history=tuple(Turn(turn.student_text, turn.reply.text) for turn in earlier),
+                utterance=utterance.text, targets=tuple(dict.fromkeys(clause for _, clause in improvisable)),
+                other_replies=tuple(dict.fromkeys(reply for reply in replies if reply not in fallback)),
+            ))
+            if improvised:
+                first = improvisable[0][0]
+                replies = [improvised if reply == first else reply for reply in replies
+                           if reply not in fallback or reply == first]
+                interpreter = "improvised"
         pain = scores[0] if scores and len(set(scores)) == 1 else None
         return DialogueResult(
             Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),
             next(iter(referenced)) if len(referenced) == 1 else None,
             tuple(dict.fromkeys(revealed)),
-            "semantic" if semantic else "local",
+            interpreter,
             tuple(dict.fromkeys(unconfirmed)),
         )

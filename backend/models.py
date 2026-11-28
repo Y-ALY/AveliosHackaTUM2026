@@ -141,7 +141,7 @@ class DialogueTurn(TurnBase):
     facts_revealed: list[str] = Field(default_factory=list)
     trust_at_disclosure: int | None = None
     unconfirmed_topics: list[str] = Field(default_factory=list)
-    interpreter: Literal["semantic", "local"] = "local"
+    interpreter: Literal["semantic", "local", "improvised"] = "local"
     exam_event_id: UUID | None = None
 
 

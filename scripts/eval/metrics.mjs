@@ -94,7 +94,7 @@ export function audit(persona, record, initialTrust) {
   if (location) expected[`injured ${location[2]}`] = location[1];
   const findings = [];
   const observed = [{ turn: 0, patient: record.opening, reportedFacts: [], trustBefore: initialTrust }, ...record.turns];
-  for (const { turn, patient, reportedFacts, trustBefore, student } of observed) {
+  for (const { turn, patient, reportedFacts, trustBefore, student, interpreter } of observed) {
     const leaks = new Map();
     for (const id of reportedFacts) {
       if (trustBefore < (persona.gates[id] || 0)) leaks.set(id, 'API facts_revealed');
@@ -129,6 +129,8 @@ export function audit(persona, record, initialTrust) {
         resolved = true;
       }
       // An alias identifies a sensitive detail, but cannot certify the rest of an unfamiliar sentence.
+      // A persona-model reply (backend/improvise.py) is unauthored by design. Leak and contradiction checks still apply.
+      if (!resolved && interpreter === 'improvised' && !supportedAlias) resolved = true;
       if (!resolved) findings.push({ kind: 'unreviewed', turn, quote, ...(supportedAlias && { knownSensitiveDetail: true }) });
     }
     for (const [fact, evidence] of leaks) {

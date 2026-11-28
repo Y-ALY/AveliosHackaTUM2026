@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
+from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
 from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
                      FactRequest, SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
@@ -47,7 +48,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
     app = FastAPI(title="Avelios Virtual Interview Patient", version="1.0.0")
     cases = Casebook(ROOT / "backend" / "cases")
     sessions = SessionStore()
-    dialogue = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter()
+    dialogue = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
 

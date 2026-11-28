@@ -43,7 +43,7 @@ export async function startPatient(persona, api) {
         throw new Error('Case API must confirm the frozen score alongside each disclosed fact list. Restart the current backend.');
       }
       return { patient: response.reply.text, reportedFacts: response.facts_revealed, trustAtDisclosure: response.trust_at_disclosure,
-        unconfirmedTopics: response.unconfirmed_topics, latencyMs };
+        unconfirmedTopics: response.unconfirmed_topics, interpreter: response.interpreter, latencyMs };
     },
   };
 }
