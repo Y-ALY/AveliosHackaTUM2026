@@ -41,9 +41,41 @@ export async function transcribeGemini(audio, signal) {
   return text.trim();
 }
 
+// Free-tier speech quotas are per model (3 requests/minute each), so on a 429 try the next model.
+// Older models reject speechMetadata, so they get the plain text without the style hint.
+const speechFallbacks = [
+  { model: 'gemini-3.8-flash-tts', style: true },
+  { model: 'gemini-3.1-flash-tts-preview', style: false },
+  { model: 'gemini-2.5-flash-preview-tts', style: false },
+];
+const speechCache = new Map(); // same line, voice and style -> WAV (opening line, Retry audio)
+const speechCacheLimit = 64;
+
 export async function speakGemini(text, voiceName, instructions, signal) {
-  const parts = await generateGemini(process.env.GEMINI_SPEECH_MODEL || 'gemini-3.8-flash-lite-tts', {
-    contents: [{ parts: [{ text, speechMetadata: { style: instructions } }] }],
+  const key = `${voiceName}\u0000${instructions}\u0000${text}`;
+  const cached = speechCache.get(key);
+  if (cached) return cached;
+  const primary = process.env.GEMINI_SPEECH_MODEL || 'gemini-3.8-flash-lite-tts';
+  const chain = [{ model: primary, style: true }, ...speechFallbacks.filter(entry => entry.model !== primary)];
+  let lastError;
+  for (const { model, style } of chain) {
+    try {
+      const wav = await speakGeminiModel(model, style, text, voiceName, instructions, signal);
+      if (speechCache.size >= speechCacheLimit) speechCache.delete(speechCache.keys().next().value);
+      speechCache.set(key, wav);
+      return wav;
+    } catch (error) {
+      lastError = error;
+      if (error.upstreamStatus !== 429 || signal?.aborted) throw error;
+      console.warn(`[gemini] speech quota reached on ${model}, trying next model`);
+    }
+  }
+  throw lastError;
+}
+
+async function speakGeminiModel(model, style, text, voiceName, instructions, signal) {
+  const parts = await generateGemini(model, {
+    contents: [{ parts: [style ? { text, speechMetadata: { style: instructions } } : { text }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
