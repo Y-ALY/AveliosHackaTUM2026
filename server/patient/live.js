@@ -8,6 +8,7 @@ import { TrustSession } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
 import { caseApi, isInterviewCase } from './cases.js';
+import { authoredSpeech, createSpeechCache, kokoroSpeed } from './speechCache.js';
 
 const voices = {
   'wrist-fall': { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart',
@@ -154,8 +155,20 @@ function validatedQuestion(body) {
   return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted };
 }
 
+// Kokoro speech for every authored line is prepared in the background, so replies play without waiting.
+export const speech = createSpeechCache();
+
+export function prepareLocalSpeech() {
+  if (activeVoiceProvider() !== 'local' || process.env.PREPARE_SPEECH === '0') return;
+  authoredSpeech()
+    .then(lines => speech.prepare(lines.map(line => ({ ...line, voice: voices[line.caseId].kokoro })),
+      (text, voice, speed) => speakKokoro(text, voice, undefined, speed)))
+    .catch(error => console.warn(`[voice] could not list the patient lines to prepare: ${error.message}`));
+}
+
 export function installLiveRoutes(app) {
   const sessions = new Map();
+  prepareLocalSpeech();
   app.post('/api/voice/encounters', async (req, res) => {
     const provider = activeVoiceProvider();
     if (!provider) return res.status(503).json({ error: 'Set up local voice with npm run setup:voice, or choose Case text.' });
@@ -165,6 +178,7 @@ export function installLiveRoutes(app) {
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
     sessions.set(state.session_id, { revision: state.revision, startedAt: now,
       ...createTurnState(input => scoreTrust(input, provider)), provider, plan: new Map() });
+    if (provider === 'local') speech.prioritize(voices[req.body.case_id].kokoro);
     res.json({ ...state, voice_provider: provider });
   });
 
@@ -291,8 +305,11 @@ export function installLiveRoutes(app) {
     res.once('close', () => abort.abort());
     try {
       if (session.provider === 'local') {
-        const wav = await speakKokoro(text, kokoro, abort.signal, pain >= 7 ? 1.08 : 1);
-        return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }).send(wav);
+        const speed = kokoroSpeed(pain);
+        const recorded = speech.compose(kokoro, speed, text);
+        const wav = recorded ?? await speech.live(() => speakKokoro(text, kokoro, abort.signal, speed));
+        return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
+          'X-Patient-Speech': recorded ? 'recorded' : 'synthesized' }).send(wav);
       }
       if (session.provider === 'gemini') {
         const wav = await speakGemini(text, gemini, `${style} ${delivery}`, abort.signal);

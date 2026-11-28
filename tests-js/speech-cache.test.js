@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { authoredSpeech, createSpeechCache, kokoroSpeed, readMonoPcm } from "../server/patient/speechCache.js";
+import { monoPcmWav } from "../server/patient/wav.js";
+
+const RATE = 24000;
+const quiet = { info() {}, warn() {} };
+// A fake synthesizer: each line becomes as many samples as it has characters, all with the line's length as value.
+const fakeSpeech = calls => async (text, voice, speed) => {
+  calls.push({ text, voice, speed });
+  if (text === "Broken.") throw new Error("synthesis failed");
+  return monoPcmWav(Buffer.from(Int16Array.from({ length: text.length }, () => text.length).buffer), RATE);
+};
+const lines = texts => texts.map(text => ({ voice: "af_heart", speed: 1, text }));
+const samples = wav => {
+  const { pcm } = readMonoPcm(wav);
+  return Array.from(new Int16Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength)));
+};
+
+test("authored lines are recorded once and a reply is assembled from them", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "speech-"));
+  const calls = [];
+  const cache = createSpeechCache({ directory, log: quiet });
+  await cache.prepare(lines(["Like I said,", "It's my right wrist.", "Mm-hm.", "Mm-hm. I'm listening.", "Broken."]), fakeSpeech(calls));
+  assert.equal(calls.length, 5);
+  assert.deepEqual(cache.status(), { recorded: 4, known: 5, preparing: false });
+
+  const reply = cache.compose("af_heart", 1, "Like I said, it's my right wrist. Mm-hm.");
+  const audio = samples(reply);
+  const comma = Math.round(RATE * 0.04);
+  const sentence = Math.round(RATE * 0.12);
+  assert.equal(audio.length, 12 + comma + 20 + sentence + 6);
+  assert.deepEqual(audio.slice(0, 12), new Array(12).fill(12));
+  assert.deepEqual(audio.slice(12 + comma, 12 + comma + 20), new Array(20).fill(20));
+  // The longer recorded line wins over a shorter one plus an unrecorded remainder.
+  assert.equal(samples(cache.compose("af_heart", 1, "Mm-hm. I'm listening.")).length, 21);
+
+  // A second run reuses the files on disk.
+  const again = [];
+  const restarted = createSpeechCache({ directory, log: quiet });
+  await restarted.prepare(lines(["Mm-hm.", "It's my right wrist."]), fakeSpeech(again));
+  assert.equal(again.length, 0);
+  assert.ok(restarted.compose("af_heart", 1, "It's my right wrist. Mm-hm."));
+});
+
+test("a reply with an unrecorded part, another voice or another speed is synthesized live", async () => {
+  const cache = createSpeechCache({ directory: mkdtempSync(join(tmpdir(), "speech-")), log: quiet });
+  await cache.prepare(lines(["Mm-hm.", "Ow, right there."]), fakeSpeech([]));
+  assert.equal(cache.compose("af_heart", 1, "Mm-hm. Something new."), null);
+  assert.equal(cache.compose("af_heart", 1, "Mm-hm.Mm-hm."), null);
+  assert.equal(cache.compose("am_michael", 1, "Mm-hm."), null);
+  assert.equal(cache.compose("af_heart", 1.08, "Ow, right there."), null);
+  assert.equal(cache.compose("af_heart", 1, ""), null);
+});
+
+test("preparation waits while a reply is synthesized live and serves the started patient first", async () => {
+  const cache = createSpeechCache({ directory: mkdtempSync(join(tmpdir(), "speech-")), log: quiet });
+  const calls = [];
+  let release;
+  const reply = cache.live(() => new Promise(resolve => { release = resolve; }));
+  const prepared = cache.prepare([
+    { voice: "am_michael", speed: 1, text: "Hello." }, { voice: "af_bella", speed: 1, text: "Hi!" },
+  ], fakeSpeech(calls));
+  cache.prioritize("af_bella");
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(calls.length, 0);
+  release("live audio");
+  assert.equal(await reply, "live audio");
+  await prepared;
+  assert.deepEqual(calls.map(call => call.voice), ["af_bella", "am_michael"]);
+});
+
+test("strong pain is spoken slightly faster, as in the live route", () => {
+  assert.deepEqual([null, 0, 6, 7, 10].map(kokoroSpeed), [1, 1, 1, 1.08, 1.08]);
+});
+
+test("the authored inventory covers every case reply, exam reaction and plan line", async () => {
+  const inventory = await authoredSpeech();
+  const texts = new Set(inventory.map(line => `${line.caseId}|${line.speed}|${line.text}`));
+  for (const expected of [
+    "wrist-fall|1|Hello.", "wrist-fall|1|No allergies that I know of.", "wrist-fall|1.08|Ow, right there.",
+    "wrist-fall|1|Like I said,", "ankle-twist|1|Very graceful, I know.", "shoulder-overhead|1|It's probably nothing much.",
+    "wrist-fall|1|About a seven.", "ankle-twist|1|I felt you pressing on my left ankle.",
+  ]) assert.ok(texts.has(expected), expected);
+  assert.ok(inventory.filter(line => line.caseId === "wrist-fall").length > 100);
+});

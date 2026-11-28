@@ -1,0 +1,180 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { authoredPlanLines } from '../../src/plan/planExtras.js';
+import { monoPcmWav } from './wav.js';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+// Kokoro speaks a strongly painful exam reaction slightly faster, as the live route does.
+export const kokoroSpeed = pain => (pain ?? 0) >= 7 ? 1.08 : 1;
+const PAUSE_SECONDS = { sentence: 0.12, comma: 0.04 };
+
+/** Samples and rate from a mono 16-bit PCM WAV. */
+export function readMonoPcm(wav) {
+  if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Not a WAV file');
+  let offset = 12;
+  let sampleRate;
+  while (offset + 8 <= wav.length) {
+    const id = wav.toString('ascii', offset, offset + 4);
+    const size = wav.readUInt32LE(offset + 4);
+    if (id === 'fmt ') {
+      if (wav.readUInt16LE(offset + 10) !== 1 || wav.readUInt16LE(offset + 22) !== 16) throw new Error('Expected mono 16-bit PCM');
+      sampleRate = wav.readUInt32LE(offset + 12);
+    } else if (id === 'data' && sampleRate) {
+      return { pcm: wav.subarray(offset + 8, Math.min(wav.length, offset + 8 + size)), sampleRate };
+    }
+    offset += 8 + size + (size % 2);
+  }
+  throw new Error('WAV file has no audio');
+}
+
+/**
+ * Every authored patient line (scripts/voice/segments.py) and plan reaction, with the Kokoro speed that the
+ * live route would use for it.
+ */
+export async function authoredSpeech() {
+  const local = join(ROOT, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
+  const python = existsSync(local) ? local : process.platform === 'win32' ? 'python' : 'python3';
+  const { stdout } = await promisify(execFile)(python, [join(ROOT, 'scripts/voice/segments.py')],
+    { cwd: ROOT, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+  const byCase = JSON.parse(stdout);
+  const lines = [];
+  for (const [caseId, segments] of Object.entries(byCase)) {
+    // Severe and extreme reactions are the ones with a verified pain score of 7 or more.
+    for (const { text, delivery } of segments) lines.push({ caseId, text, speed: ['severe', 'extreme'].includes(delivery) ? 1.08 : 1 });
+    for (const text of authoredPlanLines(caseId)) lines.push({ caseId, text, speed: 1 });
+  }
+  return lines;
+}
+
+/**
+ * Pre-rendered Kokoro speech. A reply joins authored lines with single spaces, so its audio is their
+ * recordings joined with short pauses. A reply with any unrecorded part is synthesized live instead.
+ */
+export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'), log = console } = {}) {
+  const recorded = new Map(); // `${voice}|${speed}` -> Map(text -> file)
+  const known = new Map(); // `${voice}|${speed}` -> Set(text), every line worth recording
+  const group = (voice, speed) => `${voice}|${speed}`;
+  const fileFor = (voice, speed, text) =>
+    join(directory, voice, `${String(speed).replace('.', '_')}-${createHash('sha1').update(text).digest('hex').slice(0, 16)}.wav`);
+  const files = new Map();
+  const pcm = file => {
+    if (!files.has(file)) files.set(file, readMonoPcm(readFileSync(file)));
+    return files.get(file);
+  };
+  let active = 0;
+  let warming;
+  let queue = [];
+
+  function remember(voice, speed, text) {
+    const key = group(voice, speed);
+    if (!known.has(key)) known.set(key, new Set());
+    known.get(key).add(text);
+    const file = fileFor(voice, speed, text);
+    if (existsSync(file)) {
+      if (!recorded.has(key)) recorded.set(key, new Map());
+      recorded.get(key).set(text, file);
+      return true;
+    }
+    return false;
+  }
+
+  const startsWith = (text, at, line) => text.length - at >= line.length
+    // "Like I said, " continues into an authored sentence whose first letter is then lower case.
+    && text[at].toLowerCase() === line[0].toLowerCase() && text.startsWith(line.slice(1), at + 1);
+
+  /** The fewest recorded lines that make up the text, or null. */
+  function split(voice, speed, text) {
+    const lines = [...(recorded.get(group(voice, speed)) ?? new Map())].sort(([a], [b]) => b.length - a.length);
+    if (!lines.length || !text) return null;
+    const best = new Array(text.length + 1).fill(null);
+    best[0] = [];
+    for (let at = 0; at < text.length; at++) {
+      if (!best[at]) continue;
+      for (const [line, file] of lines) {
+        if (!startsWith(text, at, line)) continue;
+        const end = at + line.length;
+        const next = end === text.length ? end : text[end] === ' ' ? end + 1 : -1;
+        if (next >= 0 && (!best[next] || best[next].length > best[at].length + 1)) best[next] = [...best[at], { line, file }];
+      }
+    }
+    return best[text.length];
+  }
+
+  function compose(voice, speed, text) {
+    const parts = split(voice, speed, text);
+    if (!parts?.length) return null;
+    const audio = parts.map(({ file }) => pcm(file));
+    const sampleRate = audio[0].sampleRate;
+    if (audio.some(part => part.sampleRate !== sampleRate)) return null;
+    const chunks = [];
+    parts.forEach(({ line }, index) => {
+      if (index) {
+        const pause = parts[index - 1].line.endsWith(',') ? PAUSE_SECONDS.comma : PAUSE_SECONDS.sentence;
+        chunks.push(Buffer.alloc(Math.round(sampleRate * pause) * 2));
+      }
+      chunks.push(audio[index].pcm);
+    });
+    return monoPcmWav(Buffer.concat(chunks), sampleRate);
+  }
+
+  /** Live synthesis goes first: preparation waits while a reply is being synthesized. */
+  async function live(task) {
+    active++;
+    try { return await task(); } finally { active--; }
+  }
+
+  async function idle() {
+    while (active > 0) await new Promise(resolve => setTimeout(resolve, 100));
+  }
+
+  /**
+   * Record every line that is not on disk yet, one at a time, in the background.
+   * entries: [{ voice, speed, text, caseId }]
+   */
+  function prepare(entries, synthesize) {
+    queue = entries.filter(({ voice, speed, text }) => !remember(voice, speed, text));
+    const total = queue.length;
+    if (!total || warming) return warming;
+    log.info?.(`[voice] preparing ${total} patient lines in the background`);
+    warming = (async () => {
+      let done = 0;
+      let failed = 0;
+      while (queue.length) {
+        await idle();
+        const { voice, speed, text } = queue.shift();
+        const file = fileFor(voice, speed, text);
+        try {
+          const wav = await synthesize(text, voice, speed);
+          readMonoPcm(wav);
+          mkdirSync(join(directory, voice), { recursive: true });
+          writeFileSync(`${file}.tmp`, wav);
+          renameSync(`${file}.tmp`, file);
+          remember(voice, speed, text);
+          done++;
+        } catch (error) {
+          failed++;
+          log.warn?.(`[voice] could not prepare "${text}": ${error.message}`);
+        }
+      }
+      log.info?.(`[voice] prepared ${done} patient lines${failed ? `, ${failed} failed` : ''}`);
+    })().finally(() => { warming = undefined; });
+    return warming;
+  }
+
+  /** Move one patient's lines to the front, for the encounter that just started. */
+  function prioritize(voice) {
+    queue = [...queue.filter(entry => entry.voice === voice), ...queue.filter(entry => entry.voice !== voice)];
+  }
+
+  const status = () => ({
+    recorded: [...recorded.values()].reduce((sum, lines) => sum + lines.size, 0),
+    known: [...known.values()].reduce((sum, lines) => sum + lines.size, 0),
+    preparing: Boolean(warming),
+  });
+
+  return { compose, split, prepare, prioritize, live, remember, status };
+}
