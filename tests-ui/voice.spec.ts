@@ -152,7 +152,8 @@ test('Gemini captures a held question and plays the grounded patient reply', asy
   await page.goto('/');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const talk = page.getByRole('button', { name: 'Hold to talk' });
-  await expect(talk).toBeEnabled();
+  // The fake microphone and audio worklet can take longer than the default five-second assertion.
+  await expect(talk).toBeEnabled({ timeout: 15000 });
   const transcription = page.waitForResponse(response => response.url().endsWith('/recording'));
   const speech = page.waitForResponse(response => /\/speech\/1\/1$/.test(response.url()));
   await talk.focus();
