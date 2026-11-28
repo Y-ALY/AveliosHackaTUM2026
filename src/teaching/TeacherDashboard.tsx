@@ -143,6 +143,7 @@ function CaseBuilder() {
   const [anatomy, setAnatomy] = useState<keyof typeof ANATOMY_EXAMPLES | ''>('');
   const [diagnosis, setDiagnosis] = useState('');
   const [personality, setPersonality] = useState('');
+  const [style, setStyle] = useState('direct');
   const [view, setView] = useState<'face' | 'body'>('body');
   const [history, setHistory] = useState<string[]>([]);
   const [exams, setExams] = useState<string[]>([]);
@@ -168,6 +169,15 @@ function CaseBuilder() {
   const asset = getPatientAsset(model);
   const patterns = options?.symptom_patterns ?? [];
   const symptomPattern = patterns.find(item => item.diagnosis.toLowerCase() === diagnosis.trim().toLowerCase());
+
+  function randomisePersona() {
+    const length = ['direct', 'reserved', 'talkative'].filter(item => item !== style);
+    const next = length[Math.floor(Math.random() * length.length)];
+    const tone = ['Relaxed and matter-of-fact.', 'A little nervous but willing to talk.', 'Warm and quietly humorous.'];
+    const detail = ['Waits to be asked about details.', 'Volunteers a brief relevant detail when it helps.'];
+    setStyle(next);
+    setPersonality(`${tone[Math.floor(Math.random() * tone.length)]} ${detail[Math.floor(Math.random() * detail.length)]}`);
+  }
 
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -219,6 +229,7 @@ function CaseBuilder() {
       setAnatomy('');
       setDiagnosis('');
       setPersonality('');
+      setStyle('direct');
       setHistory([]);
       setExams([]);
     } catch (e) {
@@ -243,6 +254,7 @@ function CaseBuilder() {
         <strong>{patientName.trim() || 'Unnamed patient'}</strong>
         {gender.trim() && <span>{gender.trim()}</span>}
         {nationality.trim() && <span>{nationality.trim()}</span>}
+        <span>Speaking style · {style}</span>
         {personality.trim() && <p className="teacher-verbatim">{personality.trim()}</p>}
       </div>
     </section>
@@ -271,11 +283,12 @@ function CaseBuilder() {
           <label className="teacher-field">3D body model<select name="template_id" value={model} onChange={event => setModel(event.target.value)}>
             {personas.map(template => <option value={template.id} key={template.id}>{template.name} model</option>)}
           </select></label>
-          <label className="teacher-field">Speaking style<select name="style">
+          <label className="teacher-field">Speaking style<select name="style" value={style} onChange={event => setStyle(event.target.value)}>
             <option value="direct">Direct</option><option value="reserved">Reserved</option>
             <option value="anxious">Anxious</option><option value="talkative">Talkative</option>
           </select></label>
-          <label className="teacher-field teacher-wide">Custom personality<textarea name="personality" value={personality} onChange={event => setPersonality(event.target.value)} maxLength={2000} rows={2} placeholder="Describe the patient’s manner, worries, and how they communicate." /></label>
+          <button className="secondary" type="button" onClick={randomisePersona}>Randomise persona</button>
+          <label className="teacher-field teacher-wide">Custom personality<textarea name="personality" value={personality} onChange={event => setPersonality(event.target.value)} maxLength={2000} rows={2} placeholder="Describe the patient’s manner and how they communicate." /></label>
           <label className="teacher-field teacher-wide">Response to reassurance<input name="reassurance_reply" maxLength={2000} placeholder="Optional. Write what the patient says when the student reassures them." /></label>
           <h3 className="teacher-wide">Condition</h3>
           <div className="teacher-wide teacher-fields">

@@ -1,8 +1,14 @@
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import create_app
+
+
+@pytest.fixture(autouse=True)
+def authored_baseline(monkeypatch):
+    monkeypatch.setenv("PATIENT_DIALOGUE_PROVIDER", "authored")
 
 
 def submitted(api, case_id="wrist-fall"):

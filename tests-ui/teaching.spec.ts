@@ -9,6 +9,12 @@ test('teachers publish cases and review submitted student consultations', async 
   await page.getByLabel('Patient name').fill(patient);
   await page.getByLabel('Nationality').fill('Filipino');
   await page.getByRole('combobox', { name: 'Gender identity' }).selectOption('Nonbinary');
+  const style = page.getByRole('combobox', { name: 'Speaking style' });
+  await page.getByRole('button', { name: 'Randomise persona' }).click();
+  const firstStyle = await style.inputValue();
+  await expect(page.getByLabel('Custom personality')).not.toHaveValue('');
+  await page.getByRole('button', { name: 'Randomise persona' }).click();
+  await expect(style).not.toHaveValue(firstStyle);
   await page.getByLabel('Custom personality').fill('Reserved and worried about missing work.');
   await page.getByRole('combobox', { name: /3d body model/i }).selectOption('ankle-twist');
   const model = page.getByRole('region', { name: 'Patient preview' });

@@ -159,6 +159,12 @@ class ExamTurn(TurnBase):
     sound: Sound | None = None
 
 
+class DialogueSource(BaseModel):
+    mode: Literal["generated", "authored"] = "authored"
+    provider: str = "authored"
+    model: str | None = None
+
+
 class SessionView(BaseModel):
     session_id: UUID
     case: CaseSummary
@@ -167,6 +173,7 @@ class SessionView(BaseModel):
     revision: Version = 1
     selection: SelectionView | None = None
     generated_dialogue: bool = False
+    dialogue: DialogueSource = Field(default_factory=DialogueSource)
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
 
 

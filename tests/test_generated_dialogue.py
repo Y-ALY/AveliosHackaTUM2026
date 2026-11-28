@@ -1,22 +1,27 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from shutil import copytree
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.casebook import Casebook
 from backend.dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable
-from backend.generated_dialogue import Draft, Verdict
+from backend.generated_dialogue import Draft, Evidence, Verdict
 from backend.main import create_app
 
 
 class StubProvider:
     kind = "ollama"
     model = "test-model"
+    context_tokens = 4096
 
     def __init__(self):
         self.drafts = []
         self.verdicts = []
+        self.evidence = []
         self.inputs = []
         self.available = True
 
@@ -28,7 +33,7 @@ class StubProvider:
         self.inputs.append((kind, data))
         if not self.available:
             raise ProviderUnavailable
-        outputs = self.drafts if kind == Draft.__name__ else self.verdicts
+        outputs = {Draft.__name__: self.drafts, Verdict.__name__: self.verdicts, Evidence.__name__: self.evidence}[kind]
         if not outputs:
             raise InvalidOutput("no remaining stub output")
         output = outputs.pop(0)
@@ -57,6 +62,85 @@ def draft(reply, ids=(), exam=None):
 
 def audit(supported=True):
     return {"verdict": "accept", "issue": ""} if supported else {"verdict": "reject", "issue": "Unsupported clinical claim"}
+
+
+def ask(client, state, text, **kwargs):
+    return client.post(f"/api/v1/sessions/{state['session_id']}/utterances",
+                       json={**request(text, **kwargs), "case_version": state["case"]["version"]})
+
+
+def test_new_case_file_and_older_version_use_the_same_generator(monkeypatch, tmp_path):
+    cases_path = tmp_path / "cases"
+    copytree(Path(__file__).resolve().parents[1] / "backend" / "cases", cases_path)
+    demo = json.loads((cases_path / "wrist-fall" / "v1.json").read_text())
+    novel = {**demo, "id": "new-patient", "title": "A different problem", "patient_name": "Kai Reed",
+             "personality": "Curt and deliberate.", "history": {"chief_complaint": "My heel hurts.",
+             "private_occupation": "I test rockets."}, "overview": ["chief_complaint"], "history_source_ids": {},
+             "findings": [], "asides": {}, "instructor_diagnosis": "Private diagnosis marker",
+             "disclosure_thresholds": {"private_occupation": 70}, "patient_history": {}}
+    case_dir = cases_path / "new-patient"
+    case_dir.mkdir()
+    (case_dir / "v1.json").write_text(json.dumps(novel))
+    monkeypatch.setattr("backend.main.Casebook", lambda _: Casebook(cases_path))
+    provider = StubProvider()
+    monkeypatch.setattr(ChatProvider, "from_env", lambda: provider)
+    with TestClient(create_app(teaching_path=tmp_path / "teacher.db")) as client:
+        catalog = client.get("/api/v1/cases").json()
+        assert "new-patient" in {item["id"] for item in catalog}
+        kai, nora = [client.post("/api/v1/sessions", json={"case_id": key, "case_version": 1}).json()
+                     for key in ("new-patient", "wrist-fall")]
+        assert kai["dialogue"] == nora["dialogue"] == {"mode": "generated", "provider": "ollama", "model": "test-model"}
+        provider.drafts.extend([draft("It's my heel.", ["chief_complaint"]),
+                                draft("My right wrist hurts.", ["chief_complaint", "location"]),
+                                draft("I test rockets.", ["private_occupation"])])
+        provider.verdicts.extend([audit()] * 3)
+        assert ask(client, kai, "What's acting up?").json()["interpreter"] == "generated"
+        assert ask(client, nora, "What hurts?").json()["interpreter"] == "generated"
+        assert ask(client, kai, "What do you do at work?", trust=70).json()["facts_revealed"] == ["private_occupation"]
+        first, second, third = [data for kind, data in provider.inputs if kind == Draft.__name__]
+        assert first["persona"] == ["Curt and deliberate."]
+        assert "wry" in second["persona"][0]
+        assert "bakery shift" not in json.dumps(second["persona"])
+        assert "dreading" not in second["facts"]["function"]
+        assert "rockets" not in json.dumps(first)
+        assert "Private diagnosis marker" not in json.dumps(provider.inputs)
+        assert second["recent_patient_turns"] == [] and third["recent_patient_turns"] == ["It's my heel."]
+
+
+def test_large_case_scans_each_batch_for_evidence(encounter):
+    client, provider, _ = encounter
+    provider.context_tokens = 1700
+    written = "Long backstory about daily tasks. " * 45
+    case = client.post("/api/v1/teaching/cases", json={
+        "patient_name": "Alex Test", "age": 35, "title": "Elbow pain", "template_id": "ankle-twist",
+        "diagnosis": "Private marker", "opening": "Hello.", "complaint": "My elbow hurts.",
+        "style": "reserved", "personality": "Quiet and plainspoken.", "resting_pain": 2,
+        "history": {"background": written, "social": written, "medications": "I tried naproxen."},
+        "expected_facts": ["medications"], "regional_findings": {}, "measurements": {},
+    }).json()
+    state = client.post("/api/v1/sessions", json={"case_id": case["id"]}).json()
+
+    def selected(instructions, data, schema, **kwargs):
+        if schema["title"] == Evidence.__name__:
+            excerpts = ([{"fact_id": "medications", "quote": "I tried naproxen."}]
+                        if "medications" in data["facts"] else [])
+            provider.evidence.append({"excerpts": excerpts})
+        return original(instructions, data, schema, **kwargs)
+
+    original = provider.generate
+    provider.generate = selected
+    provider.drafts.append(draft("I took naproxen.", ["medications"]))
+    provider.verdicts.append(audit())
+    result = ask(client, state, "Did you try anything from the medicine cabinet?")
+    assert result.status_code == 200, result.text
+    assert result.json()["facts_revealed"] == ["medications"]
+    batches = [data for kind, data in provider.inputs if kind == Evidence.__name__]
+    assert len(batches) > 1
+    assert {key for batch in batches for key in batch["facts"]} == {
+        "chief_complaint", "identity", "background", "social", "medications",
+    }
+    assert provider.inputs[-2][1]["facts"] == {"medications": "I tried naproxen."}
+    assert "Quiet and plainspoken." in provider.inputs[-2][1]["persona"]
 
 
 def test_generation_uses_trust_and_only_eligible_encounter_context(encounter):
@@ -102,6 +186,7 @@ def test_generation_uses_trust_and_only_eligible_encounter_context(encounter):
     (draft("I could barely turn the key this morning. It feels stiff now.", ["function"]), None),
     (draft("I can turn the front-door key now.", ["function"]), None),
     (draft("I landed on my right wrist.", ["mechanism", "location"]), None),
+    (draft("A sprain on the thumb side of my right wrist.", ["location"]), None),
     (draft("I didn't feel pain when it was touched.", ["rest"]), None),
     (draft("That press hurt.", exam=str(uuid4())), None),
     (draft("It hurt right away.", ["timing"]), "malformed"),
@@ -156,6 +241,26 @@ def test_audit_omits_unused_disclosures(encounter):
     provider.verdicts.append({**audit(), "fact_ids": ["mechanism"]})
     response = client.post(path + "/utterances", json=request("Which hand caught you?"))
     assert response.json()["facts_revealed"] == ["mechanism"]
+
+
+def test_accepted_draft_preserves_indispensable_citation(encounter):
+    client, provider, path = encounter
+    provider.drafts.append(draft("My wrist hurts after I slipped and landed on my hand.",
+                                 ["chief_complaint", "mechanism", "pain_quality"]))
+    provider.verdicts.append({**audit(), "fact_ids": ["chief_complaint"]})
+    response = client.post(path + "/utterances", json=request("What's the issue?"))
+    assert response.status_code == 200, response.text
+    assert response.json()["facts_revealed"] == ["chief_complaint", "mechanism"]
+
+
+def test_auditor_can_repair_an_omitted_citation_using_eligible_facts(encounter):
+    client, provider, path = encounter
+    provider.drafts.append(draft("My wrist hurts after I slipped yesterday.", ["chief_complaint", "mechanism"]))
+    provider.verdicts.append({**audit(), "fact_ids": ["chief_complaint", "mechanism", "timing"]})
+    result = client.post(path + "/utterances", json=request("Why are you here?"))
+    assert result.status_code == 200, result.text
+    assert result.json()["facts_revealed"] == ["chief_complaint", "mechanism", "timing"]
+    assert {"concern", "household"}.isdisjoint(provider.inputs[-1][1]["repair_facts"])
 
 
 def test_exam_context_uses_the_record_and_honors_explicit_reference(encounter):

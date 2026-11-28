@@ -12,7 +12,9 @@ export interface EncounterTurn {
 }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
-export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[] }
+export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
+export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }
+export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; dialogue?: DialogueSource }
 /** Versioned writes carry the encounter revision and a request ID so a retry cannot apply twice. */
 type EncounterWrite = { revision?: number; request_id?: string };
 export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (
@@ -27,7 +29,7 @@ export class CaseRequestError extends Error {
 }
 export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
   const url = path.startsWith('/api/v1/') ? `/case-api${path}` : path;
-  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 120000 : 15000) });
+  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 175000 : 15000) });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     const message = data?.detail ?? data?.error;
