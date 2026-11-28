@@ -131,6 +131,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     };
 
     const projectedPin = new Vector3();
+    const pinDirection = new Vector3();
+    const pinRay = new Raycaster();
     const draw = () => {
       if (frame || disposed || contextLost) return;
       frame = requestAnimationFrame(now => {
@@ -167,13 +169,19 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         }
         renderer.render(scene, camera);
         placeMarker?.();
-        if (model && pinLayer.current && findingPins.current) {
+        const patient = model;
+        if (patient && pinLayer.current && findingPins.current) {
           const markers = pinLayer.current.children;
           for (const [index, pin] of findingPins.current.entries()) {
             const el = markers[index] as HTMLElement;
-            model.localToWorld(projectedPin.fromArray(pin.point)).project(camera);
-            const { x, y, z } = projectedPin;
-            el.hidden = Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(z) > 1;
+            patient.localToWorld(projectedPin.fromArray(pin.point));
+            pinDirection.subVectors(projectedPin, camera.position);
+            // Stop 1 cm short so the pin's own surface does not hide it.
+            pinRay.far = pinDirection.length() - .01;
+            pinRay.set(camera.position, pinDirection.normalize());
+            const { x, y, z } = projectedPin.project(camera);
+            el.hidden = Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(z) > 1
+              || pinRay.intersectObject(patient).some(hit => raycastable(hit.object, patient));
             if (!el.hidden) {
               el.style.left = `clamp(14px, ${50 * (1 + x)}%, calc(100% - 14px))`;
               el.style.top = `clamp(14px, ${50 * (1 - y)}%, calc(100% - 14px))`;
