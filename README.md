@@ -69,3 +69,5 @@ For a microphone-free demo, run `npm ci` and `VITE_PATIENT_VOICE=mock npm run de
 Spoken interviews use the same debrief with the current session’s log. Each completed student turn is scored in the background. The text model defaults to `gpt-4o-mini` and can be changed with `TRUST_MODEL`. If a score cannot be obtained, the log identifies the deterministic fallback as `mock`. Trust starts at 50/100. The fact thresholds in `shared/fact-trust.json` are provisional teaching settings. Existing case API clients that omit `trust_score` retain their original dialogue behavior.
 
 The debrief reads case history and completed exams from `GET /api/v1/sessions/{id}/debrief`. The session remains available after the voice connection ends, until the case server restarts. The example includes exam actions so that part of the debrief can be demonstrated while the Exam screen is under development.
+
+Run the text interview campaign and inspect its leakage, consistency, and latency report with the [evaluation guide](docs/EVALUATION.md).
