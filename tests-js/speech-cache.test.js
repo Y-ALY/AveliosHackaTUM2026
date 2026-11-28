@@ -3,16 +3,20 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { authoredSpeech, createSpeechCache, kokoroSpeed, readMonoPcm } from "../server/patient/speechCache.js";
+import { authoredSpeech, createSpeechCache, kokoroSpeed, readMonoPcm, withoutLeadingSilence } from "../server/patient/speechCache.js";
 import { monoPcmWav } from "../server/patient/wav.js";
 
 const RATE = 24000;
 const quiet = { info() {}, warn() {} };
-// A fake synthesizer: each line becomes as many samples as it has characters, all with the line's length as value.
+// A fake synthesizer: 0.1 s of silence, then one sample per character with value 1000 + the line's length,
+// then 0.2 s of silence, like Kokoro's padding.
+const PAD = { before: 0.1 * RATE, after: 0.2 * RATE };
 const fakeSpeech = calls => async (text, voice, speed) => {
   calls.push({ text, voice, speed });
   if (text === "Broken.") throw new Error("synthesis failed");
-  return monoPcmWav(Buffer.from(Int16Array.from({ length: text.length }, () => text.length).buffer), RATE);
+  const samples = new Int16Array(PAD.before + text.length + PAD.after);
+  samples.fill(1000 + text.length, PAD.before, PAD.before + text.length);
+  return monoPcmWav(Buffer.from(samples.buffer), RATE);
 };
 const lines = texts => texts.map(text => ({ voice: "af_heart", speed: 1, text }));
 const samples = wav => {
@@ -30,13 +34,18 @@ test("authored lines are recorded once and a reply is assembled from them", asyn
 
   const reply = cache.compose("af_heart", 1, "Like I said, it's my right wrist. Mm-hm.");
   const audio = samples(reply);
-  const comma = Math.round(RATE * 0.04);
-  const sentence = Math.round(RATE * 0.12);
-  assert.equal(audio.length, 12 + comma + 20 + sentence + 6);
-  assert.deepEqual(audio.slice(0, 12), new Array(12).fill(12));
-  assert.deepEqual(audio.slice(12 + comma, 12 + comma + 20), new Array(20).fill(20));
+  // Each line keeps 0.03 s before and 0.06 s after its speech, then a comma or sentence pause follows.
+  const line = length => Math.round(RATE * 0.03) + length + Math.round(RATE * 0.06);
+  const comma = Math.round(RATE * 0.1);
+  const sentence = Math.round(RATE * 0.26);
+  assert.equal(audio.length, line(12) + comma + line(20) + sentence + line(6));
+  const first = Math.round(RATE * 0.03);
+  assert.deepEqual(audio.slice(0, first), new Array(first).fill(0));
+  assert.deepEqual(audio.slice(first, first + 12), new Array(12).fill(1012));
+  const second = line(12) + comma + first;
+  assert.deepEqual(audio.slice(second, second + 20), new Array(20).fill(1020));
   // The longer recorded line wins over a shorter one plus an unrecorded remainder.
-  assert.equal(samples(cache.compose("af_heart", 1, "Mm-hm. I'm listening.")).length, 21);
+  assert.equal(samples(cache.compose("af_heart", 1, "Mm-hm. I'm listening.")).length, line(21));
 
   // A second run reuses the files on disk.
   const again = [];
@@ -71,6 +80,14 @@ test("preparation waits while a reply is synthesized live and serves the started
   assert.equal(await reply, "live audio");
   await prepared;
   assert.deepEqual(calls.map(call => call.voice), ["af_bella", "am_michael"]);
+});
+
+test("live speech starts without Kokoro's leading silence", () => {
+  const wav = withoutLeadingSilence(monoPcmWav(Buffer.from(Int16Array.from(
+    [0, 0, 0, ...new Array(RATE).fill(0), 5000, -5000, 5000, ...new Array(RATE).fill(0)]).buffer), RATE));
+  const audio = samples(wav);
+  assert.equal(audio.length, Math.round(RATE * 0.03) + 3 + Math.round(RATE * 0.06));
+  assert.equal(audio[Math.round(RATE * 0.03)], 5000);
 });
 
 test("strong pain is spoken slightly faster, as in the live route", () => {

@@ -10,7 +10,32 @@ import { monoPcmWav } from './wav.js';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 // Kokoro speaks a strongly painful exam reaction slightly faster, as the live route does.
 export const kokoroSpeed = pain => (pain ?? 0) >= 7 ? 1.08 : 1;
-const PAUSE_SECONDS = { sentence: 0.12, comma: 0.04 };
+// Kokoro pads each line with about 0.35 s of silence before and 0.45 s after. Replies trim that and use
+// pauses of a natural length between lines instead.
+const PAUSE_SECONDS = { sentence: 0.26, comma: 0.1 };
+const KEEP_SECONDS = { before: 0.03, after: 0.06 };
+
+/** The PCM without the silence before and after the speech, keeping a short margin. */
+export function trimSilence(pcm, sampleRate) {
+  const samples = new Int16Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength));
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  const threshold = Math.max(150, peak * 0.02);
+  let start = 0;
+  while (start < samples.length && Math.abs(samples[start]) < threshold) start++;
+  if (start === samples.length) return pcm;
+  let end = samples.length - 1;
+  while (end > start && Math.abs(samples[end]) < threshold) end--;
+  start = Math.max(0, start - Math.round(sampleRate * KEEP_SECONDS.before));
+  end = Math.min(samples.length, end + 1 + Math.round(sampleRate * KEEP_SECONDS.after));
+  return pcm.subarray(start * 2, end * 2);
+}
+
+/** A synthesized WAV that starts speaking at once. */
+export function withoutLeadingSilence(wav) {
+  const { pcm, sampleRate } = readMonoPcm(wav);
+  return monoPcmWav(Buffer.from(trimSilence(pcm, sampleRate)), sampleRate);
+}
 
 /** Samples and rate from a mono 16-bit PCM WAV. */
 export function readMonoPcm(wav) {
@@ -116,7 +141,7 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
         const pause = parts[index - 1].line.endsWith(',') ? PAUSE_SECONDS.comma : PAUSE_SECONDS.sentence;
         chunks.push(Buffer.alloc(Math.round(sampleRate * pause) * 2));
       }
-      chunks.push(audio[index].pcm);
+      chunks.push(trimSilence(audio[index].pcm, sampleRate));
     });
     return monoPcmWav(Buffer.concat(chunks), sampleRate);
   }

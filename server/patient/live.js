@@ -8,7 +8,7 @@ import { TrustSession } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
 import { caseApi, isInterviewCase } from './cases.js';
-import { authoredSpeech, createSpeechCache, kokoroSpeed } from './speechCache.js';
+import { authoredSpeech, createSpeechCache, kokoroSpeed, withoutLeadingSilence } from './speechCache.js';
 
 const voices = {
   'wrist-fall': { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart',
@@ -318,7 +318,7 @@ export function installLiveRoutes(app) {
       if (session.provider === 'local') {
         const speed = kokoroSpeed(pain);
         const recorded = speech.compose(kokoro, speed, text);
-        const wav = recorded ?? await speech.live(() => speakKokoro(text, kokoro, abort.signal, speed));
+        const wav = recorded ?? withoutLeadingSilence(await speech.live(() => speakKokoro(text, kokoro, abort.signal, speed)));
         return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
           'X-Patient-Speech': recorded ? 'recorded' : 'synthesized' }).send(wav);
       }

@@ -2,6 +2,8 @@
 
 Install [Whisper.cpp](https://github.com/ggml-org/whisper.cpp) and put `whisper-cli` on your PATH, in `.local-voice/`, or at the location specified by `WHISPER_BIN` in `.env`. On macOS, Homebrew provides it with `brew install whisper-cpp`. Copy `.env.example` to `.env` if you need a config file, set `VOICE_PROVIDER=local`, run `npm run setup:voice`, then start the dev services with `npm run dev`. Setup downloads the quantized English Whisper and Kokoro models. Subsequent consultations use the cached files and authored case engine without cloud credentials.
 
+With local voice, the voice server records every authored patient line with Kokoro in the background when it starts, beginning with the patient whose consultation is open. A reply made only of recorded lines plays at once. Any other reply is synthesized while the student waits. The first run takes a few minutes and keeps the recordings in `.local-voice/speech` for later runs. `/api/health` reports progress under `localVoice.speech`, and each speech response says `recorded` or `synthesized` in its `X-Patient-Speech` header. Set `PREPARE_SPEECH=0` to turn preparation off.
+
 Run `npm run preflight` to check both models. Open the app on the machine with the microphone and speakers. Loopback is a secure browser context. For a private remote deployment, use HTTPS and a browser policy that allows microphone access.
 
 - **Local** uses Kokoro for the patient’s speech and Whisper.cpp for microphone input. Hold the talk button or Space while speaking and release to submit.
