@@ -203,7 +203,7 @@ export function useRealtimePatient(): PatientVoice {
         "Content-Type": "application/json", "X-Session-Id": sessionIdRef.current,
         ...(patientSessionIdRef.current ? { "X-Patient-Session-Id": patientSessionIdRef.current } : {}),
       },
-      body: JSON.stringify(name === "answer_student" ? { ...args, trust_score: context.trust } : args),
+      body: JSON.stringify({ ...args, trust_score: context.trust }),
     })
       .then((r) => r.json())
       .catch((e) => ({ error: String(e) }))

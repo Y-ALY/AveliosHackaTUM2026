@@ -11,6 +11,7 @@ Maneuver = Literal["wrist_extension", "ankle_inversion", "overhead_raise"]
 Side = Literal["left", "right", "midline"]
 Expression = Literal["neutral", "concerned", "wince"]
 PainScore = Annotated[int, Field(ge=0, le=10)]
+TrustScore = Annotated[int, Field(ge=0, le=100, strict=True)]
 
 
 class Input(BaseModel):
@@ -36,9 +37,19 @@ class StartSession(Input):
 
 
 class Utterance(Input):
-    trust_score: Annotated[int, Field(ge=0, le=100, strict=True)] | None = None
+    trust_score: TrustScore | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     exam_event_id: UUID | None = None
+
+
+class FactRequest(Input):
+    id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    trust_score: TrustScore
+
+
+class FactDecision(BaseModel):
+    text: str
+    id: str | None = None
 
 
 class Palpation(Input):
