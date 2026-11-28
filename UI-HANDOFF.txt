@@ -20,25 +20,23 @@ The mock is silent; speaking indicators and transcript streaming simulate audio.
 
 UI ownership:
 - src/App.tsx owns the hook, phase, notes, notes log events and interview timestamps.
-- src/screens/InterviewScreen.tsx accepts an optional expression prop (neutral default).
+- src/screens/InterviewScreen.tsx displays the selected case GLB in the face view.
 - src/components/NotesPanel.tsx is controlled via notes/onNotesChange; reuse this
   component and the App-level notes state on the exam screen. localStorage access
   is guarded and uses avelios.interview.notes by default.
 - Notes events are merged with voice.log for Export session; typing notes does not
   send instructions or prompts to the patient. JSON also contains current notes.
 - Phase changes preserve the interview and its timer; End interview disconnects.
-- ExamScreen, PlanScreen and DebriefScreen are marked owned by Person 3/4.
+- ExamScreen uses the same GLB for the body view and forwards accepted palpations to the active interview.
 
 Assets:
-Two deliberately simple illustrated placeholders are included under
+The current UI uses the three case GLBs under assets/. Legacy prototype illustrations remain under
 public/patients/maria/ and public/patients/thomas/:
 full.png, neutral.png, guarded.png, open.png, distressed.png.
-Replace full.png with a transparent full-body image. Expression images are used
-in a small circular inset; each can be replaced independently. URLs omit /public.
-Persona IDs and visible labels live in src/personas.ts; align IDs with the voice engine.
+Persona IDs and labels live in src/personas.ts. The asset bindings are in src/patientAssets.ts.
 
 Manual mock demo check:
-1. Start interview: patient slides in, greeting streams, timer starts.
+1. Start interview: the 3D patient is visible, greeting streams, and the timer starts.
 2. Wait for the automatic student question and patient answer; inspect latency.
 3. Switch to Text, type a question and press Enter. Send is disabled during a reply.
 4. Scroll up during a reply: scrolling stays put; Return to live resumes following.

@@ -142,4 +142,4 @@ const turn = await postExam(sessionId, hit) // FastAPI returns an ExamTurn
 voice.sendExamReaction(sessionId, turn.reply)
 ```
 
-`postExam` is the viewer's HTTP client. The viewer can still use `reply.expression` for a visual cue. The current interview UI leaves mesh rendering and exam controls to the viewer integration.
+`postExam` is the viewer's HTTP client. The shipped viewer loads the selected GLB in both views and submits a live-session palpation from the full-body view. The mock view supports rotation and zoom without recording exams. The viewer can use `reply.expression` for a future visual reaction.

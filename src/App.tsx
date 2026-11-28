@@ -7,6 +7,8 @@ import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
 import { readSavedNotes } from './components/NotesPanel';
+import { getPatientAsset } from './patientAssets';
+import { personas, type Persona } from './personas';
 
 const useMock = import.meta.env.VITE_PATIENT_VOICE === 'mock';
 const useRealtimePatient = useMock ? useMockPatient : useLivePatient;
@@ -14,6 +16,8 @@ const useRealtimePatient = useMock ? useMockPatient : useLivePatient;
 export default function App() {
   const [phase, setPhase] = useState<Phase>('interview');
   const voice = useRealtimePatient();
+  const [persona, setPersona] = useState<Persona>(personas[0]);
+  const asset = getPatientAsset(persona.id);
   const [notes, setNotes] = useState(readSavedNotes);
   const [noteEvents, setNoteEvents] = useState<LogEvent[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -41,8 +45,22 @@ export default function App() {
     </header>
     <div className="demo-banner">TRAINING SIMULATION <span>{'isMock' in useRealtimePatient ? 'Scripted mock · no microphone or audio · use Text to try additional turns' : 'Virtual patient · practise your clinical interview'}</span></div>
     <main>
-      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} mock={useMock} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
-      {phase === 'exam' && <ExamScreen />}{phase === 'plan' && <PlanScreen />}{phase === 'debrief' && <DebriefScreen />}
+      {asset ? (
+        <>
+          <div hidden={phase !== 'interview'}>
+            <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
+              onPersonaChange={setPersona} onShowBody={() => setPhase('exam')} notes={notes}
+              onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} />
+          </div>
+          <div hidden={phase !== 'exam'}>
+            <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}`} voice={voice} persona={persona}
+              asset={asset} active={phase === 'exam'} mock={useMock} onBack={() => setPhase('interview')} />
+          </div>
+        </>
+      ) : (phase === 'interview' || phase === 'exam') && (
+        <p role="alert">There is no 3D model assigned to this patient.</p>
+      )}
+      {phase === 'plan' && <PlanScreen />}{phase === 'debrief' && <DebriefScreen />}
     </main>
     <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>
   </div>;

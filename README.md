@@ -61,3 +61,5 @@ The browser uses the microphone and plays the patient's actual Realtime audio. T
 3. Run `npm run dev`, open the Vite URL, choose a case, and allow microphone access.
 
 Run `npm test` to check the spoken-delivery rules and case bridge, and `npm run build` to check the browser app. Set `VITE_PATIENT_VOICE=mock` for the original silent UI preview. The live voice path requires an OpenAI Realtime connection.
+
+The selected patient's GLB is visible in the interview. Choose **View full body** or open **Exam** to rotate and zoom the same model. With a live interview connected, selecting a point on the body records palpation and queues the patient's spoken reaction. The mock preview lets you inspect all three models without credentials. Vite routes exam requests to the FastAPI service in development and preview. Set `VITE_CASE_API_PROXY` if it runs at a different address from `AVELIOS_CASE_API_URL`.

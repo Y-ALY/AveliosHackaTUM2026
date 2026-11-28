@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PatientVoice, InputMode, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
-import { personas } from '../personas';
+import { personas, type Persona } from '../personas';
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
 export function useRealtimePatient(): PatientVoice {
@@ -17,7 +17,7 @@ export function useRealtimePatient(): PatientVoice {
   const busy = useRef(false);
   const modeRef = useRef<InputMode>('voice');
   const turn = useRef(0);
-  const persona = useRef(personas[0]);
+  const persona = useRef<Persona>(personas[0]);
   const cancel = useCallback(() => {
     generation.current++;
     timers.current.forEach((resolve, timer) => { clearTimeout(timer); resolve(false); });
