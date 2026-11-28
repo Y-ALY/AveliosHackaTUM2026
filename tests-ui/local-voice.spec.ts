@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { monoPcmWav } from '../server/patient/wav.js';
+import { voiceBrowser } from './helpers/voiceBrowser';
+
+test.use(voiceBrowser);
+test.skip(process.env.TEST_VOICE_PROVIDER !== 'local', 'Requires the installed Kokoro and Whisper.cpp models');
+
+declare global {
+  interface Window {
+    playTestQuestion: (base64: string) => Promise<void>;
+    microphoneRequests: number;
+  }
+}
+
+test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted provider', async ({ page }) => {
+  const microphoneFixture = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { speakKokoro } from './server/patient/localVoice.js';
+    process.stdout.write(await speakKokoro('When did the pain start?', 'am_michael'));
+  `]);
+  await page.route(/^https?:\/\//, route => new URL(route.request().url()).hostname === '127.0.0.1'
+    ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.microphoneRequests = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.microphoneRequests++;
+      const input = new AudioContext();
+      const mic = input.createMediaStreamDestination();
+      window.playTestQuestion = async base64 => {
+        await input.resume();
+        const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+        const source = input.createBufferSource();
+        source.buffer = await input.decodeAudioData(bytes.buffer);
+        source.connect(mic);
+        await new Promise<void>(resolve => {
+          source.onended = () => resolve();
+          source.start(input.currentTime + 0.15);
+        });
+      };
+      return mic.stream;
+    };
+    // A browser fallback would hide a failure of the local synthesis route.
+    Object.defineProperty(window, 'speechSynthesis', { value: undefined });
+  });
+  const health = await page.request.get('/api/health');
+  expect(await health.json()).toMatchObject({ voiceProvider: 'local', localVoice: { kokoro: true, whisper: true } });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Voice', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Text', exact: true }).click();
+  await expect(page.getByText('Type your questions. The patient replies aloud.')).toBeVisible();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await expect(question).toBeVisible();
+  expect(await page.evaluate(() => window.microphoneRequests)).toBe(0);
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  const transcript = page.getByRole('dialog', { name: 'Transcript' });
+  const latest = transcript.locator('.transcript-line.patient').last();
+  await expect(latest).toContainText('Hello.');
+  await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 15000 });
+
+  const typedAudio = page.waitForResponse(response => /\/speech\/1\/1$/.test(response.url()));
+  await question.fill("What's your issue?");
+  await question.press('Enter');
+  await expect(latest).toContainText('My wrist hurts.');
+  const wav = await typedAudio;
+  expect(wav.ok()).toBe(true);
+  expect(wav.headers()['content-type']).toBe('audio/wav');
+  const bytes = await wav.body();
+  expect(bytes.subarray(0, 4).toString()).toBe('RIFF');
+  expect(bytes.length).toBeGreaterThan(48000);
+  await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 35000 });
+  await expect(page.getByLabel('Response delay')).toContainText('keyboard');
+  await transcript.getByRole('button', { name: 'Close Transcript' }).click();
+
+  await page.getByRole('button', { name: 'Voice', exact: true }).click();
+  const talk = page.getByRole('button', { name: 'Hold to talk' });
+  await expect(talk).toBeEnabled({ timeout: 15000 });
+  const recording = page.waitForResponse(response => response.url().endsWith('/recording'));
+  const spokenAudio = page.waitForResponse(response => /\/speech\/1\/2$/.test(response.url()));
+  await talk.focus();
+  await page.keyboard.down('Space');
+  await page.evaluate(base64 => window.playTestQuestion(base64), microphoneFixture.toString('base64'));
+  await page.keyboard.up('Space');
+  const recorded = await recording;
+  expect(recorded.ok()).toBe(true);
+  expect((await recorded.json()).text).toMatch(/when did the pain start/i);
+  const silence = await page.request.post(recorded.url(), {
+    headers: { 'Content-Type': 'audio/wav' }, data: monoPcmWav(Buffer.alloc(32000), 16000),
+  });
+  expect(await silence.json()).toEqual({ text: '' });
+  expect((await spokenAudio).ok()).toBe(true);
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await expect(latest).toContainText(/yesterday/i);
+  await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 20000 });
+  await expect(page.getByLabel('Response delay')).toContainText('speech');
+});

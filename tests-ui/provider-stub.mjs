@@ -2,6 +2,10 @@
 const realFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (url, init) => {
   const target = new URL(url);
+  if (process.env.VOICE_PROVIDER === 'local') {
+    if (!['127.0.0.1', 'localhost'].includes(target.hostname)) throw new Error('Local voice attempted an outbound request');
+    return realFetch(url, init);
+  }
   if (target.origin === 'https://generativelanguage.googleapis.com') {
     const body = JSON.parse(init.body);
     const reply = part => Response.json({ candidates: [{ content: { parts: [part] } }] });

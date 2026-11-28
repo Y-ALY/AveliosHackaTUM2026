@@ -26,6 +26,7 @@ interface ExamScreenProps {
   /** Only mount the WebGL view while the exam tab is visible. */
   active: boolean;
   mock: boolean;
+  live: boolean;
   notes: string;
   onNotesChange: (value: string) => void;
   onRefresh: () => void;
@@ -37,7 +38,7 @@ interface ExamScreenProps {
   children?: ReactNode;
 }
 
-export default function ExamScreen({ session, voice, persona, asset, active, mock, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
+export default function ExamScreen({ session, voice, persona, asset, active, mock, live, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
   const [hit, setHit] = useState<(PatientModelHit & { contact: Contact; anchor?: string }) | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -70,11 +71,11 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     if (!id || !active) return;
     let current = true;
     setOptionsError('');
-    caseRequest<{ options: ExamOption[] }>(`${sessionPath(id)}/exam-options`)
+    caseRequest<{ options: ExamOption[] }>(`${sessionPath(id, live)}/exam-options`)
       .then(result => { if (current) setOptions(result.options); })
       .catch(e => { if (current) setOptionsError(e.message); });
     return () => { current = false; };
-  }, [active, id, attempt]);
+  }, [active, id, live, attempt]);
 
   /**
    * Every contact is a versioned write: it carries the encounter revision and a request ID, so a retry after a
@@ -90,7 +91,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
       let complete: (value?: EncounterContext) => void = () => {};
       voice.waitForContact?.(new Promise(resolve => { complete = resolve; }));
       try {
-        const result = await caseRequest<T>(`${sessionPath(session.session_id)}/${path}`, body);
+        const result = await caseRequest<T>(`${sessionPath(session.session_id, live)}/${path}`, body);
         if (!stillCurrent()) return;
         const context = apply(result);
         onReference(context);

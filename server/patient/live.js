@@ -1,5 +1,6 @@
 import express from 'express';
 import { geminiConfigured, geminiJSON, speakGemini, transcribeGemini } from './gemini.js';
+import { localVoiceStatus, speakKokoro, transcribeWhisper } from './localVoice.js';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { scoreTrust } from '../trust/index.js';
@@ -9,11 +10,11 @@ import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
 import { caseApi, isInterviewCase } from './cases.js';
 
 const voices = {
-  'wrist-fall': { openai: 'marin', gemini: 'Aoede',
+  'wrist-fall': { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart',
     style: 'An adult woman in her late twenties. Practical, direct, with understated warmth.' },
-  'ankle-twist': { openai: 'coral', gemini: 'Leda',
+  'ankle-twist': { openai: 'coral', gemini: 'Leda', kokoro: 'af_bella',
     style: 'A young adult woman. Lively, candid, with conversational quickness.' },
-  'shoulder-overhead': { openai: 'cedar', gemini: 'Charon',
+  'shoulder-overhead': { openai: 'cedar', gemini: 'Charon', kokoro: 'am_michael',
     style: 'A middle-aged adult. Reserved, measured, and down-to-earth.' },
 };
 const topics = [
@@ -33,7 +34,9 @@ export function activeVoiceProvider() {
   const preferred = process.env.VOICE_PROVIDER?.trim().toLowerCase();
   if (preferred === 'openai') return openAIConfigured() ? 'openai' : null;
   if (preferred === 'gemini') return geminiConfigured() ? 'gemini' : null;
+  if (preferred === 'local') return localVoiceStatus().kokoro ? 'local' : null;
   if (preferred) return null;
+  if (localVoiceStatus().kokoro) return 'local';
   return geminiConfigured() ? 'gemini' : openAIConfigured() ? 'openai' : null;
 }
 
@@ -155,7 +158,7 @@ export function installLiveRoutes(app) {
   const sessions = new Map();
   app.post('/api/voice/encounters', async (req, res) => {
     const provider = activeVoiceProvider();
-    if (!provider) return res.status(503).json({ error: 'Configure a voice provider key on the server or choose Case text.' });
+    if (!provider) return res.status(503).json({ error: 'Set up local voice with npm run setup:voice, or choose Case text.' });
     if (!isInterviewCase(req.body?.case_id)) return res.status(400).json({ error: 'Choose an available interview case.' });
     const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id });
     const now = Date.now();
@@ -163,6 +166,19 @@ export function installLiveRoutes(app) {
     sessions.set(state.session_id, { revision: state.revision, startedAt: now,
       ...createTurnState(input => scoreTrust(input, provider)), provider, plan: new Map() });
     res.json({ ...state, voice_provider: provider });
+  });
+
+  // Live reads and exam writes must use the same case service that opened the encounter.
+  app.get(['/api/voice/:id/case', '/api/voice/:id/case/:operation'], async (req, res) => {
+    const { id, operation } = req.params;
+    if (!uuid.test(id) || (operation && !['debrief', 'exam-options'].includes(operation))) return res.sendStatus(404);
+    res.json(await caseApi(operation ? `${casePath(id)}/${operation}` : casePath(id)));
+  });
+
+  app.post('/api/voice/:id/case/:operation', async (req, res) => {
+    const { id, operation } = req.params;
+    if (!uuid.test(id) || !['selections', 'exams'].includes(operation)) return res.sendStatus(404);
+    res.json(await caseApi(`${casePath(id)}/${operation}`, req.body));
   });
 
   app.post('/api/voice/:id/transcription', async (req, res) => {
@@ -189,7 +205,7 @@ export function installLiveRoutes(app) {
   app.post('/api/voice/:id/recording', express.raw({ type: 'audio/wav', limit: '1mb' }), async (req, res) => {
     const session = sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'The live encounter is no longer active.' });
-    if (session.provider !== 'gemini') return res.sendStatus(409);
+    if (session.provider !== 'gemini' && session.provider !== 'local') return res.sendStatus(409);
     const audio = req.body;
     if (!Buffer.isBuffer(audio) || audio.length <= 44 || audio.toString('ascii', 0, 4) !== 'RIFF'
       || audio.toString('ascii', 8, 12) !== 'WAVE') {
@@ -198,10 +214,16 @@ export function installLiveRoutes(app) {
     const abort = new AbortController();
     res.once('close', () => abort.abort());
     try {
-      const text = await transcribeGemini(audio, abort.signal);
+      const text = session.provider === 'local'
+        ? await transcribeWhisper(audio, abort.signal)
+        : await transcribeGemini(audio, abort.signal);
       res.set('Cache-Control', 'no-store').json({ text });
     } catch (error) {
       if (abort.signal.aborted) return;
+      if (session.provider === 'local') {
+        return res.status(error.status === 503 ? 503 : 502).json({ error: error.status === 503 ? error.message
+          : 'Whisper.cpp could not transcribe the recording. Try again or use the keyboard.' });
+      }
       const limited = error.upstreamStatus === 429;
       res.status(limited ? 429 : 502).json({ error: limited
         ? 'Gemini’s transcription quota was reached. Wait and retry, or use the keyboard.'
@@ -220,7 +242,7 @@ export function installLiveRoutes(app) {
         throw Object.assign(new Error('The case session has changed. Start a new interview.'), { status: 409 });
       }
       const { interrupted, previous_case_sequence, ...utterance } = request;
-      const intents = await interpret(request.text, state, request, session.provider);
+      const intents = session.provider === 'local' ? undefined : await interpret(request.text, state, request, session.provider);
       const result = await caseApi(`${casePath(req.params.id)}/utterances`, { ...utterance, trust_score: trustScore, intents });
       const previousPatientText = previous_case_sequence === 0 ? state.opening.text
         : state.history.find(turn => turn.sequence === previous_case_sequence)?.reply.text ?? '';
@@ -262,11 +284,16 @@ export function installLiveRoutes(app) {
     const turn = state.history.find(entry => String(entry.sequence) === item);
     const text = item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item);
     if (!text) return res.sendStatus(404);
-    const { openai, gemini, style } = voices[state.case.id];
-    const delivery = speechDelivery(turn?.kind === 'exam' ? turn.reply.pain_score : null);
+    const { openai, gemini, kokoro, style } = voices[state.case.id];
+    const pain = turn?.kind === 'exam' ? turn.reply.pain_score : null;
+    const delivery = speechDelivery(pain);
     const abort = new AbortController();
     res.once('close', () => abort.abort());
     try {
+      if (session.provider === 'local') {
+        const wav = await speakKokoro(text, kokoro, abort.signal, pain >= 7 ? 1.08 : 1);
+        return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }).send(wav);
+      }
       if (session.provider === 'gemini') {
         const wav = await speakGemini(text, gemini, `${style} ${delivery}`, abort.signal);
         return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }).send(wav);

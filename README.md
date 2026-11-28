@@ -52,8 +52,8 @@ npm run dev
 
 On Windows, use `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`. The dev command starts Vite, the Express voice bridge, and the FastAPI case service. Open the URL Vite prints. In a second terminal, run `npm run preflight` to check the services and whether a key is configured.
 
-- **Live voice** uses microphone transcription and synthesized patient speech. Copy `.env.example` to `.env`, set `GEMINI_API_KEY` for hold-to-talk, and restart the dev services. Set `VOICE_PROVIDER=openai` and `OPENAI_API_KEY` for OpenAI with automatic turn detection. The keyboard works with both providers.
-- **Case text** uses the authored case and exam service via keyboard. It is the default when the voice bridge lacks an API key.
+- **Live voice** defaults to local Kokoro speech and Whisper.cpp transcription once the models are installed. After installing `whisper-cli` (on macOS, `brew install whisper-cpp`), run `npm run setup:voice` to download the models. Set `VOICE_PROVIDER=local` in `.env` and start the dev services. Choose **Voice** for hold-to-talk or **Text** to type and hear the patient’s reply.
+- **Case text** in Settings uses the authored case and exam service via keyboard. It is the default when the voice bridge is unavailable or has no configured provider.
 - **Scripted preview** shows the 3D views and a fixed text exchange. It can run with `npm run dev:web` alone.
 
 Open **Examine** while the interview is active. **Ask about this spot** marks a body contact for the next question. **Palpate** and the movement actions create exam events. Use **Ask about this exam** beside any finding to refer back to that action. Notes, dialogue, findings, and the plan remain associated with the consultation across views. Export the session before switching modes or restarting services.
@@ -69,7 +69,7 @@ npm run test:ui
 npm run validate:assets
 ```
 
-Set `PW_EXECUTABLE` or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an installed Chromium browser. The default is Microsoft Edge. Set `PW_WEB_PORT`, `PW_CASE_PORT` and `PW_VOICE_PORT` to run suites from multiple worktrees. Playwright exercises Chromium/WebGL and FastAPI. The OpenAI test stubs the provider and browser audio transport. Run `TEST_VOICE_PROVIDER=gemini npm run test:ui -- voice.spec.ts` to exercise Gemini with synthetic microphone input and a stubbed Google API.
+Set `PW_EXECUTABLE` or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an installed Chromium browser. The default is Microsoft Edge. Set `PW_WEB_PORT`, `PW_CASE_PORT` and `PW_VOICE_PORT` to run suites from multiple worktrees. After local voice setup, run `TEST_VOICE_PROVIDER=local npm run test:ui -- local-voice.spec.ts` to verify both input modes with the real local models and hosted providers disabled.
 
 - [Verification matrix and screenshots](docs/verification/README.md)
 - [Live voice runbook](docs/VOICE_RUNBOOK.md)

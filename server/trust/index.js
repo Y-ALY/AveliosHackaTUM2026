@@ -39,7 +39,7 @@ export async function scoreTrust(input, provider = 'openai') {
     } catch {
       // Timeouts, refusals and malformed ratings use the same paired offline rubric.
     }
-  } else if (process.env.OPENAI_API_KEY) {
+  } else if (provider === 'openai' && process.env.OPENAI_API_KEY) {
     try {
       const response = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",

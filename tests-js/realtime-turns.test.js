@@ -9,6 +9,7 @@ test('the live bridge requires a case decision before speech and records withhel
   const nativeFetch = globalThis.fetch.bind(globalThis);
   let server;
   t.mock.method(express.application, 'listen', function () { server = listen.call(this, 0, '127.0.0.1'); });
+  process.env.VOICE_PROVIDER = 'openai';
   process.env.OPENAI_API_KEY = 'realtime-contract-test';
   await import('../server/index.js');
   if (!server.listening) await once(server, 'listening');
