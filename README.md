@@ -78,6 +78,8 @@ npm run dev
 
 Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"ready"`. The model and status also appear on Nora’s consultation screen. Choose **Case text** for keyboard-only use. For local audio, run `npm run setup:voice` after installing `whisper-cli`. Once models are downloaded, both modes can run using loopback services and empty hosted credentials.
 
+Without a running model, Nora's questions fail with "Patient dialogue is unavailable". For a demo, `npm run demo` starts the same app with every patient, Nora included, answering from authored lines and without file watching; `.env` stays untouched.
+
 Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. See [the evaluation runbook](docs/EVALUATION.md#noras-generated-dialogue) for the measured local configuration and comparison commands.
 
 ## Verify
