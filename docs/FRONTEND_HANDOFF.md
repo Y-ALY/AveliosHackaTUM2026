@@ -132,6 +132,8 @@ Render `reply.text` as patient dialogue. Use `opening` for the initial complaint
 
 ![Nora, Lena and Sam rendered in neutral, guarded, open, distressed, wincing and speaking poses](patient-expressions.webp)
 
+[Compare the released and proposed neutral faces under the same camera and lighting.](patient-neutral-comparison.webp)
+
 Speech can use finalized transcriptions as `text` and the patient's `reply.text` for synthesis. Use the same utterance route for typed and transcribed text. Apply reactions as the reply arrives and queue speech in turn order. Playback and recording state are client concerns. Toggle the camera independently of speech, exam and conversation state.
 
 A backend AI adapter can implement `DialogueAdapter.reply(utterance, context)` and be injected via `create_app(dialogue_adapter=…)`. The protocol returns `DialogueResult` with a typed `Reply` and optional elicited exam event ID. Preserve the local exam resolver as the authority for all scores and reactions. When connecting an external model, build its prompt from patient-appropriate facts, the student text and relevant elicited events. Keep instructor fields, private mappings and diagnoses server-side. The current app serializes each session's writes, so a remote adapter needs bounded timeouts to keep that session responsive.
