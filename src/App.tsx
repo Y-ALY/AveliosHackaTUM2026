@@ -102,7 +102,7 @@ export default function App() {
       )}
       {phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')}
         caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? persona.name}
-        voice={voice} live={selectedEngine === 'live' && voice.status === 'live'} />}
+        voice={voice} live={selectedEngine === 'live'} />}
       {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={planText} personaId={consultationPersonaId}
         patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} onExport={exportSession} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
     </main>

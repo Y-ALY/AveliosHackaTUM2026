@@ -4,6 +4,7 @@ import type { PatientVoice } from '../src/voice/types';
 declare global {
   interface Window {
     patient: PatientVoice;
+    finishPlan: ((played: boolean) => void)[];
     channel: { readyState: string; onopen(): void; onmessage(message: { data: string }): void };
     sent: { type: string; response?: { instructions: string; metadata: Record<string, string> } }[];
   }
@@ -31,6 +32,7 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   await explain.click();
   const reply = page.locator('.plan-reactions');
   await expect(reply).toContainText('How long would I wear that?');
+  await expect(reply).not.toContainText(/playback|spoken reaction|played in the live consultation/i);
   await expect(reply).not.toContainText(/trays|bakery|tomorrow/i);
   await page.getByRole('button', { name: /01.*Interview/ }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
@@ -41,6 +43,53 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   await explain.click();
   await expect(reply).toContainText('I need both hands for the trays.');
   await expect(reply).not.toContainText(/shift|tomorrow/i);
+});
+
+test('the Plan screen labels the scripted fallback and confirms speech only when playback succeeds', async ({ page }) => {
+  await page.addInitScript(() => { window.finishPlan = []; });
+  await page.route(/\/src\/voice\/useRealtimePatient\.ts(?:\?|$)/, route => route.fulfill({ contentType: 'text/javascript', body: `
+    import { useRealtimePatient as useMock } from '/src/voice/mockPatient.ts';
+    export function useRealtimePatient() {
+      return { ...useMock(), status: 'live', patientSessionId: 'nora',
+        sendPlanReaction: () => new Promise(resolve => window.finishPlan.push(resolve)) };
+    }
+  ` }));
+  await page.route('**/case-api/api/v1/sessions/nora', route => route.fulfill({ json: {
+    session_id: 'nora', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } }, history: [],
+  } }));
+  await page.goto('/?engine=live');
+  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
+  const explain = page.getByRole('button', { name: /Explain (the plan|again)/ });
+  const reaction = page.locator('.plan-reactions');
+  await management.fill('Splint');
+  await explain.click();
+  await expect(reaction).toContainText(/waiting for Nora/i);
+  await expect(explain).toBeDisabled();
+  await expect(reaction.locator('blockquote')).toHaveCount(0);
+  await page.evaluate(() => window.finishPlan.shift()!(false));
+  await expect(reaction).toContainText(/playback could not be confirmed/i);
+  await expect(reaction).toContainText(/scripted reaction/i);
+  await expect(reaction.locator('blockquote')).toContainText('How long would I wear that?');
+
+  await explain.click();
+  await management.fill('X-ray');
+  await explain.click();
+  await page.evaluate(() => window.finishPlan.shift()!(true));
+  await expect(reaction).toContainText(/waiting for Nora/i);
+  await expect(reaction.locator('blockquote')).toHaveCount(0);
+  await page.evaluate(() => window.finishPlan.shift()!(true));
+  await expect(reaction).toContainText(/played in the live consultation/i);
+  await expect(reaction.locator('blockquote')).toContainText('An X-ray.');
+});
+
+test('live mode without a connection shows the text fallback', async ({ page }) => {
+  await page.goto('/?engine=live');
+  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint');
+  await page.getByRole('button', { name: 'Explain the plan' }).click();
+  await expect(page.locator('.plan-reactions')).toContainText(/playback could not be confirmed/i);
+  await expect(page.locator('.plan-reactions blockquote')).toContainText('How long would I wear that?');
 });
 
 test('scripted speech queues behind the interview and confirms only exact, completed playback', async ({ page }) => {
