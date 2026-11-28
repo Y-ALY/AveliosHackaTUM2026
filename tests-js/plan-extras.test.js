@@ -172,3 +172,28 @@ test("exam chart rows name a single limb for a sided exam", () => {
   const rows = examChartRows([turn(1, "left", "arms"), turn(2, "right", "legs"), turn(3, "midline", "chest")], []);
   assert.deepEqual(rows.map(row => row.site), ["left arm", "right leg", "midline chest"]);
 });
+
+test("referral and follow-up decisions do not block each other", async () => {
+  const { addReferral, addFollowUp, bookingEntries, bookingLine } = await import("../src/plan/planExtras.js");
+  const referred = addReferral("", "Radiology (wrist X-ray)", "today", "wrist-fall");
+  assert.equal(referred, "Referral booked: Radiology (wrist X-ray), today.");
+  const sent = [bookingLine("Radiology (wrist X-ray)", "today")];
+  const none = addFollowUp(referred, "No follow-up needed", "routine", "wrist-fall", sent);
+  assert.match(none, /Follow-up decision: No follow-up needed\./);
+  const decidedFirst = addFollowUp("", "No follow-up needed", "routine", "wrist-fall", []);
+  assert.match(addReferral(decidedFirst, "Radiology (wrist X-ray)", "today", "wrist-fall"), /Referral booked: Radiology \(wrist X-ray\), today\./);
+});
+
+test("the same clinic can take a referral and a later follow-up, but not duplicates", async () => {
+  const { addReferral, addFollowUp, bookingEntries, bookingLine } = await import("../src/plan/planExtras.js");
+  const referred = addReferral("", "Fracture clinic", "today", "wrist-fall");
+  const sent = [bookingLine("Fracture clinic", "today")];
+  const both = addFollowUp(referred, "Fracture clinic", "within 6 weeks", "wrist-fall", sent);
+  assert.deepEqual(bookingEntries(both, "wrist-fall"), [
+    { service: "Fracture clinic", timing: "today" }, { service: "Fracture clinic", timing: "within 6 weeks" },
+  ]);
+  assert.equal(addFollowUp(both, "Fracture clinic", "within 2 weeks", "wrist-fall", sent), both, "one follow-up per clinic");
+  assert.equal(addReferral(both, "Fracture clinic", "within 1 week", "wrist-fall", sent), both, "one referral per service");
+  assert.equal(addFollowUp(both, "No follow-up needed", "routine", "wrist-fall", sent), both, "no-follow-up conflicts with a booked follow-up");
+  assert.equal(addReferral("", "No follow-up needed", "routine", "wrist-fall"), "", "no-follow-up is not a referral");
+});

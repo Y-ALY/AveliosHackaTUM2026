@@ -81,7 +81,35 @@ test('referral and follow-up are separate forms that write the existing booking 
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await expect(management).toHaveValue(/Referral booked: Radiology \(wrist X-ray\), today\./);
   await expect(management).toHaveValue(/Referral booked: Fracture clinic, within 1 week\./);
-  await expect(page.locator('.plan-appointment')).toContainText('Radiology (wrist X-ray) · today');
+  await expect(page.locator('.plan-referrals')).toContainText('Radiology (wrist X-ray) · today');
   await expect(page.locator('.plan-appointment')).toContainText('Fracture clinic · within 1 week');
   await expect(page.getByRole('combobox', { name: 'Refer to' }).locator('option', { hasText: 'No follow-up needed' })).toHaveCount(0);
+});
+
+test('a referral and the follow-up decision stay independent in both orders', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
+  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
+  await page.getByRole('button', { name: 'Send referral' }).click();
+  await expect(page.locator('.plan-appointment')).not.toContainText('Simulated appointment');
+  await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('No follow-up needed');
+  await page.getByRole('button', { name: 'Record decision' }).click();
+  await expect(management).toHaveValue(/Referral booked: Radiology \(wrist X-ray\), today\.\nFollow-up decision: No follow-up needed\./);
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Hand clinic');
+  await expect(page.getByRole('button', { name: 'Send referral' })).toBeEnabled();
+
+  await management.fill('');
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Fracture clinic');
+  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
+  await page.getByRole('button', { name: 'Send referral' }).click();
+  await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
+  await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 6 weeks');
+  await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+  await expect(management).toHaveValue(/Referral booked: Fracture clinic, today\.\nReferral booked: Fracture clinic, within 6 weeks\./);
+  await expect(page.locator('.plan-appointment')).toContainText('Fracture clinic · within 6 weeks');
+  await expect(page.locator('.plan-referrals')).toContainText('Fracture clinic · today');
 });

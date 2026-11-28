@@ -28,3 +28,6 @@ export declare function examChartRows(history: EncounterTurn[], log: LogEvent[])
   sequence: number; time?: number; site: string; description: string;
 }[];
 export declare function planChoices(caseId: string | undefined, planText: string): PlanChoice[];
+export declare function bookingEntries(management: string, caseId?: string): { service: string; timing: string }[];
+export declare function addReferral(management: string, service: string, timing: string, caseId?: string, referralLines?: string[]): string;
+export declare function addFollowUp(management: string, service: string, timing: string, caseId?: string, referralLines?: string[]): string;

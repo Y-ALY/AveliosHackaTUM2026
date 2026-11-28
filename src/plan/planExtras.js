@@ -49,6 +49,46 @@ export function appointmentsIn(management, caseId) {
   return appointments;
 }
 
+/** Every valid booking line, keeping a service booked again for a different time
+ *  (e.g. a referral today and a follow-up at the same clinic in six weeks). */
+export function bookingEntries(management, caseId) {
+  const services = caseId ? pickList(caseId).referral.map(option => option.label) : allServices;
+  const entries = [];
+  for (const line of new Set(String(management ?? "").split("\n").map(line => line.trim()))) {
+    const parts = /^Referral booked: (.+), ([^,]+)\.$/.exec(line);
+    if (parts && parts[1] !== NO_FOLLOW_UP && services.includes(parts[1]) && TIMINGS.includes(parts[2])
+      && (parts[1] !== "Emergency department today" || parts[2] === "today")) {
+      entries.push({ service: parts[1], timing: parts[2] });
+    }
+  }
+  return entries;
+}
+
+function validBooking(service, timing, caseId) {
+  const services = caseId ? pickList(caseId).referral.map(option => option.label) : allServices;
+  return services.includes(service) && TIMINGS.includes(timing) && (service !== "Emergency department today" || timing === "today");
+}
+
+/** A referral uses the existing booking line. It ignores the follow-up decision and allows one referral per service. */
+export function addReferral(management, service, timing, caseId, referralLines = []) {
+  if (service === NO_FOLLOW_UP || !validBooking(service, timing, caseId)) return management;
+  const lines = String(management ?? "").split("\n").map(line => line.trim());
+  const line = bookingLine(service, timing);
+  if (lines.includes(line) || referralLines.some(sent => sent.startsWith(`Referral booked: ${service}, `))) return management;
+  return appendLine(management, line);
+}
+
+/** A follow-up uses the existing booking line (or the no-follow-up decision). Lines sent as referrals do not count. */
+export function addFollowUp(management, service, timing, caseId, referralLines = []) {
+  const lines = String(management ?? "").split("\n").map(line => line.trim());
+  const decided = lines.includes(noFollowUpDecision);
+  const followUps = bookingEntries(management, caseId).filter(entry => !referralLines.includes(bookingLine(entry.service, entry.timing)));
+  if (service === NO_FOLLOW_UP) return decided || followUps.length ? management : appendLine(management, noFollowUpDecision);
+  if (decided || !validBooking(service, timing, caseId) || followUps.some(entry => entry.service === service)) return management;
+  const line = bookingLine(service, timing);
+  return lines.includes(line) ? management : appendLine(management, line);
+}
+
 export function bookingsIn(management) {
   return appointmentsIn(management).map(({ service, timing }) => bookingLine(service, timing));
 }

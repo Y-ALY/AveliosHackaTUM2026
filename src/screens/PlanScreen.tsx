@@ -3,7 +3,7 @@ import type { Session } from '../encounter/api';
 import { personas } from '../personas';
 import { ChartWindow } from '../v9/ChartWindow';
 import type { PatientVoice } from '../voice/types';
-import { TIMINGS, NO_FOLLOW_UP, addBooking, appendLine, appointmentsIn, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
+import { TIMINGS, NO_FOLLOW_UP, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 
 /** Referral priority maps onto the existing booking timings. */
 const PRIORITY_TIMING = { Urgent: 'today', Soon: 'within 1 week', Routine: 'routine' } as const;
@@ -59,14 +59,20 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const exams = examChartRows(session?.history ?? [], voice?.log ?? []);
   const noFollowUp = specialty === NO_FOLLOW_UP;
   const hasNoFollowUp = planChoices(caseId, plan.management).some(choice => choice.id === 'no-follow-up');
+  // Lines sent from the Referral form, so each form keeps its own status and duplicate checks.
+  const [referralLines, setReferralLines] = useState<string[]>([]);
+  const entries = bookingEntries(plan.management, caseId);
+  const isReferral = (entry: { service: string; timing: string }) => referralLines.includes(bookingLine(entry.service, entry.timing));
+  const referralsSent = entries.filter(isReferral);
+  const followUps = entries.filter(entry => !isReferral(entry));
   const bookings = appointmentsIn(plan.management, caseId);
   const reactionLine = planReactions(caseId, plan, 1, revealedFacts)[0];
-  const sameService = bookings.some(booking => booking.service === specialty);
+  const sameService = followUps.some(booking => booking.service === specialty);
   const due = specialty === 'Emergency department today' ? 'today' : timing;
-  const withBooking = addBooking(plan.management, specialty, due, caseId);
+  const withBooking = addFollowUp(plan.management, specialty, due, caseId, referralLines);
   const canBook = withBooking !== plan.management;
   const referralDue = referral === 'Emergency department today' ? 'today' : PRIORITY_TIMING[priority];
-  const withReferral = addBooking(plan.management, referral, referralDue, caseId);
+  const withReferral = addReferral(plan.management, referral, referralDue, caseId, referralLines.filter(line => plan.management.includes(line)));
   const canRefer = withReferral !== plan.management;
   const updateField = (key: keyof Plan, value: string) => {
     if (key === 'management') {
@@ -128,7 +134,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
           <PrescriptionReview caseId={caseId} management={plan.management}
             heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
             onAdd={management => updateField('management', management)} />
-          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); if (canRefer) updateField('management', withReferral); }}>
+          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); if (!canRefer) return; setReferralLines(lines => [...lines, bookingLine(referral, referralDue)]); updateField('management', withReferral); }}>
             <header id="plan-referral-form" tabIndex={-1}><h2 id="plan-referral-title">Referral</h2>
               <button type="submit" disabled={!canRefer}>Send referral</button>
             </header>
@@ -140,6 +146,12 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
                 disabled={referral === 'Emergency department today'} onChange={e => setPriority(e.target.value as keyof typeof PRIORITY_TIMING)}>
                 {Object.keys(PRIORITY_TIMING).map(p => <option key={p}>{p}</option>)}
               </select></label>
+            </div>
+            <div className="plan-referrals" role="status">
+              {referralsSent.length > 0 && <>
+                <h3>{referralsSent.length === 1 ? 'Referral sent' : 'Referrals sent'}</h3>
+                <ul>{referralsSent.map(({ service, timing }) => <li key={service + timing}>{service} · {timing}</li>)}</ul>
+              </>}
             </div>
           </form>
           <form className="plan-form" aria-labelledby="plan-follow-up-title" onSubmit={e => { e.preventDefault(); if (canBook) updateField('management', withBooking); }}>
@@ -155,12 +167,12 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
               </select></label>}
             </div>
             <div className="plan-appointment" role="status">
-              {bookings.length > 0 && <>
-                <h3>{bookings.length === 1 ? 'Simulated appointment booked' : 'Simulated appointments booked'}</h3>
-                <ul>{bookings.map(({ service, timing }) => <li key={service}>{service} · {timing}</li>)}</ul>
+              {followUps.length > 0 && <>
+                <h3>{followUps.length === 1 ? 'Simulated appointment booked' : 'Simulated appointments booked'}</h3>
+                <ul>{followUps.map(({ service, timing }) => <li key={service + timing}>{service} · {timing}</li>)}</ul>
               </>}
               {hasNoFollowUp && <p>No follow-up requested. Edit Management to change this decision.</p>}
-              {!hasNoFollowUp && (sameService || (noFollowUp && bookings.length > 0)) && <p>Edit the existing appointment in Management to change this booking.</p>}
+              {!hasNoFollowUp && (sameService || (noFollowUp && followUps.length > 0)) && <p>Edit the existing appointment in Management to change this booking.</p>}
             </div>
           </form>
         </div>
