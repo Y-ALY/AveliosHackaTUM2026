@@ -38,6 +38,25 @@ test("paired offline rubric gives specific acknowledgment a small gain and feedb
   assert.equal(trustChange(99, mockTrustScore(input(acknowledgment, concern))).trustAfter, 100);
 });
 
+test("direct conduct changes trust without requiring the patient to protest", () => {
+  for (const [text, delta, flag] of [
+    ["Stop complaining. Where does it hurt?", -5, "disrespect"],
+    ["Would you go out with me?", -5, "unprofessional"],
+    ["What is the capital city of Spain?", -5, "off_topic"],
+    ["Take your time.", 3, "rapport"],
+    ["I'm sorry I was rude.", 3, "repair"],
+    ["Could I have your phone number to follow up?", 0, null],
+    ["Did somebody tell you 'stop complaining'?", 0, null],
+    ["Did somebody tell you ‘you’re faking it’?", 0, null],
+    ["Where exactly does it hurt?", 0, null],
+  ]) {
+    const score = mockTrustScore(input(text));
+    assert.deepEqual([score.delta, score.feedbackFlag], [delta, flag], text);
+  }
+  const history = [input("Take your time.", "", "Thanks.", { exchangeId: "earlier" })];
+  assert.equal(mockTrustScore(input("Take your time. When did it start?", "", "Yesterday.", { history })).delta, 0);
+});
+
 test("deductions require an affirmative causal link and a real voice event for interruption", () => {
   const falseLink = "I do not feel blamed. I do not want to talk about it because I am in pain.";
   const genuine = "I do not want to talk because you blamed me.";

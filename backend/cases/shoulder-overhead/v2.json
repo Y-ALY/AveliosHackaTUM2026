@@ -106,5 +106,19 @@
       ],
       "mentor_review": true
     }
-  ]
+  ],
+  "asides": {
+    "chief_complaint": [
+      {"text": "It's probably nothing much.", "after": []}
+    ],
+    "function": [
+      {"text": "It's manageable, really.", "after": []}
+    ],
+    "dominance": [
+      {"text": "Same side, unfortunately.", "after": ["location"]}
+    ],
+    "social": [
+      {"text": "Shelving is a big part of the job.", "after": ["mechanism"]}
+    ]
+  }
 }

@@ -112,7 +112,7 @@ def test_semantic_intents_are_bounded_by_the_case_and_pre_turn_trust(client):
     guarded = write(client, session, "utterances", **question, trust_score=54).json()
     assert guarded["interpreter"] == "semantic"
     assert guarded["facts_revealed"] == ["social", "allergies"]
-    assert "bakery" in guarded["reply"]["text"] and "None that I know of" in guarded["reply"]["text"]
+    assert "bakery" in guarded["reply"]["text"] and "No allergies that I know of" in guarded["reply"]["text"]
     assert "rather leave" in guarded["reply"]["text"]
     open_reply = write(client, session, "utterances", **question, trust_score=55).json()
     assert open_reply["facts_revealed"] == ["social", "allergies", "concern"]

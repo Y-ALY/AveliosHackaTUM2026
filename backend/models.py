@@ -35,9 +35,14 @@ class CaseSummary(BaseModel):
     asset: AssetRef
 
 
+Mood = Literal["calm", "irritated"]
+
+
 class StartSession(Input):
     case_id: Identifier
     case_version: Version | None = None
+    # How the patient arrives. An irritated patient is curt and guarded until the student acknowledges the wait.
+    mood: Mood = "calm"
 
 
 class EncounterWrite(Input):
@@ -136,7 +141,7 @@ class DialogueTurn(TurnBase):
     facts_revealed: list[str] = Field(default_factory=list)
     trust_at_disclosure: int | None = None
     unconfirmed_topics: list[str] = Field(default_factory=list)
-    interpreter: Literal["semantic", "local"] = "local"
+    interpreter: Literal["semantic", "local", "improvised"] = "local"
     exam_event_id: UUID | None = None
 
 
@@ -157,6 +162,7 @@ class ExamTurn(TurnBase):
 class SessionView(BaseModel):
     session_id: UUID
     case: CaseSummary
+    mood: Mood = "calm"
     opening: Reply
     revision: Version = 1
     selection: SelectionView | None = None

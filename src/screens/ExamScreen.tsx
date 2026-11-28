@@ -173,7 +173,8 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return point ? [{ id: String(index + 1), label: [turn.side, turn.region].filter(Boolean).join(' '), point }] : [];
   });
 
-  const expression = patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice));
+  const expression = (!reaction ? voice.activeReply?.affect : undefined)
+    ?? patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice));
   return <>
     <div className="exam-scene talk-scene" onKeyDown={event => {
       if (region && event.key === 'Escape' && !findingsOpen) closeActions();

@@ -40,3 +40,19 @@ test('a failed connection can be retried from the handoff', async ({ page }) => 
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
 });
+
+test('a patient who was kept waiting can be chosen and opens curtly', async ({ page }) => {
+  await page.goto('/?engine=local');
+  const mood = page.getByRole('radiogroup', { name: 'How the patient arrives' });
+  await expect(mood.getByRole('radio', { name: 'Calm' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText(/has been waiting/)).toHaveCount(0);
+  await mood.getByRole('radio', { name: 'Kept waiting' }).click();
+  await expect(page.getByText('Nora has been waiting for over an hour and a half and is running out of patience.')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('mood')).toBe('irritated');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.locator('.scene-line')).toContainText('Finally.', { timeout: 20000 });
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await question.fill("I'm so sorry about the long wait.");
+  await question.press('Enter');
+  await expect(page.locator('.scene-line')).toContainText("Thanks. Sorry, I'm just fed up with waiting.", { timeout: 20000 });
+});

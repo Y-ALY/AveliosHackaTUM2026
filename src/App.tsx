@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
-import type { InputMode, LogEvent, Phase, TranscriptLine } from './voice/types';
+import type { InputMode, LogEvent, Mood, Phase, TranscriptLine } from './voice/types';
 import EntryScreen from './screens/EntryScreen';
 import HeroScreen from './screens/HeroScreen';
 import InterviewScreen from './screens/InterviewScreen';
@@ -24,6 +24,9 @@ import { personas, type Persona } from './personas';
 import TeacherDashboard from './teaching/TeacherDashboard';
 import StudentReview from './teaching/StudentReview';
 import TeachingSubmission from './teaching/TeachingSubmission';
+import { latestTrustTurn } from './encounter/patientExpression';
+import { INITIAL_TRUST } from '../shared/trust.js';
+import { trustAffect } from '../shared/patient-affect.js';
 import './workflow.css';
 
 const query = new URLSearchParams(location.search);
@@ -75,7 +78,19 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const [drawer, setDrawer] = useState<string | null>(null);
   const [quoted, setQuoted] = useState('');
   const voice = useVoice();
+  const [showTrust, setShowTrust] = useState(false);
+  const trustMeterId = useId();
+  const trust = latestTrustTurn(voice.log)?.trustAfter ?? INITIAL_TRUST;
+  const trustLevel = trustAffect(trust);
   const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
+  const [mood, setMoodState] = useState<Mood>(() => query.get('mood') === 'irritated' ? 'irritated' : 'calm');
+  // The URL keeps the mood, so engine links and a reload start the same consultation.
+  const setMood = (next: Mood) => {
+    setMoodState(next);
+    const params = new URLSearchParams(location.search);
+    if (next === 'irritated') params.set('mood', next); else params.delete('mood');
+    history.replaceState(null, '', `?${params}`);
+  };
   const [teacher, setTeacher] = useState(false);
   // The landing page shows at the bare address; any app setting in the URL (engine, patient, review) skips it.
   const [landing, setLanding] = useState(() => !location.search);
@@ -190,7 +205,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     setChartEvents([]);
     setStartedAt(null);
     setEndedAt(null);
-    try { await voice.connect(persona.id); }
+    try { await voice.connect(persona.id, mood); }
     catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); }
   };
   const exportSession = () => {
@@ -216,6 +231,14 @@ function Consultation({ selectedEngine, useVoice, notice }: {
           ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
           : <path d="M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7" />}</svg>{name}
       </button>)}
+    {(phase === 'interview' || phase === 'exam') && voice.status === 'live' && <>
+      <button type="button" className="trust-toggle" aria-pressed={showTrust} aria-controls={trustMeterId}
+        onClick={() => setShowTrust(shown => !shown)}>Trust meter</button>
+      <div id={trustMeterId} className="trust-meter" data-level={trustLevel} hidden={!showTrust}>
+        <span aria-hidden="true">{trustLevel} · {trust}/100</span>
+        <meter min={0} max={100} value={trust} aria-label="Patient trust" aria-valuetext={`${trustLevel}, ${trust} out of 100`} />
+      </div>
+    </>}
     {phase === 'debrief' ? <>
       <button type="button" onClick={() => window.print()}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z" /></svg>Print or save as PDF
@@ -260,7 +283,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   if (showEntry) return <EntryScreen persona={persona} personas={teacherPreview ? [persona] : [...personas, ...customPatients]} onPersona={next => {
     if (next.asset && selectedEngine !== 'local') location.href = `?engine=local&patient=${encodeURIComponent(next.id)}`;
     else setPersona(next);
-  }}
+  }} mood={mood} onMood={setMood}
     engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} inputMode={voice.mode} engineHref={engineHref} settings={settings}
     busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
     onBegin={onStart} onTeacher={() => setTeacher(true)} preview={teacherPreview} />;
