@@ -34,6 +34,7 @@ export interface LogEvent {
   caseSequence?: number;
   delivery?: "played" | "cut_off" | "unconfirmed" | "text";
   factsApproved?: string[];
+  unconfirmedTopics?: string[];
   factsRevealed?: string[];
   latencyMs?: number;
   t: number;

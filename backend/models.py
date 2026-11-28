@@ -50,6 +50,7 @@ class FactRequest(Input):
 class FactDecision(BaseModel):
     text: str
     id: str | None = None
+    withheld_id: str | None = None
 
 
 class Palpation(Input):

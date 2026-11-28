@@ -265,7 +265,7 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None) -> FactDecisi
     if fact_id not in case.history:
         return FactDecision(text="Could you ask that another way?")
     if trust_score is not None and trust_score < FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0):
-        return FactDecision(text=REFUSAL)
+        return FactDecision(text=REFUSAL, withheld_id=fact_id)
     return FactDecision(text=case.history[fact_id], id=fact_id)
 
 
