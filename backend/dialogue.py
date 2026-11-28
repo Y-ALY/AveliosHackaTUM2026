@@ -64,7 +64,8 @@ TOPICS = {
     "mechanism": r"\b(?:fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
                  r"how (?:did (?:it|this) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
-    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder)|location|point to|show me where|radiat\w*|spread)\b",
+    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|part of your (?:wrist|ankle|shoulder))|"
+                r"location|point to|show me where|radiat\w*|spread)\b",
     "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|doing nothing|"
             r"keeping it still|if you (?:sit|keep it) still|when (?:you(?:'re| are) )?still|without mov\w*|"
             r"how (?:bad|painful|severe|much) (?:is (?:it|the pain)|does it (?:hurt|ache))|"
@@ -77,7 +78,7 @@ TOPICS = {
                    r"(?:when|if) you (?:move|bend|grip|walk|reach|lift|rotate|raise)|"
                    r"does (?:moving|bending|gripping|walking|reaching|lifting|raising)\b|"
                    r"movements? (?:hurt|make it worse)|worse (?:with|when|if)|overhead)\b",
-    "relief": r"\b(?:relie(?:f|ves?)|better|ease(?:s)?|what helps|does (?:anything|ice|heat|rest) help|"
+    "relief": r"\b(?:relie(?:f|ves?)|better|ease(?:s)?|what (?:do you think )?helps|does (?:anything|ice|heat|rest) help|"
               r"what have you tried|what did you try|ice(?: pack)?)\b",
     "function": r"\b(?:can(?:not|'t) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work|move)|"
                 r"(?:can|could) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work)|"

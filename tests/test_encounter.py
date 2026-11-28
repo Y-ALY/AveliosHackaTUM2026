@@ -143,6 +143,18 @@ def test_spoken_prefaces_and_transcript_line_breaks(client, wrist):
     assert turn["reply"]["pain_score"] == 3
 
 
+@pytest.mark.parametrize(("case_id", "question", "fact"), [
+    ("wrist-fall", "What part of your wrist is hurting now, Nora?", "location"),
+    ("ankle-twist", "What do you think helps now, Lena?", "relief"),
+])
+def test_archived_interview_paraphrases(client, case_id, question, fact):
+    session = start(client, case_id)
+    turn = client.post(path(session) + "/utterances", json={"text": question, "trust_score": 50}).json()
+    authored = client.get(path(session) + "/debrief").json()["facts"]
+    assert turn["facts_revealed"] == [fact]
+    assert turn["reply"]["text"] == authored[fact]
+
+
 def test_exam_first_then_location_and_rating(client, wrist, asset):
     event = touch(client, wrist, asset, RIGHT_WRIST)
     assert event["sequence"] == 1
