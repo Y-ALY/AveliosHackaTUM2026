@@ -5,6 +5,7 @@ __pycache__/
 node_modules/
 dist/
 .env
+AGENTS.local.md
 .local-voice/
 logs/
 test-results/
