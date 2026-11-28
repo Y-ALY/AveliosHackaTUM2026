@@ -16,18 +16,22 @@ const cases = [
       ['Did you tear it lifting a 100-pound box?', "don't know"]] },
 ] as const;
 
-const latest = (id: string) => manifest.assets.find(asset => asset.id === id && asset.version === 2)!;
-type CaseAsset = ReturnType<typeof latest>;
+const latest_ = (id: string) => manifest.assets.find(asset => asset.id === id && asset.version === 2)!;
+type CaseAsset = ReturnType<typeof latest_>;
 const bodyView = (page: Page) => page.locator('.exam-model-panel .patient-model-viewport');
-const visibleReply = (page: Page) => page.locator('.transcript-line.patient:visible').last();
+// The scene shows the patient's latest line: the Talk dialogue box, or the reaction in Examine.
+const latest = (page: Page) => page.locator('.scene-line .current-utterance:visible, .exam-reply:visible').last();
+const findingsButton = (page: Page) => page.getByRole('button', { name: /^Exam findings/ });
+const movements = { wrist_extension: 'Extend the wrist here', ankle_inversion: 'Invert the ankle here', overhead_raise: 'Raise the arm overhead here' };
+const areas = { wrist: 'Arms', shoulder: 'Arms', ankle: 'Legs' };
 
 async function question(page: Page, text: string, phrase: string | RegExp) {
   const field = page.getByRole('textbox', { name: 'Your question to the patient' });
-  const count = await page.locator('.transcript-line.patient:visible').count();
+  await expect(field).toBeEnabled();
   await field.fill(text);
   await field.press('Enter');
-  await expect(page.locator('.transcript-line.patient:visible')).toHaveCount(count + 1);
-  await expect(visibleReply(page)).toContainText(phrase, { ignoreCase: true });
+  await expect(latest(page)).toContainText(phrase, { ignoreCase: true });
+  await expect(field).toBeEnabled();
 }
 
 function pixels(asset: CaseAsset, box: { width: number; height: number }, point: number[], steps = 0) {
@@ -55,58 +59,63 @@ async function rotate(viewer: Locator, steps: number) {
 for (const item of cases) {
   test(`${item.name} selects, asks, palpates both sides, moves, and revisits the first exam`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const asset = latest(item.asset);
+    const asset = latest_(item.asset);
     const regions = 'regions' in asset ? asset.regions! : [];
     const landmark = JSON.parse(readFileSync(`backend/landmarks/${item.id}-v2.json`, 'utf8')).regions[0];
-    const bodyAsset = page.waitForResponse(response => new URL(response.url()).pathname === asset.url && response.ok() && !new URL(response.url()).search);
-    await page.goto('/?engine=local');
-    await page.getByLabel('Choose a patient').selectOption(item.id);
-    await bodyAsset;
-    await expect(page.getByRole('img', { name: /3D face view/ })).toHaveAttribute('aria-busy', 'false');
-    await page.getByRole('button', { name: /Start interview/ }).click();
-    await expect(visibleReply(page)).toBeVisible();
+    await page.goto(`/?engine=local&patient=${item.id}`);
+    await page.getByRole('button', { name: 'Begin consultation' }).click();
+    await expect(latest(page)).toBeVisible();
     for (const [text, reply] of item.questions) await question(page, text, reply);
 
-    await page.getByRole('button', { name: 'View full body' }).click();
+    await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
     const viewer = bodyView(page);
     await expect(viewer).toHaveAttribute('aria-busy', 'false');
     const contact = async (point: number[], steps = 0) =>
       viewer.click({ position: pixels(asset, (await viewer.boundingBox())!, point, steps) });
+    const title = (side: string) => `${side[0].toUpperCase()}${side.slice(1)} ${item.region}`;
     const sideRegion = `${item.side}-${item.region}`;
     const anchor = regions.find(region => region.id === sideRegion)!;
     await contact(anchor.point);
-    await expect(page.getByText(`Selected spot: ${item.side} ${item.region}`)).toBeVisible();
-    await expect(page.locator('.findings-list article')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: title(item.side), exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Ask about this spot' }).click();
+    await expect(page.getByRole('status').filter({ hasText: `Next question refers to: ${title(item.side)}` })).toBeVisible();
+    await expect(findingsButton(page)).toContainText('0');
     await question(page, 'Does it hurt there?', 'until you examine');
 
-    await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('palpation');
+    // A click that misses the body and the orbit keys record nothing.
     await viewer.click({ position: { x: 10, y: 10 } });
     await rotate(viewer, item.steps);
-    await expect(page.locator('.findings-list article')).toHaveCount(0);
+    await expect(findingsButton(page)).toContainText('0');
     await contact(landmark.center, item.steps);
-    const findings = page.locator('.findings-list article');
-    await expect(findings).toHaveCount(1);
-    const firstText = await findings.first().locator('p').innerText();
-    expect(firstText).toMatch(/Ow|stings|sore/);
-    await expect(findings.first()).toContainText(`${item.side} ${item.region}`);
+    await page.getByRole('button', { name: 'Palpate here' }).click();
+    await expect(findingsButton(page)).toContainText('1');
+    await expect(latest(page)).toHaveText(/Ow|stings|sore/);
 
     await rotate(viewer, -item.steps);
     const otherSide = item.side === 'right' ? 'left' : 'right';
     const neutral = regions.find(region => region.id === `${otherSide}-${item.region}`)!;
     await contact(neutral.point);
-    await expect(findings).toHaveCount(2);
-    await expect(findings.last()).toContainText(`${otherSide} ${item.region}`);
-    await expect(findings.last()).toContainText(/doesn't hurt|fine/);
+    await expect(page.getByRole('heading', { name: title(otherSide), exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Palpate here' }).click();
+    await expect(findingsButton(page)).toContainText('2');
+    await expect(latest(page)).toHaveText(/doesn't hurt|fine/);
 
+    await findingsButton(page).click();
+    const findings = page.locator('.findings-list article');
+    await expect(findings).toHaveCount(2);
+    await expect(findings.first()).toContainText(`${item.side} ${item.region}`);
+    await expect(findings.last()).toContainText(`${otherSide} ${item.region}`);
     await findings.first().getByRole('button', { name: 'Ask about this exam' }).click();
-    await page.getByRole('button', { name: 'Back to interview' }).click();
+    await page.getByRole('button', { name: 'Close Exam findings' }).click();
     const scores: Record<number, string> = { 7: 'seven', 6: 'six', 3: 'three' };
     await question(page, 'How much did that hurt?', scores[item.pain]);
-    await page.getByRole('button', { name: 'View full body' }).click();
-    await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption(item.move);
-    await page.getByLabel('Body region').selectOption(sideRegion);
-    await page.getByRole('button', { name: 'Perform action' }).click();
-    await expect(findings).toHaveCount(3);
+
+    // The keyboard path: choose the area and a calibrated spot, then the movement for that joint.
+    await page.getByRole('group', { name: 'Body areas' }).getByRole('button', { name: areas[item.region] }).click();
+    await page.getByLabel('Spot').selectOption(sideRegion);
+    await page.getByRole('button', { name: movements[item.move] }).click();
+    await expect(findingsButton(page)).toContainText('3');
+    await findingsButton(page).click();
     await expect(findings.last()).toContainText(item.move.replaceAll('_', ' '));
     const historyId = await page.evaluate(async () => {
       const starts = performance.getEntriesByType('resource').map(entry => entry.name);
@@ -122,28 +131,25 @@ test('narrow touch selection works and a pinch, drag and zoom write no examinati
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: /Start interview/ }).click();
-  await expect(visibleReply(page)).toBeVisible();
-  await page.getByRole('button', { name: 'View full body' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(latest(page)).toBeVisible();
+  await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
   const viewer = bodyView(page);
   await expect(viewer).toHaveAttribute('aria-busy', 'false');
   await viewer.scrollIntoViewIfNeeded();
   const box = (await viewer.boundingBox())!;
-  const torso = latest('adult-exam').regions!.find(region => region.id === 'torso')!;
-  const position = pixels(latest('adult-exam'), box, torso.point);
-  const x = box.x + position.x;
-  const y = box.y + position.y;
-  await page.touchscreen.tap(x, y);
-  await expect(page.getByText('Selected spot: torso')).toBeVisible();
-  await expect(page.locator('.findings-list article')).toHaveCount(0);
+  const torso = latest_('adult-exam').regions!.find(region => region.id === 'torso')!;
+  const position = pixels(latest_('adult-exam'), box, torso.point);
+  await page.touchscreen.tap(box.x + position.x, box.y + position.y);
+  await expect(page.getByRole('heading', { name: 'Torso', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close exam actions' }).click();
 
-  await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('palpation');
   await viewer.scrollIntoViewIfNeeded();
   const body = (await viewer.boundingBox())!;
   const cx = body.x + body.width / 2;
   const cy = body.y + body.height * .4;
   let posts = 0;
-  page.on('request', req => { if (req.method() === 'POST' && req.url().endsWith('/exams')) posts++; });
+  page.on('request', req => { if (req.method() === 'POST' && (req.url().endsWith('/exams') || req.url().endsWith('/selections'))) posts++; });
   const touch = await context.newCDPSession(page);
   await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx - 20, y: cy, id: 0 }, { x: cx + 20, y: cy, id: 1 }] });
   await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx - 40, y: cy, id: 0 }, { x: cx + 40, y: cy, id: 1 }] });
@@ -152,7 +158,9 @@ test('narrow touch selection works and a pinch, drag and zoom write no examinati
   await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx + 60, y: cy + 5, id: 0 }] });
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await viewer.press('+');
-  await expect(page.locator('.findings-list article')).toHaveCount(0);
+  // A pinch or drag opens no exam actions and writes nothing.
+  await expect(page.locator('.exam-popover')).toHaveCount(0);
+  await expect(findingsButton(page)).toContainText('0');
   expect(posts).toBe(0);
   await context.close();
 });

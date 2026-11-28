@@ -1,143 +1,263 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PatientAsset } from '../patientAssets';
 import type { Persona } from '../personas';
 import type { PatientVoice } from '../voice/types';
-import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type Selection, type Session } from '../encounter/api';
+import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Selection, type Session } from '../encounter/api';
 import PatientModel, { type PatientModelHit } from '../components/PatientModel';
-import NotesPanel from '../components/NotesPanel';
-import FullscreenButton from '../components/FullscreenButton';
+import { patientExpression } from '../encounter/patientExpression';
+import { SceneDrawer } from '../v9/SceneShell';
+import ExamPopover from '../exam/ExamPopover';
+import { useExamAudio } from '../exam/useExamAudio';
+import { MOVEMENTS, contactRegion, contactTitle, recordedVitals, regionForContact, type Contact } from '../exam/regions';
+import '../exam/exam.css';
+
+const regions = ['head', 'chest', 'abdomen', 'arms', 'legs'] as const;
+const vitalLabels = [
+  ['pulse', 'Pulse'], ['blood_pressure', 'Blood pressure'],
+  ['oxygen', 'SpO₂'], ['temperature', 'Temperature'],
+] as const;
 
 interface ExamScreenProps {
   session: Session | null;
   voice: PatientVoice;
   persona: Persona;
   asset: PatientAsset;
+  /** Only mount the WebGL view while the exam tab is visible. */
   active: boolean;
   mock: boolean;
   notes: string;
   onNotesChange: (value: string) => void;
   onRefresh: () => void;
-  onBack: () => void;
+  findingsOpen: boolean;
+  onFindingsOpenChange: (open: boolean) => void;
+  /** The spot or exam the next question refers to. */
   reference: EncounterContext;
   onReference: (context: EncounterContext) => void;
+  children?: ReactNode;
 }
 
-export default function ExamScreen({ session, voice, persona, asset, active, mock, notes, onNotesChange, onRefresh, onBack, reference, onReference }: ExamScreenProps) {
-  const [action, setAction] = useState('select');
-  const [region, setRegion] = useState('');
+export default function ExamScreen({ session, voice, persona, asset, active, mock, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
+  const [hit, setHit] = useState<(PatientModelHit & { contact: Contact; anchor?: string }) | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [retry, setRetry] = useState<(() => void) | null>(null);
-  const pending = useRef(false);
-  const lastContact = useRef<{ point: number[]; node: string; action: string; time: number } | null>(null);
+  const lastContact = useRef<{ point: number[]; node: string; time: number } | null>(null);
   const encounter = useRef(session);
   encounter.current = session;
   useEffect(() => () => { encounter.current = null; }, []);
-  const panel = useRef<HTMLElement>(null);
-  const blocked = busy || voice.studentSpeaking || voice.waitingForReply || (action !== 'select' && voice.patientSpeaking);
+  const [sites, setSites] = useState<Record<number, { region: ExamRegion; point?: PatientModelHit['point'] }>>({});
+  const trigger = useRef<HTMLElement | null>(null);
+  const [region, setRegion] = useState<ExamRegion | null>(null);
+  const [options, setOptions] = useState<ExamOption[] | null>(null);
+  const [optionsError, setOptionsError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [reaction, setReaction] = useState<EncounterTurn | null>(null);
+  useEffect(() => {
+    if (!reaction) return;
+    const timer = window.setTimeout(() => setReaction(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [reaction]);
+  const pending = useRef(false);
+  // Choosing a spot or area stays open while the patient speaks; an exam waits until the reply has finished.
+  const selecting = busy || voice.studentSpeaking || Boolean(voice.waitingForReply);
+  const blocked = selecting || voice.patientSpeaking;
+  const id = session?.session_id;
+  const audio = useExamAudio(active);
 
-  const apply = ({ point, node }: PatientModelHit) => {
-    if (!session || pending.current || blocked) return;
-    const now = performance.now();
-    const previous = lastContact.current;
-    if (previous?.node === node && previous.action === action && now - previous.time < 350
-        && Math.hypot(...point.map((value, index) => value - previous.point[index])) < .006) return;
-    lastContact.current = { action, node, point, time: now };
-    const path = sessionPath(session.session_id);
-    const contact = { asset: session.case.asset, protocol: asset.protocol, revision: session.revision, point, node,
-      request_id: crypto.randomUUID() };
+  useEffect(() => {
+    if (!id || !active) return;
+    let current = true;
+    setOptionsError('');
+    caseRequest<{ options: ExamOption[] }>(`${sessionPath(id)}/exam-options`)
+      .then(result => { if (current) setOptions(result.options); })
+      .catch(e => { if (current) setOptionsError(e.message); });
+    return () => { current = false; };
+  }, [active, id, attempt]);
+
+  /**
+   * Every contact is a versioned write: it carries the encounter revision and a request ID, so a retry after a
+   * network failure cannot record the exam twice. The next spoken or typed question waits for it to settle.
+   */
+  const write = async <T,>(path: 'exams' | 'selections', input: object, apply: (result: T) => EncounterContext) => {
+    if (!session || pending.current) return;
+    const body = { ...input, revision: session.revision, request_id: crypto.randomUUID() };
     const stillCurrent = () => encounter.current?.session_id === session.session_id && encounter.current.revision === session.revision;
     const submit = async () => {
       if (pending.current || !stillCurrent()) return;
-      pending.current = true;
-      setBusy(true);
-      setError('');
-      setRetry(null);
+      pending.current = true; setBusy(true); setError(''); setRetry(null);
       let complete: (value?: EncounterContext) => void = () => {};
       voice.waitForContact?.(new Promise(resolve => { complete = resolve; }));
       try {
-        if (action === 'select') {
-          const spot = await caseRequest<Selection>(`${path}/selections`, contact);
-          if (!stillCurrent()) return;
-          setSelection(spot);
-          const context = { selection_id: spot.selection_id };
-          onReference(context);
-          complete(context);
-        } else {
-          const result = await caseRequest<EncounterTurn>(`${path}/exams`, {
-            ...contact, action: action === 'palpation' ? 'palpation' : 'movement',
-            ...(action === 'palpation' ? {} : { maneuver: action }),
-          });
-          if (!stillCurrent()) return;
-          const context = { exam_event_id: result.event_id };
-          onReference(context);
-          complete(context);
-          voice.sendExamReaction(session.session_id, result.reply, result.sequence);
-        }
+        const result = await caseRequest<T>(`${sessionPath(session.session_id)}/${path}`, body);
+        if (!stillCurrent()) return;
+        const context = apply(result);
+        onReference(context);
+        complete(context);
         onRefresh();
       } catch (e) {
-        if (stillCurrent()) {
-          setError(e instanceof Error ? e.message : 'The case service did not accept the contact.');
-          if (e instanceof TypeError || (e instanceof Error && e.name === 'TimeoutError')) setRetry(() => () => void submit());
-        }
+        if (!stillCurrent()) return;
+        setError(e instanceof Error ? e.message : 'The case service did not accept the exam.');
+        if (e instanceof TypeError || (e instanceof Error && e.name === 'TimeoutError')) setRetry(() => () => void submit());
       } finally {
         complete();
         pending.current = false;
         if (stillCurrent()) setBusy(false);
       }
     };
-    void submit();
+    await submit();
   };
 
-  const exams = session?.history.filter(turn => turn.kind === 'exam') ?? [];
-  const spot = selection ?? session?.selection;
-  const activeEvent = exams.find(turn => turn.event_id === reference.exam_event_id);
-  const status = !session
-    ? (mock ? 'Scripted preview has no examination session.' : 'Start the interview to examine this patient.')
-    : busy ? 'Saving contact…'
-      : activeEvent ? `Question refers to ${activeEvent.side} ${activeEvent.region} · ${(activeEvent.maneuver || activeEvent.action)?.replaceAll('_', ' ')}`
-        : reference.selection_id && spot ? `Selected spot: ${spot.side === 'midline' ? '' : spot.side + ' '}${spot.region}`
-          : action === 'select' ? 'Select a spot, then ask a question.' : 'Choose where to perform the selected action.';
-  const keyboardTarget = asset.regions.find(item => item.id === region);
+  const examine = (input: ExamInput & { point?: PatientModelHit['point'] }) => {
+    if (!session || !region || blocked) return;
+    const examRegion = region;
+    const playback = audio.prepare();
+    void write<EncounterTurn>('exams', input, result => {
+      setSites(previous => ({ ...previous, [result.sequence]: { region: examRegion, point: input.point } }));
+      setReaction(result);
+      voice.sendExamReaction(session.session_id, result.reply, result.sequence);
+      if (result.sound) void audio.play(result.sound, playback);
+      return { exam_event_id: result.event_id };
+    });
+  };
 
-  return <div className="workflow-screen">
-    <div className="station-heading">
-      <div><h1>Examine {session?.case.patient_name ?? persona.name}.</h1>
-        <p>Drag to rotate and scroll or pinch to zoom. Choose an action before selecting a body surface.</p></div>
-      <button className="secondary" type="button" onClick={onBack}>Back to interview</button>
-    </div>
-    <div className="exam-grid"><NotesPanel notes={notes} onNotesChange={onNotesChange} />
-      <section ref={panel} className="panel exam-model-panel">
-        <div className="panel-heading exam-actions">
-          <label>Action <select value={action} disabled={busy || !session} onChange={e => setAction(e.target.value)}>
-            <option value="select">Ask about this spot</option><option value="palpation">Palpate</option>
-            <option value="wrist_extension">Wrist extension</option><option value="ankle_inversion">Ankle inversion</option>
-            <option value="overhead_raise">Overhead raise</option></select></label>
-          <label>Body region <select value={region} disabled={blocked || !session} onChange={e => setRegion(e.target.value)}>
-            <option value="">Choose a region</option>
-            {asset.regions.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select></label>
-          <button type="button" className="secondary" disabled={!keyboardTarget || blocked || !session}
-            onClick={() => keyboardTarget && apply(keyboardTarget)}>{action === 'select' ? 'Select region' : 'Perform action'}</button>
+  const contact = (point: PatientModelHit) => ({ asset: session!.case.asset, protocol: asset.protocol, point: point.point, node: point.node });
+
+  const askAboutSpot = () => {
+    if (!session || !hit || selecting) return;
+    void write<Selection>('selections', contact(hit), spot => {
+      setSelection(spot);
+      return { selection_id: spot.selection_id };
+    });
+  };
+
+  const hitPatient = (next: PatientModelHit) => {
+    if (!session || selecting) return;
+    // A double click on the same spot is one contact.
+    const now = performance.now();
+    const previous = lastContact.current;
+    if (previous?.node === next.node && now - previous.time < 350
+      && Math.hypot(...next.point.map((value, index) => value - previous.point[index])) < .006) return;
+    lastContact.current = { ...next, time: now };
+    const spot = contactRegion(asset, next);
+    setRegion(regionForContact(asset, next, spot));
+    setHit({ ...next, contact: spot });
+    trigger.current = document.activeElement as HTMLElement;
+  };
+  const closeActions = () => {
+    setRegion(null);
+    setHit(null);
+    trigger.current?.focus();
+  };
+
+  if (!active) return null;
+  const exams = session?.history.filter(turn => turn.kind === 'exam') ?? [];
+  const vitals = recordedVitals(exams);
+  const sounds = [...new Set(exams.flatMap(turn => turn.sound ? [turn.sound] : []))];
+  const latest = reaction ?? exams.at(-1);
+  // In a consultation, show the patient's latest line, whether it answered a question or reacted to an exam.
+  const patientLine = (voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1)?.text : undefined)
+    ?? latest?.reply.text;
+  const spot = selection ?? session?.selection ?? null;
+  const referredExam = exams.find(turn => turn.event_id === reference.exam_event_id);
+  const referenceText = referredExam ? `${[referredExam.side, referredExam.region].filter(Boolean).join(' ')} · ${(referredExam.maneuver || referredExam.action || 'exam').replaceAll('_', ' ')}`
+    : reference.selection_id && spot ? contactTitle({ side: spot.side as Contact['side'], label: spot.region }) : '';
+  const movement = hit ? MOVEMENTS[hit.contact.label] : undefined;
+  const regionalResult = exams.filter(turn => (sites[turn.sequence]?.region ?? turn.region) === region).at(-1);
+  const pins = exams.flatMap((turn, index) => {
+    const point = sites[turn.sequence]?.point;
+    return point ? [{ id: String(index + 1), label: [turn.side, turn.region].filter(Boolean).join(' '), point }] : [];
+  });
+
+  return <>
+    <div className="exam-scene talk-scene" onKeyDown={event => {
+      if (region && event.key === 'Escape' && !findingsOpen) closeActions();
+    }}>
+      <div className="exam-stage">
+        <div className="exam-model-panel">
+          <PatientModel asset={asset} view="body" name={persona.name} pins={pins}
+            marker={reference.selection_id && spot?.selection_id === reference.selection_id ? spot.point : undefined}
+            expression={patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply.expression)}
+            speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined} />
         </div>
-        {active && <PatientModel asset={asset} view="body" name={persona.name} onHit={session ? apply : undefined}
-          marker={reference.selection_id === spot?.selection_id ? spot?.point : undefined} />}
-        <div className="panel-footer section-footer"><span role="status">{status}</span><FullscreenButton target={panel} label="examination" /></div>
-        {(reference.selection_id || reference.exam_event_id) && <div className="reference-actions">
-          {!reference.selection_id && spot && <button className="text-button" disabled={busy} onClick={() => onReference({ selection_id: spot.selection_id })}>Refer to selected spot</button>}
-          <button className="text-button" disabled={busy} onClick={() => onReference({})}>Clear question reference</button>
-        </div>}
-      </section>
-      <section className="panel"><div className="panel-heading"><h2>Findings</h2><button className="secondary" disabled={busy || !session} onClick={onRefresh}>Refresh</button></div>
-        {error && <div className="error-banner" role="alert">{error}{retry && <button onClick={retry}>Retry contact</button>}</div>}
-        <div className="findings-list">{exams.length === 0 && <p>No examination actions yet.</p>}{exams.map(turn => <article key={turn.sequence}>
-          <span className="eyebrow">{turn.side} {turn.region} · {(turn.maneuver || turn.action)?.replaceAll('_', ' ')}</span>
-          <p>{turn.reply.text}</p>
-          <button className="text-button" disabled={busy} aria-pressed={reference.exam_event_id === turn.event_id}
-            onClick={() => onReference({ exam_event_id: turn.event_id })}>Ask about this exam</button>
-          <button className="text-button" onClick={() => onNotesChange(`${notes}${notes ? '\n' : ''}${turn.side} ${turn.region}: ${turn.reply.text}`)}>Add to notes</button>
-        </article>)}</div>
-      </section></div>
-  </div>;
+        <div className="exam-summary">
+          <p className="exam-hint t-label">Select a body area to examine</p>
+          <dl className="exam-vitals" aria-label="Recorded vital signs">{vitalLabels.map(([key, label]) =>
+            <div key={key}><dt className="t-label">{label}</dt>
+              <dd className={vitals[key] ? 'exam-reading' : 't-label'}>{vitals[key] ?? 'No reading'}</dd></div>)}</dl>
+        </div>
+        <div className="exam-selection">
+          <div className="exam-areas" role="group" aria-label="Body areas">
+            {regions.map(item => <button key={item} type="button" disabled={!session || selecting}
+              aria-expanded={region === item} onClick={event => {
+                trigger.current = event.currentTarget;
+                setHit(null);
+                setRegion(region === item && !hit ? null : item);
+              }}>{item[0].toUpperCase() + item.slice(1)}</button>)}
+          </div>
+          {region && session && <ExamPopover region={region} spot={hit ? contactTitle(hit.contact) : undefined}
+            movement={movement} disabled={blocked} selectDisabled={selecting}
+            options={options?.filter(option => option.region === region) ?? []} result={regionalResult}
+            onOption={option_id => examine({ action: 'regional', option_id, asset: session.case.asset })}
+            onPointExam={isMovement => hit && examine({
+              ...contact(hit), action: isMovement ? 'movement' : 'palpation', maneuver: isMovement ? movement?.maneuver : undefined,
+            })}
+            onAskSpot={askAboutSpot}
+            spots={asset.regions.filter(anchor => regionForContact(asset, anchor) === region)}
+            spotId={hit?.anchor ?? ''}
+            onSpot={id => {
+              const anchor = asset.regions.find(item => item.id === id);
+              setHit(anchor ? { point: anchor.point, node: anchor.node, anchor: anchor.id, contact: contactRegion(asset, anchor) } : null);
+            }}
+            onClose={closeActions}>
+            {optionsError ? <div className="error-banner" role="alert">{optionsError}
+              <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry exam options</button></div>
+              : !options ? <p role="status">Loading exam actions…</p> : null}
+          </ExamPopover>}
+        </div>
+      </div>
+      <div className="scene-dialogue exam-dialogue">
+        <div className="scene-card">
+          <div className="scene-nametag"><h1>{session?.case.patient_name ?? persona.name}</h1><span>Responding to the exam</span></div>
+          {error && <div role="alert" className="error-banner">{error}{retry && <button type="button" onClick={retry}>Retry</button>}</div>}
+          {referenceText && <p className="exam-reference t-label" role="status">Next question refers to: {referenceText}
+            <button type="button" className="text-button" disabled={busy} onClick={() => onReference({})}>Clear</button></p>}
+          <div className="scene-turn">
+            <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
+              : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}
+            </div>
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
+    {findingsOpen && <SceneDrawer open title="Exam findings" active="findings" onActive={() => onFindingsOpenChange(true)}
+      onClose={() => onFindingsOpenChange(false)} tabs={[{ id: 'findings', label: 'Exam findings', panel:
+        <div className="findings-list">
+          <button className="secondary" type="button" disabled={busy || !session} onClick={onRefresh}>Refresh</button>
+          <label className="exam-mute"><input type="checkbox" checked={audio.muted} disabled={!session || !audio.available}
+            onChange={event => audio.changeMute(event.target.checked)} /> Mute illustrations</label>
+          {(!audio.available || audio.error) && <p role="status">{audio.error || 'Audio playback is unavailable in this browser.'}</p>}
+          {sounds.length > 0 && <section className="exam-sounds" aria-label="Sound illustrations">
+            <h3>Synthesized sound illustrations</h3>
+            {sounds.map(sound => <button key={sound} type="button" className="secondary"
+              disabled={audio.muted || !audio.available} onClick={() => void audio.play(sound)}>
+              Replay {sound === 'heart' ? 'heart' : 'breath'} sounds</button>)}
+          </section>}
+          {exams.length === 0 && <p>No examination actions yet.</p>}
+          <div role="log" aria-label="Exam record">{exams.map(turn => {
+            const actionLabel = (turn.maneuver || turn.action || 'Exam').replaceAll('_', ' ');
+            const heading = [turn.side, turn.region].filter(Boolean).join(' ') + ' · ' + actionLabel;
+            const entry = [heading, turn.finding, `Patient: “${turn.reply.text}”`].filter(Boolean).join('\n');
+            return <article key={turn.sequence}>
+              <h3>{heading}</h3>
+              {turn.finding && <p className="exam-finding">{turn.finding}</p>}
+              <blockquote><span className="t-label">Patient</span>“{turn.reply.text}”</blockquote>
+              <button className="text-button" type="button" disabled={busy} aria-pressed={reference.exam_event_id === turn.event_id}
+                onClick={() => onReference({ exam_event_id: turn.event_id })}>Ask about this exam</button>
+              <button className="text-button" type="button" onClick={() => onNotesChange(notes ? `${notes}\n${entry}` : entry)}>Add to notes</button>
+            </article>;
+          })}</div>
+        </div> }]} />}
+  </>;
 }

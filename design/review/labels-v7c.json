@@ -1,0 +1,1152 @@
+[
+ {
+  "screen": "Type scale",
+  "items": [
+   {
+    "text": "36 · display",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "Scaphoid fracture",
+    "px": 36,
+    "role": "serif"
+   },
+   {
+    "text": "一屏最多一个：诊断结论 / 页面主角",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "24 · dialogue",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "“It happened yesterday evening.”",
+    "px": 24,
+    "role": "span"
+   },
+   {
+    "text": "只用于病人说的话",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "20 · title",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "Nora Weber · Clinical summary",
+    "px": 20,
+    "role": "serif"
+   },
+   {
+    "text": "名字、卡片标题、关键数字",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "16 · body",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "All content, buttons, tabs, inputs, table cells",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "所有正文和可点的东西",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "13 · label",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "Every label, hint, column header, badge, timestamp · always semibold, muted, never uppercase",
+    "px": 13,
+    "role": "meta"
+   }
+  ]
+ },
+ {
+  "screen": "Talk",
+  "items": [
+   {
+    "text": "Talk",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Examine",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Plan",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Debrief",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Notes",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "Log",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "04:12",
+    "px": 16,
+    "role": "timer"
+   },
+   {
+    "text": "820 ms",
+    "px": 13,
+    "role": "lat"
+   },
+   {
+    "text": "Nora Weber",
+    "px": 20,
+    "role": "nametag serif"
+   },
+   {
+    "text": "29 · right wrist",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "“It happened yesterday evening. It hurt right away…”",
+    "px": 24,
+    "role": "line"
+   }
+  ]
+ },
+ {
+  "screen": "Talk with notes open",
+  "items": [
+   {
+    "text": "Talk",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Examine",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Plan",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Debrief",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "04:12",
+    "px": 16,
+    "role": "timer"
+   },
+   {
+    "text": "Notes",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Log",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Saved to session",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "Fell yesterday evening on outstretched R hand R wrist pain since, worse on gripping Works at a bakery Patient: “I can still move it, sort of”",
+    "px": 16,
+    "role": "lined"
+   },
+   {
+    "text": "Tip: click any line in Log to quote it here.",
+    "px": 13,
+    "role": "quote"
+   },
+   {
+    "text": "Nora Weber",
+    "px": 20,
+    "role": "nametag serif"
+   },
+   {
+    "text": "29 · right wrist",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "“It happened yesterday evening. It hurt right away…”",
+    "px": 24,
+    "role": "line"
+   }
+  ]
+ },
+ {
+  "screen": "Examine",
+  "items": [
+   {
+    "text": "Talk",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Examine",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Plan",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Debrief",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Findings",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "2",
+    "px": 13,
+    "role": "badge"
+   },
+   {
+    "text": "Notes",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "Log",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "07:48",
+    "px": 16,
+    "role": "timer"
+   },
+   {
+    "text": "Click where you want to examine",
+    "px": 13,
+    "role": "hint"
+   },
+   {
+    "text": "Pulse",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "—",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "BP",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "118/76",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "SpO₂",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Temp",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "1",
+    "px": 13,
+    "role": "pin"
+   },
+   {
+    "text": "Right wrist",
+    "px": 20,
+    "role": "t serif"
+   },
+   {
+    "text": "Look",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Press",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Move",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Listen",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Tender in the anatomical snuffbox.",
+    "px": 16,
+    "role": "p"
+   },
+   {
+    "text": "Pain 6/10",
+    "px": 13,
+    "role": "meta"
+   },
+   {
+    "text": "Nora Weber",
+    "px": 20,
+    "role": "nametag serif"
+   },
+   {
+    "text": "reacting",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "“Ow — that’s the spot.”",
+    "px": 24,
+    "role": "line"
+   }
+  ]
+ },
+ {
+  "screen": "Plan",
+  "items": [
+   {
+    "text": "Talk",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Examine",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Plan",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Debrief",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Notes",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "Log",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "11:30",
+    "px": 16,
+    "role": "timer"
+   },
+   {
+    "text": "· Karteikarte",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Patient chart",
+    "px": 13,
+    "role": "b"
+   },
+   {
+    "text": "training system · fictional patient",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Chart",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "F2",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Diagnosis",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "F3",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "eRezept",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "F5",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Referral · Muster 6",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "F6",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Appointment",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "F7",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Weber, Nora",
+    "px": 20,
+    "role": "b"
+   },
+   {
+    "text": "1997 · 29 y · f",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Born",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "Training Kasse",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Insurance",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "wrist-fall",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Case",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "today, acute",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Visit",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "Date",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Type",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Entry",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "today 10:02",
+    "px": 13,
+    "role": "d"
+   },
+   {
+    "text": "A",
+    "px": 13,
+    "role": "k kA"
+   },
+   {
+    "text": "Fall on outstretched right hand yesterday evening; pain since, worse on gripping. Works at a bakery.",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "today 10:09",
+    "px": 13,
+    "role": "d"
+   },
+   {
+    "text": "B",
+    "px": 13,
+    "role": "k kB"
+   },
+   {
+    "text": "Swelling dorsal right wrist; tender anatomical snuffbox; BP 118/76.",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "today 10:12",
+    "px": 13,
+    "role": "d"
+   },
+   {
+    "text": "D",
+    "px": 13,
+    "role": "k kD"
+   },
+   {
+    "text": "Suspected scaphoid fracture, right",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "S62.0",
+    "px": 16,
+    "role": "icd"
+   },
+   {
+    "text": "V",
+    "px": 13,
+    "role": "sure"
+   },
+   {
+    "text": "R",
+    "px": 13,
+    "role": "sure"
+   },
+   {
+    "text": "today 10:13",
+    "px": 13,
+    "role": "d"
+   },
+   {
+    "text": "Ü",
+    "px": 13,
+    "role": "k kU"
+   },
+   {
+    "text": "Radiology: X-ray right wrist with scaphoid views · urgent",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "today 10:14",
+    "px": 13,
+    "role": "d"
+   },
+   {
+    "text": "M",
+    "px": 13,
+    "role": "k kM"
+   },
+   {
+    "text": "Ibuprofen 400 mg · 1-1-1 after meals · eRezept",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "today 10:15",
+    "px": 13,
+    "role": "d"
+   },
+   {
+    "text": "TH",
+    "px": 13,
+    "role": "k kT"
+   },
+   {
+    "text": "Thumb spica splint; return at once if numbness or worsening pain.",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "TH ▾",
+    "px": 16,
+    "role": "kpick"
+   },
+   {
+    "text": "Type an entry… (A history · B findings · D diagnosis · M medication · Ü referral · TH therapy)",
+    "px": 16,
+    "role": "in"
+   },
+   {
+    "text": "ICD-10-GM",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Code",
+    "px": 13,
+    "role": "label"
+   },
+   {
+    "text": "Fracture of scaphoid",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "▾",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Certainty",
+    "px": 13,
+    "role": "label"
+   },
+   {
+    "text": "G",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Z",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Side",
+    "px": 13,
+    "role": "label"
+   },
+   {
+    "text": "L",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "prescription",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Drug",
+    "px": 13,
+    "role": "label"
+   },
+   {
+    "text": "Ibuprofen 400 mg",
+    "px": 16,
+    "role": "fsel"
+   },
+   {
+    "text": "Dosage",
+    "px": 13,
+    "role": "label"
+   },
+   {
+    "text": "1-1-1 after meals",
+    "px": 16,
+    "role": "fsel"
+   },
+   {
+    "text": "Sign",
+    "px": 16,
+    "role": "pbtn"
+   },
+   {
+    "text": "+ appointment",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "To",
+    "px": 13,
+    "role": "label"
+   },
+   {
+    "text": "Radiology",
+    "px": 16,
+    "role": "fsel"
+   },
+   {
+    "text": "urgent",
+    "px": 16,
+    "role": "fsel"
+   },
+   {
+    "text": "Follow-up",
+    "px": 13,
+    "role": "label"
+   },
+   {
+    "text": "Fracture clinic",
+    "px": 16,
+    "role": "fsel"
+   },
+   {
+    "text": "1 week",
+    "px": 16,
+    "role": "fsel"
+   },
+   {
+    "text": "Book",
+    "px": 16,
+    "role": "pbtn"
+   },
+   {
+    "text": "Nora Weber",
+    "px": 20,
+    "role": "nametag serif"
+   },
+   {
+    "text": "listening to your plan",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "“A splint for a week? Okay… will I still be able to work at the bakery?”",
+    "px": 24,
+    "role": "line"
+   },
+   {
+    "text": "Explain the plan",
+    "px": 16,
+    "role": "btn ghost"
+   },
+   {
+    "text": "Finish → Debrief",
+    "px": 16,
+    "role": "btn"
+   }
+  ]
+ },
+ {
+  "screen": "Debrief",
+  "items": [
+   {
+    "text": "Talk",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Examine",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Plan",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Debrief",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Save as PDF",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "Export",
+    "px": 16,
+    "role": "tool"
+   },
+   {
+    "text": "· Weber, Nora · wrist-fall",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Case review",
+    "px": 13,
+    "role": "b"
+   },
+   {
+    "text": "Sample · incomplete encounter",
+    "px": 13,
+    "role": "sample"
+   },
+   {
+    "text": "Weber, Nora",
+    "px": 20,
+    "role": "b"
+   },
+   {
+    "text": "1997 · 29 y · f",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Born",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "14:05 min · voice",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Encounter",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "3f2a91c0",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Case session",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "must be confirmed",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "Audio",
+    "px": 13,
+    "role": "i"
+   },
+   {
+    "text": "Summary",
+    "px": 16,
+    "role": "on"
+   },
+   {
+    "text": "Expected facts",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "3/4",
+    "px": 13,
+    "role": "bad"
+   },
+   {
+    "text": "Asked, not confirmed",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "1",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Approved, not heard",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "Case · patient · notes",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "by fact",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Examination",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "3",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Plan rubric",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "provisional",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Communication",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "2 tips",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Trust timeline",
+    "px": 16,
+    "role": "span"
+   },
+   {
+    "text": "internal simulator metric",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Case diagnosis",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "Suspected scaphoid fracture after acute trauma",
+    "px": 36,
+    "role": "p"
+   },
+   {
+    "text": "no imaging result in this case",
+    "px": 13,
+    "role": "sub"
+   },
+   {
+    "text": "Your diagnosis · verbatim",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "“Suspected scaphoid fracture. Ddx: distal radius fracture, sprain.”",
+    "px": 16,
+    "role": "p"
+   },
+   {
+    "text": "Score",
+    "px": 13,
+    "role": "small"
+   },
+   {
+    "text": "expected facts heard",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "plan · provisional",
+    "px": 13,
+    "role": "span"
+   },
+   {
+    "text": "72%",
+    "px": 20,
+    "role": "b"
+   },
+   {
+    "text": "Fact",
+    "px": 13,
+    "role": "th"
+   },
+   {
+    "text": "Case wording",
+    "px": 13,
+    "role": "th"
+   },
+   {
+    "text": "Patient said · playback",
+    "px": 13,
+    "role": "th"
+   },
+   {
+    "text": "Your notes",
+    "px": 13,
+    "role": "th"
+   },
+   {
+    "text": "Status",
+    "px": 13,
+    "role": "th"
+   },
+   {
+    "text": "Mechanism",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "Fell on outstretched right hand.",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "“I tripped on the stairs and put my hand out.”",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "turn 3 · spoken aloud",
+    "px": 13,
+    "role": "sub"
+   },
+   {
+    "text": "Fell on outstretched hand",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "heard",
+    "px": 13,
+    "role": "st h"
+   },
+   {
+    "text": "Timing",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "Yesterday evening.",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "“Yesterday evening. It hurt right away.”",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "turn 5 · spoken aloud",
+    "px": 13,
+    "role": "sub"
+   },
+   {
+    "text": "yesterday ~19:00",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "Location",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "Thumb side of the right wrist.",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "“Here, near the thumb.”",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "turn 7 · spoken aloud",
+    "px": 13,
+    "role": "sub"
+   },
+   {
+    "text": "R wrist pain",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "Function",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "Gripping and lifting hurt.",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "—",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "not asked",
+    "px": 13,
+    "role": "sub"
+   },
+   {
+    "text": "missed",
+    "px": 13,
+    "role": "st m"
+   },
+   {
+    "text": "“What can’t you do with that hand right now, at home or at work?”",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "Try asking:",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "Previous injury",
+    "px": 16,
+    "role": "b"
+   },
+   {
+    "text": "“Sorry, any what?”",
+    "px": 16,
+    "role": "td"
+   },
+   {
+    "text": "turn 9 · you asked “Any PMH?”",
+    "px": 13,
+    "role": "sub"
+   },
+   {
+    "text": "asked, not confirmed",
+    "px": 13,
+    "role": "st a"
+   },
+   {
+    "text": "Expected facts for this case: mechanism, timing, location, function. Notes comparison is documentation feedback only. Save as PDF prints every section expanded.",
+    "px": 13,
+    "role": "sub"
+   }
+  ]
+ }
+]

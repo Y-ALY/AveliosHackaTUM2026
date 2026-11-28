@@ -15,6 +15,8 @@ export interface PatientAsset {
   url: string;
   protocol: 1 | 2;
   regions: { id: string; label: string; node: string; point: [number, number, number] }[];
+  /** Protocol 2 joint centres per side, used to name a contact the same way the exam service does. */
+  joints?: Record<'left' | 'right', Record<'shoulder' | 'elbow' | 'wrist' | 'knee' | 'ankle', PatientPoint>>;
   bounds: { min: PatientPoint; max: PatientPoint };
   cameras: { face: PatientCamera; body: PatientCamera };
 }
@@ -45,7 +47,8 @@ function camera(preset: (typeof manifest.assets)[number]["cameras"]["face"]): Pa
 }
 
 const assets = manifest.assets.flatMap((entry): PatientAsset[] => {
-  const spatial = entry as typeof entry & { protocol?: 1 | 2; regions?: { id: string; label: string; node: string; point: number[] }[] };
+  const spatial = entry as typeof entry & { protocol?: 1 | 2; regions?: { id: string; label: string; node: string; point: number[] }[];
+    joints?: Record<'left' | 'right', Record<'shoulder' | 'elbow' | 'wrist' | 'knee' | 'ankle', number[]>> };
   const url = modelUrls[`..${entry.url}`];
   if (!url) return [];
   return [{
@@ -54,6 +57,10 @@ const assets = manifest.assets.flatMap((entry): PatientAsset[] => {
     url,
     protocol: spatial.protocol ?? 1,
     regions: spatial.regions?.map(region => ({ ...region, point: [...point(region.point)] })) ?? [],
+    joints: spatial.joints && {
+      left: Object.fromEntries(Object.entries(spatial.joints.left).map(([name, value]) => [name, point(value)])) as NonNullable<PatientAsset['joints']>['left'],
+      right: Object.fromEntries(Object.entries(spatial.joints.right).map(([name, value]) => [name, point(value)])) as NonNullable<PatientAsset['joints']>['right'],
+    },
     bounds: { min: point(entry.bounds.min), max: point(entry.bounds.max) },
     cameras: { face: camera(entry.cameras.face), body: camera(entry.cameras.body) },
   }];

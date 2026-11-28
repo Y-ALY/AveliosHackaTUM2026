@@ -1,6 +1,5 @@
 // Pure debrief analysis. No I/O and no JSON imports, so Node tests and the React screen share it.
 // Inputs are the backend DebriefView history, the case facts, a CaseKey and the LogEvent stream.
-
 import { planChoices } from "../plan/planExtras.js";
 
 /**
@@ -93,25 +92,29 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
     const delivery = event?.delivery ?? (voice ? "unconfirmed" : "text");
     const confirmed = delivery === "text" ? new Set(topics)
       : delivery === "played" ? new Set(event?.factsRevealed ?? []) : new Set();
-    const said = event?.text ?? turn.reply?.text ?? "";
+    const evidence = {
+      sequence: turn.sequence, exchangeId: event?.exchangeId ?? null,
+      question: questions.get(event?.exchangeId) ?? turn.student_text,
+      said: event?.text ?? (delivery === "text" ? turn.reply?.text : null),
+      delivery, trustAtDisclosure: event?.trustAtDisclosure ?? turn.trust_at_disclosure ?? null,
+    };
     for (const topic of topics) {
       if (!(topic in facts)) continue;
-      const evidence = { sequence: turn.sequence, exchangeId: event?.exchangeId ?? null, question: turn.student_text, said, delivery, trustAtDisclosure: event?.trustAtDisclosure ?? turn.trust_at_disclosure ?? null };
       setOnce(approved, topic, evidence);
       if (confirmed.has(topic)) setOnce(heard, topic, evidence);
     }
     for (const key of turn.unconfirmed_topics ?? []) {
-      setOnce(asked, key, { sequence: turn.sequence, exchangeId: event?.exchangeId ?? null, question: turn.student_text, said: turn.reply?.text ?? "", delivery });
+      setOnce(asked, key, evidence);
     }
   }
   // Log-only evidence: engines without a backend session, or turns the history does not cover.
   for (const event of log) {
     if (event.speaker !== "patient") continue;
     const delivery = event.delivery ?? (voice ? "unconfirmed" : "text");
-    const evidence = { sequence: event.caseSequence ?? null, exchangeId: event.exchangeId ?? null, question: undefined, said: event.text, delivery, trustAtDisclosure: event.trustAtDisclosure ?? null };
+    const evidence = { sequence: event.caseSequence ?? null, exchangeId: event.exchangeId ?? null, question: questions.get(event.exchangeId), said: event.text, delivery, trustAtDisclosure: event.trustAtDisclosure ?? null };
     if (event.exchangeId) {
       for (const topic of event.unconfirmedTopics ?? []) {
-        if (Object.hasOwn(facts, topic)) setOnce(asked, topic, { ...evidence, question: questions.get(event.exchangeId) });
+        if (Object.hasOwn(facts, topic)) setOnce(asked, topic, evidence);
       }
     }
     for (const topic of event.factsApproved ?? []) if (topic in facts) setOnce(approved, topic, evidence);
@@ -200,15 +203,18 @@ export function analyzeNotes(notes, factItems) {
 export function compareFacts(factAnalysis, notesAnalysis) {
   if (!factAnalysis) return [];
   const notes = new Map((notesAnalysis?.rows ?? []).map(row => [row.topic, row]));
-  return factAnalysis.items
+  const authored = new Set(factAnalysis.items.map(item => item.topic));
+  // Questions outside the authored facts (e.g. "Blood type?") stay visible with their exact words.
+  const askedOther = factAnalysis.asked.filter(item => !authored.has(item.topic));
+  return [...factAnalysis.items, ...askedOther]
     .filter(item => item.expected || item.status !== "not-asked" || notes.get(item.topic)?.noted)
     .map(item => {
       const note = notes.get(item.topic);
       const noteLinesFor = note?.lines ?? [];
       return {
-        topic: item.topic, expected: item.expected, status: item.status, spec: item.text,
+        topic: item.topic, expected: item.expected, status: item.status, spec: item.text, question: item.question,
         said: item.status === "heard" || item.status === "not-heard" || item.status === "asked" ? item.said : null,
-        delivery: item.delivery, notes: noteLinesFor,
+        delivery: item.delivery, notes: noteLinesFor, sequence: item.sequence ?? null, exchangeId: item.exchangeId ?? null,
         discrepancy: item.status === "heard" && !note?.noted ? "not-in-notes" : item.status !== "heard" && note?.noted ? "noted-not-heard" : null,
       };
     });
@@ -232,10 +238,13 @@ export function analyzeExams({ exams = [], history = [] }) {
 /** Keyword rubric score for the student's plan. Patterns are case-insensitive regex sources. */
 export function scorePlan(plan, rubric = [], caseId) {
   const submitted = String(plan ?? "");
+  const wrongPicks = new Set();
+  // A wrong structured choice can itself contain rubric keywords, e.g. a referral to a surgeon.
   const text = submitted.split("\n").filter(line => {
-    const choice = line.trim().replace(/^management:\s*/i, "");
-    if (!/^(Medication|Referral booked): /.test(choice)) return true;
-    return planChoices(caseId, choice)[0]?.verdict !== "wrong";
+    const choice = planChoices(caseId, line.replace(/^management:\s*/i, ""))[0];
+    if (choice?.verdict !== "wrong") return true;
+    wrongPicks.add(choice.kind + "/" + choice.id);
+    return false;
   }).join("\n");
   const items = rubric.map(item => {
     let matched = null;
@@ -246,8 +255,9 @@ export function scorePlan(plan, rubric = [], caseId) {
     return { ...item, met: !!matched && !!text.trim(), matched };
   });
   const max = items.reduce((sum, item) => sum + item.weight, 0);
-  const score = items.reduce((sum, item) => sum + (item.met ? item.weight : 0), 0);
-  return { empty: !submitted.trim(), items, score, max, percent: max ? Math.round((score / max) * 100) : 0 };
+  const coverage = items.reduce((sum, item) => sum + (item.met ? item.weight : 0), 0);
+  const score = Math.max(0, coverage - wrongPicks.size);
+  return { empty: !submitted.trim(), items, coverage, wrongChoices: wrongPicks.size, score, max, percent: max ? Math.round((score / max) * 100) : 0 };
 }
 
 /**

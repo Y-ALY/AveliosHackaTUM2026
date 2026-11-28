@@ -96,9 +96,9 @@ export function useCasePatient(): PatientVoice {
       void job.then(() => { if (settling.current === job) settling.current = undefined; });
     }, patientSessionId, mode: 'text', transcript, log, latencies, patientSpeaking: false, studentSpeaking: false,
     connect, disconnect: () => { ledger.current?.close(); generation.current++; connected.current = false; busy.current = false; setWaitingForReply(false); setStatus('idle'); },
-    setMode: mode => { if (mode === 'voice') setError('Select Live voice above to use the microphone. This mode uses the case service by text.'); },
+    setMode: mode => { if (mode === 'voice') setError('Choose Live voice in Settings to use the microphone. Case text accepts typed questions.'); },
     sendText, sendSystemEvent: text => setLog(items => [...items, { speaker: 'system', text, turn: 0, t: Date.now() }]),
-    sendExamReaction: (id, reply, sequence) => { if (id === session.current?.session_id) line('patient', reply.text, sequence ?? 0); },
+    sendExamReaction: (id, reply, sequence) => { if (id === session.current?.session_id) line('patient', reply.text, sequence ?? 0, { caseSequence: sequence }); },
     updateInstructions: () => {},
   };
 }

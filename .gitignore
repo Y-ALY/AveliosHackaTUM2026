@@ -10,3 +10,8 @@ test-results/
 playwright-report/
 
 .superpowers/
+
+# local design drafts and generation logs
+design/assets/generated/
+design/review/*.log
+.venv/

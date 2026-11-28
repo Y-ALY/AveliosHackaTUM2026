@@ -1,0 +1,402 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><title>VIP design board v9 (final)</title>
+<style>body{margin:0;padding:32px;background:#f4f1ea;font-family:Inter,system-ui,sans-serif;color:#24302c} h2{font-size:28px} .subtitle{color:#666} .section{margin:36px 0} .section h3{font-size:18px} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}</style>
+</head><body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></g></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></g></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></g></symbol>
+    <symbol id="i-end" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></g></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="10" r="2.5"/></g></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></g></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></g></symbol>
+    <symbol id="i-ear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4"/></g></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></g></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></g></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></g></symbol>
+  </defs>
+</svg>
+
+<style>
+  .v { --display:2.5cqw; --title:1.39cqw; --dialog:1.67cqw; --body:1.11cqw; --label:.9cqw; container-type: inline-size; position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; border-radius:12px; border:1px solid #0001; font-family: Inter, system-ui, sans-serif; color:#24302c; background:#f1e9dc; font-size:var(--body); }
+  .v > * { font-size:var(--body); }
+  .v svg.ic { width:1.25cqw; height:1.25cqw; display:block; flex:none; }
+  .serif { font-family:"Iowan Old Style","Fraunces",Georgia,serif; font-weight:500; }
+  .room { position:absolute; inset:0; background: url(../assets/backdrop-anime.png) center/cover; }
+  .room.blur { filter: blur(.5cqw) saturate(.9); transform: scale(1.05); }
+  .glow { position:absolute; inset:0; background: radial-gradient(ellipse at 40% 45%, #fffaf199 0%, transparent 60%); }
+  .veil { position:absolute; inset:0; background:#f6efe3b3; }
+  .pt { position:absolute; background:url(../assets/renders/patient-talk.png) center bottom/contain no-repeat; }
+  .pb { position:absolute; background:url(../assets/renders/patient-body.png) center/contain no-repeat; }
+  .top { position:absolute; left:2cqw; right:2cqw; top:1.6cqw; display:flex; justify-content:space-between; align-items:center; z-index:5; }
+  .steps { display:flex; gap:.3cqw; font-weight:600; background:#24302ccc; padding:.3cqw; border-radius:999px; }
+  .steps span { padding:.45cqw 1cqw; border-radius:999px; color:#e8efe9cc; } .steps span.on { background:#fffaf1; color:#1f4d45; }
+  .tools { display:flex; gap:.8cqw; align-items:center; }
+  .tool { display:flex; align-items:center; gap:.5cqw; background:#fffaf1e6; padding:.6cqw 1cqw; border-radius:999px; font-weight:600; color:#3c4a45; box-shadow:0 .2cqw .8cqw #5a4a2a1f; }
+  .tool.on { background:#1f4d45; color:#fff; }
+  .tool .badge { background:#b7791f; color:#fff; border-radius:999px; font-size:var(--label); padding:0 .45cqw; line-height:1.4; }
+  .timer { color:#3c4a45; background:#fffaf1e6; padding:.6cqw 1cqw; border-radius:999px; font-variant-numeric:tabular-nums; }
+  .orb { width:5cqw; height:5cqw; border-radius:50%; background:#1f4d45; color:#fff; display:grid; place-items:center; box-shadow:0 0 0 .55cqw #1f4d4526, 0 0 0 1.1cqw #1f4d4512; flex:none; }
+  .orb svg.ic { width:1.9cqw; height:1.9cqw; }
+  .orb.sm { width:3.9cqw; height:3.9cqw; } .orb.sm svg.ic { width:1.5cqw; height:1.5cqw; }
+  .sb { width:3.3cqw; height:3.3cqw; border-radius:50%; background:#fff; color:#3c4a45; display:grid; place-items:center; box-shadow:0 .1cqw .5cqw #0002; flex:none; }
+  .sb.end { color:#b5452f; }
+  .lat { position:absolute; font-size:var(--label); color:#6b6a62; background:#ffffffb3; padding:.2cqw .6cqw; border-radius:999px; font-variant-numeric:tabular-nums; }
+  .box { position:absolute; left:3cqw; right:3cqw; bottom:2.4cqw; background:#fffdf8f2; border-radius:1.6cqw; box-shadow:0 .6cqw 3cqw #3a2a1240; border:1px solid #e3d9c7; display:grid; grid-template-columns: 1fr auto; align-items:center; padding:2.2cqw 2.6cqw; gap:2cqw; z-index:4; }
+  .box.slim { padding:1.5cqw 2.2cqw; }
+  .nametag { position:absolute; left:2.6cqw; top:-1.9cqw; background:#1f4d45; color:#fff; padding:.6cqw 1.6cqw; border-radius:1cqw; font-size:var(--title); }
+  .nametag small { font-family: Inter, system-ui; font-size:var(--label); opacity:.8; margin-left:.6cqw; }
+  .line { font-size:var(--dialog); line-height:1.45; }
+  
+  .acts { display:flex; gap:1.2cqw; align-items:center; }
+  .btn { background:#1f4d45; color:#fff; border-radius:999px; padding:.8cqw 1.6cqw; font-weight:600; white-space:nowrap; }
+  .btn.ghost { background:#fff; color:#1f4d45; border:1px solid #1f4d4544; }
+  .meta { font-size:var(--label); color:#6b6a62; font-weight:600; }
+  h4.t { font-size:var(--title); margin:0 0 .6cqw; }
+  .why { line-height:1.7; color:#444; font-size:14px; }
+  .why b { color:#1f4d45; }
+
+  /* drawers */
+  .drawer { position:absolute; top:0; bottom:0; width:30cqw; background:#fffdf8; box-shadow:0 0 3cqw #3a2a1233; z-index:6; display:flex; flex-direction:column; padding:2cqw 2cqw 1.6cqw; }
+  .drawer.l { left:0; border-radius:0 1.6cqw 1.6cqw 0; } .drawer.r { right:0; border-radius:1.6cqw 0 0 1.6cqw; }
+  .dtabs { display:flex; gap:.3cqw; background:#efe7d8; padding:.3cqw; border-radius:999px; font-weight:600; } .dtabs span { padding:.45cqw 1.1cqw; border-radius:999px; color:#6b6a62; } .dtabs span.on { background:#fff; color:#24302c; box-shadow:0 .1cqw .4cqw #0001; }
+  .drawer .dh { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.2cqw; }
+  .lined { flex:1; background: repeating-linear-gradient(transparent 0 2.3cqw, #eadfcb 2.3cqw 2.37cqw); line-height:2.37cqw; color:#3a3a34; }
+  .quote { margin-top:.6cqw; font-size:var(--label); color:#6b6a62; }
+
+  /* exam */
+  .pin { position:absolute; width:2cqw; height:2cqw; border-radius:50%; background:#b7791f; color:#fff; font-size:var(--label); font-weight:700; display:grid; place-items:center; box-shadow:0 0 0 .5cqw #b7791f40; z-index:3; }
+  .pop { position:absolute; background:#fffdf8; border-radius:1.4cqw; box-shadow:0 .8cqw 3cqw #3a2a1233; padding:1.4cqw; width:22cqw; z-index:3; }
+  .pop .acts4 { display:grid; grid-template-columns:repeat(4,1fr); gap:.6cqw; margin-top:.8cqw; }
+  .pop .acts4 span { display:flex; flex-direction:column; align-items:center; gap:.4cqw; padding:.9cqw .3cqw; border-radius:1cqw; background:#f3ece0; font-weight:600; color:#3c4a45; }
+  .pop .acts4 span.on { background:#1f4d45; color:#fff; }
+  .pop .acts4 svg.ic { width:1.6cqw; height:1.6cqw; }
+  .vitals { position:absolute; right:2cqw; top:5.6cqw; display:flex; gap:.6cqw; z-index:5; }
+  .vitals div { background:#fffaf1e6; border-radius:1cqw; padding:.5cqw .9cqw; box-shadow:0 .2cqw .8cqw #5a4a2a1a; }
+  .vitals small { display:block; font-size:var(--label); color:#9a978c; } .vitals b { font-variant-numeric:tabular-nums; }
+  .vitals .dim b { color:#c8c1b2; }
+  .hint { position:absolute; left:2cqw; top:5.6cqw; background:#24302ccc; color:#fff; border-radius:999px; padding:.5cqw 1.1cqw; font-size:var(--label); z-index:5; }
+
+  /* plan */
+  .chart { position:absolute; right:3cqw; top:5.4cqw; width:52cqw; background:#fffdf8; border-radius:1.6cqw; box-shadow:0 .8cqw 3cqw #3a2a1229; border:1px solid #e3d9c7; padding:2cqw 2.4cqw; display:grid; grid-template-columns:1fr 1fr; gap:1.4cqw 2cqw; align-content:start; z-index:3; }
+  .chart .f .lines { background: repeating-linear-gradient(transparent 0 2.1cqw, #eadfcb 2.1cqw 2.17cqw); line-height:2.17cqw; min-height:6.5cqw; color:#3a3a34; }
+  .chart .row { grid-column: 1 / -1; display:flex; gap:1cqw; align-items:center; border-top:1px solid #efe7d8; padding-top:1.2cqw; }
+  .chart .sel { flex:1; background:#fff; border:1px solid #e3d9c7; border-radius:.8cqw; padding:.6cqw .9cqw; display:flex; justify-content:space-between; }
+  .chips { display:flex; gap:.5cqw; } .chips span { background:#e9f0ec; color:#1f4d45; border-radius:999px; padding:.25cqw .8cqw; font-size:var(--label); }
+
+  /* debrief */
+  .report { position:absolute; left:50%; transform:translateX(-50%); top:5.4cqw; bottom:0; width:74cqw; background:#fffdf8; border-radius:1.6cqw 1.6cqw 0 0; box-shadow:0 .8cqw 3cqw #3a2a1229; border:1px solid #e3d9c7; padding:2.4cqw 3cqw; overflow:hidden; z-index:3; display:flex; flex-direction:column; gap:1.6cqw; }
+  .verdict { display:flex; justify-content:space-between; align-items:flex-end; }
+  .verdict h3 { font-size:var(--display); margin:.2cqw 0 0; }
+  .cmp { display:grid; grid-template-columns:1fr 1fr; gap:1cqw; }
+  .cmp div { background:#f7f1e6; border-radius:1cqw; padding:1cqw 1.3cqw; }
+  .cmp p { margin:.3cqw 0 0; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:1cqw; }
+  .stat { border-radius:1cqw; padding:1cqw 1.3cqw; border:1px solid #e3d9c7; }
+  .stat b { display:block; font-size:var(--title); font-family:"Iowan Old Style",Georgia,serif; font-weight:500; }
+  .miss { display:grid; grid-template-columns: 1fr 1fr; gap:1cqw; }
+  .mi { border-left:.3cqw solid #b5452f; background:#fbf3ee; border-radius:.6cqw; padding:1cqw 1.3cqw; }
+  .mi .try { margin-top:.5cqw; color:#1f4d45; }
+  .sec { display:flex; justify-content:space-between; align-items:center; border-top:1px solid #efe7d8; padding-top:1.1cqw; }
+  .sec b { font-size:var(--body); } .sec span { color:#6b6a62; }
+  .internal { font-size:var(--label); color:#9a978c; background:#f1ece2; border-radius:999px; padding:.15cqw .7cqw; margin-left:.6cqw; font-weight:500; }
+
+  .k { min-width:auto !important; height:auto !important; padding:.1cqw .5cqw !important; font-size:var(--label); font-weight:600; }
+  .kkh, .kr { grid-template-columns: 6.5cqw 7.2cqw 1fr !important; }
+  .sure { font-family: Inter, system-ui, sans-serif !important; font-size:var(--label) !important; font-weight:600; }
+  .seg2.en { font-family: Inter, system-ui, sans-serif; font-size:var(--body); }
+  .tl { font-size:var(--label); font-weight:600; color:#6b6a62; margin-right:.3cqw; }
+  .vitals b.nr { color:#9a978c; font-size:var(--label); font-weight:600; }
+  .vitals b { font-size:var(--title); }
+
+  .tree span.two { flex-direction:column; align-items:flex-start; gap:.1cqw; }
+  .tree span em { font-style:normal; font-size:var(--label); font-weight:600; color:#9a978c; }
+  .kkh, .kr { grid-template-columns: 7.6cqw 7.2cqw 1fr !important; }
+
+  .fsel { white-space:nowrap; min-width:0; overflow:hidden; }
+  .pbtn { white-space:nowrap; flex:none; }
+  .pop .acts4 { grid-template-columns: 1fr 1fr !important; gap:.6cqw !important; }
+  .pop .acts4 span { flex-direction:row !important; justify-content:flex-start !important; gap:.7cqw !important; padding:.8cqw 1cqw !important; white-space:normal; min-width:0; overflow-wrap:anywhere; text-align:left; }
+
+  .box { grid-template-columns: 1fr auto !important; grid-template-rows: auto auto; row-gap:.5cqw !important; }
+  .box .nametag { position:static !important; grid-column:1 / -1; background:none !important; color:#1f4d45 !important; padding:0 !important; border-radius:0 !important; display:flex; align-items:baseline; gap:.8cqw; }
+  .box .nametag small { color:#6b6a62 !important; opacity:1 !important; margin-left:0 !important; font-size:var(--label); font-weight:600; }
+  .form h6 { align-items:center; }
+
+  .brand { display:flex; align-items:center; gap:.7cqw; font-weight:600; color:#24302c; background:#fffaf1e6; padding:.5cqw 1.1cqw .5cqw .5cqw; border-radius:999px; }
+  .brand .mk { width:2cqw; height:2cqw; border-radius:50%; background:#1f4d45; color:#fff; display:grid; place-items:center; font-family:Georgia,serif; }
+  .handoff { position:absolute; left:50%; top:50%; transform:translate(-50%,-52%); width:46cqw; background:#fffdf8; border:1px solid #e3d9c7; border-radius:1.8cqw; box-shadow:0 1cqw 4cqw #3a2a1233; padding:2.6cqw 3cqw 2.2cqw; display:flex; flex-direction:column; gap:.7cqw; z-index:3; }
+  .handoff .hname { font-size:var(--display); margin:.2cqw 0 0; line-height:1.35; }
+  .handoff .hreason { font-size:var(--title); margin:0; color:#3c4a45; }
+  .handoff .htask { font-size:var(--body); margin:.6cqw 0 0; line-height:1.5; color:#3a3a34; }
+  .handoff .hmeta { display:flex; gap:.6cqw; }
+  .handoff .hrow { display:flex; justify-content:space-between; align-items:center; margin-top:1.2cqw; gap:1.2cqw; }
+  .seg3 { display:flex; gap:.3cqw; background:#efe7d8; padding:.3cqw; border-radius:999px; font-weight:600; }
+  .seg3 span { display:flex; align-items:center; gap:.5cqw; padding:.6cqw 1.2cqw; border-radius:999px; color:#6b6a62; }
+  .seg3 span.on { background:#fff; color:#1f4d45; box-shadow:0 .1cqw .4cqw #0001; }
+  .btn.big { padding:1cqw 2.2cqw; }
+  .handoff .hmic::before { content:""; display:inline-block; width:.6cqw; height:.6cqw; border-radius:50%; background:#2f8f5b; margin-right:.5cqw; vertical-align:middle; }
+  .other { position:absolute; left:50%; transform:translateX(-50%); bottom:4cqw; color:#1f4d45; font-weight:600; background:#fffaf1cc; padding:.6cqw 1.4cqw; border-radius:999px; z-index:3; }
+  .flag { display:inline-block; margin-top:.3cqw; font-size:var(--label); font-weight:600; color:#9c3a26; background:#f8e3dd; border-radius:999px; padding:.05cqw .6cqw; }
+</style>
+
+<h2>设计板 v9：加入病例交接入口页；复盘表格加上“你的问题”</h2>
+<p class="subtitle">界面文字只用英文，说明文字只用中文。每页只有一个主角。字号只有五个：36 · 24 · 20 · 16 · 13。</p>
+
+<div class="section">
+  <h3>字号规则：只有五个字号，每个只做一件事</h3>
+  <div class="v" style="aspect-ratio:16/4.2; background:#fffdf8">
+    <div style="position:absolute; inset:2cqw 3cqw; display:grid; grid-template-columns: 9cqw 1fr; row-gap:1cqw; align-items:baseline">
+      <span class="meta">Display · 36 px</span><span class="serif" style="font-size:var(--display)">Scaphoid fracture <span class="meta" style="font-family:Inter">一屏最多一个：诊断结论 / 页面主角</span></span>
+      <span class="meta">Patient speech · 24 px</span><span style="font-size:var(--dialog)">“It happened yesterday evening.” <span class="meta">只用于病人说的话</span></span>
+      <span class="meta">Titles · 20 px</span><span class="serif" style="font-size:var(--title)">Nora Weber · Clinical summary <span class="meta" style="font-family:Inter">名字、卡片标题、关键数字</span></span>
+      <span class="meta">Body · 16 px</span><span style="font-size:var(--body)">Body text, buttons, tabs, inputs and table values <span class="meta">所有正文和可点的东西</span></span>
+      <span class="meta">Labels · 13 px</span><span class="meta">Labels, hints, column headers, badges and timestamps: muted semibold, sentence case, standard abbreviations kept</span>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>00 · 入口页：病例交接，像考站门口的病例说明。读完点一个按钮就进诊室</h3>
+  <div class="v">
+    <div class="room blur"></div><div class="veil" style="background:#f6efe366"></div>
+    <div class="top"><div class="brand"><span class="mk">V</span>Virtual Interview Patient</div>
+      <div class="tools"><div class="tool"><svg class="ic"><use href="#i-gear"/></svg>Settings</div></div></div>
+    <div class="handoff">
+      <span class="meta">Next patient</span>
+      <h3 class="serif hname">Nora Weber, 29</h3>
+      <p class="serif hreason">Right wrist pain after a fall</p>
+      <p class="htask">Take a focused history, examine the wrist and write a plan. You get a debrief at the end.</p>
+      <div class="hmeta"><span class="meta">About 10 minutes</span></div>
+      <div class="hrow">
+        <div class="seg3"><span class="on"><svg class="ic"><use href="#i-mic"/></svg>Voice</span><span><svg class="ic"><use href="#i-kbd"/></svg>Text</span></div>
+        <span class="btn big">Begin consultation</span>
+      </div>
+      <span class="meta">Voice: your browser will ask for microphone access when you begin. You can switch to text any time.</span>
+    </div>
+    <div class="other">Choose another patient →</div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>01 · 问诊页：主角是她说的话</h3>
+  <div class="v">
+    <div class="room"></div><div class="glow"></div>
+    <div class="pt" style="left:22%; bottom:9cqw; width:40cqw; height:40cqw"></div>
+    <div class="top"><div class="steps"><span class="on">Talk</span><span>Examine</span><span>Plan</span><span>Debrief</span></div>
+      <div class="tools"><div class="tool"><svg class="ic"><use href="#i-note"/></svg>Notes</div><div class="tool"><svg class="ic"><use href="#i-log"/></svg>Transcript</div><div class="timer"><span class="tl">Elapsed</span> 04:12</div></div></div>
+    <div class="lat" style="right:4cqw; bottom:16.6cqw">Response delay · 820 ms</div>
+    <div class="box">
+      <div class="nametag serif">Nora Weber<small>29 · right wrist</small></div>
+      <div class="line">“It happened yesterday evening. It hurt right away…”</div>
+      <div class="acts"><div class="sb"><svg class="ic"><use href="#i-kbd"/></svg></div><div class="orb"><svg class="ic"><use href="#i-mic"/></svg></div><div class="sb end"><svg class="ic"><use href="#i-end"/></svg></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>01b · 问诊页，打开笔记：从右边滑出，笔记和对话记录是两个标签，对话照常进行</h3>
+  <div class="v">
+    <div class="room"></div><div class="glow"></div>
+    <div class="pt" style="left:16%; bottom:9cqw; width:40cqw; height:40cqw"></div>
+    <div class="top" style="right:33cqw"><div class="steps"><span class="on">Talk</span><span>Examine</span><span>Plan</span><span>Debrief</span></div>
+      <div class="tools"><div class="timer"><span class="tl">Elapsed</span> 04:12</div></div></div>
+    <div class="drawer r">
+      <div class="dh"><div class="dtabs"><span class="on">Notes</span><span>Transcript</span></div><span class="meta">Saved on this device</span></div>
+      <div class="lined">Fell yesterday evening on outstretched R hand<br>R wrist pain since, worse on gripping<br>Works at a bakery<br>Patient: “I can still move it, sort of”<br><br></div>
+      <div class="quote">Select a transcript line to quote it in your notes.</div>
+    </div>
+    <div class="box" style="right:33cqw">
+      <div class="nametag serif">Nora Weber<small>29 · right wrist</small></div>
+      <div class="line">“It happened yesterday evening. It hurt right away…”</div>
+      <div class="acts"><div class="sb"><svg class="ic"><use href="#i-kbd"/></svg></div><div class="orb"><svg class="ic"><use href="#i-mic"/></svg></div><div class="sb end"><svg class="ic"><use href="#i-end"/></svg></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>02 · 检查页：主角是她的身体和你的动作</h3>
+  <div class="v">
+    <div class="room"></div><div class="glow" style="background: radial-gradient(ellipse at 50% 45%, #fffaf1a6 0%, transparent 55%)"></div>
+    <div class="pb" style="left:50%; transform:translateX(-50%); top:4cqw; width:36cqw; height:44cqw"></div>
+    <div class="top"><div class="steps"><span>Talk</span><span class="on">Examine</span><span>Plan</span><span>Debrief</span></div>
+      <div class="tools"><div class="tool"><svg class="ic"><use href="#i-pin"/></svg>Exam findings <span class="badge">2</span></div><div class="tool"><svg class="ic"><use href="#i-note"/></svg>Notes</div><div class="tool"><svg class="ic"><use href="#i-log"/></svg>Transcript</div><div class="timer"><span class="tl">Elapsed</span> 07:48</div></div></div>
+    <div class="hint">Select a body area to examine</div>
+    <div class="vitals"><div class="dim"><small>Pulse</small><b class="nr">No reading</b></div><div><small>Blood pressure</small><b>118/76 <span class="tl">mmHg</span></b></div><div class="dim"><small>SpO₂</small><b class="nr">No reading</b></div><div class="dim"><small>Temperature</small><b class="nr">No reading</b></div></div>
+    <div class="pin" style="left:44.2cqw; top:21.6cqw">1</div>
+    <div class="pin" style="left:44.6cqw; top:24.4cqw">2</div>
+    <div class="pop" style="left:11cqw; top:12cqw; width:30cqw">
+      <h4 class="t serif" style="margin:0">Right wrist</h4>
+      <div class="acts4">
+        <span><svg class="ic"><use href="#i-eye"/></svg>Inspect</span>
+        <span class="on"><svg class="ic"><use href="#i-hand"/></svg>Palpate</span>
+        <span><svg class="ic"><use href="#i-move"/></svg>Range of motion</span>
+        <span><svg class="ic"><use href="#i-ear"/></svg>Auscultate</span>
+      </div>
+      <p style="margin:1cqw 0 0; line-height:1.45">Tender in the anatomical snuffbox. <span class="meta">Pain 6/10</span></p>
+    </div>
+    <div class="box slim">
+      <div class="nametag serif">Nora Weber<small>Responding to the exam</small></div>
+      <div class="line">“Ow — that’s the spot.”</div>
+      <div class="acts"><div class="sb"><svg class="ic"><use href="#i-kbd"/></svg></div><div class="orb sm"><svg class="ic"><use href="#i-mic"/></svg></div></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .win { position:absolute; background:#fbfaf7; border-radius:1cqw; box-shadow:0 1cqw 4cqw #2a1f1040; border:1px solid #d9d1c2; overflow:hidden; display:flex; flex-direction:column; z-index:3; font-size:var(--body); }
+  .wtitle { height:2.6cqw; background:#ebe5d9; display:flex; align-items:center; justify-content:space-between; padding:0 1.2cqw; font-size:var(--label); color:#5a574e; border-bottom:1px solid #d9d1c2; }
+  .wtitle b { color:#24302c; }
+  .tbar { display:flex; gap:.3cqw; padding:.35cqw .8cqw; border-bottom:1px solid #e3dccd; background:#f6f2ea; }
+  .tbar span { display:flex; align-items:center; gap:.4cqw; padding:.4cqw .8cqw; border-radius:.5cqw; color:#3c4a45; font-weight:600; font-size:var(--body); }
+  .tbar span.on { background:#fff; box-shadow:0 0 0 1px #d9d1c2; }
+  .tbar small { color:#9a978c; font-weight:500; font-size:var(--label); }
+  .phead { background:#1f4d45; color:#fff; display:flex; gap:2.4cqw; align-items:center; padding:.8cqw 1.4cqw; }
+  .phead b { font-size:var(--title); font-family:"Iowan Old Style",Georgia,serif; font-weight:500; }
+  .phead span { font-size:var(--label); opacity:.85; } .phead span i { font-style:normal; opacity:.6; margin-right:.3cqw; }
+  .wbody { flex:1; display:grid; min-height:0; }
+  .kk { display:flex; flex-direction:column; min-height:0; border-right:1px solid #e3dccd; }
+  .kkh { display:grid; grid-template-columns: 6.5cqw 3.2cqw 1fr; padding:.5cqw 1cqw; font-size:var(--label); color:#9a978c; font-weight:600; border-bottom:1px solid #e3dccd; }
+  .kr { display:grid; grid-template-columns: 6.5cqw 3.2cqw 1fr; padding:.45cqw 1cqw; border-bottom:1px solid #efe9de; align-items:baseline; }
+  .kr:nth-child(odd) { background:#f7f4ee; }
+  .kr .d { color:#9a978c; font-variant-numeric:tabular-nums; font-size:var(--label); }
+  .k { display:inline-grid; place-items:center; min-width:2cqw; height:1.5cqw; border-radius:.35cqw; font-weight:700; font-size:var(--label); color:#fff; padding:0 .3cqw; }
+  .kA { background:#6b7f8f; } .kB { background:#4f8a6a; } .kD { background:#b7791f; } .kM { background:#1f4d45; } .kU { background:#7a5c9e; } .kT { background:#3d6f8c; }
+  .icd { font-family: ui-monospace, Menlo, monospace; background:#fff3dd; color:#7a4f0f; border-radius:.3cqw; padding:0 .4cqw; margin-right:.5cqw; font-size:var(--body); }
+  .sure { font-family: ui-monospace, Menlo, monospace; font-size:var(--label); color:#7a4f0f; border:1px solid #e6c88f; border-radius:.3cqw; padding:0 .3cqw; margin-left:.4cqw; }
+  .entry { margin-top:auto; display:flex; gap:.6cqw; align-items:center; padding:.8cqw 1cqw; border-top:1px solid #e3dccd; background:#fff; }
+  .entry .in { flex:1; border:1px solid #d9d1c2; border-radius:.5cqw; padding:.5cqw .8cqw; color:#9a978c; }
+  .entry .kpick { border:1px solid #d9d1c2; border-radius:.5cqw; padding:.5cqw .7cqw; font-weight:700; }
+  .side { padding:.8cqw 1cqw; display:flex; flex-direction:column; gap:.6cqw; background:#fdfcf9; min-height:0; }
+  .form { border:1px solid #e3dccd; border-radius:.8cqw; background:#fff; }
+  .form h6 { margin:0; padding:.3cqw .9cqw; font-size:var(--title); font-family:"Iowan Old Style",Georgia,serif; font-weight:500; background:#f6f2ea; border-bottom:1px solid #e3dccd; border-radius:.8cqw .8cqw 0 0; display:flex; justify-content:space-between; }
+  .form h6 small { color:#6b6a62; font-weight:600; font-size:var(--label); font-family:Inter,system-ui,sans-serif; }
+  .form .fb { padding:.45cqw .8cqw; display:flex; flex-direction:column; gap:.35cqw; }
+  .frow { display:flex; gap:.5cqw; align-items:center; }
+  .frow label { width:5.6cqw; color:#6b6a62; font-size:var(--label); }
+  .fsel { flex:1; border:1px solid #d9d1c2; border-radius:.45cqw; padding:.35cqw .6cqw; display:flex; justify-content:space-between; background:#fff; }
+  .seg2 { display:flex; border:1px solid #d9d1c2; border-radius:.45cqw; overflow:hidden; font-size:var(--body); font-family: ui-monospace, Menlo, monospace; }
+  .seg2 span { padding:.3cqw .55cqw; border-right:1px solid #e3dccd; } .seg2 span:last-child { border-right:0; } .seg2 span.on { background:#1f4d45; color:#fff; }
+  .pbtn { align-self:flex-end; background:#1f4d45; color:#fff; border-radius:.5cqw; padding:.4cqw 1cqw; font-weight:600; font-size:var(--body); }
+  .pbtn.ghost { background:#fff; color:#1f4d45; border:1px solid #1f4d4555; }
+  .tree { background:#f6f2ea; border-right:1px solid #e3dccd; padding:.8cqw .6cqw; display:flex; flex-direction:column; gap:.2cqw; }
+  .tree span { padding:.5cqw .8cqw; border-radius:.5cqw; color:#3c4a45; display:flex; justify-content:space-between; font-weight:500; }
+  .tree span.on { background:#fff; box-shadow:0 0 0 1px #d9d1c2; font-weight:700; }
+  .tree span small { color:#9a978c; font-variant-numeric:tabular-nums; }
+  .tree span small.bad { color:#b5452f; font-weight:700; }
+  .rpane { padding:1cqw 1.6cqw; display:flex; flex-direction:column; gap:.8cqw; overflow:hidden; }
+  .vband { display:grid; grid-template-columns: 1.7fr 1fr .9fr; gap:1cqw; }
+  .vb { border:1px solid #e3dccd; border-radius:.8cqw; padding:.6cqw 1cqw; background:#fff; }
+  .vb small { color:#9a978c; font-size:var(--label); font-weight:600; }
+  .vb p { margin:.3cqw 0 0; }
+  .vb.big p { font-family:"Iowan Old Style",Georgia,serif; font-size:var(--display); line-height:1.32; }
+  .kpis { display:flex; gap:1.6cqw; font-size:var(--label); color:#5a574e; }
+  .kpis b { font-family:"Iowan Old Style",Georgia,serif; font-size:var(--title); color:#24302c; margin-right:.3cqw; font-weight:500; }
+  table.ft { width:100%; border-collapse:collapse; font-size:var(--body); }
+  table.ft th { text-align:left; font-size:var(--label); color:#9a978c; padding:.4cqw .6cqw; border-bottom:1px solid #e3dccd; font-weight:600; }
+  table.ft td { padding:.4cqw .6cqw; border-bottom:1px solid #efe9de; vertical-align:top; line-height:1.35; }
+  table.ft tr:nth-child(even) td { background:#f9f6f0; }
+  .st { font-size:var(--label); font-weight:700; border-radius:999px; padding:.1cqw .6cqw; white-space:nowrap; }
+  .st.h { background:#e3f1e8; color:#2f6b4a; } .st.m { background:#f8e3dd; color:#9c3a26; } .st.a { background:#f6ecd8; color:#8a5a12; }
+  .sub { color:#6b6a62; font-size:var(--label); font-weight:600; display:block; }
+  .tryrow td { background:#f1f6f3 !important; color:#1f4d45; }
+  .sample { background:#24302c; color:#fff; font-size:var(--label); font-weight:600; border-radius:.35cqw; padding:.15cqw .6cqw; }
+</style>
+
+<div class="section">
+  <h3>03 · 计划页：像医生每天用的诊所软件，她在旁边听你讲计划</h3>
+  <div class="v">
+    <div class="room blur"></div><div class="veil" style="background:#f6efe399"></div>
+    <div class="top"><div class="steps"><span>Talk</span><span>Examine</span><span class="on">Plan</span><span>Debrief</span></div>
+      <div class="tools"><div class="tool"><svg class="ic"><use href="#i-note"/></svg>Notes</div><div class="tool"><svg class="ic"><use href="#i-log"/></svg>Transcript</div><div class="timer"><span class="tl">Elapsed</span> 11:30</div></div></div>
+    <div class="win" style="left:3cqw; right:3cqw; top:5cqw; bottom:10.2cqw">
+      <div class="wtitle"><span><b>Patient chart</b></span><span>Training case · fictional patient</span></div>
+      <div class="tbar"><span class="on">Chart entries <small>F2</small></span><span>Diagnosis <small>F3</small></span><span>E-prescription <small>F5</small></span><span>Referral <small>F6</small></span><span>Appointment <small>F7</small></span></div>
+      <div class="phead"><b>Weber, Nora</b><span><i>Age</i>29 years</span><span><i>Sex</i>Female</span><span><i>Insurer</i>Simulated insurer</span><span><i>Case</i>Fall onto the right wrist</span><span><i>Visit</i>Acute, today</span></div>
+      <div class="wbody" style="grid-template-columns: 1fr 37cqw">
+        <div class="kk">
+          <div class="kkh"><span>Date and time</span><span>Type</span><span>Entry</span></div>
+          <div class="kr"><span class="d">Today, 10:02</span><span><span class="k kA">History</span></span><span>Fall on outstretched right hand yesterday evening; pain since, worse on gripping. Works at a bakery.</span></div>
+          <div class="kr"><span class="d">Today, 10:09</span><span><span class="k kB">Exam</span></span><span>Swelling dorsal right wrist; tender anatomical snuffbox; BP 118/76.</span></div>
+          <div class="kr"><span class="d">Today, 10:12</span><span><span class="k kD">Diagnosis</span></span><span><span class="icd">S62.0</span>Suspected scaphoid fracture, right<span class="sure">Suspected</span><span class="sure">Right</span></span></div>
+          <div class="kr"><span class="d">Today, 10:13</span><span><span class="k kU">Referral</span></span><span>Radiology: X-ray right wrist with scaphoid views · urgent</span></div>
+          <div class="kr"><span class="d">Today, 10:14</span><span><span class="k kM">Medication</span></span><span>Ibuprofen 400 mg · 1-1-1 after meals · e-prescription</span></div>
+          <div class="kr"><span class="d">Today, 10:15</span><span><span class="k kT">Treatment</span></span><span>Thumb spica splint; return at once if numbness or worsening pain.</span></div>
+          <div class="entry"><span class="kpick">Treatment ▾</span><span class="in">Write a chart entry…</span></div>
+        </div>
+        <div class="side">
+          <div class="form"><h6>Diagnosis <small>ICD-10-GM</small></h6><div class="fb">
+            <div class="frow"><label>Code</label><span class="fsel"><span><span class="icd">S62.0</span>Fracture of the scaphoid</span><span>▾</span></span></div>
+            <div class="frow"><label>Certainty</label><span class="fsel">Suspected <span>▾</span></span><label style="width:auto; margin-left:.6cqw">Side</label><span class="fsel" style="flex:.6">Right <span>▾</span></span></div>
+          </div></div>
+          <div class="form"><h6>E-prescription</h6><div class="fb">
+            <div class="frow"><label>Medication</label><span class="fsel">Ibuprofen 400 mg <span>▾</span></span></div>
+            <div class="frow"><label>Dose</label><span class="fsel">1-1-1 after meals <span>▾</span></span><span class="pbtn">Sign prescription</span></div>
+          </div></div>
+          <div class="form"><h6>Referral and follow-up <span class="pbtn">Book appointment</span></h6><div class="fb">
+            <div class="frow"><label>Refer to</label><span class="fsel">Radiology <span>▾</span></span><span class="fsel" style="flex:.7">Urgent <span>▾</span></span></div>
+            <div class="frow"><label>Follow-up</label><span class="fsel">Fracture clinic <span>▾</span></span><span class="fsel" style="flex:.7">1 week <span>▾</span></span></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+    <div class="box slim" style="padding:1.1cqw 2.2cqw">
+      <div class="nametag serif">Nora Weber<small>Listening to your plan</small></div>
+      <div class="line">“A splint for a week? Okay… will I still be able to work at the bakery?”</div>
+      <div class="acts"><span class="btn ghost">Explain the plan</span><span class="btn">Finish and view debrief</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>04 · 复盘页：像诊所软件里的病例复核，左边目录，右边表格，先给结论再逐条对比</h3>
+  <div class="v">
+    <div class="room blur"></div><div class="veil"></div>
+    <div class="top"><div class="steps"><span>Talk</span><span>Examine</span><span>Plan</span><span class="on">Debrief</span></div>
+      <div class="tools"><div class="tool"><svg class="ic"><use href="#i-print"/></svg>Print or save as PDF</div><div class="tool"><svg class="ic"><use href="#i-export"/></svg>Export session (JSON)</div></div></div>
+    <div class="win" style="left:3cqw; right:3cqw; top:5cqw; bottom:1.2cqw">
+      <div class="wtitle"><span><b>Debrief</b> · Weber, Nora · Fall onto the right wrist</span><span><span class="sample">Sample · incomplete encounter</span></span></div>
+      <div class="phead"><b>Weber, Nora</b><span><i>Age</i>29 years</span><span><i>Sex</i>Female</span><span><i>Duration</i>14 min 5 s</span><span><i>Interview mode</i>Voice</span><span><i>Session ID</i>3f2a91c0</span><span><i>Audio</i>Spoken details count only when playback is confirmed</span></div>
+      <div class="wbody" style="grid-template-columns: 17cqw 1fr">
+        <div class="tree">
+          <span class="on">Summary</span>
+          <span>Key history details <small class="bad">3 of 4</small></span>
+          <span>Asked, not confirmed <small>1</small></span>
+          <span>Approved, not heard <small>1</small></span>
+          <span>Case, responses and notes</span>
+          <span>Exam review <small>3</small></span>
+          <span>Plan scoring <small>Provisional</small></span>
+          <span>Communication <small>2</small></span>
+          <span class="two">Patient trust over time<em>Internal simulator metric</em></span>
+        </div>
+        <div class="rpane">
+          <div class="vband">
+            <div class="vb big"><small>Case diagnosis</small><p>Suspected scaphoid fracture after acute trauma</p><span class="sub">No imaging result is available for this case</span></div>
+            <div class="vb"><small>Your diagnosis as entered</small><p>“Suspected scaphoid fracture. Ddx: distal radius fracture, sprain.”</p></div>
+            <div class="vb"><small>Score</small><div class="kpis" style="flex-direction:column; gap:.4cqw; margin-top:.3cqw"><span><b>3 of 4</b>key history details heard</span><span><b>72%</b>provisional plan score</span></div></div>
+          </div>
+          <table class="ft">
+            <thead><tr><th style="width:17%">History topic</th><th style="width:19%">Your question</th><th style="width:26%">Patient's words</th><th style="width:22%">Your note · not scored</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td><b>Mechanism</b><span class="sub">Case: fell on outstretched right hand</span></td><td>“What happened?”</td><td>“I tripped on the stairs and put my hand out.”<span class="sub">Turn 3 · audio played</span></td><td>Fell on outstretched hand</td><td><span class="st h">Heard</span></td></tr>
+              <tr><td><b>Timing</b><span class="sub">Case: yesterday evening</span></td><td>“When did it start hurting?”</td><td>“Yesterday evening. It hurt right away.”<span class="sub">Turn 5 · audio played</span></td><td>yesterday ~19:00</td><td><span class="st h">Heard</span></td></tr>
+              <tr><td><b>Location</b><span class="sub">Case: thumb side of the right wrist</span></td><td>“Where exactly does it hurt?”</td><td>“Here, near the thumb.”<span class="sub">Turn 7 · audio played</span></td><td>R wrist pain</td><td><span class="st h">Heard</span></td></tr>
+              <tr><td><b>Function</b><span class="sub">Case: gripping and lifting hurt</span></td><td>“Are you worried about losing your job?”</td><td>“I carry trays all morning at the bakery, so… we’ll see.”<span class="sub">Turn 11 · audio played</span></td><td>Worried about losing her job<br><span class="flag">Not said by the patient</span></td><td><span class="st a">Asked, not confirmed</span></td></tr>
+              <tr class="tryrow"><td></td><td colspan="4"><span class="tl">Suggested question</span> “What worries you most about your wrist right now?” Then document only what she says.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <p class="why"><b>引导顺序：</b>Talk 看台词 → Examine 看身体和动作弹窗 → Plan 看计划单 → Debrief 看结论和漏掉的问题。<br>
+  <b>一直保留的：</b>阶段切换（左上）、计时器、笔记、对话记录、延迟显示、打字回退、检查的生命体征和听诊、开药和预约下拉框、向病人解释计划、逐字诊断对比、“Asked, not confirmed”、音频证据、内部指标标注、存为 PDF。<br>
+  <b>Plan</b> 用诊所软件的 Karteikarte（病历卡）：每条记录有类型代码（A 病史 · B 检查 · D 诊断 · M 用药 · Ü 转诊 · TH 治疗），诊断用 ICD-10 代码加“确定程度 G/V/A/Z”和“左右 R/L/B”，开药用 eRezept，转诊用 Muster 6。界面文字用英文，德国表格名保留原名。<br><b>Debrief</b> 像病例复核：左边是目录，右边是表格；结论在最上面，然后按事实逐条对比病例原文、病人原话（以及是否真的播放出来）和你的笔记。示例里“漏掉的问题”用的是标好 SAMPLE 的示例数据。</p>
+</div>
+
+</body></html>

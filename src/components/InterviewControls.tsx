@@ -35,10 +35,17 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
   }, [pttActive, hold]);
-  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Interview inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady ? (voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Connecting microphone…') : 'Keyboard ready';
+  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Ready for your question';
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
-    {voice.retryMicrophone && <div className="mode-toggle" aria-label="Input mode">{(['voice', 'text'] as const).map(mode => <button key={mode} aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>{mode === 'voice' ? 'Voice' : 'Text'}</button>)}</div>}
+    <div className="mode-toggle" aria-label="Input mode">{(['text', 'voice'] as const).map(mode =>
+      <button type="button" key={mode} aria-label={mode === 'voice' ? 'Voice' : 'Text'} title={mode === 'voice' ? 'Voice input' : 'Text input'}
+        aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>
+        <svg className="scene-control-icon" viewBox="0 0 24 24" aria-hidden="true">{mode === 'voice'
+          ? <><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></>
+          : <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8" /></>}</svg>
+        <span>{mode === 'voice' ? 'Voice' : 'Text'}</span>
+      </button>)}</div>
     {voice.mode === 'text' ? <div className="text-composer">
       <form className="text-entry" onSubmit={e => {
         e.preventDefault();
@@ -68,6 +75,9 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
       <p className="controls-hint">Or hold <kbd>Space</kbd>. Pressing while the patient speaks interrupts them.</p>
     </div> : <p className="controls-hint">Speak when you’re ready. You can interrupt a reply.</p>}
     {pttAvailable && voice.mode === 'voice' && <label className="ptt-toggle"><input type="checkbox" checked={Boolean(voice.pushToTalk)} onChange={e => voice.setPushToTalk?.(e.target.checked)} /> Push to talk</label>}
-    {active && <button className="secondary" onClick={voice.disconnect}>End interview</button>}
+    {active && <button type="button" className="secondary end-interview" aria-label="End interview" title="End interview" onClick={voice.disconnect}>
+      <svg className="scene-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c4-4 14-4 18 0l1 3c0 1-1 2-2 2l-4-1v-3c-2-1-6-1-8 0v3l-4 1c-1 0-2-1-2-2z" /></svg>
+      <span>End interview</span>
+    </button>}
   </footer>;
 }
