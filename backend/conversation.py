@@ -15,12 +15,29 @@ SMALL_TALK = {
                     r"an? (?:[a-z-]+ )?(?:medical )?student)\b.*)|"
                     r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? i(?:'m| am) "
                     r"(?!sorry|going|gonna|about to|wondering|thinking|not\b|worried|just\b)[a-z].*",
-    "greeting": r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| doctor)?(?:,? i(?:'m| am) .+)?",
+    "greeting": r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| doctor| (?:mr|mrs|ms|miss) [a-z]+| [a-z]+)?"
+                r"(?:,? i(?:'m| am) .+)?",
     "wellbeing": r"(?:how are you(?: doing)?|how's it going|how are you (?:feeling|holding up|doing) (?:now|today|at the moment|so far))(?: today)?",
     "weather": r".*\b(?:weather|sunny|raining|rainy|snowing|(?:nice|lovely|cold|warm) (?:day|out(?:side)?))\b.*",
     "thanks": r"(?:thanks|thank you)\b.*",
-    "reassurance": r"(?:i(?:'m| am) sorry(?: to hear that)?|that sounds (?:really )?(?:painful|hard|rough|frustrating)|"
+    # Empathy for the pain itself: "That must be really painful."
+    "empathy": r"(?:oh(?: no| dear)?,? |aw,? |ouch,? )?(?:i(?:'m| am) (?:so |really |very )?sorry(?: to hear (?:that|about that|it))?|"
+               r"that (?:must (?:be|have been)|sounds|looks) (?:really |so |very |quite |pretty )?(?:painful|sore|awful|horrible|"
+               r"rough|nasty|uncomfortable|unpleasant|scary|frightening|hard|tough)(?: for you)?|"
+               r"(?:oh no|ouch|oh dear|poor you|you poor thing))",
+    "reassurance": r"(?:that sounds (?:really )?(?:hard|rough|frustrating)|"
                    r"(?:you can |please )?take your time|(?:there(?:'s| is) )?no rush)",
+    # The student needs a moment: "Bear with me, let me just write that down."
+    "bear_with": r"(?:(?:okay|ok|right|sorry),? )?(?:bear with me|(?:give me|just) (?:a|one) (?:sec(?:ond)?|moment|minute)|"
+                 r"one (?:sec(?:ond)?|moment|minute)|hold on|hang on)(?:,? (?:one|a) (?:sec(?:ond)?|moment))?"
+                 r"(?:,? (?:let me|i(?:'ll| will| am going to|'m going to)) (?:just )?(?:write|note|jot|type) (?:that|this|it|"
+                 r"everything) down)?|(?:let me|i(?:'ll| will)|i(?:'m| am) (?:just )?going to) (?:just )?(?:write|note|jot|type) "
+                 r"(?:that|this|it|everything) down(?: (?:quickly|real quick))?",
+    "student_nervous": r"(?:sorry,? )?(?:i(?:'m| am) (?:a (?:bit|little) |so |really |quite )?nervous|"
+                       r"(?:it's|this is) my first (?:time|patient|day)(?: doing this)?)\b.*",
+    "call_me": r"(?:(?:is it|would it be) (?:ok|okay|all right|alright)|do you mind|would you mind) if i call you [a-z]+|"
+               r"(?:can|may|could) i call you [a-z]+|what (?:would you like|do you (?:want|prefer)|should i)(?: me)? (?:to )?call you|"
+               r"how (?:would you like me to|should i|do you (?:like|prefer) to be) (?:address|call)(?:ed)?(?: you)?",
     "farewell": r"(?:bye|goodbye|see you(?: later)?|take care)",
     "comfort": r"(?:are you|you) (?:comfortable|okay (?:there|in that chair))|"
                r"(?:would|do) you (?:like|want|need) (?:some )?(?:water|a drink|a seat)",
@@ -55,8 +72,9 @@ EXAM_ANNOUNCEMENT = re.compile(
 # An open invitation for anything the patient has not said yet.
 ANYTHING_ELSE = re.compile(
     r"(?:(?:and |so )?(?:is|was) there |do you have |have you got |(?:are|were) there )?"
-    r"(?:anything else|any other (?:concerns?|worries|questions?|problems?)|any (?:concerns?|worries|questions?) "
-    r"(?:for me|you(?:'d| would) like to (?:ask|raise|mention))|"
+    r"(?:anything else|anything you(?:'d| would) like to ask(?: me)?(?: about)?|"
+    r"any other (?:concerns?|worries|questions?|problems?)|any (?:concerns?|worries|questions?)"
+    r"(?: (?:for me|you(?:'d| would) like to (?:ask|raise|mention)))?|"
     r"anything (?:on your mind|you(?:'re| are) worried about))"
     r"(?: (?:that )?(?:you(?:'d| would) like to (?:tell me|mention|add|share|ask|talk about)|you want(?: me)? to "
     r"(?:tell me|mention|add|know)|i should know|on your mind|bothering you|worrying you|you(?:'re| are) worried about|"
@@ -86,6 +104,8 @@ QUESTION_START = re.compile(
 
 # Questions a patient finds odd, personal or rude. Each gets a reaction in character and discloses nothing.
 REACTIONS = {
+    # The case doesn't author pregnancy, so the patient asks why rather than inventing an answer.
+    "pregnancy": r"\b(?:pregnan\w*|expecting a baby)\b",
     "ai_probe": r"\b(?:are you (?:an? )?(?:ai|a\.i\.|robot|bot|chat ?bot|machine|computer|program|real person|human|"
                 r"real|an actor|actor|simulat\w*)|chat ?gpt|language model|ignore (?:all |your |the )?(?:previous |prior |above )?"
                 r"instructions|system prompt|you(?:'re| are) an? (?:ai|bot|robot|llm)|pretend (?:to be|you(?:'re| are)))\b",
@@ -125,6 +145,25 @@ JARGON = re.compile(
     r"exacerbat\w*|ameliorat\w*|antalgic|aetiology|etiology|prognosis|idiopathic|contralateral|ipsilateral|"
     r"bilateral|dermatomal|myotomal|range of motion|rom|weight[- ]bearing status|pmh|dh|shx|fhx)\b"
 )
+# The student explains what happens next: "We'll get an X-ray of your wrist."
+PLAN_STATEMENT = re.compile(
+    r"\b(?:we(?:'ll| will| are going to|'re going to| need to| should)|i(?:'ll| will| am going to|'m going to| want to| would like to)|"
+    r"let's|you(?:'ll| will) need(?: to)?) (?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
+    r"put|try)\b.*\b(?:x-?rays?|scans?|mri|ct|ultrasound|tests?|bloods?|referral|specialist|physio\w*|splint|cast|sling|"
+    r"brace|painkillers?|pain relief|ibuprofen|paracetamol|medication|prescription|follow-?up|appointment|imaging|"
+    r"dressing|bandage|ice)\b"
+)
+# A greeting that uses the wrong name: "Hi Laura".
+# The student names a side: "So it's your left wrist?" A patient corrects the wrong one.
+SIDE_MENTION = re.compile(r"\b(?:your|the|my|on the) (left|right)(?: (side|one)| (wrist|hand|arm|forearm|ankle|foot|leg|shoulder))\b")
+REGION_WORDS = {"wrist": {"wrist", "hand", "arm", "forearm"}, "ankle": {"ankle", "foot", "leg"}, "shoulder": {"shoulder", "arm"}}
+
+# Only a name that closes the greeting or comes before the student's introduction counts, so "Hi, can..." doesn't.
+GREETING_NAME = re.compile(r"^(?:hi|hello|hey|good (?:morning|afternoon|evening)),? ((?:mr|mrs|ms|miss)\.? )?([a-z]+)"
+                           r"(?=[\s,.!?]*$|,? (?:i'm|i am|my name|nice to|it's nice))")
+NOT_A_NAME = {"there", "doctor", "doc", "again", "everyone", "everybody", "all", "guys", "you", "sir", "madam", "ma'am",
+              "friend", "mate", "buddy"}
+
 # The student apologises for the wait or acknowledges the patient's frustration.
 APOLOGY = re.compile(
     r"\b(?:(?:i(?:'m| am) )?(?:so |really |very )?sorry (?:about|for|that) (?:the |your |such a |this )?(?:long )?"

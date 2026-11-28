@@ -7,7 +7,9 @@ from uuid import UUID
 
 from .casebook import Case
 from .conversation import (
-    ANYTHING_ELSE, APOLOGY, EXAM_ANNOUNCEMENT, LAUGH, QUESTION_START, REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY,
+    ANYTHING_ELSE, APOLOGY, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
+    REGION_WORDS, SIDE_MENTION,
+    REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY,
     WAIT_QUESTION, LinePicker, all_lines, jargon_term, line_options, opening_text, reaction, said, small_talk,
 )
 from .exam import ExamRecord
@@ -586,7 +588,21 @@ class LocalDialogueAdapter:
                 else:
                     unconfirmed.append(" / ".join(question_like))
                     replies.append(not_understood(" ".join(question_like)))
+        names = context.case.patient_name.split()
+        # "So it's your left wrist?" about the right one gets "No, the other one, actually." whatever else was said.
+        side, region = AFFECTED_REGION.get(context.case.id, (None, None))
+        sides = {mention[1] for mention in SIDE_MENTION.finditer(text)
+                 if mention[2] or mention[3] in REGION_WORDS.get(region, ())}
+        wrong_side = bool(side and sides and side not in sides)
+        if wrong_side:
+            replies.append(pick("other_side"))
         for clause in ([] if semantic else clauses):
+            if wrong_side and (SIDE_MENTION.search(clause) or small_talk(clause) == "confirm"):
+                continue
+            # "Hi Laura" gets "It's Nora, actually." and "Good morning Mrs Smith" the full name.
+            called = GREETING_NAME.match(clause)
+            if called and called[2] not in NOT_A_NAME and called[2] not in {name.lower() for name in names}:
+                replies.append(pick("wrong_name", context.case.patient_name if called[1] else names[0]))
             if APOLOGY.search(clause):
                 if not calming:
                     replies.append(pick("apology"))
@@ -610,6 +626,9 @@ class LocalDialogueAdapter:
                 continue
             if EXAM_ANNOUNCEMENT.search(clause) and clause not in question_like:
                 replies.append(pick("exam_announce"))
+                continue
+            if PLAN_STATEMENT.search(clause) and clause not in question_like:
+                replies.append(pick("plan_heard"))
                 continue
             if WAIT_QUESTION.search(clause):
                 replies.append(mood_pick("wait"))
@@ -652,6 +671,8 @@ class LocalDialogueAdapter:
                     reveal(topics)
                     if "rest" in topics and "rest" in revealed:
                         scores.append(context.case.resting_pain)
+                elif side in sides and SIDE_MENTION.search(clause):
+                    replies.append(pick("side_yes"))
                 else:
                     unconfirmed.append(clause)
                     replies.append(not_understood(clause))

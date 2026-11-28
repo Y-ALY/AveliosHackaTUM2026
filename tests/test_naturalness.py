@@ -303,6 +303,66 @@ def test_plain_words_beside_jargon_are_answered(client):
     assert turn["facts_revealed"] == ["swelling"]
 
 
+@pytest.mark.parametrize(("case_id", "text", "reply"), [
+    ("wrist-fall", "Hi Laura, I'm Ou, a medical student.", "It's Nora, actually. Hi, nice to meet you."),
+    ("wrist-fall", "Good morning Mrs Smith.", "It's Nora Weber, actually. Hi."),
+    ("ankle-twist", "Hey Lisa!", "Ha, it's Lena! Hi!"),
+])
+def test_a_wrong_name_is_corrected(client, case_id, text, reply):
+    assert ask(client, start(client, case_id), text)["reply"]["text"] == reply
+
+
+@pytest.mark.parametrize("text", ["Hi Nora.", "Good morning Ms Weber.", "Hi, can you tell me what happened?",
+                                  "Hello there, I'm the doctor.", "Hello, what brings you in?"])
+def test_the_right_name_or_no_name_is_not_corrected(client, text):
+    assert "actually" not in ask(client, start(client, "wrist-fall"), text)["reply"]["text"]
+
+
+@pytest.mark.parametrize(("text", "key"), [
+    ("That must be really painful.", "empathy"),
+    ("Oh no, I'm sorry to hear that.", "empathy"),
+    ("Bear with me one second, let me just write that down.", "bear_with"),
+    ("Sorry, I'm a bit nervous.", "student_nervous"),
+    ("Is it okay if I call you Nora?", "call_me"),
+    ("Is there any chance you could be pregnant?", "pregnancy"),
+])
+def test_everyday_remarks_in_the_room_get_a_natural_reply(client, text, key):
+    turn = ask(client, start(client, "wrist-fall"), text, trust_score=100)
+    assert turn["reply"]["text"] == line_options("wrist-fall", key)[0] and turn["facts_revealed"] == []
+
+
+@pytest.mark.parametrize(("case_id", "text"), [
+    ("wrist-fall", "So it's your left wrist that hurts?"),
+    ("wrist-fall", "So you hurt your left wrist yesterday, is that right?"),
+    ("wrist-fall", "Did you land on your left hand?"),
+    ("ankle-twist", "I'm going to examine your right ankle now."),
+    ("shoulder-overhead", "So it's your left shoulder?"),
+])
+def test_the_wrong_side_is_corrected_not_confirmed(client, case_id, text):
+    turn = ask(client, start(client, case_id), text)
+    assert turn["reply"]["text"] == line_options(case_id, "other_side")[0] and turn["facts_revealed"] == []
+
+
+def test_the_right_side_is_confirmed(client):
+    assert ask(client, start(client, "wrist-fall"), "So it's your right wrist?")["reply"]["text"] == "Yes, that's the one."
+
+
+def test_a_bare_any_questions_invites_the_worry(client):
+    turn = ask(client, start(client, "wrist-fall"), "Do you have any questions?", trust_score=100)
+    assert turn["facts_revealed"] == ["concern"]
+
+
+@pytest.mark.parametrize(("case_id", "mood", "text"), [
+    ("wrist-fall", "calm", "We'll get an X-ray of your wrist to check for a fracture."),
+    ("ankle-twist", "calm", "I'm going to give you some ibuprofen for the pain."),
+    ("shoulder-overhead", "irritated", "We'll arrange some physio for you."),
+])
+def test_hearing_the_plan_gets_an_acknowledgement_not_confusion(client, case_id, mood, text):
+    session = client.post(f"{API}/sessions", json={"case_id": case_id, "mood": mood}).json()
+    turn = ask(client, session, text)
+    assert turn["reply"]["text"] == line_options(case_id, "plan_heard", mood)[0] and turn["facts_revealed"] == []
+
+
 @pytest.mark.parametrize("case_id", CASES)
 def test_an_irritated_patient_opens_curtly_and_guards_more(client, case_id):
     session = client.post(f"{API}/sessions", json={"case_id": case_id, "mood": "irritated"}).json()

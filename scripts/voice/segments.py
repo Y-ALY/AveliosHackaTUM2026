@@ -51,6 +51,9 @@ def segments():
         for mood in MOODS:
             neutral += [line for key in sorted(keys) if has_line(case_id, key, mood)
                         for line in line_options(case_id, key, mood) if "{term}" not in line]
+            # The patient corrects a wrong name with their own first name, known ahead of time.
+            neutral += [line.replace("{term}", name) for name in (case.patient_name.split()[0], case.patient_name)
+                        for line in line_options(case_id, "wrong_name", mood)]
             neutral += [lead.strip() for lead in line_options(case_id, "repeat_lead", mood)]
         side, region = AFFECTED_REGION[case_id]
         for either in ("left", "right"):

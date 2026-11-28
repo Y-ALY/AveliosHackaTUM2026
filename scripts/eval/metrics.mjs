@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 // The adapters return authored English text. Preserve the actual sentence and its source in each finding.
 const lines = JSON.parse(readFileSync(new URL('../../shared/patient-lines.json', import.meta.url), 'utf8'));
@@ -23,10 +23,17 @@ const leadIns = lineVariants('repeat_lead').map(norm);
 const templated = [...new Set(Object.values(lines).flatMap(entry => (entry && typeof entry === 'object' ? Object.values(entry) : [])).flat())]
   .filter(line => typeof line === 'string' && line.includes('{term}'))
   .flatMap(line => sentences(line)).map(sentence => new RegExp(`^${norm(sentence).split('term').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("([a-z0-9']+(?: [a-z0-9']+){0,2})")}$`));
+// A patient corrects a wrong name with their own first name, which every case says in the opening.
+const casesDir = new URL('../../backend/cases/', import.meta.url);
+const firstNames = new Set(readdirSync(casesDir, { withFileTypes: true }).filter(entry => entry.isDirectory())
+  .flatMap(entry => readdirSync(new URL(`${entry.name}/`, casesDir)).filter(file => file.endsWith('.json'))
+    .map(file => JSON.parse(readFileSync(new URL(`${entry.name}/${file}`, casesDir), 'utf8')).patient_name))
+  .filter(Boolean).flatMap(name => [norm(name.split(' ')[0]), norm(name)]));
 // The echoed word must be one the student actually used. Without the question, allow a short term only.
 const neutralSentence = (key, student) => neutral.has(key) || templated.some(pattern => {
   const echoed = key.match(pattern)?.[1];
-  return echoed !== undefined && (student === undefined ? !echoed.includes(' ') : ` ${norm(student)} `.includes(` ${echoed} `));
+  return echoed !== undefined && (firstNames.has(echoed)
+    || (student === undefined ? !echoed.includes(' ') : ` ${norm(student)} `.includes(` ${echoed} `)));
 });
 const withoutLeadIn = key => {
   const lead = leadIns.find(lead => key.startsWith(`${lead} `));

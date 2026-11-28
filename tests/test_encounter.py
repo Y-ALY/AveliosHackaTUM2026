@@ -137,14 +137,14 @@ def test_questions_only_and_broad_opening(client, wrist):
 @pytest.mark.parametrize(("question", "response"), [
     ("How are you doing today?", "thanks"),
     ("It's raining outside today.", "weather"),
-    ("I'm sorry to hear that.", "appreciate"),
+    ("I'm sorry to hear that.", "not much fun"),
     ("Where did you grow up?", "why do you ask"),
     ("When do you go on holiday?", "why do you ask"),
     ("Have you seen my phone?", "what do you mean"),
     ("When do you start work?", "schedule"),
     ("Can I examine your wrist?", "that's fine"),
     ("How much does ibuprofen cost?", "no idea"),
-    ("You have allergies and took paracetamol.", "listening"),
+    ("You have allergies and took paracetamol.", "mm-hm"),
 ])
 def test_conversation_does_not_disclose_history_in_either_interpreter(client, wrist, question, response):
     local = ask(client, wrist, question, trust_score=80)
@@ -339,7 +339,7 @@ def test_thinking_topic_switches_and_revisiting(client, wrist, asset):
     assert first["reply"]["text"] == "I don't take any regular medication."
     assert first["facts_revealed"] == ["regular_medications"]
     thinking = ask(client, wrist, "I think I might examine the wrist now.")
-    assert thinking["reply"]["text"] == "Mm-hm. I'm listening."
+    assert thinking["reply"]["text"] == "Mm-hm."
     event = touch(client, wrist, asset, RIGHT_WRIST)
     touch(client, wrist, asset, NEARBY_WRIST)
     assert "shift" in ask(client, wrist, "What are you most worried about?")["reply"]["text"]
