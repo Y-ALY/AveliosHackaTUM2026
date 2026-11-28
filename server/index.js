@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { answerStudent, isInterviewCase, openInterviewCase } from "./patient/cases.js";
+import { scoreTrust } from "./trust/index.js";
+import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
@@ -61,7 +63,7 @@ app.get("/api/session", async (req, res) => {
       session: {
         type: "realtime",
         model: REALTIME_MODEL,
-        instructions,
+        instructions: trustInstructions(instructions, INITIAL_TRUST),
         output_modalities: ["audio"],
         audio: {
           input: {
@@ -89,7 +91,7 @@ app.get("/api/session", async (req, res) => {
       console.error("[server] client_secrets failed", r.status, JSON.stringify(data));
       return res.status(r.status).json({ error: data?.error?.message ?? "client_secrets failed", details: data });
     }
-    res.json({ value: data.value, expires_at: data.expires_at, patient_session_id: patientSessionId });
+    res.json({ value: data.value, expires_at: data.expires_at, patient_session_id: patientSessionId, instructions });
   } catch (err) {
     console.error("[server] /api/session", err);
     res.status(500).json({ error: String(err?.message ?? err) });
@@ -102,7 +104,7 @@ app.post("/api/tools/:name", async (req, res) => {
   try {
     const sessionId = safeId(req.get("x-session-id") ?? req.query.session);
     if (req.params.name === "answer_student") {
-      return res.json(await answerStudent(req.get("x-patient-session-id"), req.body?.text));
+      return res.json(await answerStudent(req.get("x-patient-session-id"), req.body?.text, req.body?.trust_score));
     }
     const result = await runTool(req.params.name, req.body ?? {}, sessionId);
     console.log(`[tool] ${sessionId} ${req.params.name}(${JSON.stringify(req.body)}) ->`, JSON.stringify(result));
@@ -111,6 +113,14 @@ app.post("/api/tools/:name", async (req, res) => {
     console.error("[server] tool error", err);
     res.status(500).json({ error: String(err?.message ?? err) });
   }
+});
+
+app.post("/api/trust", async (req, res) => {
+  const { text, interrupted = false } = req.body ?? {};
+  if (typeof text !== "string" || !text.trim() || text.length > 4000 || typeof interrupted !== "boolean") {
+    return res.status(400).json({ error: "Expected student text (1–4000 characters) and an optional interrupted flag." });
+  }
+  res.json(await scoreTrust(text.trim(), interrupted));
 });
 
 // --- 3. Logging --------------------------------------------------------------

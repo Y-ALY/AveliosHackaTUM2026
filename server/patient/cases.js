@@ -48,15 +48,18 @@ export async function openInterviewCase(personaId) {
   return { instructions, voice: CASE_VOICES.get(personaId), tools: [ANSWER_TOOL], patientSessionId: state.session_id };
 }
 
-export async function answerStudent(patientSessionId, text) {
+export async function answerStudent(patientSessionId, text, trustScore) {
   if (typeof patientSessionId !== "string" ||
       !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(patientSessionId) ||
       typeof text !== "string" || !text.trim() || text.length > 4000) {
     return { error: "A valid interview session and student utterance are required." };
   }
+  if (trustScore !== undefined && (!Number.isInteger(trustScore) || trustScore < 0 || trustScore > 100)) {
+    return { error: "Trust must be a whole number between 0 and 100." };
+  }
   try {
-    const { reply } = await caseApi(`/api/v1/sessions/${patientSessionId}/utterances`, { text });
-    return { text: reply.text };
+    const { reply, facts_revealed } = await caseApi(`/api/v1/sessions/${patientSessionId}/utterances`, { text, trust_score: trustScore });
+    return { text: reply.text, ...(facts_revealed?.length ? { factsRevealed: facts_revealed } : {}) };
   } catch {
     return { error: "The patient case service is unavailable." };
   }
