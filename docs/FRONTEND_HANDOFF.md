@@ -85,8 +85,10 @@ Raycast recursively against patient meshes and use the first visible hit. Use a 
 ```ts
 patientRoot.updateWorldMatrix(true, true)
 const hit = raycaster.intersectObject(patientRoot, true).find(isVisiblePatientMesh)
-if (hit) {
-  const point = patientRoot.worldToLocal(hit.point.clone()).toArray()
+if (hit?.face && hit.barycoord && hit.object instanceof Mesh) {
+  const { a, b, c } = hit.face
+  const rest = Triangle.getInterpolatedAttribute(hit.object.geometry.attributes.position, a, b, c, hit.barycoord, new Vector3())
+  const point = patientRoot.worldToLocal(hit.object.localToWorld(rest)).toArray()
   await submitExam({ asset: session.case.asset, action: "palpation", point, node: hit.object.name })
 }
 ```
@@ -101,7 +103,7 @@ Every visible body surface accepts palpation. Supported movement maneuvers use t
 | `ankle_inversion` | Ankle near the join of either lower leg and foot |
 | `overhead_raise` | Either shoulder sleeve |
 
-The server returns a broad region and side for the actual contact. Keep the model and controls visually neutral throughout the encounter.
+The server returns a broad region and side for the actual contact. The viewer briefly marks the selected surface. The case service owns any finding or pain reaction.
 
 Example palpation request and response for a front-facing torso ray
 
@@ -126,7 +128,11 @@ Example palpation request and response for a front-facing torso ray
 
 Freeze the current trust score (0–100) when the student starts a turn. The Realtime tools use that same score and FastAPI session UUID for the full utterance (`answer_student`) or an individual topic (`reveal_fact`). A fact lookup returns the approved wording and ID at or above the threshold. A withheld or unknown topic returns only the patient line. A lookup leaves encounter history untouched. For spoken interviews, the playback log records which approved lines the student heard. Older direct utterance clients may omit the score to run an unscored interview.
 
-Render `reply.text` as patient dialogue. Use `opening` for the initial complaint on start and reset. `neutral`, `concerned`, and `wince` can drive a brief reaction overlay or animation. The proxy GLB has static geometry. `pain_score: null` means no single score was given for this turn, and `0` means the contact or motion was painless. A numeric score on an exam turn is reaction metadata. Leave the explicit numeric rating to the patient's answer if the student asks for it.
+Render `reply.text` as patient dialogue. Use `opening` for the initial complaint on start and reset. A confirmed score below the starting trust of 50 gives a guarded face, 50 gives neutral, and a higher score gives open. Confirmed reluctance after blame or interruption gives distressed until the next scored turn. For two seconds after an exam reply, `concerned` shows distress and `wince` shows pain. `neutral` uses the usual interview expression. `pain_score: null` means no single score was given for this turn, and `0` means the contact or motion was painless. Leave the numeric rating to the patient's answer if the student asks for it.
+
+![Nora, Lena and Sam rendered in neutral, guarded, open, distressed, wincing and speaking poses](patient-expressions.webp)
+
+[Compare the released and proposed neutral faces under the same camera and lighting.](patient-neutral-comparison.webp)
 
 Speech can use finalized transcriptions as `text` and the patient's `reply.text` for synthesis. Use the same utterance route for typed and transcribed text. Apply reactions as the reply arrives and queue speech in turn order. Playback and recording state are client concerns. Toggle the camera independently of speech, exam and conversation state.
 
@@ -145,4 +151,4 @@ const turn = await postExam(sessionId, hit) // FastAPI returns an ExamTurn
 voice.sendExamReaction(sessionId, turn.reply)
 ```
 
-`postExam` is the viewer's HTTP client. The shipped viewer loads the selected GLB in both views and submits a live-session palpation from the full-body view. The mock view supports rotation and zoom without recording exams. The viewer can use `reply.expression` for a future visual reaction.
+`postExam` is the viewer's HTTP client. The viewer loads the selected GLB in both views. Pass the optional `expression` and `speaking` props to `PatientModel`. `voice.patientSpeaking` drives the jaw during playback. The portrait takes a short breath and blinks once on arrival or return to listening. Reduced motion keeps the pose steady. The mock view supports rotation and zoom without recording exams.
