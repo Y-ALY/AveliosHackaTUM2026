@@ -27,6 +27,7 @@ const useRealtimePatient = useMock ? useMockPatient : selectedEngine === 'live' 
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('interview');
+  const [sampleReview, setSampleReview] = useState(() => new URLSearchParams(location.search).get('debrief') === 'fixture');
   const scene = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [quoted, setQuoted] = useState('');
@@ -90,6 +91,7 @@ export default function App() {
   };
   const changePhase = (next: Phase) => {
     setDrawer(null);
+    if (phase === 'debrief' && next !== phase) setSampleReview(false);
     setPhase(next);
   };
   const tools = <>
@@ -99,7 +101,14 @@ export default function App() {
           ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
           : <path d="M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7" />}</svg>{name}
       </button>)}
-    <InterviewTimer startedAt={startedAt} endedAt={endedAt} />
+    {phase === 'debrief' ? <>
+      <button type="button" onClick={() => window.print()}>
+        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z" /></svg>Print or save as PDF
+      </button>
+      <button type="button" onClick={exportSession}>
+        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-7 5-5 5 5M5 15v6h14v-6" /></svg>Export session (JSON)
+      </button>
+    </> : <InterviewTimer startedAt={startedAt} endedAt={endedAt} />}
     <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Settings</button>
   </>;
   const settings = <div className="scene-settings">
@@ -109,6 +118,9 @@ export default function App() {
     </nav>
     <p className="t-label">Changing mode starts a new session. Export first to keep your plan.</p>
     <ThemeToggle />
+    {phase === 'debrief' && <button className="secondary" onClick={() => { setSampleReview(!sampleReview); setDrawer(null); }}>
+      {sampleReview ? 'Back to my session' : 'Preview sample session'}
+    </button>}
     <button className="secondary" onClick={exportSession}>Export session ↗</button>
     {phase === 'interview' && asset && <>
       <button type="button" className="secondary" onClick={() => changePhase('exam')}>View full body</button>
@@ -156,7 +168,7 @@ export default function App() {
         }])}
         voice={voice} live={selectedEngine === 'live'} /></div>
       {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
-        patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} onExport={exportSession} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
+        patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} preview={sampleReview} startedAt={startedAt} endedAt={endedAt} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
     </SceneShell>
   </div>;
 }

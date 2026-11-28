@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { factRows } from '../src/debrief/factRows.js';
+
+const row = {
+  topic: 'function', expected: true, spec: 'Gripping hurts.', question: 'Can you grip?',
+  said: 'I am not sure.', notes: ['Gripping hurts.'], status: 'asked',
+  discrepancy: 'noted-not-heard', delivery: 'text', sequence: 2,
+};
+
+test('unconfirmed history keeps the question, words, note and a suggested follow-up', () => {
+  assert.deepEqual(factRows([row], 'wrist-fall'), [{
+    topic: 'function', label: 'Function', caseText: 'Gripping hurts.', question: 'Can you grip?',
+    said: 'I am not sure.', playback: 'Turn 2 · Shown as text', notes: ['Gripping hurts.'],
+    flag: 'not-said', status: 'Asked, not confirmed', suggestion: 'What is it stopping you from doing day to day?',
+  }]);
+});
+
+test('confirmed and interrupted audio keep their own evidence and note flags', () => {
+  const [heard, interrupted, unconfirmed] = factRows([
+    { ...row, delivery: 'played', sequence: 3, status: 'heard', discrepancy: null },
+    { ...row, delivery: 'cut_off', status: 'not-heard' },
+    { ...row, delivery: 'unconfirmed', status: 'not-heard', notes: [], discrepancy: null },
+  ]);
+  assert.equal(heard.playback, 'Turn 3 · Audio played');
+  assert.equal(heard.status, 'Heard');
+  assert.equal(heard.flag, null);
+  assert.equal(heard.suggestion, null);
+  assert.equal(interrupted.playback, 'Turn 2 · Audio cut off');
+  assert.equal(interrupted.flag, 'not-confirmed');
+  assert.equal(interrupted.status, 'Approved, not heard');
+  assert.equal(unconfirmed.playback, 'Turn 2 · Audio unconfirmed');
+  assert.equal(unconfirmed.flag, null);
+});
+
+test('an empty comparison produces no fact rows', () => {
+  assert.deepEqual(factRows([]), []);
+});
