@@ -37,7 +37,9 @@ test('palpating the injured ankle shows a wince, then returns to rest', async ({
   const site = ankle.regions.find(region => region.finding_id === 'left-lateral-ankle-press')!;
   const pixel = new Vector3().fromArray(site.center).project(camera);
   await canvas.click({ position: { x: width * (1 + pixel.x) / 2, y: height * (1 - pixel.y) / 2 } });
+  await page.getByRole('button', { name: 'Palpate here' }).click();
   await expect(body).toHaveAccessibleDescription(/wince/);
+  await page.getByRole('button', { name: /^Exam findings/ }).click();
   await expect(page.locator('.findings-list article')).toContainText('left ankle');
   await expect(body).toHaveAccessibleDescription(/neutral/);
 });

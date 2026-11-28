@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   DirectionalLight, HemisphereLight, MathUtils, Mesh, PerspectiveCamera,
   Raycaster, Scene, Spherical, Triangle, Vector2, Vector3, WebGLRenderer,
@@ -27,6 +27,7 @@ interface PatientModelProps {
   expression?: PatientExpression;
   speaking?: boolean;
   onHit?: (hit: PatientModelHit) => void;
+  pins?: { id: string; label: string; point: [number, number, number] }[];
 }
 
 function disposeModel(model: Object3D) {
@@ -50,13 +51,21 @@ function raycastable(object: Object3D, root: Object3D) {
   return false;
 }
 
-export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, onHit }: PatientModelProps) {
+export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, onHit, pins }: PatientModelProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   const cameraControl = useRef<((view: View, preset: PatientCamera) => void) | null>(null);
   const poseControl = useRef<((pose: PatientExpression, talking: boolean) => void) | null>(null);
   const hitHandler = useRef(onHit);
+  const pinLayer = useRef<HTMLDivElement>(null);
+  const findingPins = useRef(pins);
+  const redraw = useRef<(() => void) | null>(null);
   const [status, setStatus] = useState<LoadStatus>('loading');
+
+  useLayoutEffect(() => {
+    findingPins.current = pins;
+    if (pins?.length) redraw.current?.();
+  }, [pins]);
 
   useEffect(() => { hitHandler.current = onHit; }, [onHit]);
 
@@ -121,6 +130,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       contactMarker.hidden = true;
     };
 
+    const projectedPin = new Vector3();
     const draw = () => {
       if (frame || disposed || contextLost) return;
       frame = requestAnimationFrame(now => {
@@ -157,9 +167,23 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         }
         renderer.render(scene, camera);
         placeMarker?.();
+        if (model && pinLayer.current && findingPins.current) {
+          const markers = pinLayer.current.children;
+          for (const [index, pin] of findingPins.current.entries()) {
+            const el = markers[index] as HTMLElement;
+            model.localToWorld(projectedPin.fromArray(pin.point)).project(camera);
+            const { x, y, z } = projectedPin;
+            el.hidden = Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(z) > 1;
+            if (!el.hidden) {
+              el.style.left = `clamp(14px, ${50 * (1 + x)}%, calc(100% - 14px))`;
+              el.style.top = `clamp(14px, ${50 * (1 - y)}%, calc(100% - 14px))`;
+            }
+          }
+        }
         if (moving) draw();
       });
     };
+    redraw.current = draw;
     poseControl.current = (nextPose, nextTalking) => {
       if (talking && !nextTalking && activeView === 'face') breathStart = performance.now();
       pose = nextPose;
@@ -390,6 +414,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       cancelAnimationFrame(frame);
       cameraControl.current = null;
       poseControl.current = null;
+      redraw.current = null;
       motionPreference?.removeEventListener('change', changeMotion);
       sizeObserver.disconnect();
       controls.dispose();
@@ -428,6 +453,9 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         tabIndex={view === 'body' && status === 'ready' ? 0 : undefined}
       >
         <span ref={marker} className="patient-contact-marker" aria-hidden="true" hidden />
+        {pins && pins.length > 0 && <div className="patient-finding-pins" ref={pinLayer}>
+          {pins.map(pin => <span key={pin.id} role="img" aria-label={`Finding ${pin.id}: ${pin.label}`} hidden>{pin.id}</span>)}
+        </div>}
       </div>
       {status !== 'ready' && (
         <p className="patient-model-message" role="status">

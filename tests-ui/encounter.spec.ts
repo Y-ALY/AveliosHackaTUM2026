@@ -15,16 +15,22 @@ test('one case remains shared through interview, examination, plan and export', 
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText('yesterday');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Examine Nora Weber.' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Body areas' })).toBeVisible();
+  await expect(page.getByRole('group', { name: /full body view of Nora/ })).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByText('Loading patient…')).toHaveCount(0);
   const canvas = page.locator('.exam-model-panel canvas');
   await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
   await canvas.click({ position: { x: box.width / 2, y: box.height * .4 } });
+  await expect(page.getByRole('button', { name: /^Exam findings/ })).toContainText('0');
+  await page.getByRole('button', { name: 'Palpate here' }).click();
+  await expect(page.getByRole('img', { name: 'Finding 1: midline torso' })).toBeVisible();
+  await page.getByRole('button', { name: /^Exam findings/ }).click();
   await expect(page.locator('.findings-list article')).toHaveCount(1);
   await expect(page.locator('.findings-list article')).toContainText('torso');
   await page.getByRole('button', { name: 'Add to notes' }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue(/torso/);
+  await page.getByRole('button', { name: 'Close Notes' }).click();
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical summary' }).fill('Right wrist pain following a fall.');
   await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill('Student differential for review.');
@@ -79,7 +85,7 @@ test('Talk opens at the face camera and shares the clinic room with Exam', async
   await expect(stage.locator('.patient-model')).toHaveCSS('animation-name', 'none');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await expect(page.getByRole('group', { name: /full body view of Nora Weber/ })).toBeVisible();
-  await expect(page.locator('.exam-model-panel .patient-model')).toHaveCSS('background-image', /daylight-room/);
+  await expect(page.locator('.scene-shell')).toHaveCSS('background-image', /daylight-room/, { pseudo: 'before' });
 });
 
 test('debrief scores communication, suggests missed questions and prints to PDF', async ({ page }) => {
@@ -131,8 +137,16 @@ test('exam camera zooms to the clicked spot and eases back', async ({ page }) =>
   await page.waitForTimeout(900);
   const zoomed = await canvas.screenshot({ path: 'test-results/exam-zoomed.png' });
   expect(zoomed.equals(before)).toBe(false);
+  await expect(page.getByRole('button', { name: /^Exam findings/ })).toContainText('0');
+  await page.getByRole('button', { name: 'Palpate here' }).click();
+  await page.getByRole('button', { name: /^Exam findings/ }).click();
   await expect(page.locator('.findings-list article')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Close Exam findings' }).click();
   await page.waitForTimeout(2800);
+  const pin = page.getByRole('img', { name: 'Finding 1: midline torso' });
+  const left = (await pin.boundingBox())!.x;
+  await page.getByRole('group', { name: /full body view/ }).press('ArrowRight');
+  await expect.poll(async () => (await pin.boundingBox())?.x).not.toBe(left);
   await canvas.screenshot({ path: 'test-results/exam-returned.png' });
 });
 
