@@ -155,6 +155,16 @@ function validatedQuestion(body) {
   return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted };
 }
 
+const REGIONS = { 'wrist-fall': 'wrist', 'ankle-twist': 'ankle', 'shoulder-overhead': 'shoulder' };
+/** Vocabulary of a history interview, so Whisper spells names and clinical words as the case engine expects. */
+export function whisperPrompt({ caseId, patientName } = {}) {
+  const first = patientName?.split(' ')[0];
+  // Topics and spellings, not whole questions, so a quiet recording is not transcribed as a prompt sentence.
+  return `A medical student is talking with ${first ?? 'a patient'} about ${REGIONS[caseId] ?? 'their'} pain: `
+    + 'when it started, where it hurts, pain from 0 to 10, numbness, tingling, swelling, bruising, '
+    + 'medications such as paracetamol or ibuprofen, allergies, work, smoking and alcohol.';
+}
+
 // Kokoro speech for every authored line is prepared in the background, so replies play without waiting.
 export const speech = createSpeechCache();
 
@@ -176,7 +186,8 @@ export function installLiveRoutes(app) {
     const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id });
     const now = Date.now();
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
-    sessions.set(state.session_id, { revision: state.revision, startedAt: now,
+    sessions.set(state.session_id, { revision: state.revision, startedAt: now, caseId: state.case.id,
+      patientName: state.case.patient_name,
       ...createTurnState(input => scoreTrust(input, provider)), provider, plan: new Map() });
     if (provider === 'local') speech.prioritize(voices[req.body.case_id].kokoro);
     res.json({ ...state, voice_provider: provider });
@@ -229,7 +240,7 @@ export function installLiveRoutes(app) {
     res.once('close', () => abort.abort());
     try {
       const text = session.provider === 'local'
-        ? await transcribeWhisper(audio, abort.signal)
+        ? await transcribeWhisper(audio, abort.signal, whisperPrompt(session))
         : await transcribeGemini(audio, abort.signal);
       res.set('Cache-Control', 'no-store').json({ text });
     } catch (error) {
