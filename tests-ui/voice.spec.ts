@@ -156,6 +156,7 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   expect(requests).toHaveLength(3);
 
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await page.getByText('View review', { exact: true }).click();
   await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
