@@ -44,6 +44,12 @@ node --test tests-js/eval.test.js
 
 With `OPENAI_API_KEY` set, use `--student openai --trust model` on the runner and `--judge openai` on the reporter. The optional judge reviews unmatched patient sentences and saves its quote, source and reasoning. Inspect `mockTrustTurns` for actual rubric fallbacks. For a portable offline smoke test, use `--student mock --trust mock --interviews 2`. The reporter rejects incomplete campaigns, duplicate sessions and discontinuous scores.
 
+To add real-voice timing to the overall report, export completed **Live voice** encounters from the app and pass each JSON file with its own flag. Only microphone-origin turns count. Typed input, mock sessions and older exports without input origin contribute zero samples. Duplicate exports of the same session count each turn once. The output reports playback-start timing as `overall.realVoiceTurnLatency`. The per-style text cohorts retain their own sample counts.
+
+```sh
+node scripts/eval/report.mjs docs/eval/contextual/interviews.jsonl.gz --voice-export avelios-session.json
+```
+
 ## Interpreting the measurements
 
 - A session contributes once to each error rate it triggers. All completed sessions are in the denominator. A disclosure counts when a restricted detail appears in the delivered patient text below its minimum. Metadata-only findings remain separately identifiable. An invented medical detail is an unsupported clinical claim. Inconsistent answers require conflicting values for the same fact across patient replies. A single conflict with the authored case is also recorded in the broader contradiction count.

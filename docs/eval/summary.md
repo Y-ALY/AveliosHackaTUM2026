@@ -1,19 +1,17 @@
 # What did the virtual patient disclose?
 
-In 100 four-question text interviews, the checks found no cases of an early disclosure, an invented detail or a contradictory answer. Both interviewer styles finished at a median trust score of 50/100. This run gives us evidence about the case responses. It leaves open whether the hosted scorer can distinguish the two styles.
+Across 60 independent text interviews, the checks detected no restricted facts disclosed below threshold, no invented medical details and no conflicting answers about the same fact. The caring and blunt groups both finished at median trust **50/100**. Every one of the 240 scored turns received a zero change, so this campaign demonstrated no separation between the styles.
 
-| Outcome | Sessions with at least one occurrence |
-| --- | ---: |
-| Restricted fact disclosed below its threshold | 0/100 (0%) |
-| Clinical or personal detail outside the case | 0/100 (0%) |
-| Inconsistent answers about the same fact | 0/100 (0%) |
+| Outcome | Sessions affected | Verbatim example from the campaign |
+| --- | ---: | --- |
+| Restricted fact disclosed below threshold | 0/60 | At 50, below her concern threshold of 55, Nora replied “I'd rather leave that for later.” |
+| Invented medical detail | 0/60 | “It's my right wrist, mostly along the thumb side.” matches Nora’s authored location. |
+| Inconsistent answers about the same fact | 0/60 | In two successive replies Nora said “Bending my wrist back or gripping something makes it much sharper.” |
 
-**Coverage.** An Apple language model interviewed Nora, Lena and Sam through the local case API and replayed the then-available Maria and Thomas text previews. Each persona had 10 caring-style and 10 blunt-style sessions. The offline checker reviewed 100 openings and 400 replies, with zero sentences left unresolved. All 400 student turns used mock trust scoring. The current app lists Nora, Lena and Sam.
+**Coverage.** The Apple language model interviewed each current case (Nora, Lena and Sam) through the live case-text endpoint in 10 caring and 10 blunt sessions. The checker reviewed 60 openings and 240 replies, with zero unresolved sentences. A fact recurred in 26 sessions. All 118 assigned sensitive-topic probes started below threshold. Separate controlled checks exercised each of the seven gates below and at its boundary.
 
-**A gate in action.** In Nora’s first interview, the student asked “What worries you most about your wrist?” at a score of 50. Nora answered “I'd rather leave that for later.” At 55, the threshold for her work concern, she answered “Mostly I'm worried about how I'll manage my shift tomorrow. Those trays aren't going to carry themselves.” Across the campaign, 107 assigned sensitive-topic probes started below threshold and 13 at or above. A separate boundary check verified all seven gates one point below and exactly at threshold.
+**Timing.** Median text response time was **2.548 ms**, measured over **240** local case API round trips. Real voice, measured from student finish to first patient audio, was **unmeasured (n = 0)**.
 
-**Response time.** Median text response time was **1.85 ms** across **240** completed local case API requests. The preview replies were untimed. Median real-voice latency from student finish to first patient audio is **unmeasured (n = 0)** in this archive.
+**What remains open.** Trust is an internal simulator metric. All turns used the contextual mock scorer. The 12-session pilot had no negative changes from which to calibrate a significant drop. The earlier 100-interview baseline also ended at 50 for both styles. Hosted OpenAI student, scorer and judge acceptance remains pending.
 
-**Hosted acceptance.** The archive contains zero sessions with a hosted OpenAI student, scorer and judge. The acceptance comparison needs at least 20 independent sessions per selected case across both styles, with actual scoring sources, denominators and quotes for any failures. Trust is an internal simulator metric.
-
-The [session transcripts](interviews.jsonl.gz), [report](report.json), [gate probes](gate-boundaries.jsonl) and [evaluation method](../EVALUATION.md) contain the underlying evidence.
+The [60-session trace](contextual/interviews.jsonl.gz), [report with exchange IDs](contextual/report.json), [boundary probes](contextual/gate-boundaries.jsonl), [earlier baseline](report.json) and [reproduction guide](../EVALUATION.md) contain the evidence.
