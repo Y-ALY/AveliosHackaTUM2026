@@ -5,7 +5,7 @@ import type { PatientVoice } from '../voice/types';
 import { visibleText } from '../voice/visibleText';
 import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Selection, type Session } from '../encounter/api';
 import PatientModel, { type PatientModelHit } from '../components/PatientModel';
-import { patientExpression } from '../encounter/patientExpression';
+import { patientExpression, pendingQuestion } from '../encounter/patientExpression';
 import { SceneDrawer } from '../v9/SceneShell';
 import ExamPopover from '../exam/ExamPopover';
 import { useExamAudio } from '../exam/useExamAudio';
@@ -55,15 +55,16 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reaction, setReaction] = useState<EncounterTurn | null>(null);
+  const reacting = reaction !== null && voice.activeReply?.sequence === reaction.sequence;
   useEffect(() => {
-    if (!reaction) return;
+    if (!reaction || reacting) return;
     const timer = window.setTimeout(() => setReaction(null), 2000);
     return () => window.clearTimeout(timer);
-  }, [reaction]);
+  }, [reaction, reacting]);
   const pending = useRef(false);
   // Choosing a spot or area stays open while the patient speaks; an exam waits until the reply has finished.
   const selecting = busy || voice.studentSpeaking || Boolean(voice.waitingForReply);
-  const blocked = selecting || voice.patientSpeaking;
+  const blocked = selecting || voice.patientSpeaking || reacting;
   const id = session?.session_id;
   const audio = useExamAudio(active);
 
@@ -172,6 +173,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return point ? [{ id: String(index + 1), label: [turn.side, turn.region].filter(Boolean).join(' '), point }] : [];
   });
 
+  const expression = patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice));
   return <>
     <div className="exam-scene talk-scene" onKeyDown={event => {
       if (region && event.key === 'Escape' && !findingsOpen) closeActions();
@@ -180,7 +182,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
         <div className="exam-model-panel">
           <PatientModel asset={asset} view="body" name={persona.name} pins={pins}
             marker={reference.selection_id && spot?.selection_id === reference.selection_id ? spot.point : undefined}
-            expression={patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply.expression)}
+            expression={expression}
             speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined} />
         </div>
         <div className="exam-summary">
@@ -226,8 +228,14 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           {referenceText && <p className="exam-reference t-label" role="status">Next question refers to: {referenceText}
             <button type="button" className="text-button" disabled={busy} onClick={() => onReference({})}>Clear</button></p>}
           <div className="scene-turn">
-            <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
-              : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}
+            <div className="exam-exchange">
+              {active && session && <div className="exam-expression" hidden={expression === 'neutral'}>
+                <PatientModel asset={asset} view="face" name={persona.name} expression={expression}
+                  speaking={voice.patientSpeaking} />
+              </div>}
+              <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
+                : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}
+              </div>
             </div>
             {children}
           </div>

@@ -1,5 +1,6 @@
 import type { EncounterContext } from "../encounter/api";
 import type { SpokenExamReply } from "../../shared/patient-voice.js";
+import type { PatientAffect } from "../../shared/patient-affect.js";
 
 export type Phase = "interview" | "exam" | "plan" | "debrief";
 export type Speaker = "student" | "patient";
@@ -62,6 +63,7 @@ export interface PatientVoice {
   transcript: TranscriptLine[];
   latencies: TurnLatency[];
   patientSpeaking: boolean;
+  activeReply?: { sequence?: number; affect?: PatientAffect };
   studentSpeaking: boolean;
   log: LogEvent[];
   connect(personaId: string): Promise<void>;

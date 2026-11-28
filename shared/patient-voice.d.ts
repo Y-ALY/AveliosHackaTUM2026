@@ -2,6 +2,7 @@ export type PainDelivery = "neutral" | "strained" | "severe" | "extreme";
 export interface SpokenExamReply {
   text: string;
   pain_score: number | null;
+  expression?: 'neutral' | 'concerned' | 'wince';
 }
 export const CASE_VOICES: ReadonlyMap<string, { voice: string; direction: string }>;
 export const PATIENT_VOICE_INSTRUCTIONS: string;
