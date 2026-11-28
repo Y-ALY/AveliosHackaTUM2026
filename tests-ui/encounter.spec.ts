@@ -16,7 +16,7 @@ test('one case remains shared through interview, examination, plan and export', 
   await question.fill('How are you doing today?');
   await expect(page.getByRole('button', { name: /^Send/ })).toBeEnabled({ timeout: 15000 });
   await question.press('Enter');
-  await expect(page.locator('.transcript-line.patient').last()).toContainText("I'm doing all right, thanks.");
+  await expect(page.locator('.transcript-line.patient').last()).toContainText("Been better, honestly. Thanks for asking.");
   await question.fill('What brings you in today?');
   await expect(page.getByRole('button', { name: /^Send/ })).toBeEnabled({ timeout: 15000 });
   await question.press('Enter');

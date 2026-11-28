@@ -6,7 +6,10 @@ from typing import Mapping, Protocol
 from uuid import UUID
 
 from .casebook import Case
-from .conversation import QUESTION_START, RESPONSES, UNKNOWN_HISTORY, conversational_reply, small_talk
+from .conversation import (
+    ANYTHING_ELSE, EXAM_ANNOUNCEMENT, QUESTION_START, RESPONSES, UNKNOWN_HISTORY, LinePicker, all_lines,
+    line_options, said, small_talk,
+)
 from .exam import ExamRecord
 from .models import DialogueTurn, ExamTurn, FactDecision, Reply, SelectionView, Utterance
 
@@ -23,7 +26,11 @@ THINKING = re.compile(
 )
 ACKNOWLEDGEMENTS = {"hi", "hello", "hey", "sure", "right", "got it", "i see", "understood", "yes", "no"}
 REFUSAL = "I'd rather leave that for later."
-QUOTED_REFUSAL = re.compile(r"you said you(?:'d| would) rather leave (?:it|that) for later")
+REFUSALS = all_lines("refusal")
+QUOTED_REFUSAL = re.compile(
+    r"you said you(?:'d| would) (?:rather (?:leave (?:it|that) for later|not (?:say|go into|get into)(?: (?:it|that))?)"
+    r"(?: (?:right|just) now)?|prefer not to go into (?:it|that)(?: just now)?|like to come back to (?:it|that))"
+)
 ACCEPTED_REFUSAL = re.compile(r"(?:we can|let's) leave (?:it|that) for later")
 OPEN_INVITATION = re.compile(
     r"if there(?:'s| is) anything else (?:that (?:might be|is) )?bothering you,? "
@@ -47,7 +54,6 @@ OVERVIEW = re.compile(
     r"what (?:can|could) you tell me about (?:your symptoms|your pain|your injury))(?: today| to you)?$"
 )
 WHAT_HAPPENED = re.compile(r"(?:(?:can|could) you tell me |tell me )?what happened(?: to you)?(?: today)?")
-DIAGNOSIS_REPLY = "I don't know. That's what I was hoping you could tell me."
 UNKNOWN_FACT = "I'm not sure about that."
 BRIEF_TOPIC = re.compile(
     r"^(?:pain|painful|meds|medications?|allergies|hobbies|blood type|"
@@ -99,6 +105,7 @@ TOPICS = {
             r"how (?:bad|painful|severe|much) (?:is (?:it|the pain)|does it (?:hurt|ache))|"
             r"pain (?:rating|score|scale|level)|rate (?:the|your|it)|out of (?:ten|10)|scale of (?:one|zero|1|0)|"
             r"with (?:your|the) arm down|"
+            r"(?:is it|does it) (?:still )?(?:hurt\w*|bother\w*|ach\w*|sore)(?: you)? (?:now|right now|at the moment)|"
             r"describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|"
             r"dull|sharp|how (?:much|bad)|pain level)\b",
     "aggravation": r"\b(?:aggravat\w*|what makes (?:it|the pain) worse|what worsens|hurts more|"
@@ -297,8 +304,9 @@ def matching_topics(clause: str) -> list[str]:
         matched.pop("location", None)
     timing = matched.get("timing")
     if timing and timing.group() in {"when", "how long"} and clause not in {"when", "how long", "since when"} and not re.search(
-        r"\b(?:hurt\w*|pain\w*|ache\w*|sore|swell\w*|start\w*|begin\w*|happen\w*|fall|fell|"
-        r"roll\w*|twist\w*|injur\w*|notice\w*|been like this|have you had (?:it|this|that)|did (?:it|this) start)\b", clause
+        r"\b(?:hurt\w*|pain\w*|ache\w*|sore|bother\w*|swell\w*|start\w*|begin\w*|happen\w*|fall|fell|"
+        r"roll\w*|twist\w*|injur\w*|notice\w*|been like this|have you had (?:it|this|that)|did (?:it|this) start|"
+        r"was (?:that|this))\b", clause
     ):
         matched.pop("timing", None)
     if matched.get("aggravation") and re.search(r"when (?:does it hurt|you (?:move|bend|grip|walk|reach|lift|raise))", clause):
@@ -307,16 +315,39 @@ def matching_topics(clause: str) -> list[str]:
     return [key for _, key in sorted(found)]
 
 
-def decide_fact(case: Case, fact_id: str, trust_score: int | None) -> FactDecision:
+def decide_fact(case: Case, fact_id: str, trust_score: int | None, refusal: str = REFUSAL) -> FactDecision:
     if fact_id not in case.history:
         return FactDecision(text=UNKNOWN_HISTORY.get(fact_id, UNKNOWN_FACT))
     if trust_score is not None and trust_score < FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0):
-        return FactDecision(text=REFUSAL, withheld_id=fact_id)
+        return FactDecision(text=refusal, withheld_id=fact_id)
     return FactDecision(text=case.history[fact_id], id=fact_id)
 
 
+def split_clauses(text: str) -> list[tuple[str, bool]]:
+    """Split a turn into clauses and note which ended with a question mark."""
+    clauses: list[tuple[str, bool]] = []
+    start = 0
+    for delimiter in CLAUSE.finditer(text):
+        clauses.append((text[start:delimiter.start()], "?" in delimiter.group()))
+        start = delimiter.end()
+    clauses.append((text[start:], False))
+    return [(clause.strip(" ,:"), asked) for clause, asked in clauses if clause.strip(" ,:")]
+
+
+def mentioned_again(lead_in: str, fact: str) -> str:
+    """Join a lead-in such as "Like I said, " to an authored fact without changing its words."""
+    if re.match(r"I(?:\b|')", fact):
+        return lead_in + fact
+    return lead_in + fact[:1].lower() + fact[1:]
+
+
+def first_aside(case: Case, fact_id: str, known: set[str]) -> str | None:
+    """A personality aside for a newly revealed fact, once the facts it refers to are already out."""
+    return next((aside.text for aside in case.asides.get(fact_id, []) if set(aside.after) <= known), None)
+
+
 def patient_declined(turn: DialogueTurn | ExamTurn) -> bool:
-    return isinstance(turn, DialogueTurn) and REFUSAL in turn.reply.text
+    return isinstance(turn, DialogueTurn) and any(said(line, turn.reply.text) for line in REFUSALS)
 
 
 SPOT_REFERENCE = re.compile(r"\b(?:there|here|this spot|that spot|where (?:you|i)(?:'m| am) pointing)\b")
@@ -351,19 +382,42 @@ class LocalDialogueAdapter:
         text = re.sub(r"\bhow'd\b", "how did", text)
         text = re.sub(r"\b(?:please|um|uh)\b[, ]*", "", text)
         text = re.sub(r"[^\S\n]+", " ", text).strip()
-        clauses = [clause.strip(" ,:") for clause in CLAUSE.split(text) if clause.strip(" ,:")]
+        split = split_clauses(text)
+        clauses = [clause for clause, _ in split]
+        asked = {clause for clause, question_mark in split if question_mark}
         replies: list[str] = []
         revealed: list[str] = []
         unconfirmed: list[str] = []
+        earlier = [turn for turn in context.history if isinstance(turn, DialogueTurn)]
+        pick = LinePicker(context.case.id, [context.case.opening, *(turn.reply.text for turn in earlier)])
+        stated = {fact for turn in earlier for fact in turn.facts_revealed}
 
         def reveal(topics: list[str]) -> None:
             for key in topics:
-                decision = decide_fact(context.case, key, utterance.trust_score)
-                replies.append(decision.text)
+                decision = decide_fact(context.case, key, utterance.trust_score, pick("refusal"))
                 if decision.id is None:
+                    replies.append(decision.text)
                     unconfirmed.append(key)
-                else:
-                    revealed.append(decision.id)
+                    continue
+                if decision.id in stated:
+                    # One "Like I said" per reply. Further repeated facts follow it plainly.
+                    leads = line_options(context.case.id, "repeat_lead")
+                    repeated = any(said(lead, reply) for reply in replies for lead in leads)
+                    replies.append(decision.text if repeated else mentioned_again(pick("repeat_lead"), decision.text))
+                elif decision.id not in revealed:
+                    aside = first_aside(context.case, decision.id, stated | set(revealed))
+                    replies.append(f"{decision.text} {aside}" if aside else decision.text)
+                revealed.append(decision.id)
+
+        def invited() -> None:
+            """An open "anything else?" lets a patient who trusts the student raise their main worry."""
+            if "concern" in context.case.history and "concern" not in stated | set(revealed):
+                decision = decide_fact(context.case, "concern", utterance.trust_score)
+                if decision.id:
+                    reveal(["concern"])
+                    return
+                unconfirmed.append("concern")
+            replies.append(pick("nothing_else"))
 
         def spot(clause: str) -> None:
             if not context.selection:
@@ -391,17 +445,20 @@ class LocalDialogueAdapter:
                     scores.append(score)
                 referenced.add(reference.turn.event_id)
 
+        asked = {QUESTION_PREFACE.sub("", clause) for clause in asked}
         clauses = [QUESTION_PREFACE.sub("", clause) for clause in clauses]
         question_like = [
             clause for clause in clauses
             if not (THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause))
-            and (QUESTION_START.match(clause) or BRIEF_TOPIC.fullmatch(clause)
+            and (QUESTION_START.match(clause) or BRIEF_TOPIC.fullmatch(clause) or clause in asked
                  or clause in {"how much", "how bad", "did it hurt"})
             and not (small_talk(clause) or UNRELATED_QUESTION.search(clause))
         ]
+        # "If there's anything else bothering you, let me know." on its own is an open invitation too.
+        invitation_only = not question_like and any(OPEN_INVITATION.fullmatch(clause) for clause in clauses)
 
         def locally_resolved(clause: str) -> bool:
-            return bool(OVERVIEW.fullmatch(clause) or WHAT_HAPPENED.fullmatch(clause)
+            return bool(OVERVIEW.fullmatch(clause) or WHAT_HAPPENED.fullmatch(clause) or ANYTHING_ELSE.fullmatch(clause)
                         or UNCERTAIN_DIAGNOSIS.search(clause) or SPECIFIC["regular_medications"].search(clause))
 
         clinical_intents = sum(
@@ -430,16 +487,22 @@ class LocalDialogueAdapter:
                         scores.append(context.case.resting_pain)
                 elif topic == "diagnosis-unknown":
                     unconfirmed.append("diagnosis")
-                    replies.append(DIAGNOSIS_REPLY)
+                    replies.append(pick("diagnosis"))
                 elif topic in RESPONSES:
-                    replies.append(conversational_reply(context.case.id, topic))
+                    replies.append(pick(topic))
                 else:
                     unconfirmed.append(" / ".join(question_like))
-                    replies.append(conversational_reply(context.case.id, "unknown"))
+                    replies.append(pick("unknown"))
         for clause in ([] if semantic else clauses):
             conversation = small_talk(clause)
             if conversation:
-                replies.append(conversational_reply(context.case.id, conversation))
+                replies.append(pick(conversation))
+                continue
+            if ANYTHING_ELSE.fullmatch(clause) or (invitation_only and OPEN_INVITATION.fullmatch(clause)):
+                invited()
+                continue
+            if EXAM_ANNOUNCEMENT.search(clause) and clause not in question_like:
+                replies.append(pick("exam_announce"))
                 continue
             if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause):
                 continue
@@ -450,7 +513,7 @@ class LocalDialogueAdapter:
             if clause not in question_like:
                 if UNRELATED_QUESTION.search(clause) or (len(clauses) == 1 and "?" in utterance.text):
                     unconfirmed.append(clause)
-                    replies.append(conversational_reply(context.case.id, "unknown"))
+                    replies.append(pick("unknown"))
                 continue
             explicit_reference = utterance.exam_event_id and (
                 RATING.search(clause) or EXAM_REFERENCE.search(clause) or SPOT_REFERENCE.search(clause)
@@ -458,7 +521,7 @@ class LocalDialogueAdapter:
             ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"}
             if UNCERTAIN_DIAGNOSIS.search(clause):
                 unconfirmed.append("diagnosis")
-                replies.append(DIAGNOSIS_REPLY)
+                replies.append(pick("diagnosis"))
             elif context.selection and (SPOT_REFERENCE.search(clause) or EXAM_REFERENCE.search(clause) or ambiguous_shorthand):
                 spot(clause)
             elif WHAT_HAPPENED.fullmatch(clause):
@@ -478,9 +541,9 @@ class LocalDialogueAdapter:
                         scores.append(context.case.resting_pain)
                 else:
                     unconfirmed.append(clause)
-                    replies.append(conversational_reply(context.case.id, "unknown"))
+                    replies.append(pick("unknown"))
         if not replies:
-            replies.append(conversational_reply(context.case.id, "acknowledge"))
+            replies.append(pick("acknowledge"))
         pain = scores[0] if scores and len(set(scores)) == 1 else None
         return DialogueResult(
             Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),

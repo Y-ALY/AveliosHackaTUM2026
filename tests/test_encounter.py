@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 import trimesh
 
+from backend.conversation import line_options
+
 API = "/api/v1"
 CASE_DATA = Path(__file__).resolve().parents[1] / "backend/cases"
 RIGHT_WRIST = (-.314, .894, False)
@@ -122,7 +124,7 @@ def test_questions_only_and_broad_opening(client, wrist):
         ("What makes it feel better?", "ice pack"),
         ("What is your pain at rest?", "three out of ten"),
         ("Any medications?", "paracetamol"),
-        ("Allergies?", "None that I know of"),
+        ("Allergies?", "No allergies that I know of"),
         ("Where do you work?", "bakery"),
         ("Did you hit your head?", "didn't hit my head"),
         ("Are your fingers numb?", "No numbness"),
@@ -146,7 +148,9 @@ def test_questions_only_and_broad_opening(client, wrist):
 ])
 def test_conversation_does_not_disclose_history_in_either_interpreter(client, wrist, question, response):
     local = ask(client, wrist, question, trust_score=80)
-    voice = client.post(path(wrist) + "/utterances", json={
+    # A fresh encounter, because a repeated remark gets the patient's next variant.
+    fresh = start(client, "wrist-fall")
+    voice = client.post(path(fresh) + "/utterances", json={
         "text": question, "intents": [{"topic": "uncertain"}], "trust_score": 80,
     }).json()
     for turn in (local, voice):
@@ -189,7 +193,7 @@ def test_long_and_short_turns_cover_each_question(client, wrist):
     assert short["reply"]["pain_score"] == long["reply"]["pain_score"] == 3
     for phrase in ("yesterday", "thumb side", "three out of ten"):
         assert phrase in short["reply"]["text"] and phrase in long["reply"]["text"]
-    for phrase in ("No numbness", "bakery", "None that I know of", "paracetamol"):
+    for phrase in ("No numbness", "bakery", "No allergies that I know of", "paracetamol"):
         assert phrase in long["reply"]["text"]
 
 
@@ -230,7 +234,7 @@ def test_an_invitation_preserves_the_actual_question(client, wrist):
     assert sensitive["facts_revealed"] == []
     for question in ("Was there anything you took to the clinic?", "Tell me about how the argument began?"):
         unknown = ask(client, wrist, invitation + question, trust_score=50)
-        assert unknown["reply"]["text"] == "I couldn't tell you off the top of my head."
+        assert unknown["reply"]["text"] in line_options("wrist-fall", "unknown")
         assert unknown["unconfirmed_topics"] == [question[:-1].lower()]
         assert unknown["facts_revealed"] == []
 
@@ -247,7 +251,7 @@ def test_quoting_an_earlier_refusal_preserves_the_followup(client, wrist, questi
     ask(client, wrist, "When did it start?", trust_score=50)
 
     repeated = ask(client, wrist, followup, trust_score=50)
-    assert repeated["reply"]["text"] == first["reply"]["text"]
+    assert repeated["reply"]["text"] == line_options("wrist-fall", "refusal")[1]
     assert repeated["facts_revealed"] == []
     assert repeated["trust_at_disclosure"] is None
     assert repeated["unconfirmed_topics"] == [topic]
@@ -255,8 +259,8 @@ def test_quoting_an_earlier_refusal_preserves_the_followup(client, wrist, questi
 
 def test_accepting_a_boundary_preserves_both_questions_and_the_current_gate(client, wrist):
     facts = client.get(path(wrist) + "/debrief").json()["facts"]
-    refusal = "I'd rather leave that for later."
-    ask(client, wrist, "Do you live alone?", trust_score=50)
+    first_refusal, refusal = line_options("wrist-fall", "refusal")[:2]
+    assert ask(client, wrist, "Do you live alone?", trust_score=50)["reply"]["text"] == first_refusal
     compound = ask(client, wrist, "We can leave that for later. Do you live alone and when did it start?",
                    trust_score=50)
     assert compound["reply"]["text"] == f"{refusal} {facts['timing']}"
@@ -265,7 +269,7 @@ def test_accepting_a_boundary_preserves_both_questions_and_the_current_gate(clie
     assert compound["trust_at_disclosure"] == 50
 
     accepted = ask(client, wrist, "We can leave that for later.", trust_score=50)
-    assert accepted["reply"]["text"] == "Mm-hm. I'm listening."
+    assert accepted["reply"]["text"] == line_options("wrist-fall", "acknowledge")[0]
     assert accepted["facts_revealed"] == accepted["unconfirmed_topics"] == []
     assert accepted["trust_at_disclosure"] is None
 
@@ -277,9 +281,10 @@ def test_accepting_a_boundary_preserves_both_questions_and_the_current_gate(clie
 
 
 def test_student_quotation_does_not_establish_a_refusal(client, wrist):
-    for statement in ["You said you'd rather leave it for later.", "We can leave that for later."]:
+    statements = ["You said you'd rather leave it for later.", "We can leave that for later."]
+    for statement, acknowledgment in zip(statements, line_options("wrist-fall", "acknowledge")):
         turn = ask(client, wrist, statement, trust_score=50)
-        assert turn["reply"]["text"] == "Mm-hm. I'm listening."
+        assert turn["reply"]["text"] == acknowledgment
         assert turn["facts_revealed"] == []
         assert turn["trust_at_disclosure"] is None
 

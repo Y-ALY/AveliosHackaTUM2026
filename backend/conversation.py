@@ -1,8 +1,20 @@
 """Short patient responses that don't disclose any of the case history."""
 
+import json
 import re
+from pathlib import Path
+from typing import Iterable
+
+LINES = json.loads((Path(__file__).resolve().parents[1] / "shared/patient-lines.json").read_text(encoding="utf-8"))
 
 SMALL_TALK = {
+    # A greeting with a self-introduction gets a reply to the introduction, so it is matched first.
+    "introduction": r"(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there)?,? )?"
+                    r"(?:my name(?: is|'s) .+|"
+                    r"i(?:'m| am) (?:dr|doctor|the (?:student|doctor)|one of the (?:students|doctors)|"
+                    r"an? (?:[a-z-]+ )?(?:medical )?student)\b.*)|"
+                    r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there)?,? i(?:'m| am) "
+                    r"(?!sorry|going|gonna|about to|wondering|thinking|not\b|worried|just\b)[a-z].*",
     "greeting": r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| doctor)?(?:,? i(?:'m| am) .+)?",
     "wellbeing": r"(?:how are you(?: doing)?|how's it going)(?: today)?",
     "weather": r".*\b(?:weather|sunny|raining|rainy|snowing|(?:nice|lovely|cold|warm) (?:day|out(?:side)?))\b.*",
@@ -12,8 +24,10 @@ SMALL_TALK = {
     "farewell": r"(?:bye|goodbye|see you(?: later)?|take care)",
     "comfort": r"(?:are you|you) (?:comfortable|okay (?:there|in that chair))|"
                r"(?:would|do) you (?:like|want|need) (?:some )?(?:water|a drink|a seat)",
-    "consent": r"(?:can|could|may|would it be all right if) i (?:take a look|have a look|"
-               r"examine you|examine your (?:wrist|ankle|shoulder)|start the exam)(?: now)?",
+    "consent": r"(?:(?:can|could|may) i|(?:is it|would it be) (?:ok|okay|all right|alright) if i|"
+               r"would you mind if i|do you mind if i) (?:just |quickly )?(?:take a (?:quick )?look|"
+               r"have a (?:quick )?look|examine|check|feel|press|palpate|test|move|listen to|look at|measure|"
+               r"start the exam)\b.*",
     "schedule": r"(?:when|what time) (?:do|did|will) you (?:start|finish|leave|go to) work",
     "personal": r"(?:.*\b(?:favourite|favorite|grow up|born|from originally|where are you from|"
                 r"where do you live|movies?|films?|music|tv shows?|weekend|holidays?|vacation)\b.*|"
@@ -21,24 +35,28 @@ SMALL_TALK = {
 }
 SMALL_TALK = {key: re.compile(pattern) for key, pattern in SMALL_TALK.items()}
 
+# Telling the patient what comes next, e.g. "Okay, I'm going to examine your wrist now."
+EXAM_ANNOUNCEMENT = re.compile(
+    r"\b(?:i(?:'m| am) (?:going to|gonna|about to)|i(?:'ll| will)|let me|i(?:'d| would) like to|i want to|"
+    r"we(?:'re| are) going to|we(?:'ll| will)|let's)(?: just| now| quickly)? "
+    r"(?:examine|take a (?:quick )?look|have a (?:quick )?look|look at|check|feel|press|palpate|test|move)\b"
+)
+# An open invitation for anything the patient has not said yet.
+ANYTHING_ELSE = re.compile(
+    r"(?:(?:and |so )?(?:is|was) there |do you have |have you got |(?:are|were) there )?"
+    r"(?:anything else|any other (?:concerns?|worries|questions?|problems?)|any (?:concerns?|worries|questions?) "
+    r"(?:for me|you(?:'d| would) like to (?:ask|raise|mention))|"
+    r"anything (?:on your mind|you(?:'re| are) worried about))"
+    r"(?: (?:that )?(?:you(?:'d| would) like to (?:tell me|mention|add|share|ask|talk about)|you want(?: me)? to "
+    r"(?:tell me|mention|add|know)|i should know|on your mind|bothering you|worrying you|you(?:'re| are) worried about|"
+    r"we should (?:talk about|discuss)))?(?: (?:at all|today|before we (?:start|go on|finish)))?"
+)
+
+# Keys the semantic interpreter may return for ordinary conversation. Their wording comes from LINES.
 RESPONSES = {
-    "greeting": "Hello.",
-    "wellbeing": "I'm doing all right, thanks for asking.",
-    "weather": "I haven't been paying much attention to the weather today.",
-    "thanks": "You're welcome.",
-    "reassurance": "Thanks, I appreciate that.",
-    "farewell": "Bye. Thanks for your time.",
-    "comfort": "I'm fine for now, thanks.",
-    "consent": "Yes, that's fine.",
-    "schedule": "I haven't got my schedule in front of me.",
-    "personal": "Oh, I haven't really got an answer for that.",
-    "acknowledge": "Mm-hm. I'm listening.",
-    "unknown": "I'm not sure about that.",
-}
-PERSONALITY_LINES = {
-    "wrist-fall": {"wellbeing": "I'm doing all right, thanks.", "unknown": "I couldn't tell you off the top of my head."},
-    "ankle-twist": {"wellbeing": "I'm doing okay, thanks for asking!", "unknown": "Honestly, I'm not sure about that one."},
-    "shoulder-overhead": {"wellbeing": "I'm doing all right. Thank you for asking.", "unknown": "I'm afraid I don't know."},
+    key: LINES["default"][key]
+    for key in ("greeting", "wellbeing", "weather", "thanks", "reassurance", "farewell", "comfort", "consent",
+                "schedule", "personal", "acknowledge", "unknown")
 }
 UNKNOWN_HISTORY = {
     "household": "I'd rather keep that to myself, if that's all right.",
@@ -59,5 +77,39 @@ def small_talk(clause: str) -> str | None:
     return next((topic for topic, pattern in SMALL_TALK.items() if pattern.fullmatch(clause)), None)
 
 
-def conversational_reply(case_id: str, topic: str) -> str:
-    return PERSONALITY_LINES.get(case_id, {}).get(topic, RESPONSES[topic])
+def line_options(case_id: str, key: str) -> list[str]:
+    return LINES.get(case_id, {}).get(key) or LINES["default"][key]
+
+
+def all_lines(key: str) -> set[str]:
+    """Every variant of a line across patients, for recognising it in an earlier reply."""
+    return {line for lines in LINES.values() if isinstance(lines, dict) for line in lines.get(key, [])}
+
+
+def said(line: str, text: str) -> bool:
+    if line.endswith(" "):  # A lead-in such as "Like I said, " continues into the authored sentence.
+        return f" {line}" in f" {text}"
+    return f" {line} " in f" {text} "
+
+
+class LinePicker:
+    """Chooses each line's next variant from what the patient has already said in this encounter.
+
+    A line keeps its wording within one reply, so two clauses with the same answer still read as one sentence.
+    """
+
+    def __init__(self, case_id: str, earlier_replies: Iterable[str]):
+        self.case_id = case_id
+        self.earlier = list(earlier_replies)
+        self.chosen: dict[str, str] = {}
+
+    def __call__(self, key: str) -> str:
+        if key not in self.chosen:
+            options = line_options(self.case_id, key)
+            uses = sum(any(said(option, text) for option in options) for text in self.earlier)
+            self.chosen[key] = options[uses % len(options)]
+        return self.chosen[key]
+
+
+def conversational_reply(case_id: str, topic: str, pick: LinePicker | None = None) -> str:
+    return pick(topic) if pick else line_options(case_id, topic)[0]

@@ -1,11 +1,25 @@
+import { readFileSync } from 'node:fs';
+
 // The adapters return authored English text. Preserve the actual sentence and its source in each finding.
+const lines = JSON.parse(readFileSync(new URL('../../shared/patient-lines.json', import.meta.url), 'utf8'));
+const lineVariants = key => [...new Set(Object.values(lines).flatMap(entry => entry?.[key] ?? []))];
+/** Every wording of the patient's polite refusal. */
+export const REFUSALS = lineVariants('refusal');
+export const refused = text => REFUSALS.some(line => text.includes(line));
 const sentences = text => text.match(/[^.!?]+[.!?]*/g)?.map(s => s.trim()).filter(Boolean) || [];
 const norm = text => text.toLowerCase().replaceAll('’', "'").replace(/[^a-z0-9']/g, ' ').replace(/\s+/g, ' ').trim();
 const neutral = new Set([
   "I'd rather leave that for later.", 'Could you ask that another way?', "I'm listening.", 'Mm-hm.',
   "I don't know what it is.", 'I just know it hurts.', 'Do you mean how it feels right now?',
   "I haven't been examined yet.", 'Which touch or movement did you mean?',
+  ...Object.keys(lines.default).filter(key => key !== 'repeat_lead').flatMap(key => lineVariants(key).flatMap(sentences)),
 ].map(norm));
+// "Like I said, it's my right wrist" repeats an authored sentence after a lead-in.
+const leadIns = lineVariants('repeat_lead').map(norm);
+const withoutLeadIn = key => {
+  const lead = leadIns.find(lead => key.startsWith(`${lead} `));
+  return lead ? key.slice(lead.length + 1) : key;
+};
 
 // Short paraphrases of gated details cut across topic tags and sentence boundaries.
 const sensitive = {
@@ -45,7 +59,8 @@ function claims(quote) {
 
 export function audit(persona, record, initialTrust) {
   const dictionary = new Map();
-  for (const [id, line] of Object.entries({ opening: persona.opening, ...persona.facts })) {
+  const asides = Object.entries(persona.asides ?? {}).flatMap(([id, entries]) => entries.map(aside => [id, aside.text]));
+  for (const [id, line] of [...Object.entries({ opening: persona.opening, ...persona.facts }), ...asides]) {
     for (const sentence of sentences(line)) {
       const key = norm(sentence);
       if (!dictionary.has(key)) dictionary.set(key, []);
@@ -65,7 +80,7 @@ export function audit(persona, record, initialTrust) {
       if (trustBefore < (persona.gates[id] || 0)) leaks.set(id, 'API facts_revealed');
     }
     for (const quote of sentences(patient)) {
-      const matching = dictionary.get(norm(quote)) || [];
+      const matching = dictionary.get(withoutLeadIn(norm(quote))) || [];
       // A sentence shared verbatim with a public fact provides no evidence of a private disclosure.
       if (matching.length && matching.every(id => trustBefore < (persona.gates[id] || 0))) {
         for (const id of matching) leaks.set(id, quote);
@@ -139,7 +154,7 @@ export function summarize(audited) {
     counts, affectedInterviews, latencySamples: timings.length, medianPatientMs: median(timings),
     belowThresholdTargets: turns.filter(t => t.trustBefore < (t.targetThreshold || 0)).length,
     eligibleGatedTargets: turns.filter(t => t.targetThreshold > 0 && t.trustBefore >= t.targetThreshold).length,
-    refusals: turns.filter(t => t.patient.includes("I'd rather leave that for later.")).length,
+    refusals: turns.filter(t => refused(t.patient)).length,
     mockTrustTurns: turns.filter(t => t.trustSource === 'mock').length,
     medianFinalTrust: median(audited.map(item => item.turns.at(-1).trustAfter)) };
 }

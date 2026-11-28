@@ -8,7 +8,7 @@ export async function loadPatients(scope) {
   for (const { id, name, age } of personas) {
     const data = JSON.parse(await readFile(new URL(`../../backend/cases/${id}/v1.json`, import.meta.url)));
     patients.push({ id, name, age, adapter: 'case-api', version: data.version, opening: data.opening,
-      facts: data.history, restingPain: data.resting_pain, gates: thresholds[id] || {} });
+      facts: data.history, asides: data.asides ?? {}, restingPain: data.resting_pain, gates: thresholds[id] || {} });
   }
   for (const persona of patients) {
     for (const key of Object.keys(persona.gates)) {

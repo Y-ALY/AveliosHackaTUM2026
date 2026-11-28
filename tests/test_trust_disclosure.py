@@ -80,7 +80,8 @@ def test_fact_thresholds_and_history(client, case_id):
     assert "facts" not in client.get(url).json()
 
     legacy = client.post(url + "/utterances", json=question).json()
-    assert legacy["reply"] == open_reply["reply"]
+    assert legacy["facts_revealed"] == ["timing", "concern"]
+    assert summary["facts"]["concern"] in legacy["reply"]["text"]
     assert client.post(url + "/utterances", json={**question, "trust_score": 101}).status_code == 422
 
 

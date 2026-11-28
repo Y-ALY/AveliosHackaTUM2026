@@ -94,5 +94,16 @@
       "source_ids": ["aaos-ankle-sprain"],
       "mentor_review": true
     }
-  ]
+  ],
+  "asides": {
+    "mechanism": [
+      {"text": "Very graceful, I know.", "after": []}
+    ],
+    "hobbies": [
+      {"text": "I'm the loud one, apparently.", "after": []}
+    ],
+    "function": [
+      {"text": "Not a great look for a drummer.", "after": ["hobbies"]}
+    ]
+  }
 }

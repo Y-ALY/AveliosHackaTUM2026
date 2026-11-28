@@ -1,0 +1,205 @@
+"""Conversational behaviour: varied repeats, persona wording, and questions that don't start with a question word."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from backend.conversation import LINES, line_options
+
+API = "/api/v1"
+CASES = ("wrist-fall", "ankle-twist", "shoulder-overhead")
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def start(client, case_id):
+    response = client.post(f"{API}/sessions", json={"case_id": case_id})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def ask(client, session, text, trust_score=50, intents=None):
+    body = {"text": text, "trust_score": trust_score}
+    if intents is not None:
+        body["intents"] = [{"topic": topic, "exam_event_id": None} for topic in intents]
+    response = client.post(f"{API}/sessions/{session['session_id']}/utterances", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def facts(client, session):
+    return client.get(f"{API}/sessions/{session['session_id']}/debrief").json()["facts"]
+
+
+@pytest.mark.parametrize("question", [
+    "On a scale of 0 to 10 how bad is it?",
+    "On a scale of 0 to 10, how bad is it?",
+    "So the pain at rest?",
+])
+@pytest.mark.parametrize("intents", [None, ["rest"]])
+def test_a_question_without_a_question_word_is_answered(client, question, intents):
+    wrist = start(client, "wrist-fall")
+    turn = ask(client, wrist, question, intents=intents)
+    assert turn["facts_revealed"] == ["rest"]
+    assert turn["reply"]["text"] == facts(client, wrist)["rest"]
+    assert turn["reply"]["pain_score"] == 3
+
+
+def test_a_short_followup_about_when_gets_the_timing(client):
+    wrist = start(client, "wrist-fall")
+    ask(client, wrist, "What happened?")
+    turn = ask(client, wrist, "When was that?")
+    assert turn["facts_revealed"] == ["timing"]
+
+
+@pytest.mark.parametrize(("question", "fact"), [
+    ("How long has it bothered you?", "timing"),
+    ("How long has it been bothering you?", "timing"),
+    ("Is it bothering you now?", "rest"),
+    ("Does it hurt right now?", "rest"),
+])
+def test_everyday_wording_reaches_the_fact(client, question, fact):
+    turn = ask(client, start(client, "shoulder-overhead"), question)
+    assert turn["facts_revealed"] == [fact]
+
+
+def test_a_repeated_fact_is_acknowledged_once_per_reply(client):
+    wrist = start(client, "wrist-fall")
+    authored = facts(client, wrist)
+    first = ask(client, wrist, "When did it start? Where does it hurt?")
+    assert first["reply"]["text"] == f"{authored['timing']} {authored['location']}"
+    again = ask(client, wrist, "When did it start? Where does it hurt?")
+    assert again["facts_revealed"] == ["timing", "location"]
+    assert again["reply"]["text"] == f"Like I said, it happened yesterday evening. It hurt right away and was still " \
+                                     f"aching this morning. {authored['location']}"
+    third = ask(client, wrist, "Where does it hurt?")
+    assert third["reply"]["text"] == "As I said, it's my right wrist, mostly along the thumb side."
+
+
+def test_a_repeated_remark_moves_through_the_patients_variants(client):
+    wrist = start(client, "wrist-fall")
+    options = line_options("wrist-fall", "unknown")
+    replies = [ask(client, wrist, "What's your blood type?")["reply"]["text"] for _ in range(len(options) + 1)]
+    assert replies == [*options, options[0]]
+
+
+def test_one_reply_keeps_a_single_wording_for_a_line(client):
+    wrist = start(client, "wrist-fall")
+    turn = ask(client, wrist, "What's your blood type? What's your phone number?")
+    assert turn["reply"]["text"] == line_options("wrist-fall", "unknown")[0]
+
+
+def test_patients_answer_small_talk_in_their_own_way(client):
+    replies = {case: ask(client, start(client, case), "How are you today?")["reply"]["text"] for case in CASES}
+    assert len(set(replies.values())) == len(CASES)
+    assert replies == {case: line_options(case, "wellbeing")[0] for case in CASES}
+
+
+@pytest.mark.parametrize("text", [
+    "Hi, I'm Dr. Hirano, one of the students here.",
+    "Hello, my name is Ou.",
+    "Good morning, I'm Ou and I'll be talking with you today.",
+    "I'm a medical student.",
+])
+def test_an_introduction_is_answered_as_one(client, text):
+    turn = ask(client, start(client, "ankle-twist"), text)
+    assert turn["reply"]["text"] == line_options("ankle-twist", "introduction")[0]
+    assert turn["facts_revealed"] == turn["unconfirmed_topics"] == []
+
+
+@pytest.mark.parametrize("text", ["I'm sorry to hear that.", "I'm going to examine your wrist now.", "Hi, I'm worried."])
+def test_statements_beginning_with_i_am_are_not_introductions(client, text):
+    turn = ask(client, start(client, "wrist-fall"), text)
+    assert turn["reply"]["text"] not in line_options("wrist-fall", "introduction")
+
+
+@pytest.mark.parametrize("text", [
+    "Okay, I'm going to examine your wrist now.",
+    "I'll just take a quick look at your wrist.",
+    "Let me check your pulse.",
+])
+def test_announcing_an_exam_gets_a_go_ahead(client, text):
+    turn = ask(client, start(client, "wrist-fall"), text)
+    assert turn["reply"]["text"] == line_options("wrist-fall", "exam_announce")[0]
+    assert turn["facts_revealed"] == turn["unconfirmed_topics"] == []
+
+
+@pytest.mark.parametrize("text", ["Can I check your pulse?", "Is it okay if I press on your wrist?", "May I examine you?"])
+def test_asking_to_examine_gets_consent(client, text):
+    turn = ask(client, start(client, "wrist-fall"), text)
+    assert turn["reply"]["text"] == line_options("wrist-fall", "consent")[0]
+    assert turn["facts_revealed"] == []
+
+
+@pytest.mark.parametrize("case_id", CASES)
+@pytest.mark.parametrize("text", [
+    "Is there anything else you'd like to tell me?",
+    "Anything else?",
+    "Do you have any other concerns?",
+    "If there's anything else bothering you, let me know.",
+])
+def test_an_open_invitation_brings_up_the_worry_only_with_enough_trust(client, case_id, text):
+    guarded_session = start(client, case_id)
+    guarded = ask(client, guarded_session, text, trust_score=50)
+    assert guarded["reply"]["text"] == line_options(case_id, "nothing_else")[0]
+    assert guarded["facts_revealed"] == []
+    assert guarded["unconfirmed_topics"] == ["concern"]
+
+    session = start(client, case_id)
+    concern = facts(client, session)["concern"]
+    opened = ask(client, session, text, trust_score=55)
+    assert opened["reply"]["text"] == concern
+    assert opened["facts_revealed"] == ["concern"]
+    finished = ask(client, session, text, trust_score=55)
+    assert finished["reply"]["text"] == line_options(case_id, "nothing_else")[0]
+    assert finished["facts_revealed"] == finished["unconfirmed_topics"] == []
+
+
+def test_an_invitation_with_another_fact_question_answers_both(client):
+    wrist = start(client, "wrist-fall")
+    turn = ask(client, wrist, "When did it start? Anything else?", trust_score=55)
+    assert turn["facts_revealed"] == ["timing", "concern"]
+
+
+def test_an_aside_waits_for_the_facts_it_refers_to(client):
+    wrist = start(client, "wrist-fall")
+    assert ask(client, wrist, "Are you right or left handed?")["reply"]["text"] == "I'm right-handed."
+
+    wrist = start(client, "wrist-fall")
+    ask(client, wrist, "Where does it hurt?")
+    with_aside = ask(client, wrist, "Are you right or left handed?")
+    assert with_aside["reply"]["text"] == "I'm right-handed. Makes the timing pretty lousy."
+    assert with_aside["facts_revealed"] == ["dominance"]
+    again = ask(client, wrist, "Which hand do you write with?")
+    assert again["reply"]["text"] == "Like I said, I'm right-handed."
+
+
+def test_a_withheld_fact_keeps_its_aside_back(client):
+    shoulder = start(client, "shoulder-overhead")
+    ask(client, shoulder, "What happened?")
+    withheld = ask(client, shoulder, "Where do you work?", trust_score=50)
+    assert withheld["reply"]["text"] == line_options("shoulder-overhead", "refusal")[0]
+    shared = ask(client, shoulder, "Where do you work?", trust_score=60)
+    assert shared["reply"]["text"] == "I work at a library. Shelving is a big part of the job."
+
+
+def test_lines_cover_every_key_and_disclose_no_history(client):
+    keys = LINES["default"].keys() - {"_comment"}
+    for case_id in CASES:
+        overrides = LINES[case_id]
+        assert overrides.keys() <= keys
+        history = " ".join(facts(client, start(client, case_id)).values()).lower()
+        for key in keys:
+            for line in line_options(case_id, key):
+                assert line.strip() and (key == "repeat_lead" or line.lower() not in history), (case_id, key, line)
+
+
+def test_asides_add_no_new_facts():
+    for case_id in CASES:
+        for version in (1, 2):
+            case = json.loads((ROOT / f"backend/cases/{case_id}/v{version}.json").read_text())
+            for fact, asides in case["asides"].items():
+                assert fact in case["history"]
+                for aside in asides:
+                    assert set(aside["after"]) <= case["history"].keys()
+                    assert not any(char.isdigit() for char in aside["text"])
