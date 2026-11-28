@@ -58,18 +58,21 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
   await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
 });
 
-test('patient walks in with a full-body view, then settles on the face', async ({ page }) => {
+test('Talk opens at the face camera and shares the clinic room with Exam', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const room = page.waitForResponse(response => response.url().includes('daylight-room.webp'));
   await page.goto('/?engine=local');
+  expect((await room).ok()).toBe(true);
   await page.getByRole('button', { name: 'Start interview' }).click();
   const stage = page.locator('.portrait-stage');
-  await expect(stage).toHaveClass(/walk-in/);
-  await expect(page.getByRole('img', { name: /full body view of Nora Weber/ }).or(page.getByRole('group', { name: /full body view of Nora Weber/ }))).toBeVisible();
-  await page.waitForTimeout(700);
-  await stage.screenshot({ path: 'test-results/walk-in-body.png' });
-  await expect(stage).not.toHaveClass(/walk-in/, { timeout: 6000 });
+  await expect(stage.locator('.patient-model')).toHaveCSS('animation-name', 'patient-arrive');
   await expect(page.getByRole('img', { name: /face view of Nora Weber/ })).toBeVisible();
-  await page.waitForTimeout(800);
-  await stage.screenshot({ path: 'test-results/walk-in-face.png' });
+  await expect(stage).toHaveCSS('background-image', /daylight-room/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(stage.locator('.patient-model')).toHaveCSS('animation-name', 'none');
+  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  await expect(page.getByRole('group', { name: /full body view of Nora Weber/ })).toBeVisible();
+  await expect(page.locator('.exam-model-panel .patient-model')).toHaveCSS('background-image', /daylight-room/);
 });
 
 test('debrief scores communication, suggests missed questions and prints to PDF', async ({ page }) => {
