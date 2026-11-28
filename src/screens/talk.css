@@ -22,7 +22,7 @@
   margin-bottom: -70px;
   align-self: stretch;
 }
-.talk-scene .portrait-halo { left: 12%; top: 12%; width: 52%; }
+.talk-scene .portrait-halo { left: 12%; top: 12%; width: 52%; max-height: 88%; }
 .talk-scene .patient-state { display: none; }
 .scene-dialogue { position: relative; grid-area: 2 / 1; margin: 0 clamp(14px, 3vw, 56px) clamp(16px, 3vw, 40px); }
 .scene-corner { display: flex; justify-content: flex-end; margin: 0 5px 12px; }
@@ -38,20 +38,18 @@
 }
 .scene-card {
   position: relative;
-  padding: 24px clamp(16px, 2.7vw, 42px);
+  padding: clamp(20px, 2.2vw, 34px) clamp(16px, 2.7vw, 42px);
   border: 1px solid var(--line);
   border-radius: 22px;
-  background: var(--paper-card);
+  background: color-mix(in srgb, var(--paper-card) 95%, transparent);
   box-shadow: 0 8px 32px #49341830;
 }
 .scene-nametag { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-.scene-nametag h1 { margin: 0; color: var(--ink); font: 500 var(--t-title)/1.5 var(--font-serif); letter-spacing: normal; }
+.scene-nametag h1 { margin: 0; color: light-dark(var(--teal), var(--ink)); font: 500 var(--t-title)/1.5 var(--font-serif); letter-spacing: normal; }
 .scene-nametag span { color: var(--muted); font-size: var(--t-label); font-weight: 600; }
 .scene-turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .9fr); align-items: center; gap: clamp(16px, 3vw, 48px); }
 .scene-line p, .scene-line .current-utterance {
   display: block;
-  max-height: 22svh;
-  overflow: auto;
   margin: 0;
   padding: 0;
   border-radius: 3px;
@@ -75,7 +73,7 @@
   background: transparent;
   box-shadow: none;
 }
-.talk-scene .mode-toggle { padding: 0; background: transparent; gap: 8px; }
+.talk-scene .mode-toggle { padding: 0; background: transparent; gap: 12px; align-items: center; }
 .talk-scene .mode-toggle button, .talk-scene .end-interview {
   display: inline-grid;
   place-items: center;
@@ -88,7 +86,12 @@
   color: var(--ink);
 }
 .talk-scene .mode-toggle button[aria-pressed=true] { background: var(--teal); color: #fffaf1; }
-.talk-scene .end-interview { color: var(--danger); background: var(--error-surface); }
+.talk-scene .mode-toggle button[aria-label="Voice"][aria-pressed=true] {
+  width: clamp(52px, 4.5vw, 70px);
+  height: clamp(52px, 4.5vw, 70px);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--teal) 16%, transparent);
+}
+.talk-scene .end-interview { color: var(--danger); }
 .talk-scene .mode-toggle button span, .talk-scene .end-interview span { display: none; }
 .scene-control-icon { display: none; }
 .talk-scene .scene-control-icon { display: inline; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -106,7 +109,13 @@
   font-size: var(--t-label); font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: normal;
 }
 .talk-scene .controls-hint kbd { font-size: inherit; }
+.scene-drawer :is(.notes-panel, .dialogue-panel):not(:fullscreen) { background: transparent; border: 0; box-shadow: none; }
+.scene-drawer .notes-panel:not(:fullscreen) { --rule: var(--line); }
+.scene-drawer .notes-panel:not(:fullscreen) .panel-heading { padding: 10px 6px 16px; }
+.scene-drawer .notes-panel:not(:fullscreen) textarea { width: calc(100% - 12px); margin-inline: 6px; background-color: transparent; }
+.scene-drawer .notes-panel:not(:fullscreen) .panel-footer { padding: 12px 6px 0; }
 @media (min-width: 1100px) {
+  .scene-shell[data-phase="interview"]:has(.scene-drawer[open]) .scene-tools > button { display: none; }
   .scene-shell:has(.scene-drawer[open]) .portrait-stage > .patient-model { margin-left: 6%; }
 }
 @media (max-width: 760px) {

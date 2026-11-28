@@ -104,7 +104,7 @@ export default function App() {
     setPhase(next);
   };
   const tools = <>
-    {phase === 'interview' && asset && ['Notes', 'Log'].map(name =>
+    {phase === 'interview' && asset && ['Notes', 'Transcript'].map(name =>
       <button type="button" key={name} aria-haspopup="dialog" onClick={() => { setQuoted(''); setDrawer(name); }}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">{name === 'Notes'
           ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
@@ -126,11 +126,11 @@ export default function App() {
       <FullscreenButton target={scene} label="patient" />
     </>}
   </div>;
-  const records = drawer === 'Notes' || drawer === 'Log';
+  const records = drawer === 'Notes' || drawer === 'Transcript';
   const panel = <SceneDrawer open={drawer !== null} title={records ? 'Interview records' : 'Settings'} active={drawer ?? 'Settings'}
     tabs={records ? [
       { id: 'Notes', label: 'Notes', panel: <NotesPanel notes={notes} onNotesChange={onNotesChange} /> },
-      { id: 'Log', label: 'Log', panel: <><DialoguePanel lines={voice.transcript} onQuote={quote} />
+      { id: 'Transcript', label: 'Transcript', panel: <><DialoguePanel lines={voice.transcript} onQuote={quote} />
         {quoted && <small role="status">Quote added to notes</small>}</> },
     ] : [{ id: 'Settings', label: 'Settings', panel: settings }]}
     onActive={setDrawer} onClose={() => setDrawer(null)} />;

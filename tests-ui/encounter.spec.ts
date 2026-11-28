@@ -91,8 +91,8 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
   for (const text of ['Any paraesthesia distal to the injury?', 'Why didn\'t you come in yesterday?', 'What happened?']) {
     await question.fill(text);
     await question.press('Enter');
-    await page.getByRole('button', { name: 'Log', exact: true }).click();
-    const log = page.getByRole('dialog', { name: 'Log', exact: true });
+    await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+    const log = page.getByRole('dialog', { name: 'Transcript', exact: true });
     await expect(log.locator('.transcript-line.student').last()).toContainText(text.slice(0, 12));
     await expect(log.locator('.transcript-line').last()).toHaveClass(/patient/);
     await page.keyboard.press('Escape');

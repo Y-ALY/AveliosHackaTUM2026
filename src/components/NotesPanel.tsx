@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useLayoutEffect, useId, useRef, useState } from 'react';
 import FullscreenButton from './FullscreenButton';
 
 export const NOTES_KEY = 'avelios.interview.notes';
@@ -10,14 +10,13 @@ export interface NotesPanelProps { notes: string; onNotesChange: (notes: string)
 export default function NotesPanel({ notes, onNotesChange, storageKey = NOTES_KEY }: NotesPanelProps) {
   const id = useId();
   const panel = useRef<HTMLElement>(null);
-  const [saved, setSaved] = useState(true);
-  useEffect(() => {
+  const [saved, setSaved] = useState(false);
+  useLayoutEffect(() => {
     try { localStorage.setItem(storageKey, notes); setSaved(true); } catch { setSaved(false); }
   }, [notes, storageKey]);
   return <aside ref={panel} className="panel notes-panel">
-    <div className="panel-heading"><h2><label htmlFor={id}>Clinical notes</label></h2><span className="small-tag">Private</span></div>
-    <p className="panel-hint">Capture what matters. Click a transcript line to add a quote.</p>
+    <div className="panel-heading"><h2><label htmlFor={id}>Clinical notes</label></h2></div>
     <textarea id={id} value={notes} onChange={e => onNotesChange(e.target.value)} placeholder="Type here…" spellCheck />
-    <div className="panel-footer section-footer"><span role="status">{saved ? '✓ Saved on this device' : 'Storage unavailable · notes kept for this session'}</span><FullscreenButton target={panel} label="clinical notes" /></div>
+    <div className="panel-footer section-footer"><span role="status">{saved ? 'Saved on this device' : 'Storage unavailable · notes kept for this session'}</span><FullscreenButton target={panel} label="clinical notes" /></div>
   </aside>;
 }

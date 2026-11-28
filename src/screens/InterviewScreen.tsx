@@ -31,7 +31,7 @@ export default function InterviewScreen({
     <div className="scene-dialogue">
       <div className="scene-corner"><LatencyBadge latencies={voice.latencies} /></div>
       <div className="scene-card">
-        <div className="scene-nametag"><h1>{persona.name}</h1><span>{persona.age} · {persona.detail}</span></div>
+        <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : `${persona.age} · ${persona.detail}`}</span></div>
         {(voice.error || voice.status === 'error') && <div className="error-banner" role="alert">
           <span>{voice.error || 'The connection was interrupted.'}</span>
           <button type="button" onClick={onRetry} disabled={voice.status === 'connecting'}>Retry</button>
