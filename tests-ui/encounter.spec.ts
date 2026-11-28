@@ -84,6 +84,7 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
     await expect(page.locator('.transcript-line').last()).toHaveClass(/patient/);
   }
   await page.getByRole('button', { name: /04.*Debrief/ }).click();
+  await page.getByRole('button', { name: 'View review' }).click();
   const comm = page.locator('section[aria-labelledby="debrief-communication-title"]');
   await expect(comm.getByRole('heading', { name: 'How you asked' })).toBeVisible();
   await expect(comm).toContainText('paraesthesia');
@@ -114,4 +115,27 @@ test('exam camera zooms to the clicked spot and eases back', async ({ page }) =>
   await expect(page.locator('.findings-list article')).toHaveCount(1);
   await page.waitForTimeout(2800);
   await canvas.screenshot({ path: 'test-results/exam-returned.png' });
+});
+
+test('case-text review keeps the unanswered question and student diagnosis with the encounter', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  const req = page.waitForRequest(request => request.url().endsWith('/utterances'));
+  await question.fill('Blood type?');
+  await question.press('Enter');
+  expect((await req).postDataJSON()).toMatchObject({ text: 'Blood type?', trust_score: 50 });
+  await expect(page.locator('.transcript-line.patient').last()).toContainText('ask that another way');
+  await expect(page.getByText(/internal simulator metric/i)).not.toBeVisible();
+
+  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  const submitted = 'Uncertain wrist injury — I would discuss imaging.';
+  await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill(submitted);
+  await page.getByRole('button', { name: /04.*Debrief/ }).click();
+  await expect(page.getByText(/Suspected scaphoid fracture following acute trauma/).first()).toBeVisible();
+  await page.getByRole('button', { name: /view review/i }).click();
+  await expect(page.getByText(submitted, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/asked, not confirmed/i).first()).toBeVisible();
+  await expect(page.locator('main')).toContainText(/blood type/i);
 });
