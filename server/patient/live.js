@@ -154,6 +154,15 @@ function validatedQuestion(body) {
   return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted };
 }
 
+// Gemini: start the patient's speech as soon as the line is known, in parallel with trust scoring. The browser's
+// speech request for the same line joins this job (speakGemini shares in-flight work) instead of starting later.
+// The style must match the speech route below exactly, or the request will not find the job.
+function prefetchSpeech(provider, caseId, text, pain = null) {
+  if (provider !== 'gemini' || !text || !voices[caseId]) return;
+  const { gemini, style } = voices[caseId];
+  speakGemini(text, gemini, `${style} ${speechDelivery(pain)}`).catch(() => {});
+}
+
 export function installLiveRoutes(app) {
   const sessions = new Map();
   app.post('/api/voice/encounters', async (req, res) => {
@@ -165,6 +174,7 @@ export function installLiveRoutes(app) {
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
     sessions.set(state.session_id, { revision: state.revision, startedAt: now,
       ...createTurnState(input => scoreTrust(input, provider)), provider, plan: new Map() });
+    prefetchSpeech(provider, state.case.id, state.opening.text);
     res.json({ ...state, voice_provider: provider });
   });
 
@@ -244,6 +254,7 @@ export function installLiveRoutes(app) {
       const { interrupted, previous_case_sequence, ...utterance } = request;
       const intents = session.provider === 'local' ? undefined : await interpret(request.text, state, request, session.provider);
       const result = await caseApi(`${casePath(req.params.id)}/utterances`, { ...utterance, trust_score: trustScore, intents });
+      prefetchSpeech(session.provider, state.case.id, result.reply?.text, result.kind === 'exam' ? result.reply.pain_score : null);
       const previousPatientText = previous_case_sequence === 0 ? state.opening.text
         : state.history.find(turn => turn.sequence === previous_case_sequence)?.reply.text ?? '';
       return { result, previousPatientText };
