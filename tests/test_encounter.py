@@ -136,6 +136,13 @@ def test_long_and_short_turns_cover_each_question(client, wrist):
         assert phrase in long["reply"]["text"]
 
 
+def test_spoken_prefaces_and_transcript_line_breaks(client, wrist):
+    turn = ask(client, wrist, "Okay how'd it happen\nWhat side\nPain?")
+    assert "wet steps" in turn["reply"]["text"]
+    assert "right wrist" in turn["reply"]["text"]
+    assert turn["reply"]["pain_score"] == 3
+
+
 def test_exam_first_then_location_and_rating(client, wrist, asset):
     event = touch(client, wrist, asset, RIGHT_WRIST)
     assert event["sequence"] == 1

@@ -17,12 +17,17 @@ THINKING = re.compile(
     r"i(?:'m| am) (?:wondering|thinking|going to)|hmm\b|okay\b|ok\b|thanks\b|thank you\b)"
 )
 ACKNOWLEDGEMENTS = {"hi", "hello", "hey", "sure", "right", "got it", "i see", "understood", "yes", "no"}
+QUESTION_PREFACE = re.compile(
+    r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see)[, ]+(?="
+    r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
+)
 OVERVIEW = re.compile(
     r"^(?:what (?:happened|brings you (?:in|here)|is(?: the)? (?:problem|matter)|"
     r"can i do for you|(?:is|are) your symptoms)|what's (?:wrong|going on|the matter|the problem)|"
     r"(?:can|could) you tell me (?:what happened|(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
     r"tell me (?:what happened|(?:your|the) (?:story|whole story)|(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
-    r"why are you (?:here|here today)|what's up|(?:chief|main) complaint)(?: today| to you)?$"
+    r"why are you (?:here|here today)|what's up|(?:chief|main) complaint|"
+    r"what (?:can|could) you tell me about (?:your symptoms|your pain|your injury))(?: today| to you)?$"
 )
 EXAM_REFERENCE = re.compile(
     r"\b(?:"
@@ -55,7 +60,7 @@ TOPICS = {
     "mechanism": r"\b(?:fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
                  r"how (?:did (?:it|this) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
-    "location": r"\b(?:where|which (?:side|wrist|ankle|shoulder)|location|point to|show me where|radiat\w*|spread)\b",
+    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder)|location|point to|show me where|radiat\w*|spread)\b",
     "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|doing nothing|"
             r"keeping it still|if you (?:sit|keep it) still|when (?:you(?:'re| are) )?still|without mov\w*|"
             r"how (?:bad|painful|severe|much) (?:is (?:it|the pain)|does it (?:hurt|ache))|"
@@ -235,14 +240,16 @@ def matching_topics(clause: str, history: Mapping[str, str]) -> list[str]:
 class LocalDialogueAdapter:
     def reply(self, utterance: Utterance, context: DialogueContext) -> DialogueResult:
         text = utterance.text.lower().replace("’", "'")
+        text = re.sub(r"\bhow'd\b", "how did", text)
         text = re.sub(r"\b(?:please|um|uh)\b[, ]*", "", text)
-        text = re.sub(r"\s+", " ", text).strip()
+        text = re.sub(r"[^\S\n]+", " ", text).strip()
         clauses = [clause.strip(" ,:") for clause in CLAUSE.split(text) if clause.strip(" ,:")]
         facts = context.case.history
         replies: list[str] = []
         scores: list[int] = []
         referenced: set[UUID] = set()
         for clause in clauses:
+            clause = QUESTION_PREFACE.sub("", clause)
             if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS:
                 continue
             explicit_reference = utterance.exam_event_id and (
@@ -264,7 +271,7 @@ class LocalDialogueAdapter:
                     scores.append(score)
                     referenced.add(reference.turn.event_id)
             else:
-                topics = matching_topics(clause, facts)
+                topics = ["rest"] if clause in {"pain", "painful"} else matching_topics(clause, facts)
                 if UNCERTAIN_DIAGNOSIS.search(clause):
                     replies.append("I don't know what it is. I just know it hurts.")
                 elif topics:
