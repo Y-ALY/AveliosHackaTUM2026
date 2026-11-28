@@ -25,15 +25,17 @@ MOVES = {
     # S: a private moment, the patient comfortable, someone with them if they want.
     "setting": r"\b(?:is (?:now|this) (?:a good|an ok(?:ay)?|an all right) time|(?:have|take) a seat|sit down|"
                r"somewhere (?:private|quiet)|(?:would|do) you (?:like|want) (?:someone|anyone|a (?:friend|relative|family member)) "
-               r"(?:here|with you|to (?:join|be here))|are you comfortable|is it (?:ok(?:ay)?|all right) (?:to talk|if we talk))\b",
+               r"(?:here|with you|to (?:join|be here|be with you))|are you comfortable|is it (?:ok(?:ay)?|all right) (?:to talk|if we talk))\b",
     # P: what the patient already understands or expects.
     "perception": r"\b(?:what (?:do|did) you (?:understand|know|think|make of)|what(?:'s| is) your understanding|"
                   r"what have you been told|what were you (?:expecting|thinking|hoping)|do you know why we|"
-                  r"why do you think we|what are you (?:expecting|worried|thinking))\b",
+                  r"why do you think we|what are you (?:expecting|worried|thinking)|"
+                  r"what did (?:the (?:other )?(?:doctor|nurse|team)|they|anyone|we) (?:tell|say to) you)\b",
     # I: how much the patient wants to know.
     "invitation": r"\b(?:would you like (?:me to|to) (?:go through|explain|hear|know|talk)|how much (?:detail|information) "
                   r"would you like|shall i (?:go through|explain|tell you)|do you want me to (?:explain|go through|tell)|"
-                  r"are you ready (?:for|to hear)|is it (?:ok(?:ay)?|all right) if i (?:go through|explain|tell you))\b",
+                  r"are you ready (?:for|to hear)|is it (?:ok(?:ay)?|all right) if i (?:go through|explain|tell you)|"
+                  r"(?:are you )?happy for me to (?:go through|explain|tell)|shall we (?:go through|look at|talk through))\b",
     # K: a warning shot before the news.
     "warning": r"\b(?:i'?m afraid|unfortunately|i'?m (?:so |really )?sorry to (?:say|tell you|have to)|"
                r"(?:it'?s|this is|that'?s) not (?:quite )?the news|not (?:the )?(?:good|great) news|"
@@ -48,11 +50,14 @@ MOVES = {
                r"i'?m (?:so |really |very )?sorry(?! to (?:say|tell))|what (?:worries|concerns|scares|bothers) you|"
                r"how (?:are you feeling|do you feel|does that (?:make you feel|sound|feel))|tell me (?:more )?about (?:what|how)|"
                r"we(?:'ll| will) (?:get through|work (?:this |it )?out|sort (?:this |it )?out|help)|"
-               r"i(?:'ll| will) (?:help|make sure|support|be here)|you(?:'re| are) not (?:alone|on your own))",
+               r"i(?:'ll| will) (?:help|make sure|support|be here)|you(?:'re| are) not (?:alone|on your own)|"
+               r"are you (?:ok(?:ay)?|all right)|isn'?t what you (?:wanted|were hoping) to hear|"
+               r"i (?:understand|know) (?:this|that|it|how) (?:is|must|can|might|feels?)|(?:that'?s|it'?s) a lot\b)",
     # S: a check that the patient has understood and can ask.
     "summary": r"\b(?:does (?:that|this|all that) make sense|any (?:other |more )?questions|what questions|"
                r"can you (?:tell|repeat|explain) (?:it |that |what )?(?:back|to me)|what will you|to (?:summari[sz]e|recap)|"
-               r"so to (?:summari[sz]e|recap)|is there anything (?:else|you'?d like)|is that clear|have i explained)\b",
+               r"so to (?:summari[sz]e|recap)|is there anything (?:else|you'?d like)|is that clear|have i explained|"
+               r"do you understand|what you(?:'ll| will) do|(?:tell|show) me what you)\b",
 }
 MOVES = {key: re.compile(pattern) for key, pattern in MOVES.items()}
 # Saying what a term means right away counts as explaining it.

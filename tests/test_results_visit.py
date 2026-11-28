@@ -146,3 +146,30 @@ def test_the_patient_never_states_the_result_before_hearing_it(case_id):
     for key in ("news_blunt", "news_gentle", "cue", "cue_ignored", "empathy", "concern_again", "strategy_partial",
                 "strategy_heard", "summary", "question", "no_more_questions", "listening", "misinformed", "news_after_wrong"):
         assert data["lines"][key], key
+
+
+@pytest.mark.parametrize(("move", "text"), [
+    ("setting", "Would you like anyone to be with you for this?"),
+    ("setting", "Is this a good time to go over your results?"),
+    ("perception", "What did the other doctor tell you?"),
+    ("perception", "Do you know why we did the X-ray?"),
+    ("invitation", "Are you happy for me to explain what it shows?"),
+    ("invitation", "Shall we go through the results together?"),
+    ("warning", "It's not good news, I'm afraid."),
+    ("warning", "I have some bad news."),
+    ("empathy", "Are you okay?"),
+    ("empathy", "I know this isn't what you wanted to hear."),
+    ("empathy", "That's a lot to take in."),
+    ("empathy", "What worries you most?"),
+    ("summary", "Do you understand?"),
+    ("summary", "Can you tell me what you'll do next?"),
+])
+def test_students_own_phrasings_are_recognised(move, text):
+    from backend.results_visit import MOVES
+    assert MOVES[move].search(text.lower())
+
+
+@pytest.mark.parametrize("text", ["What happened to your wrist?", "Let me check your notes.", "The weather is nice today."])
+def test_ordinary_remarks_are_not_mistaken_for_spikes_steps(text):
+    from backend.results_visit import MOVES
+    assert not [move for move, pattern in MOVES.items() if pattern.search(text.lower())]
