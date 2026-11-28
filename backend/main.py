@@ -82,7 +82,10 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
     def get_debrief(session_id: UUID) -> DebriefView:
         view = get_session(session_id)
         case = cases.cases[(view.case.id, view.case.version)]
-        return DebriefView(**view.model_dump(), facts=case.history)
+        return DebriefView(
+            **view.model_dump(), facts=case.history,
+            case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,
+        )
 
     @app.post("/api/v1/sessions/{session_id}/reset")
     def reset_session(session_id: UUID) -> SessionView:
@@ -118,7 +121,8 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
                 turn = DialogueTurn(
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
-                    facts_revealed=list(result.facts_revealed),
+                    trust_at_disclosure=request.trust_score if result.facts_revealed else None,
+                    facts_revealed=list(result.facts_revealed), unconfirmed_topics=list(result.unconfirmed_topics),
                 )
                 session.history.append(turn)
                 return turn

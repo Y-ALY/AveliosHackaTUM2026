@@ -132,6 +132,7 @@ class DialogueResult:
     reply: Reply
     exam_event_id: UUID | None = None
     facts_revealed: tuple[str, ...] = ()
+    unconfirmed_topics: tuple[str, ...] = ()
 
 
 class DialogueAdapter(Protocol):
@@ -215,9 +216,9 @@ def describe_exam(text: str, record: ExamRecord) -> tuple[str, int]:
     return f"That one hurt. About a {RATING_WORDS[pain]}.", pain
 
 
-def matching_topics(clause: str, history: Mapping[str, str]) -> list[str]:
-    specific = {key: pattern.search(clause) for key, pattern in SPECIFIC.items() if key in history}
-    matched = {key: pattern.search(clause) for key, pattern in TOPICS.items() if key in history}
+def matching_topics(clause: str) -> list[str]:
+    specific = {key: pattern.search(clause) for key, pattern in SPECIFIC.items()}
+    matched = {key: pattern.search(clause) for key, pattern in TOPICS.items()}
     for general, narrower in {
         "social": ("substances", "household", "dominance", "hobbies", "work_capacity"),
         "function": ("work_capacity",),
@@ -252,11 +253,16 @@ class LocalDialogueAdapter:
         facts = context.case.history
         replies: list[str] = []
         revealed: list[str] = []
+        unconfirmed: list[str] = []
         thresholds = FACT_THRESHOLDS.get(context.case.id, {})
 
         def reveal(topics: list[str]) -> None:
             for key in topics:
-                if utterance.trust_score is not None and utterance.trust_score < thresholds.get(key, 0):
+                if key not in facts:
+                    unconfirmed.append(key)
+                    replies.append("Could you ask that another way?")
+                elif utterance.trust_score is not None and utterance.trust_score < thresholds.get(key, 0):
+                    unconfirmed.append(key)
                     replies.append("I'd rather leave that for later.")
                 else:
                     revealed.append(key)
@@ -287,14 +293,17 @@ class LocalDialogueAdapter:
                     scores.append(score)
                     referenced.add(reference.turn.event_id)
             else:
-                topics = ["rest"] if clause in {"pain", "painful"} else matching_topics(clause, facts)
+                topics = ["rest"] if clause in {"pain", "painful"} else matching_topics(clause)
                 if UNCERTAIN_DIAGNOSIS.search(clause):
+                    unconfirmed.append("diagnosis")
                     replies.append("I don't know what it is. I just know it hurts.")
                 elif topics:
                     reveal(topics)
                     if "rest" in topics:
                         scores.append(context.case.resting_pain)
                 else:
+                    if "?" in utterance.text:
+                        unconfirmed.append(clause)
                     replies.append("Could you ask that another way?")
         if not replies:
             replies.append("Mm-hm. I'm listening.")
@@ -303,4 +312,5 @@ class LocalDialogueAdapter:
             Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),
             next(iter(referenced)) if len(referenced) == 1 else None,
             tuple(dict.fromkeys(revealed)),
+            tuple(dict.fromkeys(unconfirmed)),
         )
