@@ -166,3 +166,9 @@ test("picked lines still feed the debrief rubric", () => {
   assert.ok(met.includes("analgesia"));
   assert.ok(met.includes("imaging"));
 });
+
+test("exam chart rows name a single limb for a sided exam", () => {
+  const turn = (sequence, side, region) => ({ kind: "exam", sequence, side, region, action: "measure_blood_pressure", reply: { text: "Okay." }, finding: "118/76 mmHg" });
+  const rows = examChartRows([turn(1, "left", "arms"), turn(2, "right", "legs"), turn(3, "midline", "chest")], []);
+  assert.deepEqual(rows.map(row => row.site), ["left arm", "right leg", "midline chest"]);
+});

@@ -174,7 +174,8 @@ export function examChartRows(history, log) {
     const finding = turn.finding || `Patient: “${turn.reply.text}”`;
     return {
       sequence: turn.sequence, time,
-      site: [turn.side, turn.region].filter(Boolean).join(" "),
+      // A sided exam is on one limb: "left arm", not "left arms".
+      site: [turn.side, (turn.side === "left" || turn.side === "right") ? turn.region?.replace(/^(arm|leg)s$/, "$1") : turn.region].filter(Boolean).join(" "),
       description: [label, finding].filter(Boolean).join(": "),
     };
   });

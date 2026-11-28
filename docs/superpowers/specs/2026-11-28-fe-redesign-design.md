@@ -79,7 +79,7 @@ A window over the blurred room, with the patient listening in the dialogue box b
 - Right column forms:
   - Diagnosis: code, certainty (Confirmed / Suspected / Excluded / History of), side (Right / Left / Both).
   - E-prescription: medication and dose, with "Sign prescription".
-  - Referral and follow-up: "Refer to" (the case's service list) and "When", with "Book appointment" in the form header. This keeps the existing booking line that export and plan scoring read. A separate priority control is deferred.
+  - Referral: "Refer to" and "Priority" (Urgent / Soon / Routine), with "Send referral". Follow-up: "Follow-up clinic" and "Interval", with "Book appointment". Both write the existing `Referral booked: <service>, <timing>.` line (Urgent = today, Soon = within 1 week, Routine = routine), so export, scoring and choice reviews are unchanged.
 - Dialogue box actions: "Explain the plan" and "Finish and view debrief". Plan export and scoring keep the existing free-text plan contract.
 
 ### 04 Debrief: case review

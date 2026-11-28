@@ -9,14 +9,22 @@ export function auditLayout(page: Page): Promise<{ sizes: number[]; overflow: st
       '.panel, .scene-card, .scene-line, .scene-tools, .timer, .latency-badge, .exam-vitals > div, .debrief-stat',
     ].join(', ');
     const describe = (el: Element) => el.getAttribute('class') || el.localName;
-    const outside = (r: DOMRect, b: DOMRect) =>
-      r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1;
+    const outside = (r: DOMRect, b: DOMRect, vertical = true) =>
+      r.left < b.left - 1 || r.right > b.right + 1 || (vertical && (r.top < b.top - 1 || r.bottom > b.bottom + 1));
+    // Content inside a vertically scrolling area may extend below its panel by design; it must still fit sideways.
+    const scrollsBetween = (el: Element, panel: Element) => {
+      for (let node = el.parentElement; node && node !== panel; node = node.parentElement) {
+        const { overflowY } = getComputedStyle(node);
+        if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 1) return true;
+      }
+      return false;
+    };
 
     for (const el of main.querySelectorAll<HTMLElement>('*')) {
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height || getComputedStyle(el).visibility === 'hidden') continue;
       const panel = el.parentElement?.closest(panels);
-      if (panel && outside(rect, panel.getBoundingClientRect())) {
+      if (panel && outside(rect, panel.getBoundingClientRect(), !scrollsBetween(el, panel))) {
         overflow.add(`${describe(el)} outside ${describe(panel)}`);
       }
       if (el.matches('input:not([type=checkbox],[type=radio]), textarea, select')) {
@@ -38,7 +46,7 @@ export function auditLayout(page: Page): Promise<{ sizes: number[]; overflow: st
         if (!line.width || !line.height) continue;
         sizes.add(parseFloat(getComputedStyle(host).fontSize));
         const panel = host.closest(panels);
-        if (outside(line, host.getBoundingClientRect()) || (panel && outside(line, panel.getBoundingClientRect()))) {
+        if (outside(line, host.getBoundingClientRect()) || (panel && outside(line, panel.getBoundingClientRect(), !scrollsBetween(host, panel)))) {
           overflow.add(`Text "${text.slice(0, 40)}" outside ${describe(host)}`);
         }
       }

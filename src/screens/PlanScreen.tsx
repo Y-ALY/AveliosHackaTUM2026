@@ -4,6 +4,9 @@ import { personas } from '../personas';
 import { ChartWindow } from '../v9/ChartWindow';
 import type { PatientVoice } from '../voice/types';
 import { TIMINGS, NO_FOLLOW_UP, addBooking, appendLine, appointmentsIn, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
+
+/** Referral priority maps onto the existing booking timings. */
+const PRIORITY_TIMING = { Urgent: 'today', Soon: 'within 1 week', Routine: 'routine' } as const;
 import PrescriptionReview from '../plan/PrescriptionReview';
 import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
@@ -44,6 +47,11 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const [code, setCode] = useState('');
   const [certainty, setCertainty] = useState('Suspected');
   const [side, setSide] = useState('Not applicable');
+  // Referral (destination + priority) and follow-up (clinic + interval) both write the existing
+  // "Referral booked: <service>, <timing>." line, so export, scoring and choice reviews are unchanged.
+  const referralOptions = options.referral.filter(o => o.label !== NO_FOLLOW_UP);
+  const [referral, setReferral] = useState(referralOptions[0]?.label ?? '');
+  const [priority, setPriority] = useState<keyof typeof PRIORITY_TIMING>('Soon');
   const [specialty, setSpecialty] = useState(options.referral[0].label);
   const [timing, setTiming] = useState(TIMINGS[1]);
   const [medicationTimes, setMedicationTimes] = useState(() => new Map<string, number>());
@@ -57,6 +65,9 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const due = specialty === 'Emergency department today' ? 'today' : timing;
   const withBooking = addBooking(plan.management, specialty, due, caseId);
   const canBook = withBooking !== plan.management;
+  const referralDue = referral === 'Emergency department today' ? 'today' : PRIORITY_TIMING[priority];
+  const withReferral = addBooking(plan.management, referral, referralDue, caseId);
+  const canRefer = withReferral !== plan.management;
   const updateField = (key: keyof Plan, value: string) => {
     if (key === 'management') {
       const now = Date.now();
@@ -75,7 +86,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
       <nav className="plan-shortcuts" aria-label="Patient chart sections">
         <a href="#plan-entries-title">Chart entries</a><a href="#plan-code">Diagnosis</a>
         <a href="#plan-medication">E-prescription</a><a href="#plan-referral">Referral</a>
-        <a href="#plan-appointment">Appointment</a>
+        <a href="#plan-appointment">Follow-up</a>
       </nav>
       <div className="plan-columns">
         <section className="plan-entries" aria-labelledby="plan-entries-title">
@@ -117,15 +128,29 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
           <PrescriptionReview caseId={caseId} management={plan.management}
             heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
             onAdd={management => updateField('management', management)} />
-          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); if (canBook) updateField('management', withBooking); }}>
-            <header id="plan-appointment" tabIndex={-1}><h2 id="plan-referral-title">Referral and follow-up</h2>
+          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); if (canRefer) updateField('management', withReferral); }}>
+            <header id="plan-referral-form" tabIndex={-1}><h2 id="plan-referral-title">Referral</h2>
+              <button type="submit" disabled={!canRefer}>Send referral</button>
+            </header>
+            <div className="plan-fields plan-inline-fields">
+              <label>Refer to<select id="plan-referral" value={referral} onChange={e => setReferral(e.target.value)}>
+                {referralOptions.map(o => <option key={o.id}>{o.label}</option>)}
+              </select></label>
+              <label>Priority<select value={referral === 'Emergency department today' ? 'Urgent' : priority}
+                disabled={referral === 'Emergency department today'} onChange={e => setPriority(e.target.value as keyof typeof PRIORITY_TIMING)}>
+                {Object.keys(PRIORITY_TIMING).map(p => <option key={p}>{p}</option>)}
+              </select></label>
+            </div>
+          </form>
+          <form className="plan-form" aria-labelledby="plan-follow-up-title" onSubmit={e => { e.preventDefault(); if (canBook) updateField('management', withBooking); }}>
+            <header id="plan-appointment" tabIndex={-1}><h2 id="plan-follow-up-title">Follow-up</h2>
               <button type="submit" disabled={!canBook}>{noFollowUp ? 'Record decision' : 'Book appointment'}</button>
             </header>
             <div className="plan-fields plan-inline-fields">
-              <label>Refer to<select id="plan-referral" value={specialty} onChange={e => setSpecialty(e.target.value)}>
+              <label>Follow-up clinic<select id="plan-follow-up" value={specialty} onChange={e => setSpecialty(e.target.value)}>
                 {options.referral.map(o => <option key={o.id}>{o.label}</option>)}
               </select></label>
-              {!noFollowUp && <label>When<select value={due} disabled={specialty === 'Emergency department today'} onChange={e => setTiming(e.target.value)}>
+              {!noFollowUp && <label>Interval<select value={due} disabled={specialty === 'Emergency department today'} onChange={e => setTiming(e.target.value)}>
                 {TIMINGS.map(s => <option key={s}>{s}</option>)}
               </select></label>}
             </div>

@@ -66,3 +66,22 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
   await management.fill(signed);
   await expect(medications).toHaveCount(1);
 });
+
+test('referral and follow-up are separate forms that write the existing booking lines', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
+  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
+  await page.getByRole('button', { name: 'Send referral' }).click();
+  await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
+  await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 1 week');
+  await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+  const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
+  await expect(management).toHaveValue(/Referral booked: Radiology \(wrist X-ray\), today\./);
+  await expect(management).toHaveValue(/Referral booked: Fracture clinic, within 1 week\./);
+  await expect(page.locator('.plan-appointment')).toContainText('Radiology (wrist X-ray) · today');
+  await expect(page.locator('.plan-appointment')).toContainText('Fracture clinic · within 1 week');
+  await expect(page.getByRole('combobox', { name: 'Refer to' }).locator('option', { hasText: 'No follow-up needed' })).toHaveCount(0);
+});

@@ -45,7 +45,7 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await page.getByRole('button', { name: 'Check prescription' }).click();
   await expect(page.getByText(/Prescription review is unavailable/)).toBeVisible();
   await page.getByRole('button', { name: 'Sign prescription' }).click();
-  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Fracture clinic');
+  await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Book appointment', exact: true })).toBeDisabled();
   await expect(page.locator('.plan-appointment')).toContainText('within 1 week');
