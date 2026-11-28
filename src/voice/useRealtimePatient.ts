@@ -14,6 +14,8 @@ import type {
 const REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 
 const GREETING_CUE = "[Interview cue: greet the student now.]";
+/** Keep the mic open briefly after release so the last syllable reaches the server before commit. */
+const PTT_TAIL_MS = 250;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type ServerEvent = { type: string; [k: string]: any };
@@ -51,6 +53,7 @@ export function useRealtimePatient(): PatientVoice {
   const [patientSpeaking, setPatientSpeaking] = useState(false);
   const [studentSpeaking, setStudentSpeaking] = useState(false);
   const [log, setLog] = useState<LogEvent[]>([]);
+  const [pushToTalk, setPushToTalkState] = useState(false);
 
   // ---- mutable engine state (refs so event handlers never go stale) ---------
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -77,6 +80,12 @@ export function useRealtimePatient(): PatientVoice {
   const pendingToolsRef = useRef<PendingTool[]>([]);
   const pendingFactsRef = useRef(new Map<number, Set<string>>());
   const hiddenItemsRef = useRef(new Set<string>()); // system-event items, not shown in transcript
+  // push-to-talk
+  const pttRef = useRef(false);
+  const heldRef = useRef(false);
+  const pttInterruptedRef = useRef(false);
+  const pttTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const serverTurnDetectionRef = useRef<Record<string, unknown> | null>(null);
 
   // ---- helpers ---------------------------------------------------------------
   const send = (event: Record<string, unknown>) => {
@@ -118,10 +127,27 @@ export function useRealtimePatient(): PatientVoice {
     }).catch((e) => console.warn("[voice] log POST failed", e));
   };
 
-  const startStudentTurn = (id: string) => {
+  const startStudentTurn = (id: string, interrupted = playingRef.current) => {
     const turn = turnRef.current.turn + 1;
     turnRef.current = { turn, trust: trustRef.current?.score ?? INITIAL_TRUST };
-    trustRef.current?.start(id, turn, playingRef.current);
+    trustRef.current?.start(id, turn, interrupted);
+  };
+
+  const micTrack = () => micRef.current?.getAudioTracks()[0];
+  /** The mic is live in voice mode, unless push-to-talk is on and the key is not held. */
+  const syncMic = () => {
+    const track = micTrack();
+    if (track) track.enabled = modeRef.current === "voice" && (!pttRef.current || heldRef.current || pttTimerRef.current !== null);
+  };
+  const applyTurnDetection = () => {
+    // null = manual turns: the client commits the audio buffer and requests the reply itself.
+    send({ type: "session.update", session: { type: "realtime", audio: { input: {
+      turn_detection: pttRef.current ? null : serverTurnDetectionRef.current,
+    } } } });
+  };
+  const clearPttTimer = () => {
+    if (pttTimerRef.current) clearTimeout(pttTimerRef.current);
+    pttTimerRef.current = null;
   };
 
   const sendTrustInstructions = (score: number) => {
@@ -214,6 +240,13 @@ export function useRealtimePatient(): PatientVoice {
         playingRef.current = false;
         setStudentSpeaking(true);
         setPatientSpeaking(false); // server cancels + truncates the patient's response
+        break;
+      case "input_audio_buffer.committed":
+        if (pttRef.current && ev.item_id) {
+          startStudentTurn(ev.item_id, pttInterruptedRef.current);
+          pttInterruptedRef.current = false;
+          requestResponse();
+        }
         break;
       case "input_audio_buffer.speech_stopped": {
         setStudentSpeaking(false);
@@ -309,6 +342,7 @@ export function useRealtimePatient(): PatientVoice {
         const code = ev.error?.code;
         console.error("[voice] server error", ev.error);
         if (code === "response_cancel_not_active") break; // harmless race
+        if (code === "input_audio_buffer_commit_empty") { speechStoppedAtRef.current = null; break; } // key tapped, no speech
         if (!activeResponseRef.current) speakNextExam();
         setError(ev.error?.message ?? "Realtime error");
         break;
@@ -322,6 +356,8 @@ export function useRealtimePatient(): PatientVoice {
   // ---- public API --------------------------------------------------------------
   const disconnect = useCallback(() => {
     closingRef.current = true;
+    clearPttTimer();
+    heldRef.current = false;
     trustRef.current?.close();
     trustRef.current = null;
     playingRef.current = false;
@@ -382,6 +418,7 @@ export function useRealtimePatient(): PatientVoice {
         if (!r.ok || !sess.value) throw new Error(sess.error ?? `session failed (${r.status})`);
 
         baseInstructionsRef.current = sess.instructions;
+        serverTurnDetectionRef.current = sess.turn_detection ?? { type: "semantic_vad", create_response: true, interrupt_response: true };
         patientSessionIdRef.current = sess.patient_session_id;
         setPatientSessionId(sess.patient_session_id);
 
@@ -412,8 +449,8 @@ export function useRealtimePatient(): PatientVoice {
           });
           micRef.current = mic;
           const track = mic.getAudioTracks()[0];
-          track.enabled = modeRef.current === "voice";
           pc.addTrack(track, mic);
+          syncMic();
         } catch (micErr) {
           console.warn("[voice] mic unavailable, falling back to text mode", micErr);
           pc.addTransceiver("audio", { direction: "recvonly" });
@@ -426,6 +463,7 @@ export function useRealtimePatient(): PatientVoice {
         dcRef.current = dc;
         dc.onopen = () => {
           setStatus("live");
+          if (pttRef.current) applyTurnDetection();
           const id = newItemId("sys_");
           hiddenItemsRef.current.add(id);
           send({
@@ -477,8 +515,8 @@ export function useRealtimePatient(): PatientVoice {
   const setMode = useCallback((m: InputMode) => {
     modeRef.current = m;
     setModeState(m);
-    micRef.current?.getAudioTracks().forEach((t) => (t.enabled = m === "voice"));
-    if (m === "text") setStudentSpeaking(false);
+    if (m === "text") { heldRef.current = false; clearPttTimer(); setStudentSpeaking(false); }
+    syncMic();
   }, []);
 
   const sendText = useCallback((raw: string) => {
@@ -527,6 +565,47 @@ export function useRealtimePatient(): PatientVoice {
     speakNextExam();
   }, []);
 
+  const setPushToTalk = useCallback((on: boolean) => {
+    if (pttRef.current === on) return;
+    pttRef.current = on;
+    heldRef.current = false;
+    clearPttTimer();
+    setPushToTalkState(on);
+    setStudentSpeaking(false);
+    syncMic();
+    if (dcRef.current?.readyState === "open") {
+      if (on) send({ type: "input_audio_buffer.clear" }); // drop half-heard speech from automatic mode
+      applyTurnDetection();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const holdToTalk = useCallback((held: boolean) => {
+    if (!pttRef.current || modeRef.current !== "voice" || dcRef.current?.readyState !== "open" || heldRef.current === held) return;
+    heldRef.current = held;
+    if (held) {
+      if (pttTimerRef.current) clearPttTimer(); // re-pressed during the tail: keep appending to the same turn
+      else send({ type: "input_audio_buffer.clear" });
+      // Manual mode has no server-side barge-in, so cut the patient off here.
+      pttInterruptedRef.current = playingRef.current || activeResponseRef.current;
+      if (activeResponseRef.current) send({ type: "response.cancel" });
+      if (playingRef.current) send({ type: "output_audio_buffer.clear" });
+      playingRef.current = false;
+      setPatientSpeaking(false);
+      setStudentSpeaking(true);
+      syncMic();
+      return;
+    }
+    setStudentSpeaking(false);
+    speechStoppedAtRef.current = performance.now(); // latency: key release -> first patient audio
+    pttTimerRef.current = setTimeout(() => {
+      pttTimerRef.current = null;
+      syncMic();
+      send({ type: "input_audio_buffer.commit" });
+    }, PTT_TAIL_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const updateInstructions = useCallback((instructions: string) => {
     baseInstructionsRef.current = `${instructions}\n\n${PATIENT_VOICE_INSTRUCTIONS}`;
     sendTrustInstructions(trustRef.current?.score ?? INITIAL_TRUST);
@@ -553,6 +632,9 @@ export function useRealtimePatient(): PatientVoice {
     sendSystemEvent,
     sendExamReaction,
     updateInstructions,
+    pushToTalk,
+    setPushToTalk,
+    holdToTalk,
   };
 }
 

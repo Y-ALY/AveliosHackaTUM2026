@@ -57,3 +57,17 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
 });
+
+test('patient walks in with a full-body view, then settles on the face', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  const stage = page.locator('.portrait-stage');
+  await expect(stage).toHaveClass(/walk-in/);
+  await expect(page.getByRole('img', { name: /full body view of Nora Weber/ }).or(page.getByRole('group', { name: /full body view of Nora Weber/ }))).toBeVisible();
+  await page.waitForTimeout(700);
+  await stage.screenshot({ path: 'test-results/walk-in-body.png' });
+  await expect(stage).not.toHaveClass(/walk-in/, { timeout: 6000 });
+  await expect(page.getByRole('img', { name: /face view of Nora Weber/ })).toBeVisible();
+  await page.waitForTimeout(800);
+  await stage.screenshot({ path: 'test-results/walk-in-face.png' });
+});

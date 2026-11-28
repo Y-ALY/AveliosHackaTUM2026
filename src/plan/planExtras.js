@@ -1,0 +1,230 @@
+// Plan extras (Ou): booking an appointment and the patient's reaction to the plan.
+//
+// Everything here works on the existing free-text Plan, so the debrief's planRubric
+// scoring (src/debrief/caseKeys.js) keeps working unchanged. Reaction lines are
+// AUTHORED SIMULATION DATA for the scripted fallback (case-text and mock modes).
+// In live voice the patient reacts on their own.
+
+export const SPECIALTIES = [
+  "Fracture clinic",
+  "Hand clinic",
+  "Orthopaedics",
+  "Physiotherapy",
+  "Sports medicine",
+  "Radiology (imaging)",
+  "GP review",
+];
+
+export const TIMINGS = ["today", "within 1 week", "within 2 weeks", "within 6 weeks", "routine"];
+
+/** The line a booking adds to the Management section. */
+export function bookingLine(specialty, timing) {
+  return `Referral booked: ${specialty}, ${timing}.`;
+}
+
+/** Returns the management text with the booking appended on its own line. */
+export function addBooking(management, specialty, timing) {
+  const line = bookingLine(specialty, timing);
+  const text = String(management ?? "").trimEnd();
+  return text ? `${text}\n${line}` : line;
+}
+
+/** All booking lines currently in the management text. */
+export function bookingsIn(management) {
+  return String(management ?? "")
+    .split("\n")
+    .map(line => line.trim())
+    .filter(line => line.startsWith("Referral booked: "));
+}
+
+/** Flattens the plan the same way App does for the debrief. */
+export function planToText(plan) {
+  return Object.entries(plan ?? {})
+    .filter(([, value]) => typeof value === "string" && value.trim())
+    .map(([key, value]) => `${key}: ${value}`)
+    .join("\n\n");
+}
+
+// ---------------------------------------------------------------------------
+// Pick-lists. PROVISIONAL teaching content (not instructor-reviewed), like the
+// debrief planRubric. verdict: "good" | "okay" | "wrong"; reason is shown in the
+// debrief so a wrong pick is explained. Picks are written into the plan text as
+// "Medication: <label>." or "Referral booked: <label>, <timing>." lines.
+
+const STRONG_OPIOID = { id: "strong-opioid", label: "Strong opioid (e.g. oxycodone)", verdict: "wrong", reason: "Not needed for this level of pain, and it brings sedation and dependence risk. Start with paracetamol or an NSAID." };
+const ANTIBIOTICS = { id: "antibiotics", label: "Antibiotics", verdict: "wrong", reason: "There is no wound or sign of infection, so antibiotics would not help." };
+const PARACETAMOL = { id: "paracetamol", label: "Paracetamol", verdict: "good", reason: "Safe first-line pain relief." };
+const NEUROLOGY = { id: "neurology", label: "Neurology", verdict: "wrong", reason: "There is no numbness, weakness or other nerve sign. The problem is musculoskeletal." };
+
+export const PICK_LISTS = {
+  "wrist-fall": {
+    medication: [
+      PARACETAMOL,
+      { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: "okay", reason: "Helps pain, but check stomach, kidney and asthma history first. Some clinicians avoid NSAIDs while a fracture heals." },
+      { id: "topical-nsaid", label: "Topical NSAID gel", verdict: "okay", reason: "Fine for mild pain, but it does not replace immobilising a suspected fracture." },
+      STRONG_OPIOID,
+      ANTIBIOTICS,
+    ],
+    referral: [
+      { id: "fracture-clinic", label: "Fracture clinic", verdict: "good", reason: "A suspected scaphoid fracture needs immobilising and follow-up, even if the first X-ray looks normal." },
+      { id: "hand-clinic", label: "Hand clinic", verdict: "good", reason: "Appropriate specialist follow-up for a suspected scaphoid fracture." },
+      { id: "radiology", label: "Radiology (wrist X-ray)", verdict: "good", reason: "Scaphoid views are the first imaging step." },
+      { id: "physio", label: "Physiotherapy", verdict: "okay", reason: "Useful later for stiffness, but not the first step while a fracture is suspected." },
+      NEUROLOGY,
+      { id: "no-follow-up", label: "No follow-up needed", verdict: "wrong", reason: "Scaphoid fractures are often missed on the first X-ray and can fail to heal. Always arrange follow-up." },
+    ],
+  },
+  "ankle-twist": {
+    medication: [
+      PARACETAMOL,
+      { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: "good", reason: "A short course helps pain and swelling if there are no contraindications." },
+      { id: "topical-nsaid", label: "Topical NSAID gel", verdict: "good", reason: "Reasonable for a sprain with fewer side effects than tablets." },
+      { id: "steroid-injection", label: "Steroid injection into the ankle", verdict: "wrong", reason: "Not used for an acute sprain. It can weaken healing ligaments." },
+      STRONG_OPIOID,
+      ANTIBIOTICS,
+    ],
+    referral: [
+      { id: "physio", label: "Physiotherapy", verdict: "good", reason: "Balance and strengthening exercises speed recovery and reduce re-injury." },
+      { id: "gp-review", label: "GP review", verdict: "good", reason: "A check if pain or swelling are not settling." },
+      { id: "radiology", label: "Radiology (ankle X-ray)", verdict: "okay", reason: "Only needed if the Ottawa ankle rules are positive (bone tenderness or unable to bear weight)." },
+      { id: "orthopaedics", label: "Orthopaedics", verdict: "okay", reason: "Not needed for a simple sprain, only if it stays unstable or does not improve." },
+      { id: "emergency", label: "Emergency department today", verdict: "wrong", reason: "She can walk and there is no deformity, so this is not an emergency." },
+      NEUROLOGY,
+    ],
+  },
+  "shoulder-overhead": {
+    medication: [
+      PARACETAMOL,
+      { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: "okay", reason: "A short course can help, after checking for contraindications." },
+      { id: "steroid-injection", label: "Steroid injection (subacromial)", verdict: "okay", reason: "An option if exercise has not helped after some weeks, not the first step." },
+      STRONG_OPIOID,
+      ANTIBIOTICS,
+    ],
+    referral: [
+      { id: "physio", label: "Physiotherapy", verdict: "good", reason: "Exercise-based rehab is the first-line treatment for rotator cuff-related pain." },
+      { id: "gp-review", label: "GP review", verdict: "good", reason: "Review in a few weeks to check progress and escalate if needed." },
+      { id: "ultrasound", label: "Radiology (ultrasound)", verdict: "okay", reason: "Only if it is not improving with rehab or a tear is suspected." },
+      { id: "orthopaedic-surgeon", label: "Orthopaedic surgeon", verdict: "wrong", reason: "Too early. Surgery is considered after rehab has failed or for a traumatic full tear." },
+      NEUROLOGY,
+    ],
+  },
+};
+
+const GENERIC = {
+  medication: [PARACETAMOL, { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: null, reason: "" }, STRONG_OPIOID, ANTIBIOTICS].map(o => ({ ...o, verdict: null, reason: "" })),
+  referral: SPECIALTIES.map(label => ({ id: label, label, verdict: null, reason: "" })),
+};
+
+/** Pick-list options for a case (generic, unjudged options for unknown cases). */
+export function pickList(caseId) {
+  return PICK_LISTS[caseId] ?? GENERIC;
+}
+
+export function medicationLine(label) {
+  return `Medication: ${label}.`;
+}
+
+/** Appends a line to a plan field unless it is already there. */
+export function appendLine(text, line) {
+  const current = String(text ?? "").trimEnd();
+  if (current.split("\n").some(l => l.trim() === line)) return current;
+  return current ? `${current}\n${line}` : line;
+}
+
+/** The medications currently picked in the management text. */
+export function medicationsIn(management) {
+  return String(management ?? "")
+    .split("\n")
+    .map(line => line.trim())
+    .filter(line => line.startsWith("Medication: "));
+}
+
+/**
+ * Every pick-list choice found in the plan text, with its verdict and reason.
+ * Only lines written by the pick-lists are judged, so free text is never misread.
+ */
+export function planChoices(caseId, planText) {
+  const list = PICK_LISTS[caseId];
+  if (!list) return [];
+  const lines = String(planText ?? "").split("\n").map(line => line.trim());
+  const choices = [];
+  for (const option of list.medication) {
+    if (lines.some(line => line.endsWith(medicationLine(option.label)))) choices.push({ kind: "medication", ...option });
+  }
+  for (const option of list.referral) {
+    const timing = lines.map(line => line.match(new RegExp(`Referral booked: ${option.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, (.+)\\.$`))).find(Boolean);
+    if (timing) choices.push({ kind: "referral", timing: timing[1], ...option });
+  }
+  const order = { wrong: 0, okay: 1, good: 2 };
+  return choices.sort((a, b) => order[a.verdict] - order[b.verdict]);
+}
+
+const re = source => new RegExp(source, "i");
+
+/**
+ * Scripted reactions per backend case. Each rule fires when the plan text matches.
+ * `concern` is what the patient worries about; if the plan never addresses it,
+ * the patient asks about it at the end.
+ */
+export const PLAN_REACTIONS = {
+  "wrist-fall": {
+    rules: [
+      { patterns: ["x-?ray", "radiograph", "imaging"], line: "An X-ray. Fine, as long as I'm not stuck there all afternoon." },
+      { patterns: ["\\bmri\\b", "\\bct\\b", "occult", "repeat (x-?ray|imaging|film)"], line: "So it could still be broken even if the first picture looks fine?" },
+      { patterns: ["splint", "spica", "immobili[sz]", "\\bcast\\b", "brace"], line: "How long would I wear that? I need both hands for the trays." },
+      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Good. Something for the ache would help me sleep." },
+    ],
+    concern: { patterns: ["\\bwork\\b", "shift", "tray", "lifting", "sick note", "off work", "bakery"], addressed: "Okay. I'll call the bakery tonight then.", missing: "And my shift tomorrow? You haven't said if I can work." },
+  },
+  "ankle-twist": {
+    rules: [
+      { patterns: ["x-?ray", "radiograph", "imaging"], line: "An X-ray? You think something's broken?" },
+      { patterns: ["\\brice\\b", "\\bice\\b", "elevat", "compress"], line: "Ice and feet up. My bandmates will love that." },
+      { patterns: ["crutch", "weight.?bear", "walk"], line: "So I can still walk on it? Slowly, I mean." },
+      { patterns: ["physio", "rehab", "exercise", "balance"], line: "Exercises I can do. I'm good at practising." },
+      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Painkillers. Got it." },
+    ],
+    concern: { patterns: ["show", "gig", "saturday", "pedal", "perform", "band", "play"], addressed: "Okay. I'll tell the band I'm taking it easy until Saturday.", missing: "But what about Saturday? Can I play the show or not?" },
+  },
+  "shoulder-overhead": {
+    rules: [
+      { patterns: ["physio", "rehab", "exercise", "strengthen"], line: "Exercises. I can do those. How often?" },
+      { patterns: ["avoid(ing)? overhead", "activity modif", "relative rest", "modify", "reduce overhead"], line: "So someone else does the top rows for a while. I'll have to ask, I suppose." },
+      { patterns: ["injection"], line: "An injection. I'd rather try the exercises first, if that's all right." },
+      { patterns: ["ultrasound", "imaging", "\\bmri\\b", "x-?ray"], line: "A scan. Is that because you think something is torn?" },
+      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "I've been trying not to take much. But all right." },
+    ],
+    concern: { patterns: ["\\bwork\\b", "shift", "shelv", "duties", "\\bjob\\b"], addressed: "Good. I can keep my shifts then, just not the top shelves.", missing: "Can I keep working in the meantime? I don't want to leave the team short." },
+  },
+};
+
+const FALLBACK = "Okay. Could you go through that once more, in simpler words?";
+const UNKNOWN_CASE = "Okay, thank you. What should I do first?";
+
+/** Scripted patient lines for a plan: up to `max` matching rules, then the concern line. */
+export function planReactions(caseId, plan, max = 3) {
+  const reactions = PLAN_REACTIONS[caseId];
+  const text = planToText(plan);
+  if (!text.trim()) return [];
+  if (!reactions) return [UNKNOWN_CASE];
+  const lines = reactions.rules
+    .filter(rule => rule.patterns.some(p => re(p).test(text)))
+    .slice(0, max)
+    .map(rule => rule.line);
+  const { concern } = reactions;
+  lines.push(concern.patterns.some(p => re(p).test(text)) ? concern.addressed : concern.missing);
+  return lines.length ? lines : [FALLBACK];
+}
+
+/** The "[Doctor action: …]" event sent to the live voice patient. */
+export function planEvent(plan) {
+  const parts = [
+    ["Summary", plan?.summary],
+    ["Working diagnosis", plan?.differential],
+    ["Investigations", plan?.investigations],
+    ["Management", plan?.management],
+  ]
+    .filter(([, value]) => typeof value === "string" && value.trim())
+    .map(([label, value]) => `${label}: ${value.trim().replace(/\s+/g, " ")}`);
+  return `[Doctor action: The doctor explains the plan to you. ${parts.join(" | ")}. React in character in 1 to 3 short sentences: ask about or push back on whatever worries you most, especially how it affects your work or plans.]`;
+}

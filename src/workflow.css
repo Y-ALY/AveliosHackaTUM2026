@@ -22,3 +22,16 @@
 .debrief-stats .panel { padding:24px;gap:8px; }
 .debrief-stats strong { font-size:32px; }
 @media(max-width:1000px) { .exam-grid { grid-template-columns:1fr;height:auto; }.exam-grid>.panel { min-height:300px; }.exam-grid>.exam-model-panel { height:600px; }.plan-grid { grid-template-columns:1fr; } }
+
+/* Walk-in: the patient enters the room as the interview starts (disabled by prefers-reduced-motion). */
+.portrait-stage.walk-in .patient-model { animation: patient-walk-in 1.4s cubic-bezier(.2,.7,.2,1) both; }
+.portrait-stage .patient-model { animation: patient-settle .45s ease-out; }
+@keyframes patient-walk-in { from { transform: translateX(70%); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes patient-settle { from { opacity: .35; } to { opacity: 1; } }
+
+/* Push-to-talk */
+.ptt-row { display:flex;align-items:center;gap:16px;flex:1;min-width:0; }
+.ptt-button { padding:14px 26px;border-radius:999px;background:var(--selected, #e8f0e8);color:var(--text, #224c3e);font-weight:700;user-select:none;touch-action:none;min-width:190px; }
+.ptt-button.held { background:#285b48;color:#fff;box-shadow:0 0 0 6px #518d6a33; }
+.ptt-toggle { display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;cursor:pointer; }
+.ptt-row kbd { font:inherit;font-size:12px;padding:2px 7px;border:1px solid var(--border, #cbd6c8);border-radius:5px;background:var(--surface, #fff); }
