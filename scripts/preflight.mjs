@@ -18,7 +18,7 @@ console.log(`Frontend — ${status(frontend)}`);
 console.log(`Case service — ${status(caseService)}${Array.isArray(caseService.value) ? ` (${caseService.value.length} cases)` : ''}`);
 console.log(`Voice bridge — ${status(bridge)}`);
 const configured = bridge.value?.liveVoiceConfigured === true;
-console.log(`OPENAI_API_KEY — ${bridge.status !== 'fulfilled' ? 'bridge unreachable' : configured ? 'configured (value hidden)' : 'missing'}`);
+console.log(`Voice provider — ${bridge.status !== 'fulfilled' ? 'bridge unreachable' : bridge.value?.voiceProvider || 'unconfigured'}`);
 const expected = { live: 'Live voice', local: 'Case text', mock: 'Scripted preview' }[process.env.VITE_PATIENT_VOICE];
 console.log(`Default mode — ${expected || (configured ? 'Live voice' : 'Case text')}`);
 if (configured) console.log('Verify provider access, microphone capture and audio playback in the browser.');

@@ -6,15 +6,16 @@ import type { Plan } from '../screens/PlanScreen';
 import type { ConnectionStatus, InputMode, LogEvent, PatientVoice, TranscriptLine, TurnLatency } from './types';
 import { heardFacts, type AudioDelivery } from './patientPlayback.js';
 import { TranscriptionTurns } from './transcription';
+import { createQuestionRecorder } from './questionRecorder';
 
 const calls = 'https://api.openai.com/v1/realtime/calls';
 const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
 const speechPath = (session: Session, sequence: number) => `${voicePath(session.session_id)}/speech/${session.revision}/${sequence}`;
 const detached = 'Microphone transcription disconnected. Retry the microphone or keep using the keyboard.';
 
-async function post<T>(path: string, body: unknown, signal: AbortSignal, timeout = 15000): Promise<T> {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) });
+async function post<T>(path: string, body: unknown, signal: AbortSignal, timeout = 15000, contentType = 'application/json'): Promise<T> {
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': contentType },
+    body: body instanceof ArrayBuffer ? body : JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
     throw new Error(data?.error ?? `Voice service returned HTTP ${response.status}.`);
@@ -29,6 +30,9 @@ type Mic = {
   peer?: RTCPeerConnection;
   channel?: RTCDataChannel;
   turns?: TranscriptionTurns;
+  recorder?: Awaited<ReturnType<typeof createQuestionRecorder>>;
+  recordingLimit?: ReturnType<typeof setTimeout>;
+  recordingRequest?: AbortController;
   vad?: object;
   held?: Snapshot;
   commitTimer?: ReturnType<typeof setTimeout>;
@@ -36,7 +40,7 @@ type Mic = {
 };
 type Runtime = {
   abort: AbortController;
-  session?: Session;
+  session?: Session & { voice_provider?: 'openai' | 'gemini' };
   context: EncounterContext;
   settling?: Promise<EncounterContext | undefined>;
   channelGeneration: number;
@@ -61,6 +65,9 @@ function releasePlayback(playback: Playback) {
 function closeMic(mic?: Mic) {
   if (!mic) return;
   clearTimeout(mic.commitTimer);
+  clearTimeout(mic.recordingLimit);
+  mic.recordingRequest?.abort();
+  mic.recorder?.dispose();
   mic.turns?.clear();
   mic.channel?.close();
   mic.peer?.close();
@@ -86,6 +93,7 @@ export function useRealtimePatient(): PatientVoice {
   const [latencies, setLatencies] = useState<TurnLatency[]>([]);
   const [log, setLog] = useState<LogEvent[]>([]);
   const [pushToTalk, setPushToTalkState] = useState(false);
+  const [requiresPushToTalk, setRequiresPushToTalk] = useState(false);
   const preferences = useRef({ mode: 'voice' as InputMode, pushToTalk: false });
   const runtime = useRef<Runtime>(freshRuntime());
 
@@ -229,6 +237,7 @@ export function useRealtimePatient(): PatientVoice {
     if (next === 'text' && mic && mic.channel?.readyState !== 'open') {
       state.mic = undefined;
       closeMic(mic);
+      setWaiting(state.pending > 0);
     }
     if (next === 'text' && mic) {
       mic.held = undefined;
@@ -237,7 +246,7 @@ export function useRealtimePatient(): PatientVoice {
     }
     mic?.stream?.getAudioTracks().forEach(track => { track.enabled = next === 'voice' && !preferences.current.pushToTalk; });
     setModeState(next);
-    setMicrophoneReady(next === 'voice' && mic?.channel?.readyState === 'open');
+    setMicrophoneReady(next === 'voice' && Boolean(mic?.recorder || mic?.channel?.readyState === 'open'));
   };
 
   const micFailed = (state: Runtime, mic: Mic, message: string) => {
@@ -245,6 +254,7 @@ export function useRealtimePatient(): PatientVoice {
     state.mic = undefined;
     closeMic(mic);
     setMode('text');
+    setWaiting(state.pending > 0);
     setStudentSpeaking(false);
     setTranscript(items => items.filter(line => line.final));
     setMicrophoneError(message);
@@ -265,6 +275,36 @@ export function useRealtimePatient(): PatientVoice {
       if (!track) throw new Error('No microphone track is available.');
       track.enabled = false;
       track.onended = () => micFailed(state, mic, detached);
+      const session = state.session;
+      if (session.voice_provider === 'gemini') {
+        const recorder = await createQuestionRecorder(stream, async audio => {
+          const snapshot = mic.manual;
+          if (!alive() || !snapshot) return;
+          clearTimeout(mic.commitTimer);
+          const recordingRequest = new AbortController();
+          mic.recordingRequest = recordingRequest;
+          try {
+            const { text } = await post<{ text: string }>(
+              `${voicePath(session.session_id)}/recording`, audio, recordingRequest.signal, 23000, 'audio/wav');
+            if (!alive()) return;
+            if (!text) setError('No complete question was transcribed. Please repeat it.');
+            else {
+              const id = crypto.randomUUID();
+              submit(state, id, id, text, snapshot);
+            }
+          } catch (failure) {
+            if (alive()) setError(failure instanceof Error ? failure.message : 'Could not transcribe the question.');
+          } finally {
+            mic.recordingRequest = undefined;
+            mic.manual = undefined;
+            if (alive()) setWaiting(state.pending > 0);
+          }
+        });
+        if (!alive()) { recorder.dispose(); return; }
+        mic.recorder = recorder;
+        setMode('voice');
+        return;
+      }
       const secret = await post<{ value: string; turn_detection: object }>(
         `${voicePath(state.session.session_id)}/transcription`, { push_to_talk: preferences.current.pushToTalk }, state.abort.signal);
       if (!alive()) return;
@@ -366,9 +406,15 @@ export function useRealtimePatient(): PatientVoice {
     setSessionId(undefined);
     setTranscript([]); setLog([]); setLatencies([]);
     try {
-      const session = await post<Session>('/api/voice/encounters', { case_id: id }, state.abort.signal);
+      const session = await post<NonNullable<Runtime['session']>>('/api/voice/encounters', { case_id: id }, state.abort.signal);
       if (!isCurrent(state)) return;
       state.session = session;
+      const forcePushToTalk = session.voice_provider === 'gemini';
+      setRequiresPushToTalk(forcePushToTalk);
+      if (forcePushToTalk) {
+        preferences.current.pushToTalk = true;
+        setPushToTalkState(true);
+      }
       setSessionId(session.session_id);
       setStatus('live');
       patientLine(state, session.opening.text, speechPath(session, 0), { caseSequence: 0, factsApproved: ['chief_complaint'] });
@@ -380,11 +426,46 @@ export function useRealtimePatient(): PatientVoice {
     }
   };
 
-  const holdToTalk = useCallback((held: boolean) => {
+  const holdToTalk = useCallback(function hold(held: boolean) {
     const state = runtime.current;
     const mic = state.mic;
     const track = mic?.stream?.getAudioTracks()[0];
-    if (!mic || !track || mic.channel?.readyState !== 'open' || !preferences.current.pushToTalk || preferences.current.mode !== 'voice') return;
+    if (!mic || !track || !preferences.current.pushToTalk || preferences.current.mode !== 'voice') return;
+    const recorder = mic.recorder;
+    if (recorder) {
+      if (held) {
+        if (mic.held || mic.manual) return;
+        mic.held = capture(state);
+        track.enabled = true;
+        setError(undefined);
+        setStudentSpeaking(true);
+        mic.recordingLimit = setTimeout(() => hold(false), 30000);
+        void recorder.start().catch(() => {
+          if (runtime.current !== state || state.mic !== mic) return;
+          clearTimeout(mic.recordingLimit);
+          mic.held = undefined;
+          track.enabled = false;
+          recorder.stop();
+          setStudentSpeaking(false);
+          setError('The browser could not start audio capture. Try again or use the keyboard.');
+        });
+      } else if (mic.held) {
+        clearTimeout(mic.recordingLimit);
+        mic.manual = { ...mic.held, ended: performance.now() };
+        mic.held = undefined;
+        track.enabled = false;
+        setStudentSpeaking(false);
+        setWaiting(true);
+        recorder.stop();
+        mic.commitTimer = setTimeout(() => {
+          mic.manual = undefined;
+          setWaiting(state.pending > 0);
+          setError('The browser did not finish recording. Please try again.');
+        }, 2000);
+      }
+      return;
+    }
+    if (mic.channel?.readyState !== 'open') return;
     if (held) {
       if (mic.held || mic.manual) return;
       send(mic, { type: 'input_audio_buffer.clear' });
@@ -408,6 +489,7 @@ export function useRealtimePatient(): PatientVoice {
   }, [capture]);
 
   const setPushToTalk = (next: boolean) => {
+    if (runtime.current.session?.voice_provider === 'gemini') return;
     const mic = runtime.current.mic;
     if (mic?.held) holdToTalk(false);
     preferences.current.pushToTalk = next;
@@ -422,7 +504,7 @@ export function useRealtimePatient(): PatientVoice {
   return {
     status, error, microphoneError, microphoneReady, audioError, patientSessionId, mode, transcript, latencies, log,
     patientSpeaking, studentSpeaking, waitingForReply, connect, disconnect: () => close(true), setMode,
-    pushToTalk, setPushToTalk, holdToTalk,
+    pushToTalk, setPushToTalk: requiresPushToTalk ? undefined : setPushToTalk, holdToTalk,
     setTurnContext: context => { runtime.current.context = context; },
     waitForContact: job => {
       const state = runtime.current;
@@ -437,7 +519,7 @@ export function useRealtimePatient(): PatientVoice {
     sendText: raw => {
       const state = runtime.current;
       const text = raw.trim();
-      if (!state.session || !text || text.length > 4000 || state.pending || state.mic?.turns?.active || state.mic?.held) {
+      if (!state.session || !text || text.length > 4000 || state.pending || state.mic?.turns?.active || state.mic?.held || (state.mic?.recorder && state.mic.manual)) {
         throw new Error('Finish the current question before sending another.');
       }
       const id = crypto.randomUUID();
@@ -447,7 +529,7 @@ export function useRealtimePatient(): PatientVoice {
       const state = runtime.current;
       const session = state.session;
       if (session?.session_id !== id || sequence === undefined) return;
-      const interrupted = state.mic?.turns?.active || state.mic?.held;
+      const interrupted = state.mic?.turns?.active || state.mic?.held || (state.mic?.recorder && state.mic.manual);
       const snapshot = interrupted ? { context: {}, interrupted: true, origin: 'voice' as const,
         generation: state.channelGeneration - 1 } : undefined;
       patientLine(state, reply.text, speechPath(session, sequence), { caseSequence: sequence }, snapshot);

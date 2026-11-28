@@ -21,7 +21,7 @@ npm run dev
 
 On Windows, use `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`. The dev command starts Vite, the Express voice bridge, and the FastAPI case service. Open the URL Vite prints. In a second terminal, run `npm run preflight` to check the services and whether a key is configured.
 
-- **Live voice** uses microphone transcription and synthesized patient speech. Copy `.env.example` to `.env`, set a project `OPENAI_API_KEY`, and restart the dev services. The keyboard can also ask questions in the same live encounter.
+- **Live voice** uses microphone transcription and synthesized patient speech. Copy `.env.example` to `.env`, set `GEMINI_API_KEY` for hold-to-talk, and restart the dev services. Set `VOICE_PROVIDER=openai` and `OPENAI_API_KEY` for OpenAI with automatic turn detection. The keyboard works with both providers.
 - **Case text** uses the authored case and exam service via keyboard. It is the default when the voice bridge lacks an API key.
 - **Scripted preview** shows the 3D views and a fixed text exchange. It can run with `npm run dev:web` alone.
 
@@ -38,7 +38,7 @@ npm run test:ui
 npm run validate:assets
 ```
 
-To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its path. Playwright uses actual Chromium/WebGL and FastAPI. Its live voice test substitutes the provider and browser audio transport.
+To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its path. Playwright uses actual Chromium/WebGL and FastAPI. Its OpenAI test substitutes the provider and browser audio transport. To test Gemini, run `TEST_VOICE_PROVIDER=gemini npm run test:ui -- voice.spec.ts`. This uses Chromium microphone capture with a synthetic input and substitutes the Google API.
 
 - [Verification matrix and screenshots](docs/verification/README.md)
 - [Live voice runbook](docs/VOICE_RUNBOOK.md)

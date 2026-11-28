@@ -35,7 +35,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
   }, [pttActive, hold]);
-  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Interview inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady ? 'Listening' : 'Connecting microphone…') : 'Keyboard ready';
+  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Interview inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady ? (voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Connecting microphone…') : 'Keyboard ready';
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
     {voice.retryMicrophone && <div className="mode-toggle" aria-label="Input mode">{(['voice', 'text'] as const).map(mode => <button key={mode} aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>{mode === 'voice' ? 'Voice' : 'Text'}</button>)}</div>}
@@ -58,7 +58,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
       </form>
       <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || 'Press Enter or click Send.'}</p>
     </div> : pttActive ? <div className="ptt-row">
-      <button ref={talkButton} type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking}
+      <button ref={talkButton} type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking} disabled={!voice.microphoneReady}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hold?.(true); }}
         onPointerUp={() => hold?.(false)} onPointerCancel={() => hold?.(false)}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) hold?.(true); } }}

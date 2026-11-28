@@ -3,7 +3,7 @@ import express from "express";
 import { mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { installLiveRoutes, liveConfigured } from "./patient/live.js";
+import { installLiveRoutes, activeVoiceProvider, openAIConfigured } from "./patient/live.js";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
 import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
@@ -18,8 +18,8 @@ const TURN_DETECTION = process.env.TURN_DETECTION ?? "semantic"; // "semantic" |
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOG_DIR = path.resolve(__dirname, "..", "logs");
 
-if (!liveConfigured()) {
-  console.error("[server] OPENAI_API_KEY missing. Put it in .env");
+if (!activeVoiceProvider()) {
+  console.log("[server] Live voice is unconfigured. Set GEMINI_API_KEY or OPENAI_API_KEY in .env.");
 }
 
 const app = express();
@@ -52,7 +52,7 @@ function safeId(id) {
 // --- 1. Mint ephemeral key ---------------------------------------------------
 app.get("/api/session", async (req, res) => {
   try {
-    if (!liveConfigured()) return res.status(503).json({ error: "Set OPENAI_API_KEY in .env to start a spoken interview." });
+    if (!openAIConfigured()) return res.status(503).json({ error: "Set OPENAI_API_KEY in .env to start a spoken interview." });
     const config = await getSessionConfig(req.query.persona);
     if (!config) return res.status(404).json({ error: "Unknown patient case." });
     const { instructions, voice, tools, patientSessionId } = config;
@@ -134,7 +134,10 @@ app.post("/api/log", async (req, res) => {
   }
 });
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: liveConfigured() }));
+app.get("/api/health", (_req, res) => {
+  const voiceProvider = activeVoiceProvider();
+  res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: Boolean(voiceProvider), voiceProvider });
+});
 
 app.use((error, _req, res, next) => {
   if (res.headersSent) return next(error);

@@ -34,7 +34,7 @@ export default function App() {
         const health = await response.json();
         if (controller.signal.aborted) return;
         setEngine(health.liveVoiceConfigured ? 'live' : 'local');
-        if (!health.liveVoiceConfigured) setNotice('Live voice needs an OpenAI API key on the server.');
+        if (!health.liveVoiceConfigured) setNotice('Live voice needs a Gemini or OpenAI API key on the server.');
       })
       .catch(() => {
         if (controller.signal.aborted) return;
