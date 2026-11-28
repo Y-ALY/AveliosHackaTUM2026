@@ -14,9 +14,13 @@ test('portrait follows confirmed trust, reluctance and case-authored exam reacti
   expect(patientExpression([guarded, { ...base, trustAfter: 53 }])).toBe('open');
   expect(patientExpression([{ ...guarded, feedbackFlag: 'reluctance_after_blame' }])).toBe('distressed');
   expect(patientExpression([{ ...base, trustAfter: 50, feedbackFlag: 'possible_blame' }])).toBe('neutral');
-  expect(patientExpression([guarded], 'concerned')).toBe('distressed');
-  expect(patientExpression([guarded], 'wince')).toBe('wince');
-  expect(patientExpression([guarded], 'neutral')).toBe('guarded');
+  expect(patientExpression([guarded], { expression: 'concerned' })).toBe('distressed');
+  expect(patientExpression([guarded], { expression: 'wince', pain_score: 6 })).toBe('wince');
+  expect(patientExpression([guarded], { expression: 'wince', pain_score: 7 })).toBe('distressed');
+  expect(patientExpression([guarded], { expression: 'neutral' })).toBe('guarded');
+  expect(patientExpression([{ ...base, trustAfter: 50, text: 'Stop complaining. Where does it hurt?' }])).toBe('annoyed');
+  expect(patientExpression([{ ...base, trustAfter: 50, text: 'I am sorry I was rude.' }])).toBe('open');
+  expect(patientExpression([{ ...base, trustAfter: 50, text: 'Did somebody tell you “stop complaining”?' }])).toBe('neutral');
 });
 
 test('palpating the injured ankle shows a wince, then returns to rest', async ({ page }) => {
@@ -55,10 +59,47 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   const face = page.getByRole('img', { name: /face view of Nora/ });
   await expect(face).toHaveAccessibleDescription(/neutral/);
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
-  await question.fill('Could you tell me what happened?');
+  await question.fill('What have you had trouble with?');
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText('lifting trays');
   await question.fill("You're worried about lifting trays at work. Did I get that right?");
   await question.press('Enter');
   await expect(face).toHaveAccessibleDescription(/open/);
+});
+
+test('a dismissive question changes the rendered portrait and an apology softens it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const face = page.getByRole('img', { name: /face view of Nora/ });
+  await expect(face).toHaveAttribute('aria-busy', 'false');
+  const canvas = face.locator('canvas');
+  const before = await canvas.screenshot();
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await question.fill('Stop complaining. Where does it hurt?');
+  await question.press('Enter');
+  await expect(face).toHaveAccessibleDescription(/annoyed/);
+  await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
+  await expect(page.getByRole('status').filter({ hasText: 'Ready for your question' })).toBeVisible();
+  await question.fill("I'm sorry I was rude. When did it start?");
+  await question.press('Enter');
+  await expect(face).toHaveAccessibleDescription(/open/);
+});
+
+test('severe pain is visible in the exam close-up without leaving the body view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  const body = page.getByRole('group', { name: /full body view of Nora/ });
+  const closeup = page.locator('.exam-expression .patient-model-viewport');
+  await expect(closeup).toHaveAttribute('aria-busy', 'false', { timeout: 20000 });
+  await page.getByRole('button', { name: /palpate.*right wrist/i }).click();
+  await expect(body).toHaveAccessibleDescription(/distressed/);
+  await expect(closeup).toBeVisible();
+  await expect(closeup).toHaveAccessibleDescription(/distressed/);
+  await expect(body).toHaveAccessibleDescription(/neutral/);
+  await expect(closeup).toBeHidden();
 });

@@ -8,12 +8,23 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { PatientAsset, PatientCamera } from '../patientAssets';
+import type { PatientAffect } from '../../shared/patient-affect.js';
+import { addPatientFaceMorphs } from '../encounter/patientFaceMorphs.js';
 import './PatientModel.css';
 
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
-export type PatientExpression = 'neutral' | 'guarded' | 'open' | 'distressed' | 'wince';
-const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'jawOpen', 'blink', 'blink_left', 'blink_right'] as const;
+export type PatientExpression = PatientAffect;
+const speechMorphs = ['jawOpen', 'lipRound', 'lipSpread', 'lipClose'] as const;
+const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'annoyed', ...speechMorphs, 'blink', 'blink_left', 'blink_right'] as const;
+const speechChannels = new Map<string, number>(speechMorphs.map((name, index) => [name, index]));
+const mouthAtRest = [0, 0, 0, 0];
+const speakingWithoutTrack = [.12, 0, .07, 0];
+const expressions: Record<PatientExpression, Partial<Record<typeof morphTargets[number], number>>> = {
+  neutral: {}, guarded: { guarded: 1 }, open: { open: 1 }, wince: { wince: 1 },
+  distressed: { distressed: .75, wince: .26 },
+  annoyed: { guarded: .92, wince: .38 },
+};
 const blinkTargets = new Set<string>(['blink', 'blink_left', 'blink_right']);
 const BREATH_MS = 3800;
 
@@ -28,6 +39,7 @@ interface PatientModelProps {
   name: string;
   expression?: PatientExpression;
   speaking?: boolean;
+  mouthPose?: () => readonly number[];
   /** A persistent marker in model space, e.g. the spot selected for the next question. */
   marker?: [number, number, number];
   onHit?: (hit: PatientModelHit) => void;
@@ -78,7 +90,7 @@ function raycastable(object: Object3D, root: Object3D) {
   return false;
 }
 
-export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, marker: selected, onHit, pins }: PatientModelProps) {
+export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, mouthPose, marker: selected, onHit, pins }: PatientModelProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   const cameraControl = useRef<((view: View, preset: PatientCamera) => void) | null>(null);
@@ -90,6 +102,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
   const markerControl = useRef<((point: PatientModelHit['point'] | undefined) => void) | null>(null);
   const selectedPoint = useRef(selected);
   selectedPoint.current = selected;
+  const speechPose = useRef(mouthPose);
+  speechPose.current = mouthPose;
   const protocol = asset.protocol ?? 1;
   const [status, setStatus] = useState<LoadStatus>('loading');
 
@@ -170,10 +184,15 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       weights: number[];
       index: number;
       hasBlink: boolean;
+      hasAnnoyed: boolean;
       poseWeight: number;
     }[] = [];
     let pose: PatientExpression = 'neutral';
+    let poseStarted = -Infinity;
+    let headTilt = 0;
+    let headTurn = 0;
     let talking = false;
+    const speechWeights = [...mouthAtRest];
     let breathStart = -Infinity;
     let lastFrame = 0;
     let blinkAt = performance.now() + 2500;
@@ -204,24 +223,43 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         const periodic = idle && now > blinkAt ? Math.sin(Math.PI * Math.min((now - blinkAt) / 190, 1)) : 0;
         const blink = Math.max(periodic, breathing ? (1 - Math.cos(2 * Math.PI * blinkPhase)) / 2 : 0);
         if (model) {
-          const breath = breathing ? (1 - Math.cos(phase * 2 * Math.PI)) / 2 : 0;
+          const breath = idle ? (1 - Math.cos(now / BREATH_MS * 2 * Math.PI)) / 2 : 0;
+          const age = now - poseStarted;
+          const painful = pose === 'wince' || pose === 'distressed';
+          const flinch = idle && painful && age < 460 ? Math.sin(Math.PI * age / 460) : 0;
+          const nod = idle && pose === 'open' && age < 730 ? Math.sin(Math.PI * age / 730) : 0;
+          const settle = Math.min(1, (now - lastFrame) / 250);
+          headTilt = idle ? MathUtils.lerp(headTilt, pose === 'annoyed' ? -.055 : pose === 'guarded' ? -.023 : 0, settle) : 0;
+          headTurn = idle ? MathUtils.lerp(headTurn, pose === 'annoyed' ? .11 : 0, settle) : 0;
           model.scale.y = 1 + .0025 * breath;
-          model.rotation.y = idle ? .035 * breath + Math.sin(now / 1700) * .022 : 0;
-          model.position.y = idle ? Math.sin(now / 560) * .0017 * (talking ? 1.8 : 1) : 0;
+          model.rotation.y = idle ? headTurn + .035 * breath + Math.sin(now / 1700) * .022 : 0;
+          model.rotation.z = headTilt - .030 * flinch;
+          model.rotation.x = .026 * nod;
+          model.position.y = idle ? .0011 * breath : 0;
         }
         let moving = idle;
-        const step = reduced ? 1 : MathUtils.clamp(now - lastFrame, 0, 50) / 180;
-        const jaw = reduced ? .4 : .45 + .30 * Math.sin(now * .017) + .15 * Math.sin(now * .031);
+        const elapsed = MathUtils.clamp(now - lastFrame, 0, 65);
+        const step = reduced ? 1 : elapsed / 180;
+        const mouth = talking && !reduced ? speechPose.current?.() ?? speakingWithoutTrack : mouthAtRest;
+        const transition = 1 - Math.exp(-elapsed / 27);
+        for (let channel = 0; channel < speechWeights.length; channel++) {
+          const target = mouth[channel];
+          const weight = speechWeights[channel];
+          speechWeights[channel] = reduced || Math.abs(target - weight) < .005
+            ? target : MathUtils.lerp(weight, target, transition);
+          moving ||= !reduced && (talking || speechWeights[channel] !== target);
+        }
         lastFrame = now;
         for (const morph of morphs) {
           const { name, weights, index } = morph;
-          if (name === 'jawOpen') {
-            weights[index] = talking ? jaw : 0;
-            moving ||= talking && !reduced;
+          const speechChannel = speechChannels.get(name);
+          if (speechChannel !== undefined) {
+            const weight = speechWeights[speechChannel];
+            weights[index] = speechChannel === 0 ? weight * (1 - .78 * speechWeights[3]) : weight;
           } else if (blinkTargets.has(name)) {
             weights[index] = blink;
           } else {
-            const target = name === pose ? 1 : 0;
+            const target = pose === 'annoyed' && morph.hasAnnoyed ? Number(name === 'annoyed') : expressions[pose][name] ?? 0;
             morph.poseWeight += MathUtils.clamp(target - morph.poseWeight, -step, step);
             // Crossfade the eye pose into closed lids so a blink cannot invert a squint.
             weights[index] = morph.poseWeight * (morph.hasBlink ? 1 - blink : 1);
@@ -262,6 +300,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     };
     poseControl.current = (nextPose, nextTalking) => {
       if (talking && !nextTalking && activeView === 'face') breathStart = performance.now();
+      if (pose !== nextPose) poseStarted = performance.now();
       pose = nextPose;
       talking = nextTalking;
       draw();
@@ -473,13 +512,15 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
           return;
         }
         model = gltf.scene;
+        addPatientFaceMorphs(model);
         model.traverse(object => {
           if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
-          const hasBlink = object.morphTargetDictionary?.blink !== undefined;
+          const hasBlink = [...blinkTargets].some(name => object.morphTargetDictionary?.[name] !== undefined);
+          const hasAnnoyed = object.morphTargetDictionary?.annoyed !== undefined;
           for (const name of morphTargets) {
             const index = object.morphTargetDictionary?.[name];
             if (index !== undefined) morphs.push({
-              name, weights: object.morphTargetInfluences, index, hasBlink,
+              name, weights: object.morphTargetInfluences, index, hasBlink, hasAnnoyed,
               poseWeight: object.morphTargetInfluences[index],
             });
           }

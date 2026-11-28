@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { monoPcmWav } from '../server/patient/wav.js';
+import { readSpeechFrames } from '../shared/speechFrames.js';
 import { voiceBrowser } from './helpers/voiceBrowser';
 
 test.use(voiceBrowser);
@@ -67,6 +68,9 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   expect(wav.headers()['content-type']).toBe('audio/wav');
   const bytes = await wav.body();
   expect(bytes.subarray(0, 4).toString()).toBe('RIFF');
+  const mouth = readSpeechFrames(Uint8Array.from(bytes).buffer);
+  expect(mouth?.some((weight, index) => index % 4 === 1 && weight > 40)).toBe(true);
+  expect(mouth?.some((weight, index) => index % 4 === 2 && weight > 40)).toBe(true);
   expect(bytes.length).toBeGreaterThan(48000);
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 35000 });
   await expect(page.getByLabel('Response delay')).toContainText('keyboard');
@@ -93,4 +97,29 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   await expect(latest).toContainText(/yesterday/i);
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 20000 });
   await expect(page.getByLabel('Response delay')).toContainText('speech');
+});
+
+test('Kokoro changes its delivery for a rude question and a painful exam', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?engine=live&input=text');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await expect(question).toBeVisible();
+  const audioFor = (sequence: number) => page.waitForResponse(response => response.url().endsWith(`/speech/1/${sequence}`));
+  const rude = audioFor(1);
+  await question.fill('Stop complaining. Where does it hurt?');
+  await question.press('Enter');
+  await expect(page.getByRole('img', { name: /face view of Nora/ })).toHaveAccessibleDescription(/annoyed/);
+  expect((await (await rude).body()).readUInt32LE(24)).toBe(21360);
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  const palpate = page.getByRole('button', { name: /palpate.*right wrist/i });
+  await expect(palpate).toBeEnabled({ timeout: 15000 });
+  const painful = audioFor(2);
+  await palpate.click();
+  const body = page.getByRole('group', { name: /full body view of Nora/ });
+  await expect(body).toHaveAccessibleDescription(/distressed/);
+  expect((await (await painful).body()).readUInt32LE(24)).toBe(26880);
+  await expect(page.locator('.scene-nametag').filter({ hasText: 'Responding to the exam' })).toBeVisible();
+  await expect(body).toHaveAccessibleDescription(/annoyed/, { timeout: 15000 });
 });
