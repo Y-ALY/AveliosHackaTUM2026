@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .models import Action, CaseSummary, Expression, Identifier, Maneuver, PainScore, Side
 
@@ -38,7 +38,20 @@ class Case(CaseSummary):
     simulation_note: str
     mentor_review: list[str]
     sources: list[Source]
+    history_source_ids: dict[str, list[Identifier]] = Field(default_factory=dict)
     findings: list[Finding]
+
+    @model_validator(mode="after")
+    def verify_references(self):
+        source_ids = {source.id for source in self.sources}
+        if len(source_ids) != len(self.sources) or len({item.id for item in self.findings}) != len(self.findings):
+            raise ValueError("Case source and finding IDs must be unique")
+        if not (set(self.overview) | self.history_source_ids.keys()) <= self.history.keys():
+            raise ValueError("Overview and citations must refer to authored history topics")
+        citations = [*self.history_source_ids.values(), *(finding.source_ids for finding in self.findings)]
+        if any(not set(ids) <= source_ids for ids in citations):
+            raise ValueError("Case citations must refer to authored sources")
+        return self
 
     def summary(self) -> CaseSummary:
         return CaseSummary(

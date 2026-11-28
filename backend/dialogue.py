@@ -39,6 +39,10 @@ EXAM_REFERENCE = re.compile(
     r")\b"
 )
 RATING = re.compile(r"\b(?:how (?:much|bad|strong|severe|painful)|rate|scale|score|number|out of ten|out of 10)\b")
+REST_CONTEXT = re.compile(
+    r"\b(?:at rest|resting|sitting (?:still|here)|without mov\w*|right now|doing nothing|"
+    r"arm down|keep(?:ing)? it still)\b"
+)
 EXAM_LOCATION = re.compile(r"\b(?:what|where|which spot)\b.*\b(?:press|touch|feel|test|move|push)")
 UNCERTAIN_DIAGNOSIS = re.compile(
     r"\b(?:diagnos\w*|fractur\w*|broken|sprain\w*|torn|dislocat\w*|what(?:'s| is) wrong with it)\b"
@@ -48,14 +52,15 @@ RATING_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "
 
 TOPICS = {
     "identity": r"\b(?:who are you|your name|how old|age|date of birth)\b",
-    "mechanism": r"\b(?:fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|how (?:did (?:it|this) happen|"
-                 r"did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
+    "mechanism": r"\b(?:fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
+                 r"how (?:did (?:it|this) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
     "location": r"\b(?:where|which (?:side|wrist|ankle|shoulder)|location|point to|show me where|radiat\w*|spread)\b",
     "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|doing nothing|"
             r"keeping it still|if you (?:sit|keep it) still|when (?:you(?:'re| are) )?still|without mov\w*|"
             r"how (?:bad|painful|severe|much) (?:is (?:it|the pain)|does it (?:hurt|ache))|"
-            r"pain (?:rating|score|scale|level)|rate (?:the|your|it)|out of (?:ten|10)|"
+            r"pain (?:rating|score|scale|level)|rate (?:the|your|it)|out of (?:ten|10)|scale of (?:one|zero|1|0)|"
+            r"with (?:your|the) arm down|"
             r"describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|"
             r"dull|sharp|how (?:much|bad)|pain level)\b",
     "aggravation": r"\b(?:aggravat\w*|what makes (?:it|the pain) worse|what worsens|hurts more|"
@@ -68,7 +73,8 @@ TOPICS = {
     "function": r"\b(?:can(?:not|'t) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work|move)|"
                 r"(?:can|could) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work)|"
                 r"function|limitations?|daily (?:life|activities)|hinder\w*|difficult\w*|trouble|"
-                r"what can(?:not|'t) you do|what (?:have you had|are you having) trouble with|affect(?:ing|s)? your)\b",
+                r"what can(?:not|'t) you do|what (?:have you had|are you having) trouble with|affect(?:ing|s)? your|"
+                r"(?:put|bear|take) weight|weight.?bearing|climb stairs)\b",
     "negatives": r"\b(?:numb\w*|tingl\w*|pins and needles|weakness|fever|hit your head|"
                  r"can you (?:feel|move) your (?:fingers|toes)|black(?:ed)? out|lose consciousness|"
                  r"loss of consciousness|other (?:injuries|symptoms)|anything else hurt|"
@@ -130,7 +136,10 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
     if not context.exams:
         return "Do you mean how it feels right now? I haven't been examined yet."
     records = list(context.exams.values())
-    side = re.search(r"\b(left|right)\b(?=\s+(?:one|side|hand|wrist|ankle|shoulder|arm|leg|foot)\b)", text)
+    named_side = re.search(
+        r"\b(left|right)\s+(?:one|side|hand|wrist|ankle|shoulder|arm|leg|foot)\b", text,
+    )
+    side = named_side or re.search(r"\b(?:on|to) (?:the|my|your) (left|right)\b", text)
     region = re.search(r"\b(wrist|ankle|shoulder|forearm|upper arm|lower leg|torso|head|neck|foot|hand)\b", text)
     palpation = re.search(r"\b(press\w*|push\w*|touch\w*|prodd\w*|palpat\w*)\b", text)
     movement = re.search(r"\b(movement|moved|moving|bent|going overhead|overhead raise|turned in)\b", text)
@@ -245,7 +254,7 @@ class LocalDialogueAdapter:
             elif (
                 explicit_reference or EXAM_REFERENCE.search(clause)
                 or (ambiguous_shorthand and context.exams)
-            ) and not re.search(r"\b(?:at rest|resting|sitting still|without moving|right now)\b", clause):
+            ) and not REST_CONTEXT.search(clause):
                 reference = exam_reference(clause, utterance.exam_event_id, context)
                 if isinstance(reference, str):
                     replies.append(reference)

@@ -1,6 +1,12 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
-Interview Nora Weber in English and examine her right wrist using the supplied full-body GLB. Dialogue and examination share one session. The FastAPI backend runs with a local dialogue adapter and deterministic exam results, with no AI or speech credentials.
+Interview a fictional patient in English and examine them using the supplied full-body GLB. Dialogue and examination share one session. The FastAPI backend runs with a local dialogue adapter and deterministic exam results, with no AI or speech credentials.
+
+| Case ID | Patient | Encounter |
+| --- | --- | --- |
+| `wrist-fall` | Nora Weber | Acute right wrist pain after a fall |
+| `ankle-twist` | Lena Ortiz | Left ankle twist with bilateral comparison |
+| `shoulder-overhead` | Sam Idris | Right shoulder pain with overhead use |
 
 ## Run locally
 
@@ -30,7 +36,9 @@ Use one Uvicorn worker. Sessions are isolated in memory and disappear on server 
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 python scripts/generate_patient.py --output /tmp/avelios-regenerated
-cmp assets/adult-exam-v1.glb /tmp/avelios-regenerated/adult-exam-v1.glb
+for file in assets/*.glb assets/manifest.json; do
+  cmp "$file" "/tmp/avelios-regenerated/${file##*/}" || exit 1
+done
 ```
 
 The tests start their own live Uvicorn server on a loopback port. Exam tests raycast the served GLB and submit the resulting coordinates to the API.
@@ -42,4 +50,4 @@ The tests start their own live Uvicorn server on a loopback port. Exam tests ray
 - [Asset manifest](assets/manifest.json) provides the asset URL, version, checksum, camera presets, and CC0 provenance.
 - `backend/cases/` and `backend/landmarks/` hold instructor case data and exam mappings. Treat these paths as private when serving an encounter.
 
-The shipped GLB is a procedural exam proxy. The case uses authored fictional data and is intended for educational role-play. Clinical findings and landmark placement are flagged for Avelios mentor review.
+The shipped GLBs are procedural exam proxies. The cases use authored fictional data and are intended for educational role-play. Clinical findings and landmark placement are flagged for Avelios mentor review.

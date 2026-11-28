@@ -17,16 +17,23 @@ LEFT_EXTENSION = (.320, .933, True)
 
 
 @pytest.fixture(scope="session")
-def asset(client):
+def assets(client):
     response = client.get("/assets/manifest.json")
     response.raise_for_status()
-    item, = response.json()["assets"]
-    glb = client.get(item["url"])
-    glb.raise_for_status()
-    assert glb.content[:4] == b"glTF"
-    assert hashlib.sha256(glb.content).hexdigest() == item["sha256"]
-    scene = trimesh.load_scene(io.BytesIO(glb.content), file_type="glb", process=False)
-    return item, scene
+    result = {}
+    for item in response.json()["assets"]:
+        glb = client.get(item["url"])
+        glb.raise_for_status()
+        assert glb.content[:4] == b"glTF"
+        assert hashlib.sha256(glb.content).hexdigest() == item["sha256"]
+        scene = trimesh.load_scene(io.BytesIO(glb.content), file_type="glb", process=False)
+        result[item["id"]] = (item, scene)
+    return result
+
+
+@pytest.fixture(scope="session")
+def asset(assets):
+    return assets["adult-exam"]
 
 
 @pytest.fixture
@@ -140,6 +147,12 @@ def test_exam_first_then_location_and_rating(client, wrist, asset):
     assert rating["exam_event_id"] == event["event_id"]
     assert rating["reply"]["text"] == "About a seven."
     assert ask(client, wrist, "How about sitting still right now?")["reply"]["pain_score"] == 3
+    both = ask(
+        client, wrist, "How much did that hurt, and how bad is it when you're doing nothing?",
+        event["event_id"],
+    )
+    assert both["exam_event_id"] == event["event_id"] and both["reply"]["pain_score"] is None
+    assert all(phrase in both["reply"]["text"] for phrase in ("About a seven.", "three out of ten"))
 
 
 @pytest.mark.parametrize(("target", "side", "region", "pain"), [
@@ -200,6 +213,9 @@ def test_close_exams_and_explicit_event_disambiguation(client, wrist, asset):
         assert precise["reply"]["pain_score"] == pain
     latest = ask(client, wrist, "How much did the last press hurt?")
     assert latest["exam_event_id"] == max(events, key=lambda event: event["sequence"])["event_id"]
+    both = ask(client, wrist, "How much did the first press hurt and how much did the second press hurt?")
+    assert both["exam_event_id"] is None and both["reply"]["pain_score"] is None
+    assert all(phrase in both["reply"]["text"] for phrase in ("About a seven.", "Zero."))
 
 
 def test_sessions_isolate_history_and_reset_event_context(client, wrist, asset):
@@ -250,6 +266,7 @@ def test_public_assets_and_api_do_not_disclose_case_internals(client, wrist, ass
         for secret in (
             "snuffbox", "scaphoid", "right-snuffbox-press", "instructor_diagnosis",
             "mentor_review", "reference_terms", "radius_m", "0.313901", "point_to_press",
+            "lateral malleolus", "rotator cuff", "right-active-overhead-raise",
         ):
             assert secret not in public
     glb = client.get(asset[0]["url"])
@@ -259,8 +276,9 @@ def test_public_assets_and_api_do_not_disclose_case_internals(client, wrist, ass
         assert client.get(private).status_code == 404
 
 
-def test_exported_geometry_and_cameras(asset):
-    item, scene = asset
+@pytest.mark.parametrize("asset_id", ["adult-exam", "lena-exam", "sam-exam"])
+def test_exported_geometry_and_cameras(assets, asset_id):
+    item, scene = assets[asset_id]
     assert item["placeholder"] is True
     assert np.allclose(scene.bounds, [item["bounds"]["min"], item["bounds"]["max"]], atol=5e-5)
     assert 1.65 < scene.bounds[1][1] < 1.85
@@ -282,3 +300,44 @@ def test_local_frontend_preflight_and_timing_header(client, wrist):
     assert preflight.is_success and preflight.headers["Access-Control-Allow-Origin"] == origin
     actual = client.post(endpoint, json={"text": "When?"}, headers={"Origin": origin})
     assert actual.is_success and actual.headers["Access-Control-Expose-Headers"] == "Server-Timing"
+
+
+def test_ankle_twist_bilateral_comparison(client, assets):
+    session = start(client, "ankle-twist")
+    assert session["case"]["asset"] == {"id": "lena-exam", "version": 1}
+    asset = assets["lena-exam"]
+    assert "left ankle" in session["opening"]["text"]
+    assert "foot rolled inward" in ask(client, session, "How did you twist it?")["reply"]["text"]
+    assert "I'm limping" in ask(client, session, "Can you put weight on it?")["reply"]["text"]
+    assert "pedals" in ask(client, session, "What are you worried about?")["reply"]["text"]
+    assert ask(client, session, "How bad is it at rest?")["reply"]["pain_score"] == 2
+    left = touch(client, session, asset, (.130, .130, True))
+    right = touch(client, session, asset, (-.130, .130, True))
+    assert (left["side"], left["region"], left["reply"]["pain_score"]) == ("left", "ankle", 6)
+    assert (right["side"], right["region"], right["reply"]["pain_score"]) == ("right", "ankle", 0)
+    inversion = touch(client, session, asset, (.13, .115, True), "ankle_inversion")
+    assert inversion["reply"]["pain_score"] == 5
+    assert ask(client, session, "How much did it hurt when you pressed the outer ankle on the left?")[
+        "exam_event_id"
+    ] == left["event_id"]
+
+
+def test_shoulder_differs_at_rest_palpation_and_overhead(client, assets):
+    session = start(client, "shoulder-overhead")
+    assert session["case"]["asset"] == {"id": "sam-exam", "version": 1}
+    asset = assets["sam-exam"]
+    assert "right shoulder" in session["opening"]["text"]
+    assert "six weeks" in ask(client, session, "How long has it hurt?")["reply"]["text"]
+    assert "library" in ask(client, session, "What do you do for a living?")["reply"]["text"]
+    resting = ask(client, session, "How much does it hurt at rest?")
+    palpation = touch(client, session, asset, (-.228, 1.365, True))
+    right = touch(client, session, asset, (-.207, 1.388, True), "overhead_raise")
+    left = touch(client, session, asset, (.207, 1.388, True), "overhead_raise")
+    assert [turn["reply"]["pain_score"] for turn in (resting, palpation, right, left)] == [1, 3, 7, 0]
+    assert right["region"] == left["region"] == "shoulder"
+    assert (right["side"], left["side"]) == ("right", "left")
+    assert "sharp catch" in right["reply"]["text"]
+    assert ask(client, session, "How much did that hurt?", right["event_id"])["reply"]["text"] == "About a seven."
+    mismatched = exam_payload(session, asset, (-.207, 1.388, True))
+    mismatched["asset"] = {"id": "adult-exam", "version": 1}
+    assert client.post(path(session) + "/exams", json=mismatched).status_code == 422

@@ -10,6 +10,7 @@
   "opening": "I fell yesterday and my right wrist still hurts.",
   "personality": "Nora is practical and wry. She tries to get on with her day, but is worried about missing a bakery shift. She speaks plainly and is more guarded when the wrist is provoked.",
   "resting_pain": 3,
+  "history_source_ids": {"mechanism": ["northwestern-wrist-1"]},
   "overview": [
     "mechanism",
     "timing",
