@@ -8,8 +8,10 @@ import PatientPortrait from '../components/PatientPortrait';
 import InterviewControls from '../components/InterviewControls';
 import InterviewTimer from '../components/InterviewTimer';
 import LatencyBadge from '../components/LatencyBadge';
-export interface InterviewScreenProps { voice: PatientVoice; mock: boolean; notes: string; onNotesChange: (notes: string) => void; startedAt: number | null; endedAt: number | null; expression?: Expression }
-export default function InterviewScreen({ voice, mock, notes, onNotesChange, startedAt, endedAt, expression = 'neutral' }: InterviewScreenProps) {
+import PatientModel from '../components/PatientModel';
+import type { Session } from '../encounter/api';
+export interface InterviewScreenProps { voice: PatientVoice; session?: Session | null; mock: boolean; notes: string; onNotesChange: (notes: string) => void; startedAt: number | null; endedAt: number | null; expression?: Expression }
+export default function InterviewScreen({ voice, session, mock, notes, onNotesChange, startedAt, endedAt, expression = 'neutral' }: InterviewScreenProps) {
   const personas = mock ? mockPersonas : livePersonas;
   const [personaId, setPersonaId] = useState(personas[0].id);
   const patientPanel = useRef<HTMLElement>(null);
@@ -24,7 +26,7 @@ export default function InterviewScreen({ voice, mock, notes, onNotesChange, sta
       <NotesPanel notes={notes} onNotesChange={onNotesChange} />
       <section ref={patientPanel} className="patient-panel" aria-label="Virtual patient">
         <div className="patient-heading"><span className="eyebrow">YOUR PATIENT</span><h2>{persona.name}</h2><p>{persona.age} years · {persona.detail}</p></div>
-        <PatientPortrait personaId={personaId} name={persona.name} showIllustration={mock} connected={voice.status === 'live'} speaking={voice.patientSpeaking} expression={expression} />
+        {session && voice.status === 'live' ? <PatientModel asset={session.case.asset} /> : <PatientPortrait personaId={personaId} name={persona.name} showIllustration={mock} connected={voice.status === 'live'} speaking={voice.patientSpeaking} expression={expression} />}
         {voice.status !== 'live' && <div className="start-card"><label htmlFor="persona">Choose a patient</label><select id="persona" value={personaId} disabled={voice.status === 'connecting'} onChange={e => setPersonaId(e.target.value)}>{personas.map(p => <option key={p.id} value={p.id}>{p.name} · {p.age} years</option>)}</select><button className="primary" disabled={voice.status === 'connecting'} onClick={() => void connect()}>{voice.status === 'connecting' ? 'Connecting…' : 'Start interview →'}</button></div>}
         <LatencyBadge latencies={voice.latencies} />
         <div className="panel-footer section-footer patient-footer"><FullscreenButton target={patientPanel} label="patient" /></div>

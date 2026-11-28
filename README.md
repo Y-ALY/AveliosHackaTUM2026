@@ -1,5 +1,36 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
+## Run the complete demo (Windows PowerShell)
+
+```powershell
+cd "C:\Users\Antonio Jose\AveliosHackaTUM2026"
+npm.cmd install
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+npm.cmd run dev
+```
+
+Open the URL Vite prints (normally http://localhost:5173). The default **Case text**
+mode needs no API credentials: start Nora's wrist case, type questions, switch to
+Exam and click the 3D patient, fill in Plan, then review Debrief and export the session.
+All phases share the case session. Notes are saved on this device; the plan stays in
+memory until exported. Changing demo mode reloads the app and starts a new session.
+
+`npm run dev` starts Vite, the Node voice service, and the Python case service together.
+The Node service's missing-key message is expected when using Case text without credentials.
+For **Live voice**, copy `.env.example` to `.env`, set your `OPENAI_API_KEY`, restart the
+services, choose Live voice, and allow microphone access. The realtime hook delegates
+patient answers to the same Python case session used by Exam. No live provider call
+was verified during UI integration because this checkout had no credentials.
+
+**Mock fallback** remains available in the mode selector; its silent scripted interview
+requires only `npm run dev:web`. Mock mode does not create a real examination session.
+
+Checks: `npm run build`, `npm test`, `.venv/Scripts/python.exe -m pytest -q`, and
+`npm run test:ui`. Browser tests use installed Microsoft Edge; on another platform,
+change the Playwright channel or install the corresponding browser. Tests cover the
+complete Case text flow, 3D exam submission, notes, plan export, themes and fullscreen.
+
 Interview a fictional patient in English and examine them using the supplied full-body GLB. Dialogue and examination share one session. The FastAPI backend runs with a local dialogue adapter and deterministic exam results, with no AI or speech credentials.
 
 | Case ID | Patient | Encounter |

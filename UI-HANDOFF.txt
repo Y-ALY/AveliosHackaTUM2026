@@ -1,5 +1,19 @@
 AVELIOS INTERVIEW UI
 
+INTEGRATED DEMO UPDATE
+Run npm.cmd run dev to start Vite + Node voice + Python case service.
+Install Python requirements in .venv first (see README).
+Default Case text mode uses the real encounter API without credentials.
+Live voice uses the teammate's realtime hook and requires OPENAI_API_KEY in .env.
+Mock fallback remains selectable and does not create a backend encounter.
+Use the mode selector instead of changing hook imports.
+Exam raycasts the versioned GLB and submits model-space coordinates to the same
+session used for interview. Plan and Debrief are functional; export includes the
+case session, exam history, notes, plan, voice transcript and log.
+Verification: full browser flow, mock/theme/fullscreen checks, backend tests and
+voice helper tests pass. Live microphone/provider audio still needs a manual check.
+The original implementation notes below are retained as historical context.
+
 Run from the repository root (PowerShell):
   npm.cmd install
   npm.cmd run dev:web

@@ -8,13 +8,33 @@ import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
 import { readSavedNotes } from './components/NotesPanel';
 import ThemeToggle from './components/ThemeToggle';
+import { useCasePatient } from './encounter/useCasePatient';
+import { caseRequest, sessionPath, type Session } from './encounter/api';
+import { emptyPlan, type Plan } from './screens/PlanScreen';
+import InterviewControls from './components/InterviewControls';
+import './workflow.css';
 
-const useMock = import.meta.env.VITE_PATIENT_VOICE === 'mock';
-const useRealtimePatient = useMock ? useMockPatient : useLivePatient;
+const selectedEngine = new URLSearchParams(location.search).get('engine') ?? import.meta.env.VITE_PATIENT_VOICE ?? 'local';
+const useMock = selectedEngine === 'mock';
+const useRealtimePatient = useMock ? useMockPatient : selectedEngine === 'live' ? useLivePatient : useCasePatient;
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('interview');
   const voice = useRealtimePatient();
+  const [session, setSession] = useState<Session | null>(null);
+  const [sessionError, setSessionError] = useState('');
+  const [plan, setPlan] = useState<Plan>(emptyPlan);
+  const currentSessionId = useRef(voice.patientSessionId);
+  currentSessionId.current = voice.patientSessionId;
+  const refreshSession = useCallback(() => {
+    const id = voice.patientSessionId;
+    if (!id) return;
+    void caseRequest<Session>(sessionPath(id)).then(result => {
+      if (currentSessionId.current === id) { setSession(previous => previous?.session_id === id && previous.history.length > result.history.length ? previous : result); setSessionError(''); }
+    }).catch(e => { if (currentSessionId.current === id) setSessionError(e.message); });
+  }, [voice.patientSessionId]);
+  useEffect(() => { setSession(null); setSessionError(''); setPlan(emptyPlan); refreshSession(); }, [refreshSession]);
+  useEffect(() => { refreshSession(); }, [phase, voice.log.length, refreshSession]);
   const [notes, setNotes] = useState(readSavedNotes);
   const [noteEvents, setNoteEvents] = useState<LogEvent[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -32,7 +52,7 @@ export default function App() {
   }, [voice.latencies]);
   const exportSession = () => {
     const log = [...voice.log, ...noteEvents].sort((a, b) => a.t - b.t);
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, plan, phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="app-shell">
@@ -40,10 +60,13 @@ export default function App() {
       <nav aria-label="Consultation phases">{(['interview', 'exam', 'plan', 'debrief'] as const).map((item, i) => <button key={item} className={phase === item ? 'selected' : ''} aria-current={phase === item ? 'step' : undefined} onClick={() => setPhase(item)}><span className="step-number">0{i + 1}</span>{item[0].toUpperCase() + item.slice(1)}</button>)}</nav>
       <div className="topbar-actions"><ThemeToggle /><button className="secondary export-button" onClick={exportSession}>Export session ↗</button></div>
     </header>
-    <div className="demo-banner">TRAINING SIMULATION <span>{'isMock' in useRealtimePatient ? 'Scripted mock · no microphone or audio · use Text to try additional turns' : 'Virtual patient · practise your clinical interview'}</span></div>
+    <div className="demo-banner">TRAINING SIMULATION <span>{useMock ? 'Scripted mock · no microphone or audio' : selectedEngine === 'live' ? 'Live voice · shared case session' : 'Case text · real encounter backend · no audio'}</span></div>
+    <div className="engine-picker"><span>Demo mode:</span>{[['local', 'Case text'], ['live', 'Live voice'], ['mock', 'Mock fallback']].map(([value, label]) => <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={`?engine=${value}`}>{label}</a>)}<small>Changing mode starts a new session. Export first to keep your plan.</small></div>
     <main>
-      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} mock={useMock} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
-      {phase === 'exam' && <ExamScreen />}{phase === 'plan' && <PlanScreen />}{phase === 'debrief' && <DebriefScreen />}
+      {sessionError && <div className="error-banner" role="alert">{sessionError}<button onClick={refreshSession}>Refresh session</button></div>}
+      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} session={session} mock={useMock} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
+      <div hidden={phase !== 'exam'}><ExamScreen session={session} voice={voice} notes={notes} onNotesChange={onNotesChange} onRefresh={refreshSession} />{phase === 'exam' && <InterviewControls voice={voice} />}</div>
+      {phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} />}{phase === 'debrief' && <DebriefScreen session={session} voice={voice} notes={notes} plan={plan} onExport={exportSession} />}
     </main>
     <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>
   </div>;
