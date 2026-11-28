@@ -71,3 +71,26 @@ test('patient walks in with a full-body view, then settles on the face', async (
   await page.waitForTimeout(800);
   await stage.screenshot({ path: 'test-results/walk-in-face.png' });
 });
+
+test('case-text review keeps the unanswered question and student diagnosis with the encounter', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  const req = page.waitForRequest(request => request.url().endsWith('/utterances'));
+  await question.fill('Blood type?');
+  await question.press('Enter');
+  expect((await req).postDataJSON()).toMatchObject({ text: 'Blood type?', trust_score: 50 });
+  await expect(page.locator('.transcript-line.patient').last()).toContainText('ask that another way');
+  await expect(page.getByText(/internal simulator metric/i)).not.toBeVisible();
+
+  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  const submitted = 'Uncertain wrist injury — I would discuss imaging.';
+  await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill(submitted);
+  await page.getByRole('button', { name: /04.*Debrief/ }).click();
+  await expect(page.getByText(/Suspected scaphoid fracture following acute trauma/).first()).toBeVisible();
+  await page.getByRole('button', { name: /view review/i }).click();
+  await expect(page.getByText(submitted, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/asked, not confirmed/i).first()).toBeVisible();
+  await expect(page.locator('main')).toContainText(/blood type/i);
+});
