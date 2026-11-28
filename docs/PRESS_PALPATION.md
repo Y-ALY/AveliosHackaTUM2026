@@ -23,6 +23,12 @@ follows that.
     finding is recorded; elsewhere "I can feel you pressing, but that doesn't hurt."
   - Reaching firm pressure records the exam with the case's authored reaction and pain score ("Ow, right there.",
     7/10), as the "Palpate here" button always has.
+  - Around a tender spot the patient is sore too, less than at the spot itself: half its pain score with the
+    patient's own milder line ("Mm. That's a bit sore.", 4/10 for Nora), recorded as "Milder tenderness around the
+    right wrist" rather than the spot's finding. The area is `near_m` in the case's landmark map: 8 cm around Nora's
+    snuffbox (the wrist and the base of the thumb, not the fingers or forearm), 6 cm around Lena's lateral ankle and
+    9 cm around Sam's lateral shoulder. Pain still localises to the spot, so the student can find the worst of it.
+    Light touch and pressing on work there as on the spot.
   - Pressing on after a tender spot's reaction (deep pressure 0.4 s after it, or staying firm for 1.6 s) makes the
     patient pull the limb away and protest ("Ow! Okay, okay, you can stop pressing now."). The press ends, trust
     drops by 5, and the debrief shows "During the exam: Pressed the right wrist too hard". Easing off in time costs

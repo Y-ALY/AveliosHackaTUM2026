@@ -6,6 +6,7 @@ Patient replies are built by joining these lines with single spaces, so speech f
 from them. server/patient/speechCache.js adds the plan reactions from src/plan/planExtras.js.
 """
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -38,7 +39,7 @@ def delivery(pain_score):
 
 
 # Lines spoken only as exam reactions, so they are recorded in the exam's affect below.
-EXAM_LINES = ("light_tender", "pressed_too_hard")
+EXAM_LINES = ("light_tender", "tender_near", "pressed_too_hard")
 
 
 def exam_affect(pain_score, expression):
@@ -84,6 +85,9 @@ def segments():
             spoken += [(line, "neutral", exam_affect(None, "concerned")) for line in line_options(case_id, "light_tender", mood)]
             spoken += [(line, delivery(finding.pain_score), exam_affect(finding.pain_score, "wince"))
                        for finding in tender for line in line_options(case_id, "pressed_too_hard", mood)]
+            # Around a tender spot the patient is sore too, at half the spot's pain (backend/exam.py).
+            spoken += [(line, delivery(math.ceil(finding.pain_score / 2)), exam_affect(math.ceil(finding.pain_score / 2), "wince"))
+                       for finding in tender for line in line_options(case_id, "tender_near", mood)]
         result[case_id] = [{"text": text, "delivery": level, "affect": affect}
                            for text, level, affect in dict.fromkeys(spoken)]
     return result

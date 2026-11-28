@@ -52,6 +52,7 @@
     "other_side": ["No, the other one, actually.", "Other side, actually."],
     "side_yes": ["Yes, that's the one.", "Yes."],
     "light_tender": ["Mm. Careful there.", "Hm, careful."],
+    "tender_near": ["That's a bit sore.", "Mm, a bit sore there."],
     "pressed_too_hard": ["Ow! Okay, okay, please stop.", "Ow, please, that really hurts!"]
   },
   "wrist-fall": {
@@ -72,6 +73,7 @@
     "empathy": ["Yeah, it's not much fun.", "Yeah. Thanks."],
     "call_me": ["Sure, Nora's fine."],
     "light_tender": ["Mm. Careful there.", "Hm. Careful."],
+    "tender_near": ["Mm. That's a bit sore.", "A bit sore there, yeah."],
     "pressed_too_hard": ["Ow! Okay, okay, you can stop pressing now.", "Ow, please, that's enough!"]
   },
   "wrist-fall:irritated": {
@@ -105,6 +107,7 @@
     "other_side": ["No. The other one."],
     "side_yes": ["Yes."],
     "light_tender": ["Careful."],
+    "tender_near": ["That's sore."],
     "pressed_too_hard": ["Ow! Stop. That hurts."]
   },
   "ankle-twist": {
@@ -147,6 +150,7 @@
     "other_side": ["Ha, no, the other one!", "Other one!"],
     "side_yes": ["Yep, that one!", "Yep."],
     "light_tender": ["Ooh, careful, careful.", "Ooh, gently!"],
+    "tender_near": ["Ooh, that's tender. Not the worst bit, but tender.", "Mm, a bit sore there."],
     "pressed_too_hard": ["Ow, ow, ow! Okay, stop, stop!", "Ow! Seriously, that hurts!"]
   },
   "ankle-twist:irritated": {
@@ -179,6 +183,7 @@
     "other_side": ["No, the other one!"],
     "side_yes": ["Yeah."],
     "light_tender": ["Careful!"],
+    "tender_near": ["That's sore!"],
     "pressed_too_hard": ["Ow! Stop it!"]
   },
   "shoulder-overhead": {
@@ -216,6 +221,7 @@
     "other_side": ["No, the other one, I'm afraid.", "The other side, actually."],
     "side_yes": ["Yes, that's right.", "Yes."],
     "light_tender": ["Hm. Gently, please.", "Gently, please."],
+    "tender_near": ["Hm. A little tender there.", "Slightly sore, yes."],
     "pressed_too_hard": ["Ah! Could you ease off, please? That's quite sore.", "Please stop. That really hurts."]
   },
   "shoulder-overhead:irritated": {
@@ -249,6 +255,7 @@
     "other_side": ["The other one."],
     "side_yes": ["Yes."],
     "light_tender": ["Gently."],
+    "tender_near": ["A bit sore."],
     "pressed_too_hard": ["Stop. That hurts."]
   }
 }
