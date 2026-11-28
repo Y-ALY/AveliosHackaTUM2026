@@ -241,7 +241,7 @@ test('exam actions wait for the patient to finish speaking', async ({ page }) =>
     { region: 'arms', id: 'blood-pressure', label: 'Measure blood pressure' },
   ] } }));
   await page.goto('/?engine=live');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
   const action = page.getByRole('button', { name: 'Measure blood pressure' });

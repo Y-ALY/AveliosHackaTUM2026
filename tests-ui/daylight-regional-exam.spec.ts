@@ -25,7 +25,7 @@ test('the regional wrist exam shows the case-authored reaction in the clinic roo
 test('a mesh palpation remains available when regional actions need a retry', async ({ page }) => {
   await page.route('**/exam-options', route => route.fulfill({ status: 503, json: { detail: 'Regional actions unavailable.' } }));
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view/ });
   await expect(body).toHaveAttribute('aria-busy', 'false');

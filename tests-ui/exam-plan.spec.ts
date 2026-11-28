@@ -120,7 +120,7 @@ test('exam tiles are disabled while a request is pending', async ({ page }) => {
     await route.continue();
   });
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
   const actions = page.getByRole('group', { name: 'arms exam actions' });
