@@ -46,7 +46,7 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
 test('the patient name shows when the patient is responding', async ({ page }) => {
   await page.goto('/?engine=mock');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  const status = page.locator('.scene-nametag span');
+  const status = page.getByRole('region', { name: 'Interview with your patient' }).locator('.scene-nametag span');
   await expect(status).toHaveText('Responding');
   await expect(status).toHaveCSS('font-size', '13px');
   await expect(status).toHaveText('29 · Wrist pain after a fall');

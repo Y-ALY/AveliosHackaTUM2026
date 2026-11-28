@@ -123,7 +123,7 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
 
 test('printing expands every debrief section', async ({ page }) => {
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Preview sample session' }).click();
@@ -147,7 +147,7 @@ test('printing expands every debrief section', async ({ page }) => {
 
 test('a mock debrief shows empty states without flags', async ({ page }) => {
   await page.goto('/?engine=mock');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill('Yesterday evening. It hurt right away.');
   await page.getByRole('button', { name: 'Close Notes' }).click();
@@ -160,7 +160,7 @@ test('a mock debrief shows empty states without flags', async ({ page }) => {
 test('a case service with history only leaves the fact comparison empty', async ({ page }) => {
   await page.route('**/sessions/*/debrief', route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('right wrist');
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await expect(page.getByText(/returned history without a fact list/)).toBeVisible();
