@@ -27,6 +27,18 @@ function analyzeFixture() {
 const dialogue = (sequence, extra) => ({ kind: "dialogue", sequence, student_text: `q${sequence}`, reply: { text: `r${sequence}` }, facts_revealed: [], unconfirmed_topics: [], ...extra });
 const FACTS = { onset: "Yesterday.", site: "Thumb side.", meds: "Paracetamol.", hobby: "Cycling." };
 
+test("a direct fact refusal records the student's question without approving a fact", () => {
+  const student = { speaker: "student", exchangeId: "turn-1", text: "What worries you?" };
+  const patient = { speaker: "patient", exchangeId: "turn-1", text: "I'd rather leave that for later.",
+    delivery: "cut_off", unconfirmedTopics: ["concern", "unknown"], trustAtDisclosure: 50 };
+  const result = analyzeFacts({ facts: { concern: "My shift tomorrow.", location: "My wrist." },
+    expectedFacts: ["concern", "location"], log: [patient, student], voice: true });
+  assert.deepEqual(result.items.map(item => item.status), ["asked", "missed"]);
+  assert.equal(result.items[0].question, student.text);
+  assert.equal(result.items[0].trustAtDisclosure, 50);
+  assert.deepEqual(result.asked.map(item => item.topic), ["concern"]);
+});
+
 test("case keys mirror backend/cases overview and findings", async () => {
   for (const key of Object.values(CASE_KEYS)) {
     const data = await readCase(key.caseId);

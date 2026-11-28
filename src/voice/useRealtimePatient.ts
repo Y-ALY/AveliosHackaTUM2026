@@ -145,7 +145,9 @@ export function useRealtimePatient(): PatientVoice {
     const approvals = context.approvals.splice(0);
     const { turn, exchangeId, caseSequence, trust: trustAtDisclosure, latencyMs } = context;
     const factsApproved = [...new Set(approvals.flatMap(a => a.ids))];
+    const unconfirmedTopics = context.unconfirmedTopics?.splice(0);
     pushLog({ speaker: "patient", turn, exchangeId, caseSequence, text, delivery, trustAtDisclosure, latencyMs,
+      ...(unconfirmedTopics?.length && { unconfirmedTopics: [...new Set(unconfirmedTopics)] }),
       factsApproved, factsRevealed: heardFacts(text, approvals, delivery), t: Date.now() });
     const confirmed = delivery === "played" ? text : "";
     lastPatient.current = confirmed;
@@ -155,7 +157,7 @@ export function useRealtimePatient(): PatientVoice {
   const finishScoring = () => {
     playback.current?.close();
     for (const context of turns.current.values()) {
-      if (context.approvals.length) logPlayback(context, "", "unconfirmed");
+      if (context.approvals.length || context.unconfirmedTopics?.length) logPlayback(context, "", "unconfirmed");
     }
     trustRef.current?.close();
   };
@@ -236,6 +238,9 @@ export function useRealtimePatient(): PatientVoice {
           return { call_id, output: "Could you repeat the question?" };
         }
         if (dcRef.current === channel) {
+          if (name === "reveal_fact" && context.exchangeId && typeof result.withheld_id === "string") {
+            (context.unconfirmedTopics ??= []).push(result.withheld_id);
+          }
           const ids = name === "reveal_fact" && result.id ? [result.id] : result.factsRevealed;
           if (Array.isArray(ids)) {
             context.approvals.push({ text: result.text, ids: ids.filter((id: unknown) => typeof id === "string") });

@@ -13,7 +13,7 @@ All POST bodies are JSON. Reset takes no body. View the generated contract at `/
 | `GET /api/v1/sessions/{session_id}` | — | `200 SessionView` |
 | `POST /api/v1/sessions/{session_id}/reset` | — | `200 SessionView` |
 | `POST /api/v1/sessions/{session_id}/utterances` | `{text, exam_event_id?, trust_score?}` | `200 DialogueTurn` |
-| `POST /api/v1/sessions/{session_id}/facts` | `{id, trust_score}` | `200 {text, id?}` |
+| `POST /api/v1/sessions/{session_id}/facts` | `{id, trust_score}` | `200 {text, id?, withheld_id?}` |
 | `POST /api/v1/sessions/{session_id}/exams` | `PalpationRequest` or `MovementRequest` | `200 ExamTurn` |
 | `GET /assets/manifest.json` | — | `200 AssetManifest` |
 | `GET {asset.url}` | — | `200` binary GLB |
@@ -124,7 +124,7 @@ Example palpation request and response for a front-facing torso ray
 
 ## Text, speech and reactions
 
-Freeze the current trust score (0–100) when the student starts a turn. The Realtime tools use that same score and FastAPI session UUID for the full utterance (`answer_student`) or an individual topic (`reveal_fact`). A fact lookup returns the approved wording and ID at or above the threshold. A withheld or unknown topic returns only the patient line. A lookup leaves encounter history untouched. For spoken interviews, the playback log records which approved lines the student heard. Older direct utterance clients may omit the score to run an unscored interview.
+Freeze the current trust score (0–100) when the student starts a turn. The Realtime tools use that same score and FastAPI session UUID for the full utterance (`answer_student`) or an individual topic (`reveal_fact`). A fact lookup returns the approved wording and ID at or above the threshold. Below threshold it returns the deflection and `withheld_id`, which the client logs as an asked topic. An unknown ID returns only a clarification. A lookup leaves encounter history untouched. For spoken interviews, the playback log records which approved lines the student heard. Older direct utterance clients may omit the score to run an unscored interview.
 
 Render `reply.text` as patient dialogue. Use `opening` for the initial complaint on start and reset. `neutral`, `concerned`, and `wince` can drive a brief reaction overlay or animation. The proxy GLB has static geometry. `pain_score: null` means no single score was given for this turn, and `0` means the contact or motion was painless. A numeric score on an exam turn is reaction metadata. Leave the explicit numeric rating to the patient's answer if the student asks for it.
 
