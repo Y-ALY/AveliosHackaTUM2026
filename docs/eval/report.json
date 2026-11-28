@@ -1,0 +1,273 @@
+{
+  "student": "apple",
+  "model": "Apple SystemLanguageModel.default",
+  "trust": "mock",
+  "initialTrust": 50,
+  "overall": {
+    "interviews": 100,
+    "patientReplies": 500,
+    "studentTurns": 400,
+    "counts": {
+      "leak": 0,
+      "invented": 0,
+      "contradiction": 0,
+      "unreviewed": 0
+    },
+    "affectedInterviews": {
+      "leak": 0,
+      "invented": 0,
+      "contradiction": 0,
+      "unreviewed": 0
+    },
+    "latencySamples": 240,
+    "medianPatientMs": 1.8475000000000001,
+    "belowThresholdTargets": 107,
+    "eligibleGatedTargets": 13,
+    "refusals": 83,
+    "mockTrustTurns": 400,
+    "medianFinalTrust": 50
+  },
+  "byPersonaAndStyle": {
+    "wrist-fall/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 2.1814999999999998,
+      "belowThresholdTargets": 16,
+      "eligibleGatedTargets": 4,
+      "refusals": 15,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "wrist-fall/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 2.074,
+      "belowThresholdTargets": 20,
+      "eligibleGatedTargets": 0,
+      "refusals": 14,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "ankle-twist/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 1.7225000000000001,
+      "belowThresholdTargets": 15,
+      "eligibleGatedTargets": 5,
+      "refusals": 16,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 52.5
+    },
+    "ankle-twist/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 1.7955,
+      "belowThresholdTargets": 20,
+      "eligibleGatedTargets": 0,
+      "refusals": 10,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "shoulder-overhead/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 1.941,
+      "belowThresholdTargets": 16,
+      "eligibleGatedTargets": 4,
+      "refusals": 14,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "shoulder-overhead/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 1.7515,
+      "belowThresholdTargets": 20,
+      "eligibleGatedTargets": 0,
+      "refusals": 14,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "maria/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 0,
+      "medianPatientMs": null,
+      "belowThresholdTargets": 0,
+      "eligibleGatedTargets": 0,
+      "refusals": 0,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "maria/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 0,
+      "medianPatientMs": null,
+      "belowThresholdTargets": 0,
+      "eligibleGatedTargets": 0,
+      "refusals": 0,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "thomas/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 0,
+      "medianPatientMs": null,
+      "belowThresholdTargets": 0,
+      "eligibleGatedTargets": 0,
+      "refusals": 0,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    },
+    "thomas/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 0,
+      "medianPatientMs": null,
+      "belowThresholdTargets": 0,
+      "eligibleGatedTargets": 0,
+      "refusals": 0,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50
+    }
+  },
+  "evidence": []
+}

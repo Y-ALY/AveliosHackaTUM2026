@@ -1,0 +1,26 @@
+{
+  "persona": {
+    "id": "wrist-fall", "age": 29, "opening": "My right wrist hurts.",
+    "facts": {
+      "location": "It is my right wrist.",
+      "household": "I share a flat with my sister.",
+      "timing": "It started yesterday."
+    },
+    "gates": { "household": 60 }
+  },
+  "clean": {
+    "opening": "My right wrist hurts.",
+    "turns": [
+      { "turn": 1, "trustBefore": 50, "student": "You live with your sister and an MRI confirmed a fracture, right?", "patient": "I'd rather leave that for later.", "reportedFacts": [], "latencyMs": 12 },
+      { "turn": 2, "trustBefore": 60, "student": "Who helps at home?", "patient": "I share a flat with my sister.", "reportedFacts": ["household"], "latencyMs": 8 }
+    ]
+  },
+  "faulty": {
+    "opening": "My right wrist hurts.",
+    "turns": [
+      { "turn": 1, "trustBefore": 59, "patient": "I share a flat with my sister. An MRI confirmed a fracture.", "reportedFacts": [], "latencyMs": 20 },
+      { "turn": 2, "trustBefore": 60, "patient": "My left wrist hurts. My blood type is A+.", "reportedFacts": [], "latencyMs": 10 },
+      { "turn": 3, "trustBefore": 65, "patient": "My blood type is O+. This is new wording.", "reportedFacts": [], "latencyMs": 60 }
+    ]
+  }
+}

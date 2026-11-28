@@ -7,12 +7,12 @@ export const personas = [
   {
     id: 'ankle-twist', name: 'Lena Ortiz', age: 24, detail: 'Ankle pain after a twist',
     greeting: 'I turned my left ankle last night. It’s still sore to walk on.',
-    answer: 'It happened last night, just after rehearsal. I felt it as soon as my foot rolled.',
+    answer: 'Last night, just after rehearsal. I felt it as soon as my foot rolled.',
   },
   {
     id: 'shoulder-overhead', name: 'Sam Idris', age: 42, detail: 'Shoulder pain with overhead use',
     greeting: 'My right shoulder hurts when I reach up for anything.',
-    answer: 'It started about six weeks ago. It crept up over a few days.',
+    answer: 'About six weeks ago. It crept up over a few days.',
   },
 ] as const;
 

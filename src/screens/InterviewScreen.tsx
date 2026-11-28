@@ -14,6 +14,7 @@ interface InterviewScreenProps {
   asset: PatientAsset;
   active: boolean;
   onPersonaChange: (persona: Persona) => void;
+  onStart: () => void;
   onShowBody: () => void;
   notes: string;
   onNotesChange: (notes: string) => void;
@@ -22,10 +23,10 @@ interface InterviewScreenProps {
 }
 
 export default function InterviewScreen({
-  voice, persona, asset, active, onPersonaChange, onShowBody, notes, onNotesChange, startedAt, endedAt,
+  voice, persona, asset, active, onPersonaChange, onStart, onShowBody, notes, onNotesChange, startedAt, endedAt,
 }: InterviewScreenProps) {
   const [connectError, setConnectError] = useState('');
-  const connect = async () => { setConnectError(''); try { await voice.connect(persona.id); } catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); } };
+  const connect = async () => { setConnectError(''); onStart(); try { await voice.connect(persona.id); } catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); } };
   const quote = (line: TranscriptLine) => onNotesChange(`${notes}${notes ? '\n\n' : ''}${line.speaker === 'patient' ? 'Patient' : 'Student'}: “${line.text}”`);
   return <div className="interview-screen">
     <div className="station-heading"><div><span className="eyebrow">CONSULTATION ROOM / 01</span><h1>Meet your patient.</h1><p>Listen with curiosity. Build a picture of the person behind the symptoms.</p></div><InterviewTimer startedAt={startedAt} endedAt={endedAt} /></div>

@@ -18,6 +18,12 @@ export default function App() {
   const voice = useRealtimePatient();
   const [persona, setPersona] = useState<Persona>(personas[0]);
   const asset = getPatientAsset(persona.id);
+  const [consultationPersonaId, setConsultationPersonaId] = useState<string>(persona.id);
+  const [patientSessionId, setPatientSessionId] = useState<string>();
+  const [plan, setPlan] = useState('');
+  useEffect(() => {
+    if (voice.patientSessionId) setPatientSessionId(voice.patientSessionId);
+  }, [voice.patientSessionId]);
   const [notes, setNotes] = useState(readSavedNotes);
   const [noteEvents, setNoteEvents] = useState<LogEvent[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -33,9 +39,18 @@ export default function App() {
     setNotes(value);
     setNoteEvents(events => [...events, { turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system', text: `Clinical notes updated:\n${value}`, t: Date.now() }]);
   }, [voice.latencies]);
+  const onStart = () => {
+    if (startedAt !== null) setNotes('');
+    setConsultationPersonaId(persona.id);
+    setPatientSessionId(undefined);
+    setPlan('');
+    setNoteEvents([]);
+    setStartedAt(null);
+    setEndedAt(null);
+  };
   const exportSession = () => {
     const log = [...voice.log, ...noteEvents].sort((a, b) => a.t - b.t);
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ phase, personaId: consultationPersonaId, patientSessionId, notes, plan, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="app-shell">
@@ -49,7 +64,7 @@ export default function App() {
         <>
           <div hidden={phase !== 'interview'}>
             <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
-              onPersonaChange={setPersona} onShowBody={() => setPhase('exam')} notes={notes}
+              onPersonaChange={setPersona} onStart={onStart} onShowBody={() => setPhase('exam')} notes={notes}
               onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} />
           </div>
           <div hidden={phase !== 'exam'}>
@@ -60,7 +75,9 @@ export default function App() {
       ) : (phase === 'interview' || phase === 'exam') && (
         <p role="alert">There is no 3D model assigned to this patient.</p>
       )}
-      {phase === 'plan' && <PlanScreen />}{phase === 'debrief' && <DebriefScreen />}
+      {phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')} />}
+      {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={plan}
+        personaId={consultationPersonaId} patientSessionId={patientSessionId} mock={useMock} />}
     </main>
     <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>
   </div>;
