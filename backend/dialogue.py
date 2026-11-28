@@ -21,6 +21,9 @@ THINKING = re.compile(
     r"i(?:'m| am) (?:wondering|thinking|going to)|hmm\b|okay\b|ok\b|thanks\b|thank you\b)"
 )
 ACKNOWLEDGEMENTS = {"hi", "hello", "hey", "sure", "right", "got it", "i see", "understood", "yes", "no"}
+REFUSAL = "I'd rather leave that for later."
+QUOTED_REFUSAL = re.compile(r"you said you(?:'d| would) rather leave (?:it|that) for later")
+ACCEPTED_REFUSAL = re.compile(r"(?:we can|let's) leave (?:it|that) for later")
 QUESTION_PREFACE = re.compile(
     r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see)[, ]+(?="
     r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
@@ -248,8 +251,12 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None) -> FactDecisi
     if fact_id not in case.history:
         return FactDecision(text="Could you ask that another way?")
     if trust_score is not None and trust_score < FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0):
-        return FactDecision(text="I'd rather leave that for later.")
+        return FactDecision(text=REFUSAL)
     return FactDecision(text=case.history[fact_id], id=fact_id)
+
+
+def patient_declined(turn: DialogueTurn | ExamTurn) -> bool:
+    return isinstance(turn, DialogueTurn) and REFUSAL in turn.reply.text
 
 
 class LocalDialogueAdapter:
@@ -277,6 +284,10 @@ class LocalDialogueAdapter:
         for clause in clauses:
             clause = QUESTION_PREFACE.sub("", clause)
             if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS:
+                continue
+            if QUOTED_REFUSAL.fullmatch(clause) and any(patient_declined(t) for t in reversed(context.history)):
+                continue
+            if ACCEPTED_REFUSAL.fullmatch(clause) and context.history and patient_declined(context.history[-1]):
                 continue
             explicit_reference = utterance.exam_event_id and (
                 len(clauses) == 1 or RATING.search(clause) or EXAM_REFERENCE.search(clause)
