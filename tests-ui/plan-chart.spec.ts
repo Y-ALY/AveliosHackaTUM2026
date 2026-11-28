@@ -1,35 +1,39 @@
+import { exportSession } from './helpers/studentFlow';
+import { enableTeacherPreview, openTeacherPreview } from './helpers/teacherPreview';
 import { readFile } from 'node:fs/promises';
 import { choosePatient } from './helpers/entry';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const draft = 'Topical NSAID gel, student-entered dose and schedule';
 const signed = `Prescription: ${draft}`;
 
 test.use({ timezoneId: 'UTC' });
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/?engine=local');
+async function begin(page: Page) {
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('right wrist');
-});
+}
 
 test('signing records exactly the typed prescription in Management and the exported plan', async ({ page }) => {
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await begin(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await page.getByRole('tab', { name: 'E-prescription' }).click();
   await page.getByRole('textbox', { name: 'Free-text prescription' }).fill(draft);
   const sign = page.getByRole('button', { name: 'Sign prescription' });
   await sign.click();
-  await expect(page.getByRole('textbox', { name: 'Management & safety-netting' })).toHaveValue(signed);
   await expect(sign).toBeDisabled();
+  await page.getByRole('tab', { name: 'Chart entries' }).click();
+  await expect(page.getByRole('textbox', { name: 'Management & safety-netting' })).toHaveValue(signed);
 
-  await page.getByRole('button', { name: 'Finish and view debrief' }).click();
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
+  const download = exportSession(page);
   const path = await (await download).path();
   const saved = JSON.parse(await readFile(path!, 'utf8'));
   expect(saved.plan.management).toBe(signed);
 });
 
 test('the chart dates measured exams, signed prescriptions and selected medications', async ({ page }) => {
+  await begin(page);
   await page.clock.setFixedTime(new Date('2026-11-28T09:14:00Z'));
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
@@ -37,14 +41,15 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
   await expect(page.locator('.exam-vitals')).toContainText('118/76 mmHg');
 
   await page.clock.setFixedTime(new Date('2026-11-28T09:20:00Z'));
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const chart = page.getByRole('region', { name: 'Chart entries' });
-  const exams = chart.getByRole('article').filter({ has: page.getByText('Exam', { exact: true }) });
+  const exams = chart.getByRole('article').filter({ has: page.getByText('Exam findings', { exact: true }) });
   await expect(exams).toHaveCount(1);
   await expect(exams).toContainText('Today, 09:14');
   await expect(exams).toContainText('Blood pressure: 118/76 mmHg');
   await expect(exams).toContainText('left arm');
 
+  await page.getByRole('tab', { name: 'E-prescription' }).click();
   const form = page.getByRole('form', { name: 'E-prescription' });
   const sign = form.getByRole('button', { name: 'Sign prescription' });
   await expect(sign).toBeDisabled();
@@ -52,13 +57,16 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
   await sign.click();
   const medications = chart.getByRole('article').filter({ has: page.getByText('Medication', { exact: true }) });
   const entered = medications.filter({ hasText: draft });
+  await page.getByRole('tab', { name: 'Chart entries' }).click();
   await expect(entered).toContainText('Today, 09:20');
+  await page.getByRole('tab', { name: 'E-prescription' }).click();
 
   await page.clock.setFixedTime(new Date('2026-11-28T09:24:00Z'));
   const pick = form.getByRole('combobox', { name: 'Medication', exact: true });
   await expect(pick).toBeVisible();
   await pick.selectOption({ label: 'Ibuprofen (NSAID)' });
   await form.getByRole('button', { name: 'Add medication' }).click();
+  await page.getByRole('tab', { name: 'Chart entries' }).click();
   await expect(medications).toHaveCount(2);
   await expect(medications.filter({ hasText: 'Ibuprofen (NSAID)' })).toContainText('Today, 09:24');
   await expect(entered).toContainText('Today, 09:20');
@@ -69,17 +77,19 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
 });
 
 test('referral and follow-up are separate forms that write the existing booking lines', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('right wrist');
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
   await page.getByRole('button', { name: 'Send referral' }).click();
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
   await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
   await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 1 week');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
+  await page.getByRole('tab', { name: 'Chart entries' }).click();
   await expect(management).toHaveValue(/Referral booked: Radiology \(wrist X-ray\), today\./);
   await expect(management).toHaveValue(/Referral booked: Fracture clinic, within 1 week\./);
   await expect(page.locator('.plan-referrals')).toContainText('Radiology (wrist X-ray) · today');
@@ -88,17 +98,19 @@ test('referral and follow-up are separate forms that write the existing booking 
 });
 
 test('a referral and the follow-up decision stay independent in both orders', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('right wrist');
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
   await page.getByRole('button', { name: 'Send referral' }).click();
   await expect(page.locator('.plan-appointment')).not.toContainText('Simulated appointment');
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
   await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('No follow-up needed');
   await page.getByRole('button', { name: 'Record decision' }).click();
+  await page.getByRole('tab', { name: 'Chart entries' }).click();
   await expect(management).toHaveValue(/Referral booked: Radiology \(wrist X-ray\), today\.\nFollow-up decision: No follow-up needed\./);
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Hand clinic');
   await expect(page.getByRole('button', { name: 'Send referral' })).toBeEnabled();
@@ -107,19 +119,21 @@ test('a referral and the follow-up decision stay independent in both orders', as
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Fracture clinic');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
   await page.getByRole('button', { name: 'Send referral' }).click();
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
   await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
   await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 6 weeks');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+  await page.getByRole('tab', { name: 'Chart entries' }).click();
   await expect(management).toHaveValue(/Referral booked: Fracture clinic, today\.\nReferral booked: Fracture clinic, within 6 weeks\./);
   await expect(page.locator('.plan-appointment')).toContainText('Fracture clinic · within 6 weeks');
   await expect(page.locator('.plan-referrals')).toContainText('Fracture clinic · today');
 });
 
 test('hand edits keep referral identity honest', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('right wrist');
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Fracture clinic');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
@@ -129,6 +143,7 @@ test('hand edits keep referral identity honest', async ({ page }) => {
   await expect(page.locator('.plan-appointment')).not.toContainText('Fracture clinic');
 
   await management.fill('');
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
   await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
   await page.getByRole('combobox', { name: 'Interval' }).selectOption('today');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
@@ -137,26 +152,28 @@ test('hand edits keep referral identity honest', async ({ page }) => {
 });
 
 test('the debrief lists every booked timing for a service in plan order', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await enableTeacherPreview(page);
+  await page.goto('/?role=student&engine=local');
   await choosePatient(page, 'Lena Ortiz · 24');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toBeVisible();
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Physiotherapy');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Routine');
   await page.getByRole('button', { name: 'Send referral' }).click();
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
   await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Physiotherapy');
   await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 1 week');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
-  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await openTeacherPreview(page);
   await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Booked: Physiotherapy (routine; within 1 week)');
 });
 
 test('typing a new referral timing key by key keeps it a referral, and the export records each kind', async ({ page }, testInfo) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('right wrist');
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
   await page.getByRole('button', { name: 'Send referral' }).click();
@@ -169,11 +186,10 @@ test('typing a new referral timing key by key keeps it a referral, and the expor
   await expect(page.locator('.plan-referrals')).toContainText('Radiology (wrist X-ray) · routine');
   await expect(page.locator('.plan-appointment')).not.toContainText('Simulated appointment');
 
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
   await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
-  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
+  const download = exportSession(page);
   const path = testInfo.outputPath('plan-actions.json');
   await (await download).saveAs(path);
   const saved = JSON.parse(await readFile(path, 'utf8'));

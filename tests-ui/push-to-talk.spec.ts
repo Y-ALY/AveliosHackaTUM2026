@@ -15,7 +15,7 @@ test('Space talks on the visible station and activates focused controls normally
       }
     `,
   }));
-  await page.goto('/?engine=live');
+  await page.goto('/?role=student&engine=live');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.getByRole('button', { name: 'Hold to talk' })).toBeVisible();
   const holds = await page.evaluateHandle(() => {
@@ -26,16 +26,21 @@ test('Space talks on the visible station and activates focused controls normally
   await page.keyboard.press('Space');
   expect(await holds.jsonValue()).toEqual([true, false]);
 
-  for (const name of ['Plan', 'Debrief']) {
-    const phase = page.getByRole('button', { name, exact: true });
-    await phase.click();
-    await phase.evaluate(button => (button as HTMLElement).blur());
-    await page.keyboard.press('Space');
-    expect(await holds.evaluate(calls => calls.filter(Boolean).length)).toBe(1);
-  }
+  const prescribe = page.getByRole('button', { name: 'Prescribe', exact: true });
+  await prescribe.click();
+  await prescribe.evaluate(button => button.blur());
+  await page.keyboard.press('Space');
+  expect(await holds.evaluate(calls => calls.filter(Boolean).length)).toBe(2);
+
+  await page.getByRole('button', { name: 'Finish consultation', exact: true }).click();
+  const finish = page.getByRole('dialog', { name: 'Finish consultation?' });
+  await expect(finish.getByRole('button', { name: 'Resume consultation' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(finish).toBeHidden();
+  expect(await holds.evaluate(calls => calls.filter(Boolean).length)).toBe(2);
 
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
-  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
   await notes.press('Space');
   await expect(notes).toHaveValue(' ');
@@ -44,10 +49,10 @@ test('Space talks on the visible station and activates focused controls normally
   await exam.press('Space');
   await expect(exam).toHaveAttribute('aria-current', 'step');
   await page.locator('.ptt-button:visible').press('Space');
-  expect(await holds.evaluate(calls => calls.filter(Boolean).length)).toBe(2);
+  expect(await holds.evaluate(calls => calls.filter(Boolean).length)).toBe(3);
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Settings' }).evaluate(tab => (tab as HTMLElement).blur());
   await page.keyboard.press('Space');
-  expect(await holds.evaluate(calls => calls.filter(Boolean).length)).toBe(2);
+  expect(await holds.evaluate(calls => calls.filter(Boolean).length)).toBe(3);
 });

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { StreakBadge } from '../streak/StreakBadge';
 import type { Persona } from '../personas';
 import { SceneDrawer, SceneShell } from '../v9/SceneShell';
 import './entry.css';
@@ -11,12 +12,16 @@ interface EntryScreenProps {
   busy: boolean;
   error?: string;
   onBegin(): void;
+  onStats(): void;
+  signOutButton: ReactNode;
+  draftPatient?: Persona;
+  onContinue(): void;
   settings: ReactNode;
   /** Link for another engine that keeps the current URL settings and selected patient. */
   engineHref(engine: 'local' | 'live'): string;
 }
 
-export default function EntryScreen({ persona, personas, onPersona, engine, busy, error, onBegin, settings, engineHref }: EntryScreenProps) {
+export default function EntryScreen({ persona, personas, onPersona, engine, busy, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue }: EntryScreenProps) {
   const [drawer, setDrawer] = useState<'Patients' | 'Settings' | null>(null);
   const active = drawer ?? 'Settings';
   const patients = <fieldset role="radiogroup" aria-labelledby="patient-list-title" className="entry-patients" disabled={busy}>
@@ -28,20 +33,30 @@ export default function EntryScreen({ persona, personas, onPersona, engine, busy
   </fieldset>;
 
   return <SceneShell phase="interview" showPhases={false} backdrop="blurred"
-    tools={<button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>
-      <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" /></svg>Settings
-    </button>}
+    tools={<>
+      <button type="button" disabled={busy} onClick={onStats}>View my stats</button>
+      <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>
+        <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" /></svg>Open settings
+      </button>
+      {signOutButton}
+    </>}
     drawer={<SceneDrawer open={drawer !== null} active={active} title={active} tabs={[{
       id: active, label: active, panel: active === 'Patients' ? patients : settings,
     }]} onActive={() => setDrawer(active)} onClose={() => setDrawer(null)} />}>
     <div className="entry-layout">
       <section className="entry-card" aria-labelledby="entry-name">
-        <span className="t-label">Next patient</span>
         <h1 id="entry-name">{persona.name}, {persona.age}</h1>
         <h2>{persona.detail[0].toUpperCase() + persona.detail.slice(1)}</h2>
-        <p>Take a focused history, examine the patient and write a plan. You get a debrief at the end.</p>
+        <p>Take a focused history, examine the wrist and prescribe. Your stats update when you finish.</p>
         <span className="t-label">About 10 minutes</span>
+        <div data-slot="streak"><StreakBadge role="student" /></div>
         {error && <p className="entry-error" role="alert">{error}</p>}
+        {draftPatient && <div className="entry-draft">
+          <p>Unfinished consultation</p>
+          <button type="button" className="entry-begin" onClick={onContinue} disabled={busy}>
+            Continue consultation with {draftPatient.name}
+          </button>
+        </div>}
         <div className="entry-actions">
           <nav className="entry-modes" aria-label="Consultation mode">
             <a href={engineHref('live')} aria-current={engine === 'live' ? 'page' : undefined}>
@@ -51,11 +66,11 @@ export default function EntryScreen({ persona, personas, onPersona, engine, busy
               <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h1m3 0h1m3 0h1m3 0h1M7 14h10" /></svg>Text
             </a>
           </nav>
-          <button className="entry-begin" type="button" onClick={onBegin} disabled={busy}>
-            {busy ? 'Connecting…' : error ? 'Retry' : 'Begin consultation'}
+          <button className={draftPatient ? 'entry-choose' : 'entry-begin'} type="button" onClick={onBegin} disabled={busy}>
+            {busy ? 'Connecting…' : error ? 'Retry connection' : draftPatient ? 'Start new consultation' : 'Begin consultation'}
           </button>
         </div>
-        {engine === 'live' && <span className="t-label">Voice: your browser will ask for microphone access when you begin. You can switch to text any time.</span>}
+        {engine === 'live' && <p>Voice: your browser will ask for microphone access when you begin. You can switch to text any time.</p>}
       </section>
       <button type="button" className="entry-choose" aria-haspopup="dialog" disabled={busy} onClick={() => setDrawer('Patients')}>
         Choose another patient <span aria-hidden="true">→</span>

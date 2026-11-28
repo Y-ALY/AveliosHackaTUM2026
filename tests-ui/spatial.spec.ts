@@ -21,7 +21,7 @@ type CaseAsset = ReturnType<typeof latest_>;
 const bodyView = (page: Page) => page.locator('.exam-model-panel .patient-model-viewport');
 // The scene shows the patient's latest line: the Talk dialogue box, or the reaction in Examine.
 const latest = (page: Page) => page.locator('.scene-line .current-utterance:visible, .exam-reply:visible').last();
-const findingsButton = (page: Page) => page.getByRole('button', { name: /^Exam findings/ });
+const findingsButton = (page: Page) => page.getByRole('button', { name: /^View exam findings/ });
 const movements = { wrist_extension: 'Extend the wrist here', ankle_inversion: 'Invert the ankle here', overhead_raise: 'Raise the arm overhead here' };
 const areas = { wrist: 'Arms', shoulder: 'Arms', ankle: 'Legs' };
 
@@ -62,7 +62,7 @@ for (const item of cases) {
     const asset = latest_(item.asset);
     const regions = 'regions' in asset ? asset.regions! : [];
     const landmark = JSON.parse(readFileSync(`backend/landmarks/${item.id}-v2.json`, 'utf8')).regions[0];
-    await page.goto(`/?engine=local&patient=${item.id}`);
+    await page.goto(`/?role=student&engine=local&patient=${item.id}`);
     await page.getByRole('button', { name: 'Begin consultation' }).click();
     await expect(latest(page)).toBeVisible();
     for (const [text, reply] of item.questions) await question(page, text, reply);
@@ -106,7 +106,7 @@ for (const item of cases) {
     await expect(findings.first()).toContainText(`${item.side} ${item.region}`);
     await expect(findings.last()).toContainText(`${otherSide} ${item.region}`);
     await findings.first().getByRole('button', { name: 'Ask about this exam' }).click();
-    await page.getByRole('button', { name: 'Close Exam findings' }).click();
+    await page.getByRole('button', { name: 'Close exam findings' }).click();
     const scores: Record<number, string> = { 7: 'seven', 6: 'six', 3: 'three' };
     await question(page, 'How much did that hurt?', scores[item.pain]);
 
@@ -130,7 +130,7 @@ for (const item of cases) {
 test('narrow touch selection works and a pinch, drag and zoom write no examination events', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(latest(page)).toBeVisible();
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();

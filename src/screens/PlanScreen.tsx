@@ -1,24 +1,34 @@
-import { useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
+import { useId, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
+import InterviewControls from '../components/InterviewControls';
 import type { Session } from '../encounter/api';
 import { personas } from '../personas';
 import { ChartWindow } from '../v9/ChartWindow';
 import type { PatientVoice } from '../voice/types';
-import { TIMINGS, NO_FOLLOW_UP, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, reconcileReferrals, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
+import { TIMINGS, NO_FOLLOW_UP, PRESCRIPTION_PREFIX, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, reconcileReferrals, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 
 /** Referral priority maps onto the existing booking timings. */
 const PRIORITY_TIMING = { Urgent: 'today', Soon: 'within 1 week', Routine: 'routine' } as const;
 import PrescriptionReview from '../plan/PrescriptionReview';
 import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
+import '../prescribe/prescribe.css';
 
 export interface Plan { summary: string; differential: string; investigations: string; management: string }
 export const emptyPlan: Plan = { summary: '', differential: '', investigations: '', management: '' };
 
+const tabs = ['Chart entries', 'E-prescription', 'Follow-up'] as const;
+const fields = [
+  ['summary', 'History', 'Clinical summary'],
+  ['differential', 'Diagnosis', 'Working diagnosis & alternatives'],
+  ['investigations', 'Referral', 'Proposed investigations'],
+  ['management', 'Treatment', 'Management & safety-netting'],
+] as const;
+
 const chartClock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-function ChartEntry({ type, time, children }: { type: 'Exam' | 'Medication'; time?: number; children: ReactNode }) {
+function ChartEntry({ type, time, children }: { type: 'Exam findings' | 'Medication'; time?: number; children: ReactNode }) {
   return <article className="plan-row plan-record">
-    <span className={`plan-type plan-type-${type.toLowerCase()}`}>{type}</span>
+    <span className="plan-type">{type}</span>
     <div><div className="t-label">{time === undefined ? 'Today' :
       <time dateTime={new Date(time).toISOString()}>Today, {chartClock.format(time)}</time>}</div>
       {children}
@@ -30,7 +40,10 @@ export interface PlanScreenProps {
   session?: Session | null;
   plan: Plan;
   onChange: (plan: Plan) => void;
-  onDebrief: () => void;
+  onFinish(): void;
+  peekPatient: boolean;
+  voiceControlsVisible: boolean;
+  patient: ReactNode;
   /** Case id of the consultation (backend case id), used for scripted reactions. */
   caseId?: string;
   patientName?: string;
@@ -44,9 +57,15 @@ export interface PlanScreenProps {
   onReferralLinesChange?: Dispatch<SetStateAction<string[]>>;
 }
 
-export default function PlanScreen({ plan, onChange, onDebrief, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange }: PlanScreenProps) {
+export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voiceControlsVisible, patient, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange }: PlanScreenProps) {
   const persona = personas.find(p => p.id === caseId);
   const options = pickList(caseId);
+  const [tab, setTab] = useState(0);
+  const [category, setCategory] = useState<keyof Plan>('summary');
+  const [entry, setEntry] = useState('');
+  const [prescription, setPrescription] = useState('');
+  const tabId = useId();
+  const finishDialog = useRef<HTMLDialogElement>(null);
   const [code, setCode] = useState('');
   const [certainty, setCertainty] = useState('Suspected');
   const [side, setSide] = useState('Not applicable');
@@ -55,8 +74,10 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const referralOptions = options.referral.filter(o => o.label !== NO_FOLLOW_UP);
   const [referral, setReferral] = useState(referralOptions[0]?.label ?? '');
   const [priority, setPriority] = useState<keyof typeof PRIORITY_TIMING>('Soon');
+  const [referralEdited, setReferralEdited] = useState(false);
   const [specialty, setSpecialty] = useState(options.referral[0].label);
   const [timing, setTiming] = useState(TIMINGS[1]);
+  const [followUpEdited, setFollowUpEdited] = useState(false);
   const [medicationTimes, setMedicationTimes] = useState(() => new Map<string, number>());
   const medications = medicationsIn(plan.management);
   const exams = examChartRows(session?.history ?? [], voice?.log ?? []);
@@ -88,81 +109,132 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
     onChange({ ...plan, [key]: value });
   };
 
-  return <div className="plan-screen">
-    <ChartWindow title="Patient chart" header={[
+  const diagnosisCode = code.trim() && `${code.trim()} · ${certainty} · ${side}`;
+  const unsigned = prescription.trim().replace(/\s+/g, ' ');
+  const drafts = [
+    (entry.trim() || diagnosisCode) && 'Unsaved chart entry',
+    referralEdited && canRefer && 'Unsent referral',
+    followUpEdited && canBook && (noFollowUp ? 'Unrecorded follow-up decision' : 'Unbooked follow-up'),
+    unsigned && appendLine(plan.management, PRESCRIPTION_PREFIX + unsigned) !== plan.management && 'Unsigned e-prescription',
+  ].filter((draft): draft is string => Boolean(draft));
+  const selectTab = (index: number) => {
+    setTab(index);
+    document.getElementById(`${tabId}-body`)?.scrollTo(0, 0);
+    document.getElementById(`${tabId}-tab-${index}`)?.focus();
+  };
+
+  return <div className="plan-screen" data-peek-patient={peekPatient}>
+    <div className="prescribe-patient">{patient}</div>
+    <ChartWindow title="Patient chart" badge="Training case · fictional patient" header={[
       { label: 'Name', value: patientName },
       { label: 'Age', value: persona ? `${persona.age} years` : 'Unknown' },
-      { label: 'Case', value: session?.case.title ?? persona?.detail ?? 'Unknown' },
-      { label: 'Visit', value: 'Acute, today' },
+      { label: 'Sex', value: caseId === 'wrist-fall' || caseId === 'ankle-twist' ? 'Female' : caseId === 'shoulder-overhead' ? 'Male' : 'Unknown' },
+      { label: 'Insurer', value: 'Simulated insurer' },
     ]}>
-      <nav className="plan-shortcuts" aria-label="Patient chart sections">
-        <a href="#plan-entries-title">Chart entries</a><a href="#plan-code">Diagnosis</a>
-        <a href="#plan-medication">E-prescription</a><a href="#plan-referral">Referral</a>
-        <a href="#plan-appointment">Follow-up</a>
-      </nav>
-      <div className="plan-columns">
-        <section className="plan-entries" aria-labelledby="plan-entries-title">
-          <h2 id="plan-entries-title" tabIndex={-1}>Chart entries</h2>
-          {exams.map(exam => <ChartEntry key={exam.sequence} type="Exam" time={exam.time}>
-            {exam.description}{exam.site && <div className="t-label">{exam.site}</div>}
-          </ChartEntry>)}
-          {medications.map((line, i) => <ChartEntry key={`${line}-${i}`} type="Medication" time={medicationTimes.get(line)}>
-            {line.slice(line.indexOf(': ') + 2)}
-          </ChartEntry>)}
-          {([
-            ['summary', 'History', 'Clinical summary'],
-            ['differential', 'Diagnosis', 'Working diagnosis & alternatives'],
-            ['investigations', 'Referral', 'Proposed investigations'],
-            ['management', 'Treatment', 'Management & safety-netting'],
-          ] as const).map(([key, badge, label]) => <div className="plan-row" key={key}>
-            <span className={`plan-type plan-type-${key}`}>{badge}</span>
-            <div><label htmlFor={`plan-${key}`}>{label}</label>
-              <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => updateField(key, e.target.value)} />
+      <div className="prescribe-tabs" role="tablist" aria-label="Patient chart sections">
+        {tabs.map((label, index) => <button type="button" role="tab" key={label} id={`${tabId}-tab-${index}`}
+          aria-controls={`${tabId}-panel-${index}`} aria-selected={tab === index} tabIndex={tab === index ? 0 : -1}
+          onClick={() => selectTab(index)} onKeyDown={event => {
+            let next: number;
+            switch (event.key) {
+              case 'Home': next = 0; break;
+              case 'End': next = tabs.length - 1; break;
+              case 'ArrowLeft': next = (index - 1 + tabs.length) % tabs.length; break;
+              case 'ArrowRight': next = (index + 1) % tabs.length; break;
+              default: return;
+            }
+            event.preventDefault();
+            selectTab(next);
+          }}>{label}</button>)}
+      </div>
+      <div className="prescribe-body" id={`${tabId}-body`}>
+        <div role="tabpanel" id={`${tabId}-panel-0`} aria-labelledby={`${tabId}-tab-0`} tabIndex={0} hidden={tab !== 0}>
+          <div className="plan-columns">
+            <section className="plan-entries" aria-labelledby="plan-entries-title">
+              <h2 id="plan-entries-title">Chart entries</h2>
+              {exams.map(exam => <ChartEntry key={exam.sequence} type="Exam findings" time={exam.time}>
+                {exam.description}{exam.site && <div className="t-label">{exam.site}</div>}
+              </ChartEntry>)}
+              {medications.map((line, i) => <ChartEntry key={`${line}-${i}`} type="Medication" time={medicationTimes.get(line)}>
+                {line.slice(line.indexOf(': ') + 2)}
+              </ChartEntry>)}
+              {fields.map(([key, badge, label]) => <div className="plan-row" key={key}>
+                <span className="plan-type">{badge}</span>
+                <div><label htmlFor={`plan-${key}`}>{label}</label>
+                  <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => updateField(key, e.target.value)} />
+                </div>
+              </div>)}
+            </section>
+            <div className="plan-forms">
+              <form className="plan-form" aria-labelledby="add-entry-title" onSubmit={e => {
+                e.preventDefault();
+                const value = category === 'differential' && diagnosisCode ? appendLine(entry.trim(), diagnosisCode) : entry.trim();
+                if (!value) return;
+                updateField(category, appendLine(plan[category], value));
+                setEntry('');
+                if (category === 'differential') setCode('');
+              }}>
+                <header><h2 id="add-entry-title">Add chart entry</h2></header>
+                <div className="plan-fields">
+                  <label>Category<select value={category} onChange={e => setCategory(e.target.value as keyof Plan)}>
+                    {fields.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+                  </select></label>
+                  <label>Entry<textarea rows={3} value={entry} onChange={e => setEntry(e.target.value)} /></label>
+                  {category === 'differential' && <>
+                    <label>ICD-10-GM code<input value={code} onChange={e => setCode(e.target.value)} /></label>
+                    <label>Certainty<select value={certainty} onChange={e => setCertainty(e.target.value)}>
+                      {['Confirmed', 'Suspected', 'Excluded', 'History of'].map(option => <option key={option}>{option}</option>)}
+                    </select></label>
+                    <label>Side<select value={side} onChange={e => setSide(e.target.value)}>
+                      {['Right', 'Left', 'Both', 'Not applicable'].map(option => <option key={option}>{option}</option>)}
+                    </select></label>
+                  </>}
+                  <button className="secondary" type="submit" disabled={!entry.trim() && !(category === 'differential' && diagnosisCode)}>Save entry</button>
+                </div>
+              </form>
+              <form className="plan-form" aria-labelledby="plan-referral-title" onChange={() => setReferralEdited(true)} onSubmit={e => {
+                e.preventDefault();
+                if (!canRefer) return;
+                setReferralLines(lines => [...lines, bookingLine(referral, referralDue)]);
+                updateField('management', withReferral);
+                setReferralEdited(false);
+              }}>
+                <header id="plan-referral-form" tabIndex={-1}><h2 id="plan-referral-title">Referral</h2>
+                  <button className="secondary" type="submit" disabled={!canRefer}>Send referral</button>
+                </header>
+                <div className="plan-fields plan-inline-fields">
+                  <label>Refer to<select id="plan-referral" value={referral} onChange={e => setReferral(e.target.value)}>
+                    {referralOptions.map(o => <option key={o.id}>{o.label}</option>)}
+                  </select></label>
+                  <label>Priority<select value={referral === 'Emergency department today' ? 'Urgent' : priority}
+                    disabled={referral === 'Emergency department today'} onChange={e => setPriority(e.target.value as keyof typeof PRIORITY_TIMING)}>
+                    {Object.keys(PRIORITY_TIMING).map(p => <option key={p}>{p}</option>)}
+                  </select></label>
+                </div>
+                <div className="plan-referrals" role="status">
+                  {referralsSent.length > 0 && <>
+                    <h3>{referralsSent.length === 1 ? 'Referral sent' : 'Referrals sent'}</h3>
+                    <ul>{referralsSent.map(({ service, timing }) => <li key={service + timing}>{service} · {timing}</li>)}</ul>
+                  </>}
+                </div>
+              </form>
             </div>
-          </div>)}
-        </section>
-        <div className="plan-forms">
-          <form className="plan-form" aria-labelledby="plan-diagnosis-title" onSubmit={e => {
-            e.preventDefault();
-            if (code.trim()) onChange({ ...plan, differential: appendLine(plan.differential, `${code.trim()} · ${certainty} · ${side}`) });
-          }}>
-            <header><h2 id="plan-diagnosis-title">Diagnosis</h2><button type="submit" disabled={!code.trim()}>Add to diagnosis</button></header>
-            <div className="plan-fields">
-              <label>ICD-10-GM code<input id="plan-code" required value={code} onChange={e => setCode(e.target.value)} /></label>
-              <label>Certainty<select value={certainty} onChange={e => setCertainty(e.target.value)}>
-                {['Confirmed', 'Suspected', 'Excluded', 'History of'].map(option => <option key={option}>{option}</option>)}
-              </select></label>
-              <label>Side<select value={side} onChange={e => setSide(e.target.value)}>
-                {['Right', 'Left', 'Both', 'Not applicable'].map(option => <option key={option}>{option}</option>)}
-              </select></label>
-            </div>
-          </form>
-          <PrescriptionReview caseId={caseId} management={plan.management}
+          </div>
+        </div>
+        <div role="tabpanel" id={`${tabId}-panel-1`} aria-labelledby={`${tabId}-tab-1`} className="plan-forms" tabIndex={0} hidden={tab !== 1}>
+          <PrescriptionReview caseId={caseId} management={plan.management} draft={prescription} onDraftChange={setPrescription}
             heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
             onAdd={management => updateField('management', management)} />
-          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); if (!canRefer) return; setReferralLines(lines => [...lines, bookingLine(referral, referralDue)]); updateField('management', withReferral); }}>
-            <header id="plan-referral-form" tabIndex={-1}><h2 id="plan-referral-title">Referral</h2>
-              <button type="submit" disabled={!canRefer}>Send referral</button>
-            </header>
-            <div className="plan-fields plan-inline-fields">
-              <label>Refer to<select id="plan-referral" value={referral} onChange={e => setReferral(e.target.value)}>
-                {referralOptions.map(o => <option key={o.id}>{o.label}</option>)}
-              </select></label>
-              <label>Priority<select value={referral === 'Emergency department today' ? 'Urgent' : priority}
-                disabled={referral === 'Emergency department today'} onChange={e => setPriority(e.target.value as keyof typeof PRIORITY_TIMING)}>
-                {Object.keys(PRIORITY_TIMING).map(p => <option key={p}>{p}</option>)}
-              </select></label>
-            </div>
-            <div className="plan-referrals" role="status">
-              {referralsSent.length > 0 && <>
-                <h3>{referralsSent.length === 1 ? 'Referral sent' : 'Referrals sent'}</h3>
-                <ul>{referralsSent.map(({ service, timing }) => <li key={service + timing}>{service} · {timing}</li>)}</ul>
-              </>}
-            </div>
-          </form>
-          <form className="plan-form" aria-labelledby="plan-follow-up-title" onSubmit={e => { e.preventDefault(); if (canBook) updateField('management', withBooking); }}>
+        </div>
+        <div role="tabpanel" id={`${tabId}-panel-2`} aria-labelledby={`${tabId}-tab-2`} className="plan-forms" tabIndex={0} hidden={tab !== 2}>
+          <form className="plan-form" aria-labelledby="plan-follow-up-title" onChange={() => setFollowUpEdited(true)} onSubmit={e => {
+            e.preventDefault();
+            if (!canBook) return;
+            updateField('management', withBooking);
+            setFollowUpEdited(false);
+          }}>
             <header id="plan-appointment" tabIndex={-1}><h2 id="plan-follow-up-title">Follow-up</h2>
-              <button type="submit" disabled={!canBook}>{noFollowUp ? 'Record decision' : 'Book appointment'}</button>
+              <button className="secondary" type="submit" disabled={!canBook}>{noFollowUp ? 'Record decision' : 'Book appointment'}</button>
             </header>
             <div className="plan-fields plan-inline-fields">
               <label>Follow-up clinic<select id="plan-follow-up" value={specialty} onChange={e => setSpecialty(e.target.value)}>
@@ -183,8 +255,25 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
           </form>
         </div>
       </div>
+      <footer className="prescribe-footer">
+        <span>Finishing adds this consultation to your stats.</span>
+        <button className="primary" type="button" onClick={() => finishDialog.current?.showModal()}>Finish consultation</button>
+      </footer>
     </ChartWindow>
-    <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName}
-      live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} onDebrief={onDebrief} />
+    <div className="prescribe-dialogue">
+      <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName}
+        live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained}>
+        {voice?.status === 'live' && voice.mode === 'voice' && voice.pushToTalk && <InterviewControls voice={voice} visible={voiceControlsVisible} />}
+      </VisitClosure>
+    </div>
+    <dialog className="finish-consultation" ref={finishDialog} aria-labelledby="finish-title" aria-describedby="finish-description">
+      <h1 id="finish-title">Finish consultation?</h1>
+      <p id="finish-description">You can't return to {patientName.split(' ')[0]} after this. The consultation is added to your stats.</p>
+      {drafts.length > 0 && <ul>{drafts.map(draft => <li key={draft}><span aria-hidden="true">▲ </span>{draft}</li>)}</ul>}
+      <form method="dialog">
+        <button className="secondary" type="submit" autoFocus>Resume consultation</button>
+        <button className="primary" type="button" onClick={onFinish}>Finish consultation and view stats</button>
+      </form>
+    </dialog>
   </div>;
 }

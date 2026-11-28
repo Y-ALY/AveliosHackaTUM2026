@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>VIP design system: specimen</title>
+<link rel="stylesheet" href="../../src/design-system/tokens.css">
+<style>
+/* Specimen-only component CSS. Every value comes from tokens.css.
+   State classes (.is-hover, .is-focus, .is-active) mirror the real pseudo-classes
+   so all states can be shown at once. */
+@layer base, components, specimen;
+
+@layer base {
+  html { background: var(--color-bg-canvas); color: var(--color-text); font: var(--font-body); accent-color: var(--color-bg-accent); }
+  body { margin: 0; }
+  :where(h1, h2, h3, p, figure, dl, dd) { margin: 0; }
+  :where(button, input, select, textarea) { font: inherit; color: inherit; }
+  /* One family, upright only: no faux styles, no UA italics. */
+  html { font-synthesis: none; font-style: var(--font-style); font-optical-sizing: auto; }
+  :where(em, i, cite, dfn, var, address, q, blockquote) { font-style: normal; }
+  :where(em, i) { font-weight: var(--font-weight-bold); }
+  :where(button) { cursor: pointer; }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+  ::selection { background: var(--color-bg-accent-subtle); color: var(--color-text); }
+}
+
+@layer components {
+  .t-display { font: var(--font-display); }
+  .t-speech { font: var(--font-speech); }
+  .t-title { font: var(--font-title); }
+  .t-body { font: var(--font-body); }
+  .t-label { font: var(--font-label); color: var(--color-text-muted); }
+
+  /* Button */
+  .ds-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    min-height: var(--size-target-min); padding: var(--button-padding-md);
+    border: var(--border-width) solid transparent; border-radius: var(--button-radius);
+    font: var(--button-font); text-align: center; text-wrap: balance; /* wraps rather than overflowing its box */
+    transition: background-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard), transform var(--duration-instant) var(--ease-standard);
+  }
+  .ds-btn.sm { padding: var(--button-padding-sm); }
+  .ds-btn.lg { padding: var(--button-padding-lg); }
+  .ds-btn.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); }
+  .ds-btn.primary:is(:hover, .is-hover):not(:disabled, [aria-busy=true]) { background: var(--button-primary-bg-hover); }
+  .ds-btn.secondary { background: var(--button-secondary-bg); color: var(--button-secondary-fg); border-color: var(--button-secondary-border); }
+  .ds-btn.secondary:is(:hover, .is-hover):not(:disabled, [aria-busy=true]) { background: var(--button-secondary-bg-hover); }
+  .ds-btn.text { padding-inline: var(--space-1); background: transparent; color: var(--button-text-fg); text-decoration: underline; text-underline-offset: 3px; }
+  .ds-btn.text:is(:hover, .is-hover):not(:disabled) { text-decoration-thickness: 2px; }
+  .ds-btn.danger { background: var(--button-secondary-bg); color: var(--button-danger-fg); border-color: var(--button-secondary-border); }
+  .ds-btn.danger:is(:hover, .is-hover):not(:disabled) { background: var(--color-bg-sunken); }
+  .ds-btn:is(:active, .is-active):not(:disabled, [aria-busy=true]) { transform: translateY(1px); }
+  .ds-btn.is-focus { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+  .ds-btn:disabled { opacity: var(--button-disabled-opacity); cursor: not-allowed; }
+  .ds-btn[aria-busy=true] { cursor: progress; }
+  .ds-spinner { width: 1em; height: 1em; border: var(--border-width-strong) solid currentColor; border-right-color: transparent; border-radius: var(--radius-round); }
+  @media (prefers-reduced-motion: no-preference) { .ds-spinner { animation: ds-spin 0.8s linear infinite; } }
+  @keyframes ds-spin { to { rotate: 1turn; } }
+
+  /* Round icon button and mic orb */
+  .ds-icon-btn {
+    display: inline-grid; place-items: center; width: var(--icon-button-size); height: var(--icon-button-size);
+    border: var(--border-width) solid var(--icon-button-border); border-radius: var(--radius-round);
+    background: var(--icon-button-bg); color: var(--color-text); padding: 0;
+  }
+  .ds-icon-btn.end { color: var(--color-text-danger); }
+  .ds-icon-btn:is(:hover, .is-hover) { background: var(--color-bg-raised); }
+  .ds-icon-btn[aria-pressed=true] { background: var(--color-bg-selected); color: var(--color-text-on-selected); border-color: var(--color-border-selected); }
+  .ds-icon-btn.is-focus { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+  .ds-icon-btn:disabled { opacity: var(--button-disabled-opacity); }
+  .ds-icon { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .ds-orb {
+    display: inline-grid; place-items: center; width: var(--orb-size); height: var(--orb-size); padding: 0;
+    border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-round);
+    background: var(--orb-bg-idle); color: var(--orb-fg-idle);
+  }
+  .ds-orb:disabled { opacity: var(--button-disabled-opacity); cursor: not-allowed; }
+  .ds-orb[data-state=listening] { background: var(--orb-bg-listening); color: var(--orb-fg-listening); border-color: var(--orb-bg-listening); box-shadow: 0 0 0 6px var(--orb-halo); }
+  .ds-orb[data-state=speaking] { background: var(--orb-bg-speaking); color: var(--orb-fg-speaking); border-color: var(--color-text-accent); border-style: dashed; }
+  .ds-orb[data-state=interrupted] { background: var(--orb-bg-interrupted); color: var(--orb-fg-interrupted); border-color: var(--color-border-control); border-style: dotted; }
+  .ds-orb[data-state=error] { background: var(--orb-bg-error); color: var(--orb-fg-error); border-color: var(--color-text-danger); }
+  @media (prefers-reduced-motion: no-preference) {
+    .ds-orb[data-state=listening] { animation: ds-pulse var(--duration-loop) var(--ease-in-out) infinite alternate; }
+  }
+  @keyframes ds-pulse { to { box-shadow: 0 0 0 10px var(--orb-halo); } }
+
+  /* Pills */
+  .ds-pill {
+    display: inline-flex; align-items: center; gap: var(--space-1-5);
+    padding: var(--pill-padding); border: var(--border-width) solid var(--pill-border); border-radius: var(--radius-pill);
+    background: var(--pill-bg); color: var(--pill-fg); box-shadow: var(--pill-shadow); font: var(--font-control); white-space: nowrap;
+  }
+  button.ds-pill:is(:hover, .is-hover) { background: var(--color-bg-raised); }
+  .ds-pill[aria-pressed=true] { background: var(--color-bg-selected); color: var(--color-text-on-selected); border-color: var(--color-border-selected); }
+  .ds-pill[aria-pressed=true] .ds-count { background: var(--color-text-on-selected); color: var(--color-bg-selected); }
+  .ds-pill:is(:focus-visible, .is-focus) { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); box-shadow: var(--focus-halo-shadow); }
+  .ds-pill.timer { font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; }
+  .ds-pill.chip { padding: var(--space-1-5) var(--space-3); box-shadow: none; border: 0; font: var(--font-label); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+  .ds-pill.brand { padding-inline-start: var(--space-2); }
+  .ds-brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-round); background: var(--color-bg-accent); color: var(--color-text-on-accent); font: var(--font-weight-bold) var(--font-size-body)/1 var(--font-sans); }
+  .ds-count { display: inline-block; min-width: 20px; padding: 0 var(--space-1-5); border-radius: var(--radius-pill); background: var(--color-bg-accent); color: var(--color-text-on-accent); font: var(--font-label); text-align: center; }
+
+  /* Phase nav */
+  .ds-phases { display: inline-flex; gap: var(--space-1-5); padding: 5px; border-radius: var(--radius-pill); background: var(--phase-bg); box-shadow: var(--shadow-2); }
+  .ds-phases button { padding: 9px clamp(12px, 1.35vw, 22px); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--phase-fg); font: var(--font-control); }
+  .ds-phases button:is(:hover, .is-hover):not([aria-current]) { background: color-mix(in srgb, var(--phase-fg) 14%, transparent); }
+  .ds-phases [aria-current=step] { background: var(--phase-current-bg); color: var(--phase-current-fg); }
+  .ds-phases button:is(:focus-visible, .is-focus) { outline: var(--focus-ring-width) solid var(--phase-focus-ring); outline-offset: var(--focus-ring-offset); }
+
+  /* Segmented control (one component for entry modes, drawer tabs, chart tabs) */
+  .ds-seg { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--seg-padding); border-radius: var(--radius-pill); background: var(--seg-track-bg); }
+  .ds-seg button { display: inline-flex; align-items: center; gap: var(--space-1-5); padding: 7px 16px; border: var(--border-width) solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--seg-fg); font: var(--font-control); }
+  .ds-seg button:is(:hover, .is-hover):not([aria-selected=true], [aria-pressed=true], :disabled) { color: var(--color-text); }
+  .ds-seg :is([aria-selected=true], [aria-pressed=true]) { background: var(--seg-selected-bg); color: var(--seg-selected-fg); border-color: var(--seg-selected-border); box-shadow: var(--seg-selected-shadow); }
+  .ds-seg .is-focus { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+  .ds-seg button:disabled { opacity: var(--button-disabled-opacity); }
+
+  /* Inputs */
+  .ds-field { display: grid; gap: var(--space-1); min-width: 0; align-content: start; }
+  .ds-field > span:first-child { font: var(--font-label); color: var(--color-text-muted); }
+  .ds-input { display: block; width: 100%; min-width: 0; box-sizing: border-box; padding: var(--input-padding); border: var(--border-width) solid var(--input-border); border-radius: var(--input-radius); background: var(--input-bg); color: var(--input-fg); font: var(--font-body); }
+  .ds-input::placeholder { color: var(--input-placeholder); opacity: 1; }
+  .ds-input:is(:hover, .is-hover):not(:disabled, :focus) { border-color: var(--color-text-muted); }
+  .ds-input:is(:focus-visible, .is-focus) { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); border-color: var(--input-border-focus); }
+  .ds-input[aria-invalid=true] { border-color: var(--input-border-invalid); border-width: var(--border-width-strong); }
+  .ds-input:disabled { opacity: var(--button-disabled-opacity); cursor: not-allowed; }
+  textarea.ds-input { resize: vertical; min-height: 72px; }
+  .ds-help { font: var(--font-label); color: var(--color-text-muted); }
+  .ds-help.error { color: var(--color-text-danger); }
+  .ds-notes { width: 100%; box-sizing: border-box; min-height: calc(var(--notes-row) * 4); padding: 0 var(--space-1); border: 0; resize: none; font: var(--font-weight-regular) var(--font-size-body)/var(--notes-row) var(--font-sans); color: var(--color-text); caret-color: var(--color-text-accent); background: transparent repeating-linear-gradient(to bottom, transparent 0 calc(var(--notes-row) - 1px), var(--notes-rule) calc(var(--notes-row) - 1px) var(--notes-row)); background-attachment: local; }
+  .ds-check { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .ds-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-bg-accent); }
+  .ds-check input.is-focus { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+  .ds-check:has(input:disabled) { opacity: var(--button-disabled-opacity); }
+
+  /* Badges and tags */
+  .ds-badge { display: inline-block; padding: var(--badge-padding); border-radius: var(--badge-radius); font: var(--badge-font); }
+  .ds-badge.chart { background: var(--color-bg-accent); color: var(--color-text-on-accent); }
+  .ds-badge.cat { background: var(--color-bg-sunken); color: var(--color-text); } /* categories are words, not colours */
+  .ds-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--tag-radius); font: var(--font-label); background: var(--tag-bg); color: var(--color-text-muted); }
+  .ds-tag::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); background: currentColor; }
+  /* Status is neutral + glyph + word; only missed/error is red. */
+  .ds-tag.good { color: var(--tag-fg); }
+  .ds-tag.good::before { width: 9px; height: 5px; border-radius: 0; background: none; border: solid currentColor; border-width: 0 0 2px 2px; rotate: -45deg; translate: 0 -2px; }
+  .ds-tag.bad { color: var(--tag-missed-fg); }
+  .ds-tag.bad::before { border-radius: 1px; rotate: 45deg; }
+  .ds-tag.warn { color: var(--tag-fg); }
+  .ds-tag.warn::before { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+  /* Pins */
+  .ds-pin { display: inline-grid; place-items: center; width: var(--pin-size); height: var(--pin-size); border-radius: var(--radius-round); background: var(--pin-bg); color: var(--pin-fg); font: var(--font-label); box-shadow: 0 0 0 5px var(--pin-halo); }
+  button.ds-pin { border: 0; padding: 0; font: var(--font-control); width: 32px; height: 32px; }
+  .ds-pin.is-focus { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+
+  /* Cards */
+  .ds-card { min-width: 0; padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--card-border); border-radius: var(--card-radius); background: var(--card-bg); }
+  .ds-vitals { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .ds-vital { padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--card-border); border-radius: var(--radius-lg); background: var(--vitals-bg); box-shadow: var(--shadow-3); }
+  .ds-vital dd { margin: 2px 0 0; font: var(--font-title); font-variant-numeric: tabular-nums; }
+  .ds-vital dd.none { font: var(--font-label); color: var(--color-text-muted); padding-block: 4px; }
+  .ds-status-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .ds-status-list li { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--card-border); border-left-width: var(--border-width-status); border-radius: var(--radius-sm); background: var(--card-bg); }
+  .ds-status-list .ds-tag { justify-self: start; }
+  .ds-status-list .found { border-left-color: var(--color-border-control); }
+  .ds-status-list .missed { border-left-color: var(--color-status-missed); }
+  .ds-status-list .warn { border-left-color: var(--color-border-control); border-left-style: dashed; }
+
+  .ds-popover { width: min(100%, 360px); box-sizing: border-box; padding: var(--space-3); border: var(--border-width) solid var(--card-border); border-radius: var(--popover-radius); background: var(--popover-bg); box-shadow: var(--popover-shadow); overflow-wrap: anywhere; }
+  .ds-popover header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+  .ds-popover h3 { font: var(--font-title); color: var(--color-text-accent); }
+  .ds-actions4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1-5); }
+  .ds-actions4 button { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: var(--border-width) solid transparent; border-radius: var(--radius-sm); background: var(--color-bg-surface); color: var(--color-text); font: var(--font-control); text-align: start; overflow-wrap: anywhere; }
+  .ds-actions4 button:is(:hover, .is-hover):not([aria-pressed=true], :disabled) { background: var(--color-bg-accent-subtle); color: var(--color-text); border-color: var(--color-border-selected); }
+  .ds-actions4 button[aria-pressed=true] { background: var(--color-bg-selected); color: var(--color-text-on-selected); border-color: var(--color-border-selected); }
+
+  /* Dialogue box */
+  .ds-dialogue { position: relative; padding: var(--space-card-block) var(--space-card-inline); border: var(--border-width) solid var(--dialogue-border); border-radius: var(--dialogue-radius); background: var(--dialogue-bg); box-shadow: var(--dialogue-shadow); }
+  .ds-nametag { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
+  .ds-nametag h3 { font: var(--font-title); color: var(--color-text-accent); }
+  .ds-turn { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(16px, 3vw, 48px); }
+  .ds-turn .controls { display: flex; align-items: center; gap: var(--space-3); }
+  .ds-speech { font: var(--font-speech); overflow-wrap: anywhere; }
+
+  /* Drawer (rendered in-flow here; position: fixed in the app) */
+  .ds-drawer { display: flex; flex-direction: column; gap: var(--space-3); width: var(--drawer-width); max-width: 100%; box-sizing: border-box; min-height: 340px; padding: var(--space-4); border-radius: var(--drawer-radius); background: var(--drawer-bg); box-shadow: var(--drawer-shadow); }
+  .ds-drawer-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+
+  /* Prescribe side screen: the scene keeps the left column, the chart sits to the right */
+  .ds-prescribe { grid-template-columns: minmax(0, 1fr) calc(var(--side-screen-width) + var(--space-gutter)); grid-template-rows: auto minmax(0, 1fr); height: 760px; }
+  .ds-prescribe > .ds-scene-bar { grid-column: 1 / -1; }
+  .ds-prescribe-scene { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; padding: 0 var(--space-gutter) var(--space-gutter); container-type: inline-size; }
+  .ds-side-screen { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; margin: 0 var(--space-gutter) var(--space-gutter) 0; overflow: hidden; border: var(--border-width) solid var(--side-screen-border); border-radius: var(--side-screen-radius); background: var(--side-screen-bg); box-shadow: var(--side-screen-shadow); overflow-wrap: anywhere; }
+  .ds-side-body { min-height: 0; overflow-y: auto; container-type: inline-size; }
+  .ds-side-cols { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ds-side-cols .ds-form { border-left: 0; border-top: var(--border-width) solid var(--card-border); }
+  @container (min-width: 720px) {
+    .ds-side-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .ds-side-cols .ds-form { border-top: 0; border-left: var(--border-width) solid var(--card-border); }
+  }
+  .ds-side-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); border-top: var(--border-width) solid var(--card-border); background: var(--side-screen-footer-bg); }
+  .ds-side-footer .t-label { flex: 1 1 16rem; min-width: 0; }
+  .ds-side-panel { display: grid; gap: var(--space-3); align-content: start; }
+  .ds-side-panel .ds-row { padding-inline: 0; }
+  @container (max-width: 520px) { .ds-dialogue-cq .ds-turn { grid-template-columns: minmax(0, 1fr); } }
+  .ds-modal { display: grid; gap: var(--space-3); align-content: start; padding: var(--space-6); border: var(--border-width) solid var(--card-border); border-radius: var(--radius-lg); background: var(--color-bg-raised); box-shadow: var(--shadow-5); min-width: 0; }
+  .ds-modal-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+  .ds-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+
+
+  /* Student stats screen */
+  .ds-stats-scene { min-height: 0; }
+  .ds-stats { justify-self: center; display: grid; gap: var(--space-8); width: var(--stats-width); box-sizing: border-box; margin: 0 var(--space-gutter) var(--space-gutter); padding: var(--space-8) clamp(16px, 3vw, 48px); min-width: 0; border: var(--border-width) solid var(--card-border); border-radius: var(--results-radius); background: var(--results-bg); }
+  .ds-stats-head { display: grid; justify-items: center; gap: var(--space-2); text-align: center; }
+  .ds-avatar { display: grid; place-items: center; width: var(--avatar-size); height: var(--avatar-size); border-radius: var(--radius-round); background: var(--avatar-bg); color: var(--avatar-fg); font: var(--font-title); margin-bottom: var(--space-2); }
+  .ds-stats-sub { color: var(--color-text-muted); }
+  .ds-stats-head .ds-btn { margin-top: var(--space-3); }
+  .ds-stat-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; border: var(--border-width) solid var(--stat-strip-border); border-radius: var(--stat-strip-radius); }
+  .ds-stat-strip > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: center; gap: var(--space-1); min-width: 0; padding: var(--space-4) var(--space-2); text-align: center; overflow-wrap: anywhere; }
+  .ds-stat-strip > div + div { border-left: var(--border-width) solid var(--stat-strip-border); }
+  .ds-stat-strip dd { margin: 0; font: var(--stat-value-font); font-variant-numeric: tabular-nums; }
+  .ds-stat-strip dt { font: var(--stat-label-font); color: var(--color-text-muted); }
+  .ds-stats-section { display: grid; gap: var(--space-4); min-width: 0; }
+  .ds-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+  .ds-seg-quiet { background: transparent; padding: 0; }
+  .ds-consult-list { display: grid; margin: 0; padding: 0; list-style: none; border: var(--border-width) solid var(--card-border); border-radius: var(--radius-lg); overflow: hidden; }
+  .ds-consult-list li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; align-items: baseline; gap: var(--space-4); padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; }
+  .ds-consult-list li + li { border-top: var(--border-width) solid var(--card-border); }
+  .ds-empty { display: grid; justify-items: center; gap: var(--space-4); padding: var(--space-12) var(--space-4); border-radius: var(--radius-lg); background: var(--color-bg-surface); border: var(--border-width) solid var(--card-border); }
+  .ds-empty p { color: var(--color-text-muted); }
+  .ds-heatmap { display: grid; gap: var(--space-2); margin: 0; min-width: 0; }
+  .ds-heat-grid { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--heat-gap); }
+  .ds-heat-grid span, .ds-heat-cell { aspect-ratio: 1; border-radius: var(--heat-radius); background: var(--heat-0); }
+  .ds-heat-cell { display: inline-block; width: 14px; }
+  .ds-heat-grid [data-l="1"] { background: var(--heat-1); }
+  .ds-heat-grid [data-l="2"] { background: var(--heat-2); }
+  .ds-heat-grid [data-l="3"] { background: var(--heat-3); }
+  .ds-heat-months { display: flex; justify-content: space-between; font: var(--font-label); color: var(--color-text-muted); }
+  .ds-heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+  @media (max-width: 900px) { .ds-stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ds-stat-strip > div + div { border-left: 0; } }
+  /* Results screen (reserved) */
+  .ds-results-scene { min-height: 520px; }
+  .ds-results { color-scheme: var(--results-scheme); color: var(--color-text); justify-self: center; align-self: start; width: var(--results-width); box-sizing: border-box; margin: 0 var(--space-gutter) var(--space-gutter); min-width: 0; overflow: hidden; border: var(--border-width) solid var(--results-border); border-radius: var(--results-radius); background: var(--results-bg); box-shadow: var(--results-shadow); }
+  .ds-results-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-4); padding: var(--space-5); }
+  .ds-score { display: grid; gap: var(--space-1); align-content: start; padding: var(--space-4); border: var(--border-width) solid var(--score-border); border-radius: var(--score-radius); background: var(--score-bg); }
+  .ds-score-label { font: var(--score-label-font); color: var(--score-label-fg); }
+  .ds-score-value { font: var(--score-value-font); color: var(--score-value-fg); font-variant-numeric: tabular-nums; }
+  .ds-score .ds-details { margin-top: var(--space-2); }
+  .ds-slot { display: grid; gap: var(--space-1); align-content: center; justify-items: center; min-height: 220px; padding: var(--space-4); border: var(--border-width-strong) dashed var(--color-border-control); border-radius: var(--radius-md); text-align: center; color: var(--color-text-muted); }
+  @media (max-width: 900px) { .ds-results-body { grid-template-columns: minmax(0, 1fr); } }
+  .ds-chart-titlebar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--chart-titlebar-bg); }
+  .ds-chart-titlebar h3 { font: var(--font-label); color: var(--color-text); }
+  .ds-chart-patient { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1-5) var(--space-6); padding: var(--space-3) var(--space-4); background: var(--chart-header-bg); color: var(--chart-header-fg); }
+  .ds-chart-patient strong { font: var(--font-title); }
+  .ds-chart-patient dl { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); font: var(--font-label); }
+  .ds-chart-patient dl div { display: flex; gap: var(--space-1); }
+  .ds-chart-patient dt { opacity: 1; font-weight: var(--font-weight-regular); }
+  .ds-chart-tabs { padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--card-border); background: var(--color-bg-surface); }
+  .ds-chart-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .ds-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--space-3); align-items: start; padding: var(--space-2) var(--space-4); border-bottom: var(--border-width) solid var(--card-border); }
+  .ds-row:nth-child(odd of .ds-row) { background: var(--chart-row-alt-bg); }
+  .ds-row .ds-badge { justify-self: start; }
+  .ds-form { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-3); border-left: var(--border-width) solid var(--card-border); }
+  .ds-form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+
+  /* Table */
+  .ds-table-wrap { max-width: 100%; overflow-x: auto; }
+  .ds-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .ds-table :is(th, td) { padding: var(--space-2); text-align: start; vertical-align: top; border-bottom: var(--border-width) solid var(--card-border); overflow-wrap: anywhere; }
+  .ds-table th { font: var(--font-label); color: var(--color-text-muted); }
+  .ds-table tbody tr:nth-child(even of :not(.suggestion)) { background: var(--color-bg-surface); }
+  .ds-table .suggestion td { background: var(--color-bg-accent-subtle); }
+  .ds-table .sub { display: block; margin-top: var(--space-1); font: var(--font-label); color: var(--color-text-muted); }
+
+  /* Banner, details */
+  .ds-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-5); border: var(--border-width) solid var(--color-text-danger); border-radius: var(--radius-md); background: var(--color-bg-raised); color: var(--color-text-danger); }
+  .ds-banner p { display: flex; gap: var(--space-2); align-items: center; }
+  .ds-details { border: var(--border-width) solid var(--card-border); border-radius: var(--radius-md); background: var(--card-bg); }
+  .ds-details summary { padding: var(--space-3) var(--space-4); font: var(--font-control); cursor: pointer; border-radius: var(--radius-md); }
+  .ds-details summary.is-focus { outline: var(--focus-outline); outline-offset: calc(var(--focus-ring-offset) * -1 - var(--focus-ring-width)); }
+  .ds-details > div { padding: 0 var(--space-4) var(--space-3); }
+
+  /* Trust chart */
+  .ds-trust { width: 100%; height: auto; max-height: 160px; }
+  .ds-trust .grid { stroke: var(--color-graphic-grid); stroke-dasharray: 3 4; }
+  .ds-trust .line { fill: none; stroke: var(--color-graphic-line); stroke-width: 2.5; }
+  .ds-trust .dot { fill: var(--color-graphic-line); }
+  .ds-trust .dot.drop { fill: var(--color-status-missed); }
+  .ds-trust text { font: var(--font-label); fill: var(--color-text-muted); }
+
+  /* Scene shell */
+  .ds-scene { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; min-height: 420px; border-radius: var(--radius-lg); background: var(--color-bg-canvas); }
+  .ds-scene::before { content: ""; position: absolute; inset: 0; z-index: var(--z-backdrop); background: center / cover no-repeat url('../../assets/daylight-room.webp'); }
+  .ds-scene.blurred::before { background-image: linear-gradient(var(--scene-veil), var(--scene-veil)), url('../../assets/daylight-room.webp'); filter: blur(var(--scene-blur)); scale: 1.05; }
+  .ds-scene-bar { position: relative; z-index: var(--z-chrome); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-bar) 2vw; }
+  .ds-scene-tools { display: flex; flex-wrap: wrap; gap: var(--space-1-5); justify-content: flex-end; margin-inline-start: auto; }
+  .ds-scene-foot { position: relative; z-index: var(--z-chrome); margin: 0 var(--space-gutter) var(--space-gutter); }
+  .ds-scene-corner { display: flex; justify-content: flex-end; margin: 0 5px var(--space-3); }
+  .ds-scene-entry { display: grid; place-items: center; padding: var(--space-4); }
+  .ds-entry-card { display: grid; gap: var(--space-2); width: min(100%, 560px); box-sizing: border-box; padding: var(--space-8); border: var(--border-width) solid var(--card-border); border-radius: var(--entry-card-radius); background: var(--card-bg); box-shadow: var(--entry-card-shadow); }
+  .ds-entry-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); }
+}
+
+@layer specimen {
+  .sp-top { position: sticky; top: 0; z-index: var(--z-toast); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-8); background: var(--color-bg-surface); border-bottom: var(--border-width) solid var(--color-border-subtle); }
+  .sp-top nav { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+  .sp-top nav a { color: var(--color-text-accent); font: var(--font-label); }
+  main { display: grid; gap: var(--space-12); padding: var(--space-8); max-width: 1500px; margin-inline: auto; }
+  section > h2 { font: var(--font-display); margin-bottom: var(--space-2); }
+  section > p.lead { max-width: 75ch; margin-bottom: var(--space-6); color: var(--color-text-muted); }
+  h3.sp-h { font: var(--font-title); margin: var(--space-6) 0 var(--space-3); }
+  .sp-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+  .sp-note { max-width: 75ch; margin-bottom: var(--space-3); color: var(--color-text-muted); }
+  .sp-panels { display: grid; gap: var(--space-4); grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+  .sp-two { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-theme { min-width: 0; padding: var(--space-5); border-radius: var(--radius-lg); background: var(--color-bg-canvas); color: var(--color-text); border: var(--border-width) solid var(--color-border-subtle); }
+  .sp-theme > h3 { font: var(--font-title); margin-bottom: var(--space-3); }
+  .sp-swatches { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+  .sp-swatch { display: grid; grid-template-rows: 44px auto; min-width: 0; border: var(--border-width) solid var(--color-border-subtle); border-radius: var(--radius-sm); overflow: hidden; background: var(--color-bg-raised); }
+  .sp-swatch > div:first-child { border-bottom: var(--border-width) solid var(--color-border-subtle); }
+  .sp-swatch > div:last-child { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+  .sp-swatch code, .sp-pair code { font: var(--font-label); color: var(--color-text-muted); }
+  .sp-swatch .hex { display: block; font: var(--font-label); color: var(--color-text); font-variant-numeric: tabular-nums; }
+  .sp-pairs { display: grid; gap: var(--space-1-5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); margin-top: var(--space-4); }
+  .sp-pair { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: var(--space-1-5); border: var(--border-width) solid var(--color-border-subtle); border-radius: var(--radius-sm); background: var(--color-bg-raised); }
+  .sp-pair .chip { display: grid; place-items: center; height: 40px; border-radius: var(--radius-xs); font: var(--font-control); }
+  .sp-pair .chip.ui::after { content: ""; width: 26px; height: 18px; border: var(--border-width-status) solid var(--fg); border-radius: var(--radius-xs); }
+  .sp-pair .meta { min-width: 0; overflow-wrap: anywhere; }
+  .sp-pair .ratio { font: var(--font-label); font-variant-numeric: tabular-nums; text-align: end; }
+  .sp-pair .ratio.ok { color: var(--color-text); }
+  .sp-pair .ratio.bad { color: var(--color-text-danger); }
+  .sp-ramp { display: grid; gap: var(--space-3); }
+  .sp-ramp > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-4); align-items: baseline; padding-bottom: var(--space-3); border-bottom: var(--border-width) solid var(--color-border-subtle); }
+  .sp-bars { display: grid; gap: var(--space-1-5); }
+  .sp-bars > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+  .sp-bars span.bar { height: 14px; background: var(--color-bg-accent); border-radius: 2px; }
+  .sp-radii, .sp-elev { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+  .sp-radii > div { display: grid; place-items: center; width: 120px; height: 84px; border: var(--border-width-strong) solid var(--color-text-accent); background: var(--color-bg-accent-subtle); text-align: center; }
+  .sp-elev > div { display: grid; place-items: center; width: 150px; height: 96px; border-radius: var(--radius-md); background: var(--color-bg-raised); text-align: center; }
+  .sp-motion { display: grid; gap: var(--space-2); }
+  .sp-motion > div { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+  .sp-track { position: relative; height: 28px; border-radius: var(--radius-pill); background: var(--color-bg-sunken); }
+  .sp-dot { position: absolute; inset-block: 4px; inset-inline-start: 4px; width: 20px; border-radius: var(--radius-round); background: var(--color-bg-accent); transition-property: inset-inline-start; transition-duration: var(--d); transition-timing-function: var(--e); }
+  .sp-motion.run .sp-dot { inset-inline-start: calc(100% - 24px); }
+  .sp-layers { display: grid; gap: var(--space-1); max-width: 640px; }
+  .sp-layers > div { display: grid; grid-template-columns: 150px 60px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--color-bg-raised); border: var(--border-width) solid var(--color-border-subtle); }
+  .sp-states { display: grid; gap: var(--space-3) var(--space-2); grid-template-columns: 96px repeat(6, minmax(0, 1fr)); align-items: center; }
+  .sp-states > .t-label:first-child, .sp-states > .hd { align-self: end; }
+  .sp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .sp-cell { display: grid; gap: var(--space-1); justify-items: start; min-width: 0; }
+  .sp-table { width: 100%; border-collapse: collapse; }
+  .sp-table :is(th, td) { text-align: start; padding: var(--space-2); border-bottom: var(--border-width) solid var(--color-border-subtle); vertical-align: top; }
+  .sp-table th { font: var(--font-label); color: var(--color-text-muted); }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M2 2l20 20M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M19 10v2a7 7 0 0 1-.6 2.9M5 10v2a7 7 0 0 0 11.9 5M12 19v3"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 10v5M12 18h.01"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></symbol>
+    <symbol id="i-end" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-ear" viewBox="0 0 24 24"><path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  </defs>
+</svg>
+
+<header class="sp-top">
+  <strong class="t-title">VIP design system · specimen</strong>
+  <nav aria-label="Sections">
+    <a href="#colour">Colour</a><a href="#type">Type</a><a href="#space">Spacing</a><a href="#radii">Radii</a><a href="#elevation">Elevation</a><a href="#motion">Motion</a><a href="#layers">Layers</a><a href="#breakpoints">Breakpoints</a><a href="#components">Components</a><a href="#layouts">Layouts</a>
+  </nav>
+  <div class="ds-seg" role="group" aria-label="Theme">
+    <button type="button" data-set-theme="light" aria-pressed="false">Light</button>
+    <button type="button" data-set-theme="dark" aria-pressed="false">Dark</button>
+    <button type="button" data-set-theme="" aria-pressed="true">System</button>
+  </div>
+</header>
+
+<main>
+<!-- ====================================================== COLOUR -->
+<section id="colour">
+  <h2>Colour</h2>
+  <p class="lead">Basic palette: cool neutrals, the user's pale blue <code>#b2bed1</code> with one lighter and one darker step of the same hue, and red only for destructive, error and end call. No green, teal or amber. Semantic tokens only; components never reference primitives. Both themes are rendered side by side below using subtree theming (<code>data-theme</code> on a container). Ratios are computed live in this page from the resolved colours; translucent surfaces are composited over the canvas.</p>
+  <div class="sp-two">
+    <div class="sp-theme" data-theme="light"><h3>Light</h3><div class="sp-swatches" data-swatches></div><div class="sp-pairs" data-pairs></div></div>
+    <div class="sp-theme" data-theme="dark"><h3>Dark</h3><div class="sp-swatches" data-swatches></div><div class="sp-pairs" data-pairs></div></div>
+  </div>
+</section>
+
+<!-- ====================================================== TYPE -->
+<section id="type">
+  <h2>Typography</h2>
+  <p class="lead">One family: Circular (licensed web font; the system UI font renders until the font files ship). Five sizes, three weights (Book 400 · Medium 500 · Bold 700), never italic. Hierarchy comes only from size, weight and colour. Pixel sizes are fixed at every width.</p>
+  <div class="sp-ramp">
+    <div><span class="t-label">Display · 36 / 1.3 · Circular Bold 700<br>max one per screen</span><span class="t-display">Nora Weber, 29</span></div>
+    <div><span class="t-label">Speech · 24 / 1.4 · Circular Book 400 · upright<br>patient speech only</span><span class="t-speech">"I fell on my hand on the way to the bakery, and now it hurts when I grip anything."</span></div>
+    <div><span class="t-label">Title · 20 / 1.4 · Circular Bold 700<br>names, card titles, key numbers</span><span class="t-title">Right wrist pain after a fall · 118/76 mmHg</span></div>
+    <div><span class="t-label">Body · 16 / 1.5 · Circular Book 400 (controls Medium 500)<br>all content and every control</span><span class="t-body">Take a focused history, examine the wrist and prescribe. You see your results at the end.</span></div>
+    <div><span class="t-label">Label · 13 / 1.4 · Circular Medium 500 · muted<br>hints, headers, badges, timestamps</span><span class="t-label">Response delay · 820 ms · ICD-10-GM S62.0</span></div>
+  </div>
+</section>
+
+<!-- ====================================================== SPACING -->
+<section id="space">
+  <h2>Spacing</h2>
+  <p class="lead">4 px grid. Token index × 4 = px (<code>--space-3</code> = 12 px). Fluid tokens are the only vw-based spacing.</p>
+  <div class="sp-bars" data-space></div>
+</section>
+
+<section id="radii">
+  <h2>Radii and borders</h2>
+  <p class="lead">Seven radii replace 30+ ad-hoc values. Borders: 1 px hairline, 2 px strong (invalid inputs), 3 px status bar, 3 px focus ring with 2 px offset.</p>
+  <div class="sp-radii" data-radii></div>
+</section>
+
+<section id="elevation">
+  <h2>Elevation</h2>
+  <p class="lead">Five warm shadows replace 15 one-offs. In dark mode the shadow is black and surfaces get lighter as they rise (canvas → surface → raised).</p>
+  <div class="sp-elev" data-elev></div>
+</section>
+
+<section id="motion">
+  <h2>Motion</h2>
+  <p class="lead">Press "Play" to run each duration/easing pair. With reduced motion, every duration token becomes 0 ms and loops (listening pulse, speaking halo, breathing) are switched off by the component.</p>
+  <button type="button" class="ds-btn secondary" id="play-motion">Play</button>
+  <div class="sp-motion" data-motion style="margin-top: var(--space-4)"></div>
+</section>
+
+<section id="layers">
+  <h2>Z-index layers</h2>
+  <p class="lead">Six named layers. Modal dialogs use the browser top layer (<code>showModal()</code>) and need no z-index.</p>
+  <div class="sp-layers" data-layers></div>
+</section>
+
+<section id="breakpoints">
+  <h2>Breakpoints and containment</h2>
+  <p class="lead">Media queries cannot read custom properties, so breakpoints are documented constants. Containment is verified at 1100, 1300 and 1700 px.</p>
+  <table class="sp-table">
+    <thead><tr><th>Name</th><th>Query</th><th>What changes</th></tr></thead>
+    <tbody>
+      <tr><td>phone</td><td><code>max-width: 425px</code></td><td>Dialogue box margins shrink, name tag wraps</td></tr>
+      <tr><td>compact</td><td><code>max-width: 760px</code></td><td>Dialogue turn stacks, scene bar padding 12 px, exam stage stacks</td></tr>
+      <tr><td>stack</td><td><code>max-width: 900px</code></td><td>Results layout stacks, tables scroll inside their box. Side-screen inner columns use a container query (720 px), not this breakpoint.</td></tr>
+      <tr><td>desktop</td><td><code>min-width: 1100px</code></td><td>Drawer and Prescribe side screen sit beside the scene (scene keeps the left column); below this the side screen becomes a full-width sheet over the scene. Containment check.</td></tr>
+      <tr><td>wide</td><td><code>min-width: 1700px</code></td><td>Containment check only; sizes do not grow</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ====================================================== COMPONENTS -->
+<section id="components">
+  <h2>Components</h2>
+  <p class="lead">Each row shows default, hover, focus-visible, active/selected, disabled and loading where the state exists. State classes mirror the real pseudo-classes so every state is visible at once.</p>
+
+  <h3 class="sp-h">Button</h3>
+  <div class="sp-states">
+    <span class="t-label">Variant</span><span class="t-label hd">Default</span><span class="t-label hd">Hover</span><span class="t-label hd">Focus-visible</span><span class="t-label hd">Active</span><span class="t-label hd">Disabled</span><span class="t-label hd">Loading</span>
+    <span class="t-label">Primary</span>
+    <span class="sp-cell"><button class="ds-btn primary">Begin</button></span>
+    <span class="sp-cell"><button class="ds-btn primary is-hover">Begin</button></span>
+    <span class="sp-cell"><button class="ds-btn primary is-focus">Begin</button></span>
+    <span class="sp-cell"><button class="ds-btn primary is-active">Begin</button></span>
+    <span class="sp-cell"><button class="ds-btn primary" disabled>Begin</button></span>
+    <span class="sp-cell"><button class="ds-btn primary" aria-busy="true"><span class="ds-spinner" aria-hidden="true"></span>Sending</button></span>
+    <span class="t-label">Secondary</span>
+    <span class="sp-cell"><button class="ds-btn secondary">Close</button></span>
+    <span class="sp-cell"><button class="ds-btn secondary is-hover">Close</button></span>
+    <span class="sp-cell"><button class="ds-btn secondary is-focus">Close</button></span>
+    <span class="sp-cell"><button class="ds-btn secondary is-active">Close</button></span>
+    <span class="sp-cell"><button class="ds-btn secondary" disabled>Close</button></span>
+    <span class="sp-cell"><button class="ds-btn secondary" aria-busy="true"><span class="ds-spinner" aria-hidden="true"></span>Saving</button></span>
+    <span class="t-label">Text</span>
+    <span class="sp-cell"><button class="ds-btn text">Quote line</button></span>
+    <span class="sp-cell"><button class="ds-btn text is-hover">Quote line</button></span>
+    <span class="sp-cell"><button class="ds-btn text is-focus">Quote line</button></span>
+    <span class="sp-cell"><button class="ds-btn text is-active">Quote line</button></span>
+    <span class="sp-cell"><button class="ds-btn text" disabled>Quote line</button></span>
+    <span class="sp-cell"><span class="t-label">n/a</span></span>
+    <span class="t-label">Danger</span>
+    <span class="sp-cell"><button class="ds-btn danger">End interview</button></span>
+    <span class="sp-cell"><button class="ds-btn danger is-hover">End</button></span>
+    <span class="sp-cell"><button class="ds-btn danger is-focus">End</button></span>
+    <span class="sp-cell"><button class="ds-btn danger is-active">End</button></span>
+    <span class="sp-cell"><button class="ds-btn danger" disabled>End</button></span>
+    <span class="sp-cell"><span class="t-label">n/a</span></span>
+    <span class="t-label">Sizes</span>
+    <span class="sp-cell"><button class="ds-btn primary sm">Sign prescription</button></span>
+    <span class="sp-cell"><button class="ds-btn primary">Save entry</button></span>
+    <span class="sp-cell"><button class="ds-btn primary lg">Begin</button></span>
+    <span class="t-label">sm · md · lg</span><span></span><span></span>
+  </div>
+
+  <h3 class="sp-h">Round icon button and mic orb</h3>
+  <div class="sp-states">
+    <span class="t-label">Icon button</span>
+    <span class="sp-cell"><button class="ds-icon-btn" aria-label="Text input" aria-pressed="false"><svg class="ds-icon"><use href="#i-kbd"/></svg></button><span class="t-label">Default</span></span>
+    <span class="sp-cell"><button class="ds-icon-btn is-hover" aria-label="Text input"><svg class="ds-icon"><use href="#i-kbd"/></svg></button><span class="t-label">Hover</span></span>
+    <span class="sp-cell"><button class="ds-icon-btn is-focus" aria-label="Text input"><svg class="ds-icon"><use href="#i-kbd"/></svg></button><span class="t-label">Focus</span></span>
+    <span class="sp-cell"><button class="ds-icon-btn" aria-label="Text input" aria-pressed="true"><svg class="ds-icon"><use href="#i-kbd"/></svg></button><span class="t-label">Pressed</span></span>
+    <span class="sp-cell"><button class="ds-icon-btn" aria-label="Text input" disabled><svg class="ds-icon"><use href="#i-kbd"/></svg></button><span class="t-label">Disabled</span></span>
+    <span class="sp-cell"><button class="ds-icon-btn end" aria-label="End interview"><svg class="ds-icon"><use href="#i-end"/></svg></button><span class="t-label">End</span></span>
+    <span class="t-label">Mic orb</span>
+    <span class="sp-cell"><button class="ds-orb" data-state="idle" aria-label="Start speaking"><svg class="ds-icon"><use href="#i-mic"/></svg></button><span class="t-label">Idle</span></span>
+    <span class="sp-cell"><button class="ds-orb" data-state="listening" aria-label="Listening" aria-pressed="true"><svg class="ds-icon"><use href="#i-mic"/></svg></button><span class="t-label">Listening</span></span>
+    <span class="sp-cell"><button class="ds-orb" data-state="speaking" aria-label="Patient speaking"><svg class="ds-icon"><use href="#i-wave"/></svg></button><span class="t-label">Patient speaking</span></span>
+    <span class="sp-cell"><button class="ds-orb" data-state="interrupted" aria-label="Interrupted"><svg class="ds-icon"><use href="#i-mic-off"/></svg></button><span class="t-label">Interrupted</span></span>
+    <span class="sp-cell"><button class="ds-orb" data-state="error" aria-label="Microphone error"><svg class="ds-icon"><use href="#i-alert"/></svg></button><span class="t-label">Error</span></span>
+    <span class="sp-cell"><span class="sp-row"><button class="ds-orb is-focus" data-state="idle" aria-label="Start speaking" style="outline: var(--focus-outline); outline-offset: var(--focus-ring-offset)"><svg class="ds-icon"><use href="#i-mic"/></svg></button><button class="ds-orb" data-state="idle" aria-label="Microphone unavailable" disabled><svg class="ds-icon"><use href="#i-mic"/></svg></button></span><span class="t-label">Focus · Disabled</span></span>
+  </div>
+
+  <h3 class="sp-h">Pills, phase nav, badges</h3>
+  <div class="sp-row">
+    <span class="ds-pill brand"><span class="ds-brand-mark" aria-hidden="true">V</span>Virtual Interview Patient</span>
+    <nav class="ds-phases" aria-label="Consultation phases"><button aria-current="step">Talk</button><button class="is-hover">Examine</button><button class="is-focus">Prescribe</button></nav>
+  </div>
+  <div class="sp-row" style="margin-top: var(--space-3)">
+    <button class="ds-pill"><svg class="ds-icon"><use href="#i-note"/></svg>Notes</button>
+    <button class="ds-pill is-hover"><svg class="ds-icon"><use href="#i-log"/></svg>Transcript</button>
+    <button class="ds-pill is-focus"><svg class="ds-icon"><use href="#i-gear"/></svg>Settings</button>
+    <button class="ds-pill" aria-pressed="true"><svg class="ds-icon"><use href="#i-pin"/></svg>Exam findings <span class="ds-count">3</span></button>
+    <span class="ds-pill timer"><span class="t-label">Elapsed</span> 04:12</span>
+    <span class="ds-pill chip">Response delay · 820 ms</span>
+  </div>
+  <div class="sp-row" style="margin-top: var(--space-3)">
+    <span class="ds-badge chart">Sample · incomplete encounter</span>
+    <span class="ds-badge cat summary">History</span>
+    <span class="ds-badge cat differential">Diagnosis</span>
+    <span class="ds-badge cat investigations">Referral</span>
+    <span class="ds-badge cat management">Treatment</span>
+    <span class="ds-badge cat exam">Exam findings</span>
+    <span class="ds-badge cat medication">Medication</span>
+  </div>
+  <div class="sp-row" style="margin-top: var(--space-3)">
+    <span class="ds-tag good">Heard</span>
+    <span class="ds-tag bad">Missed</span>
+    <span class="ds-tag warn">Asked, not confirmed</span>
+    <span class="ds-tag warn">Approved, not heard</span>
+    <span class="ds-tag bad">Not said by the patient</span>
+    <span class="ds-tag">Not asked</span>
+    <span class="ds-pin" aria-label="Finding 1">1</span>
+    <button class="ds-pin" aria-label="Finding 2, right wrist">2</button>
+    <button class="ds-pin is-focus" aria-label="Finding 3">3</button>
+  </div>
+
+  <h3 class="sp-h">Segmented control (Voice | Text, drawer tabs, chart tabs)</h3>
+  <div class="sp-row">
+    <div class="ds-seg" role="group" aria-label="Interview mode"><button aria-pressed="true"><svg class="ds-icon"><use href="#i-mic"/></svg>Voice</button><button aria-pressed="false"><svg class="ds-icon"><use href="#i-kbd"/></svg>Text</button></div>
+    <div class="ds-seg" role="tablist" aria-label="Drawer"><button role="tab" aria-selected="true">Notes</button><button role="tab" aria-selected="false" class="is-hover">Transcript</button></div>
+    <div class="ds-seg" role="tablist" aria-label="Focus demo"><button role="tab" aria-selected="false" class="is-focus">Focus</button><button role="tab" aria-selected="true">Selected</button><button role="tab" aria-selected="false" disabled>Disabled</button></div>
+  </div>
+
+  <h3 class="sp-h">Inputs</h3>
+  <div class="sp-grid">
+    <label class="ds-field"><span>Refer to</span><input class="ds-input" placeholder="Hand surgery"></label>
+    <label class="ds-field"><span>Hover</span><input class="ds-input is-hover" value="Orthopaedics"></label>
+    <label class="ds-field"><span>Focus-visible</span><input class="ds-input is-focus" value="Orthopaedics"></label>
+    <label class="ds-field"><span>Invalid</span><input class="ds-input" aria-invalid="true" aria-describedby="err1" value="S62"><span class="ds-help error" id="err1">Enter a full ICD-10-GM code, for example S62.0.</span></label>
+    <label class="ds-field"><span>Disabled</span><input class="ds-input" disabled value="Signed"></label>
+    <label class="ds-field"><span>Priority</span><select class="ds-input"><option>Urgent</option><option selected>Soon</option><option>Routine</option></select></label>
+    <label class="ds-field"><span>Treatment</span><textarea class="ds-input">Immobilise in a scaphoid cast; refer for X-ray.</textarea></label>
+    <div class="ds-field"><span>Checkbox and radio</span>
+      <label class="ds-check"><input type="checkbox" checked> Mute exam sounds</label>
+      <label class="ds-check"><input type="radio" name="cert" checked> Suspected</label>
+      <label class="ds-check"><input type="radio" name="cert"> Confirmed</label>
+      <label class="ds-check"><input type="checkbox" class="is-focus"> Focus-visible</label>
+      <label class="ds-check"><input type="radio" name="cert2" disabled> Disabled</label>
+    </div>
+  </div>
+  <div class="ds-card" style="margin-top: var(--space-4); max-width: 520px">
+    <span class="t-label">Notes (lined)</span>
+    <textarea class="ds-notes" aria-label="Notes">Fell on outstretched right hand, Tuesday.
+Pain in the anatomical snuffbox.
+Works at a bakery; can't grip trays.</textarea>
+    <span class="t-label">Saved on this device</span>
+  </div>
+
+  <h3 class="sp-h">Cards, vitals, status list, popover</h3>
+  <div class="sp-two">
+    <div style="display: grid; gap: var(--space-4); align-content: start">
+      <dl class="ds-vitals">
+        <div class="ds-vital"><dt class="t-label">Pulse</dt><dd class="none">No reading</dd></div>
+        <div class="ds-vital"><dt class="t-label">Blood pressure</dt><dd>118/76 mmHg</dd></div>
+        <div class="ds-vital"><dt class="t-label">SpO₂</dt><dd class="none">No reading</dd></div>
+        <div class="ds-vital"><dt class="t-label">Temperature</dt><dd>36.8 °C</dd></div>
+      </dl>
+      <ul class="ds-status-list">
+        <li class="found"><span class="ds-tag good">Heard</span>Mechanism: fell on an outstretched hand.</li>
+        <li class="warn"><span class="ds-tag warn">Asked, not confirmed</span>Timing: "a few days ago".</li>
+        <li class="missed"><span class="ds-tag bad">Missed</span>Function: grip strength at work.</li>
+      </ul>
+    </div>
+    <div class="ds-popover" role="dialog" aria-label="Right wrist">
+      <header><h3>Right wrist</h3><button class="ds-btn secondary sm">Close</button></header>
+      <div class="ds-actions4">
+        <button><svg class="ds-icon"><use href="#i-eye"/></svg>Inspect</button>
+        <button aria-pressed="true"><svg class="ds-icon"><use href="#i-hand"/></svg>Palpate</button>
+        <button class="is-hover"><svg class="ds-icon"><use href="#i-move"/></svg>Range of motion</button>
+        <button disabled style="opacity: var(--button-disabled-opacity)"><svg class="ds-icon"><use href="#i-ear"/></svg>Auscultate</button>
+      </div>
+      <p style="margin-top: var(--space-3)">Tenderness in the anatomical snuffbox. <span class="t-label">Pain 6/10</span></p>
+    </div>
+  </div>
+
+  <h3 class="sp-h">Banner and details</h3>
+  <div style="display: grid; gap: var(--space-3)">
+    <div class="ds-banner" role="alert"><p><svg class="ds-icon" aria-hidden="true"><use href="#i-alert"/></svg>The microphone is unavailable. You can continue in text mode.</p><button class="ds-btn secondary sm">Retry</button></div>
+    <details class="ds-details" open><summary>Asked, not confirmed (1)</summary><div><p>Timing was asked but the patient's answer did not establish a day.</p></div></details>
+    <details class="ds-details"><summary class="is-focus">Communication (focus-visible)</summary><div><p>Hidden content.</p></div></details>
+  </div>
+
+  <h3 class="sp-h">Trust chart</h3>
+  <div class="ds-card" style="max-width: 640px">
+    <span class="t-label">Patient trust over time · Internal simulator metric</span>
+    <svg class="ds-trust" viewBox="0 0 600 150" role="img" aria-label="Trust rises from 40 to 70, drops at turn 6, recovers to 65">
+      <line class="grid" x1="30" x2="590" y1="20" y2="20"/><line class="grid" x1="30" x2="590" y1="70" y2="70"/><line class="grid" x1="30" x2="590" y1="120" y2="120"/>
+      <text x="0" y="24">100</text><text x="6" y="124">0</text>
+      <polyline class="line" points="40,90 120,75 200,60 280,52 360,48 440,95 520,62 580,58"/>
+      <circle class="dot" cx="40" cy="90" r="5"/><circle class="dot" cx="200" cy="60" r="5"/><circle class="dot" cx="360" cy="48" r="5"/>
+      <rect class="dot drop" x="434" y="89" width="12" height="12"/><circle class="dot" cx="580" cy="58" r="5"/>
+      <text x="420" y="125">Turn 6</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ====================================================== LAYOUTS -->
+<section id="layouts">
+  <h2>Layout patterns</h2>
+  <p class="lead">Scene shell (clear and blurred backdrops), dialogue box, drawer, Prescribe side screen, Finish consultation, the student stats screen, the reserved teacher results screen and the data table, built only from the components above.</p>
+
+  <h3 class="sp-h">Scene shell · Talk</h3>
+  <div class="ds-scene">
+    <div class="ds-scene-bar">
+      <nav class="ds-phases" aria-label="Phases (demo)"><button aria-current="step">Talk</button><button class="is-focus">Examine</button><button>Prescribe</button></nav>
+      <div class="ds-scene-tools"><button class="ds-pill is-focus"><svg class="ds-icon"><use href="#i-note"/></svg>Notes</button><button class="ds-pill"><svg class="ds-icon"><use href="#i-log"/></svg>Transcript</button><span class="ds-pill timer"><span class="t-label">Elapsed</span> 04:12</span></div>
+    </div>
+    <div></div>
+    <div class="ds-scene-foot">
+      <div class="ds-scene-corner"><span class="ds-pill chip">Response delay · 820 ms</span></div>
+      <div class="ds-dialogue">
+        <div class="ds-nametag"><h3>Nora Weber</h3><span class="t-label">Speaking</span></div>
+        <div class="ds-turn">
+          <p class="ds-speech">"It happened on Tuesday. I slipped on the wet floor at the bakery and landed on my right hand."</p>
+          <div class="controls">
+            <button class="ds-icon-btn" aria-label="Text input"><svg class="ds-icon"><use href="#i-kbd"/></svg></button>
+            <button class="ds-orb" data-state="speaking" aria-label="Patient speaking"><svg class="ds-icon"><use href="#i-wave"/></svg></button>
+            <button class="ds-icon-btn end" aria-label="End interview"><svg class="ds-icon"><use href="#i-end"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="sp-h">Scene shell · Entry (blurred) and drawer</h3>
+  <div class="sp-two">
+    <div class="ds-scene blurred">
+      <div class="ds-scene-bar"><span class="ds-pill brand"><span class="ds-brand-mark" aria-hidden="true">V</span>Virtual Interview Patient</span><div class="ds-scene-tools"><button class="ds-pill">My stats</button><button class="ds-pill"><svg class="ds-icon"><use href="#i-gear"/></svg>Settings</button></div></div>
+      <div class="ds-scene-entry">
+        <div class="ds-entry-card">
+          <span class="t-label">Next patient</span>
+          <span class="t-display">Nora Weber, 29</span>
+          <span class="t-title">Right wrist pain after a fall</span>
+          <p>Take a focused history, examine the wrist and prescribe. Your stats update when you finish.</p>
+          <span class="t-label">About 10 minutes</span>
+          <div class="ds-entry-actions">
+            <div class="ds-seg" role="group" aria-label="Mode"><button aria-pressed="true">Voice</button><button aria-pressed="false">Text</button></div>
+            <button class="ds-btn primary lg">Begin consultation</button>
+          </div>
+          <span class="t-label">Voice: your browser will ask for microphone access when you begin. You can switch to text any time.</span>
+        </div>
+      </div>
+      <div></div>
+    </div>
+    <div class="ds-drawer" role="dialog" aria-label="Notes">
+      <div class="ds-drawer-head">
+        <div class="ds-seg" role="tablist" aria-label="Notes and transcript"><button role="tab" aria-selected="true">Notes</button><button role="tab" aria-selected="false">Transcript</button></div>
+        <button class="ds-btn secondary sm">Close</button>
+      </div>
+      <h3 class="t-title">Notes</h3>
+      <textarea class="ds-notes" aria-label="Notes (drawer)">Fell Tuesday on wet floor, right hand.
+Snuffbox tenderness.</textarea>
+      <span class="t-label">Saved on this device</span>
+    </div>
+  </div>
+
+  <h3 class="sp-h">Prescribe · side screen beside the patient</h3>
+  <p class="sp-note">Talk | Examine | Prescribe. The patient scene stays live on the left; the chart opens as a screen on the desk to the right (<code>--size-side-screen</code>: 506 px at 1100, 598 px at 1300, 782 px at 1700). The side screen switches to two inner columns when its own width reaches 720 px (container query).</p>
+  <div class="ds-scene ds-prescribe">
+    <div class="ds-scene-bar">
+      <nav class="ds-phases" aria-label="Phases (Prescribe demo)"><button>Talk</button><button>Examine</button><button aria-current="step">Prescribe</button></nav>
+      <div class="ds-scene-tools"><button class="ds-pill"><svg class="ds-icon"><use href="#i-note"/></svg>Notes</button><button class="ds-pill"><svg class="ds-icon"><use href="#i-log"/></svg>Transcript</button><span class="ds-pill timer"><span class="t-label">Elapsed</span> 11:30</span></div>
+    </div>
+    <div class="ds-prescribe-scene">
+      <div class="ds-dialogue ds-dialogue-cq">
+        <div class="ds-nametag"><h3>Nora Weber</h3><span class="t-label">Listening</span></div>
+        <div class="ds-turn">
+          <p class="ds-speech">"So I need an X-ray first? Can I still go to work tomorrow?"</p>
+          <div class="controls"><button class="ds-btn secondary">Explain to the patient</button></div>
+        </div>
+      </div>
+    </div>
+    <section class="ds-side-screen" aria-label="Patient chart">
+      <div class="ds-chart-titlebar"><h3>Patient chart</h3><span class="ds-badge chart">Training case · fictional patient</span></div>
+      <header class="ds-chart-patient"><strong>Nora Weber</strong><dl><div><dt>Age</dt><dd>29 years</dd></div><div><dt>Sex</dt><dd>Female</dd></div><div><dt>Insurer</dt><dd>Simulated insurer</dd></div></dl></header>
+      <div class="ds-chart-tabs"><div class="ds-seg" role="tablist" aria-label="Patient chart sections"><button role="tab" aria-selected="true">Chart entries</button><button role="tab" aria-selected="false">E-prescription</button><button role="tab" aria-selected="false">Follow-up</button></div></div>
+      <div class="ds-side-body">
+        <div class="ds-side-cols">
+          <div class="ds-side-entries">
+            <div class="ds-row"><span class="ds-badge cat exam">Exam findings</span><span>Today, 10:02 · Right wrist: snuffbox tenderness, pain 6/10.</span></div>
+            <div class="ds-row"><span class="ds-badge cat summary">History</span><span>Fall on outstretched right hand on Tuesday at work.</span></div>
+            <div class="ds-row"><span class="ds-badge cat differential">Diagnosis</span><span>S62.0 Scaphoid fracture <span class="ds-tag warn">Suspected (V)</span> <span class="ds-tag">Right (R)</span></span></div>
+            <div class="ds-row"><span class="ds-badge cat investigations">Referral</span><span>Radiology, X-ray scaphoid series · Urgent (today)</span></div>
+            <div class="ds-row"><span class="ds-badge cat management">Treatment</span><span>Thumb spica splint; no lifting at work until review.</span></div>
+          </div>
+          <form class="ds-form" onsubmit="return false" aria-label="Add chart entry">
+            <h3 class="t-title">Add chart entry</h3>
+            <label class="ds-field"><span>Entry type</span><select class="ds-input"><option>History</option><option>Diagnosis</option><option>Referral</option><option selected>Treatment</option></select></label>
+            <label class="ds-field"><span>Entry</span><textarea class="ds-input">Review in fracture clinic in 7 days.</textarea></label>
+            <div class="sp-row"><button class="ds-btn secondary sm">Save entry</button></div>
+          </form>
+        </div>
+      </div>
+      <footer class="ds-side-footer">
+        <span class="t-label">Ends the consultation. You can't return to the patient afterwards.</span>
+        <button class="ds-btn primary">Finish consultation</button>
+      </footer>
+    </section>
+  </div>
+
+  <h3 class="sp-h">Side screen tab panels (shown at side-screen width)</h3>
+  <div class="sp-panels">
+    <div class="ds-card ds-side-panel" aria-label="E-prescription">
+      <h3 class="t-title">E-prescription</h3>
+      <div class="ds-form-fields">
+        <label class="ds-field"><span>Medication</span><input class="ds-input" value="Ibuprofen 400 mg tablets"></label>
+        <label class="ds-field"><span>Dose and schedule</span><input class="ds-input" value="1 tablet, 3 times a day after meals"></label>
+      </div>
+      <div class="ds-row"><span class="ds-badge cat medication">Medication</span><span>Signed today, 10:14 · Ibuprofen 400 mg · Morning 1, Midday 1, Evening 1</span></div>
+      <div class="sp-row"><button class="ds-btn secondary sm">Sign prescription</button><button class="ds-btn text" disabled>Clear</button></div>
+    </div>
+    <div class="ds-card ds-side-panel" aria-label="Follow-up">
+      <h3 class="t-title">Follow-up</h3>
+      <div class="ds-form-fields">
+        <label class="ds-field"><span>Follow-up clinic</span><input class="ds-input" value="Fracture clinic"></label>
+        <label class="ds-field"><span>Interval</span><select class="ds-input"><option>Today</option><option selected>Within 1 week</option><option>Routine</option></select></label>
+      </div>
+      <p class="t-label">Writes "Referral booked: Fracture clinic, within 1 week." to the chart.</p>
+      <div class="sp-row"><button class="ds-btn secondary sm" aria-busy="true"><span class="ds-spinner" aria-hidden="true"></span>Booking</button></div>
+    </div>
+    <div class="ds-modal" role="dialog" aria-modal="true" aria-labelledby="finish-title">
+      <h3 class="t-title" id="finish-title">Finish consultation?</h3>
+      <p>You can't return to Nora after this. The consultation is added to your stats.</p>
+      <ul class="ds-modal-list"><li><span class="ds-tag warn">Unsigned</span> E-prescription draft will be discarded.</li></ul>
+      <div class="ds-modal-actions"><button class="ds-btn secondary">Keep working</button><button class="ds-btn primary">Finish and see your stats</button></div>
+    </div>
+  </div>
+
+  <h3 class="sp-h">Student stats screen (student mode has no debrief)</h3>
+  <p class="sp-note">Reached after Finish consultation and from the case handoff ("My stats"). Students see their practice record, not a debrief. Heatmap data below is sample data.</p>
+  <div class="ds-scene blurred ds-stats-scene">
+    <div class="ds-scene-bar"><span class="ds-pill brand"><span class="ds-brand-mark" aria-hidden="true">V</span>Virtual Interview Patient</span><div class="ds-scene-tools"><button class="ds-pill"><svg class="ds-icon"><use href="#i-gear"/></svg>Settings</button></div></div>
+    <section class="ds-stats" aria-labelledby="stats-name">
+      <header class="ds-stats-head">
+        <span class="ds-avatar" aria-hidden="true">LM</span>
+        <h2 class="t-display" id="stats-name">Lena Meyer</h2>
+        <p class="ds-stats-sub">Medical student · practising since October</p>
+        <button class="ds-btn primary">Start next consultation</button>
+      </header>
+      <dl class="ds-stat-strip">
+        <div><dt>Consultations finished</dt><dd>12</dd></div>
+        <div><dt>Practice time</dt><dd>3 h 40 min</dd></div>
+        <div><dt>Longest consultation</dt><dd>18 min</dd></div>
+        <div><dt>Longest streak</dt><dd>9 days</dd></div>
+        <div><dt>Current streak</dt><dd>4 days</dd></div>
+      </dl>
+      <section class="ds-stats-section" aria-labelledby="recent-title">
+        <h3 class="t-title" id="recent-title">Consultations</h3>
+        <ul class="ds-consult-list">
+          <li><span class="t-title">Nora Weber, 29</span><span>Right wrist pain after a fall</span><span class="t-label">Today · 14 min · Voice</span></li>
+          <li><span class="t-title">Sam Okafor, 54</span><span>Chest tightness on exertion</span><span class="t-label">Yesterday · 11 min · Text</span></li>
+          <li><span class="t-title">Lena Brandt, 37</span><span>Recurring headaches</span><span class="t-label">24 Nov · 18 min · Voice</span></li>
+        </ul>
+        <div class="ds-empty">
+          <p>Empty state (no consultations yet): Your finished consultations appear here, newest first.</p>
+          <button class="ds-btn secondary">Start a consultation</button>
+        </div>
+      </section>
+      <section class="ds-stats-section" aria-labelledby="activity-title">
+        <div class="ds-section-head">
+          <h3 class="t-title" id="activity-title">Practice activity</h3>
+          <div class="ds-seg ds-seg-quiet" role="tablist" aria-label="Activity view"><button role="tab" aria-selected="true">Daily</button><button role="tab" aria-selected="false">Weekly</button><button role="tab" aria-selected="false">Cumulative</button></div>
+        </div>
+        <figure class="ds-heatmap">
+          <div class="ds-heat-grid" role="img" aria-label="Practice activity over the last 53 weeks: 12 consultations on 10 days, most in October and November." data-heatmap></div>
+          <div class="ds-heat-months" aria-hidden="true"><span>Dec</span><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
+          <figcaption class="ds-heat-legend"><span class="t-label">Less</span><span class="ds-heat-cell" style="background: var(--heat-0)"></span><span class="ds-heat-cell" style="background: var(--heat-1)"></span><span class="ds-heat-cell" style="background: var(--heat-2)"></span><span class="ds-heat-cell" style="background: var(--heat-3)"></span><span class="t-label">More</span></figcaption>
+        </figure>
+        <details class="ds-details"><summary>Show activity as a table</summary><div><p>Text alternative: one row per week with consultations per day (required because the lightest steps are below 3:1).</p></div></details>
+      </section>
+    </section>
+  </div>
+
+  <h3 class="sp-h">Teacher mode: debrief results (reserved) · white paper sheet in both themes</h3>
+  <div class="ds-scene blurred ds-results-scene">
+    <div class="ds-scene-bar"><span class="ds-pill brand"><span class="ds-brand-mark" aria-hidden="true">V</span>Virtual Interview Patient</span><div class="ds-scene-tools"><button class="ds-pill">Export session (JSON)</button></div></div>
+    <section class="ds-results" aria-label="Consultation results">
+      <header class="ds-chart-patient"><strong>Nora Weber · results</strong><dl><div><dt>Duration</dt><dd>14 min 5 s</dd></div><div><dt>Interview mode</dt><dd>Voice</dd></div></dl></header>
+      <div class="ds-results-body">
+        <div class="ds-score" role="group" aria-label="Penalty score (placeholder)">
+          <span class="ds-score-label">Penalty score</span>
+          <span class="ds-score-value">—</span>
+          <span class="ds-score-label">Placeholder: value and scale defined with the scoring system</span>
+          <details class="ds-details"><summary>How scoring works</summary><div><p>Reserved slot for the scoring system.</p></div></details>
+        </div>
+        <div class="ds-slot"><span class="t-label">Reserved slot</span><span>Debrief content: designed later by the user.</span></div>
+      </div>
+    </section>
+  </div>
+
+  <h3 class="sp-h">Data table (available to the debrief)</h3>
+  <div class="ds-table-wrap ds-card">
+    <table class="ds-table">
+      <colgroup><col style="width:17%"><col style="width:19%"><col style="width:26%"><col style="width:22%"><col></colgroup>
+      <thead><tr><th>History topic</th><th>Your question</th><th>Patient's words</th><th>Your note · not scored</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Mechanism<span class="sub">Case: fall on outstretched hand</span></td><td>"How did it happen?"</td><td>"I slipped and landed on my right hand."<span class="sub">Turn 3 · Audio played</span></td><td>Fell on outstretched right hand.</td><td><span class="ds-tag good">Heard</span></td></tr>
+        <tr><td>Timing<span class="sub">Case: Tuesday</span></td><td>"When was that?"</td><td>"A few days ago."</td><td>Fell yesterday. <span class="ds-tag bad">Not said by the patient</span></td><td><span class="ds-tag warn">Asked, not confirmed</span></td></tr>
+        <tr><td>Function<span class="sub">Case: cannot grip trays</span></td><td>None</td><td>None</td><td>None</td><td><span class="ds-tag bad">Missed</span></td></tr>
+        <tr class="suggestion"><td colspan="5"><span class="t-label">Suggested question</span> "What can't you do with that hand at the moment?"</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var params = new URLSearchParams(location.search);
+  function setTheme(t) {
+    if (t) root.setAttribute('data-theme', t); else root.removeAttribute('data-theme');
+    document.querySelectorAll('[data-set-theme]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-set-theme') === (t || ''))); });
+    requestAnimationFrame(renderPairs);
+  }
+  document.querySelectorAll('[data-set-theme]').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.getAttribute('data-set-theme')); }); });
+
+  var SWATCHES = ['--color-bg-canvas', '--color-bg-surface', '--color-bg-raised', '--color-bg-sunken', '--color-bg-overlay', '--color-bg-veil',
+    '--color-bg-accent', '--color-bg-accent-hover', '--color-bg-selected', '--color-bg-accent-subtle',
+    '--color-text', '--color-text-muted', '--color-text-accent', '--color-text-on-accent', '--color-text-on-selected', '--color-text-danger', '--color-text-disabled',
+    '--color-border-subtle', '--color-border-control', '--color-focus-ring'];
+  // [fg, bg, kind] kind: text (4.5) | ui (3)
+  var PAIRS = [
+    ['--color-text', '--color-bg-canvas', 'text'], ['--color-text', '--color-bg-raised', 'text'], ['--color-text', '--color-bg-sunken', 'text'], ['--color-text', '--color-bg-accent-subtle', 'text'],
+    ['--color-text-muted', '--color-bg-canvas', 'text'], ['--color-text-muted', '--color-bg-surface', 'text'], ['--color-text-muted', '--color-bg-raised', 'text'], ['--color-text-muted', '--color-bg-sunken', 'text'], ['--color-text-muted', '--color-bg-accent-subtle', 'text'],
+    ['--color-text-accent', '--color-bg-raised', 'text'], ['--color-text-accent', '--color-bg-canvas', 'text'], ['--color-text-accent', '--color-bg-surface', 'text'],
+    ['--color-text-on-accent', '--color-bg-accent', 'text'], ['--color-text-on-accent', '--color-bg-accent-hover', 'text'], ['--color-text-on-selected', '--color-bg-selected', 'text'],
+    ['--color-text-on-overlay', '--color-bg-overlay', 'text'], ['--color-text', '--dialogue-bg', 'text'],
+    ['--color-text-danger', '--color-bg-raised', 'text'], ['--color-text-danger', '--color-bg-surface', 'text'], ['--color-text-danger', '--color-bg-sunken', 'text'], ['--color-text-danger', '--color-bg-canvas', 'text'],
+    ['--color-border-control', '--color-bg-raised', 'ui'], ['--color-border-control', '--color-bg-canvas', 'ui'], ['--color-focus-ring', '--color-bg-raised', 'ui'], ['--color-focus-ring', '--color-bg-canvas', 'ui'], ['--color-focus-ring', '--focus-halo', 'ui'], ['--phase-focus-ring', '--color-bg-overlay', 'ui'],
+    ['--color-graphic-line', '--color-bg-raised', 'ui'], ['--seg-selected-border', '--seg-track-bg', 'ui'], ['--color-status-missed', '--color-bg-raised', 'ui'], ['--color-bg-selected', '--color-bg-overlay', 'ui']
+  ];
+
+  // Resolve a colour token on a probe inside the given theme container.
+  function probeColor(container, token) {
+    var p = document.createElement('span');
+    p.style.color = 'var(' + token + ')';
+    container.appendChild(p);
+    var c = getComputedStyle(p).color;
+    p.remove();
+    return parse(c);
+  }
+  function parse(c) {
+    var m = c.match(/rgba?\(([^)]+)\)/);
+    if (m) { var v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+    m = c.match(/color\(srgb ([^)]+)\)/);
+    if (m) { var w = m[1].split(/[ /]+/).filter(Boolean).map(Number); return [w[0] * 255, w[1] * 255, w[2] * 255, w.length > 3 ? w[3] : 1]; }
+    return [0, 0, 0, 1];
+  }
+  function over(top, under) { var a = top[3]; return [0, 1, 2].map(function (i) { return top[i] * a + under[i] * (1 - a); }).concat(1); }
+  function lum(c) { var v = c.slice(0, 3).map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function hex(c) { return '#' + c.slice(0, 3).map(function (x) { return Math.round(x).toString(16).padStart(2, '0'); }).join('') + (c[3] < 1 ? Math.round(c[3] * 255).toString(16).padStart(2, '0') : ''); }
+
+  function renderSwatches() {
+    document.querySelectorAll('[data-swatches]').forEach(function (box) {
+      box.innerHTML = '';
+      SWATCHES.forEach(function (t) {
+        var d = document.createElement('div'); d.className = 'sp-swatch';
+        d.innerHTML = '<div style="background: var(' + t + ')"></div><div><code>' + t.replace('--color-', '') + '</code><span class="hex"></span></div>';
+        box.appendChild(d);
+        d.querySelector('.hex').textContent = hex(probeColor(box, t));
+      });
+    });
+  }
+  function renderPairs() {
+    document.querySelectorAll('[data-pairs]').forEach(function (box) {
+      box.innerHTML = '';
+      var canvas = probeColor(box, '--color-bg-canvas');
+      PAIRS.forEach(function (p) {
+        var fg = probeColor(box, p[0]), bg = over(probeColor(box, p[1]), canvas);
+        var r = ratio(over(fg, bg), bg), need = p[2] === 'ui' ? 3 : 4.5;
+        var d = document.createElement('div'); d.className = 'sp-pair';
+        d.innerHTML = '<span class="chip ' + (p[2] === 'ui' ? 'ui' : '') + '" style="background: var(' + p[1] + '); color: var(' + p[0] + '); --fg: var(' + p[0] + ')">' + (p[2] === 'ui' ? '' : 'Aa') + '</span>' +
+          '<span class="meta"><code>' + p[0].replace('--color-', '') + '</code><br><code>on ' + p[1].replace('--color-', '') + '</code></span>' +
+          '<span class="ratio ' + (r >= need ? 'ok' : 'bad') + '">' + r.toFixed(2) + ':1<br>' + (r >= need ? (p[2] === 'ui' ? 'AA 3:1' : 'AA') : 'FAIL') + '</span>';
+        box.appendChild(d);
+      });
+    });
+  }
+
+  var space = ['--space-0-5', '--space-1', '--space-1-5', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16', '--space-gutter', '--space-bar'];
+  var sb = document.querySelector('[data-space]');
+  space.forEach(function (t) { var d = document.createElement('div'); d.innerHTML = '<code class="t-label">' + t + '</code><span class="bar" style="width: var(' + t + ')"></span>'; sb.appendChild(d); });
+  var rb = document.querySelector('[data-radii]');
+  [['--radius-xs', '4'], ['--radius-sm', '6'], ['--radius-md', '10'], ['--radius-lg', '14'], ['--radius-xl', '22'], ['--radius-pill', '999'], ['--radius-round', '50%']].forEach(function (r) {
+    var d = document.createElement('div'); d.style.borderRadius = 'var(' + r[0] + ')'; d.innerHTML = '<span class="t-label">' + r[0].replace('--radius-', '') + '<br>' + r[1] + '</span>'; rb.appendChild(d);
+  });
+  var eb = document.querySelector('[data-elev]');
+  [0, 1, 2, 3, 4, 5].forEach(function (n) {
+    var uses = ['flat rows', 'selected segment', 'pills, phase nav', 'vitals, popover', 'dialogue box', 'entry card, side screen, drawer'][n];
+    var d = document.createElement('div'); d.style.boxShadow = 'var(--shadow-' + n + ')'; d.innerHTML = '<span class="t-label">shadow-' + n + '<br>' + uses + '</span>'; eb.appendChild(d);
+  });
+  var mb = document.querySelector('[data-motion]');
+  [['--duration-instant', '--ease-standard', 'press feedback'], ['--duration-fast', '--ease-standard', 'hover, colour'], ['--duration-base', '--ease-out', 'drawer slide'], ['--duration-slow', '--ease-out', 'patient fade-in'], ['--duration-camera', '--ease-in-out', 'camera face ↔ body']].forEach(function (m) {
+    var d = document.createElement('div'); d.innerHTML = '<span class="t-label">' + m[0].replace('--duration-', '') + ' · ' + m[1].replace('--ease-', '') + ' · ' + m[2] + '</span><div class="sp-track"><span class="sp-dot" style="--d: var(' + m[0] + '); --e: var(' + m[1] + ')"></span></div>'; mb.appendChild(d);
+  });
+  document.getElementById('play-motion').addEventListener('click', function () { mb.classList.toggle('run'); });
+  var lb = document.querySelector('[data-layers]');
+  [['--z-toast', 'Toasts, live status'], ['--z-drawer', 'Non-modal right drawer'], ['--z-popover', 'Exam popover, menus'], ['--z-chrome', 'Scene bar, dialogue box, side screen'], ['--z-stage-overlay', 'Pins, contact marker'], ['--z-base', 'Scene content, 3D canvas'], ['--z-backdrop', 'Room photo, veil']].forEach(function (l) {
+    var d = document.createElement('div'); d.innerHTML = '<code class="t-label">' + l[0] + '</code><span class="t-label">' + getComputedStyle(root).getPropertyValue(l[0]).trim() + '</span><span>' + l[1] + '</span>'; lb.appendChild(d);
+  });
+
+
+  // Sample heatmap: 53 weeks x 7 days, deterministic, activity clustered in May-Jun and Oct-Nov.
+  var hm = document.querySelector('[data-heatmap]');
+  if (hm) {
+    var seed = 7; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+    for (var w = 0; w < 53; w++) for (var d = 0; d < 7; d++) {
+      var busy = (w >= 22 && w <= 27) ? 0.35 : (w >= 44) ? 0.7 : 0.04, r = rnd(), lvl = r < busy ? (r < busy * 0.25 ? 3 : r < busy * 0.6 ? 2 : 1) : 0;
+      var c = document.createElement('span'); c.dataset.l = lvl; c.title = lvl ? lvl + (lvl === 1 ? ' consultation' : ' consultations') : 'No consultations'; hm.appendChild(c);
+    }
+  }
+  setTheme(params.get('theme') || '');
+  renderSwatches();
+})();
+</script>
+</body>
+</html>

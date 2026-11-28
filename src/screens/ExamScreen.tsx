@@ -219,9 +219,9 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
       <div className="scene-dialogue exam-dialogue">
         <div className="scene-card">
           <div className="scene-nametag"><h1>{session?.case.patient_name ?? persona.name}</h1><span>Responding to the exam</span></div>
-          {error && <div role="alert" className="error-banner">{error}{retry && <button type="button" onClick={retry}>Retry</button>}</div>}
+          {error && <div role="alert" className="error-banner">{error}{retry && <button type="button" onClick={retry}>Retry exam action</button>}</div>}
           {referenceText && <p className="exam-reference t-label" role="status">Next question refers to: {referenceText}
-            <button type="button" className="text-button" disabled={busy} onClick={() => onReference({})}>Clear</button></p>}
+            <button type="button" className="text-button" disabled={busy} onClick={() => onReference({})}>Clear exam reference</button></p>}
           <div className="scene-turn">
             <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
               : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}
@@ -234,7 +234,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     {findingsOpen && <SceneDrawer open title="Exam findings" active="findings" onActive={() => onFindingsOpenChange(true)}
       onClose={() => onFindingsOpenChange(false)} tabs={[{ id: 'findings', label: 'Exam findings', panel:
         <div className="findings-list">
-          <button className="secondary" type="button" disabled={busy || !session} onClick={onRefresh}>Refresh</button>
+          <button className="secondary" type="button" disabled={busy || !session} onClick={onRefresh}>Refresh findings</button>
           <label className="exam-mute"><input type="checkbox" checked={audio.muted} disabled={!session || !audio.available}
             onChange={event => audio.changeMute(event.target.checked)} /> Mute illustrations</label>
           {(!audio.available || audio.error) && <p role="status">{audio.error || 'Audio playback is unavailable in this browser.'}</p>}

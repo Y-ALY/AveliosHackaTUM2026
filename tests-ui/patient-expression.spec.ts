@@ -21,7 +21,7 @@ test('portrait follows confirmed trust, reluctance and case-authored exam reacti
 
 test('palpating the injured ankle shows a wince, then returns to rest', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await choosePatient(page, 'Lena Ortiz · 24');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
@@ -40,7 +40,7 @@ test('palpating the injured ankle shows a wince, then returns to rest', async ({
   await canvas.click({ position: { x: width * (1 + pixel.x) / 2, y: height * (1 - pixel.y) / 2 } });
   await page.getByRole('button', { name: 'Palpate here' }).click();
   await expect(body).toHaveAccessibleDescription(/wince/);
-  await page.getByRole('button', { name: /^Exam findings/ }).click();
+  await page.getByRole('button', { name: /^View exam findings/ }).click();
   await expect(page.locator('.findings-list article')).toContainText('left ankle');
   await expect(body).toHaveAccessibleDescription(/neutral/);
 });
@@ -49,7 +49,7 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // Exercise the same local trust fallback used during an offline demonstration.
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   const face = page.getByRole('img', { name: /face view of Nora/ });

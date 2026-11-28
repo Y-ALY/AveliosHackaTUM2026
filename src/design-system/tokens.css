@@ -1,0 +1,398 @@
+/* ==========================================================================
+   VIP design system: tokens
+   Spec: docs/superpowers/specs/2026-11-28-design-system.md
+   Specimen: design/system/index.html
+
+   Tiers
+     1. Primitive  --p-*          raw values. Never used by components directly.
+     2. Semantic   --color-*, --font-*, --space-*, --radius-*, --shadow-*,
+                   --duration-*, --ease-*, --z-*   meaning, not appearance.
+     3. Component  --button-*, --pill-*, --seg-*, --drawer-*, --dialogue-*,
+                   --chart-*, --input-*, --badge-*, --orb-*, --pin-* ...
+
+   Theming
+     Colour tokens are written with light-dark(). They resolve against the
+     computed `color-scheme` of the element that USES them, so a theme can be
+     flipped on any subtree:
+       (no attribute)        follows the OS preference
+       [data-theme="light"]  forces light
+       [data-theme="dark"]   forces dark
+     Print is always light.
+     Requires light-dark() (Chrome/Edge 123, Firefox 120, Safari 17.5).
+
+   Not wired into the app yet. Nothing in src/ imports this file.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Tier 1: primitives
+   -------------------------------------------------------------------------- */
+:root {
+  /* Neutral ramp (slightly cool, sits with the blue). Used by both themes. */
+  --p-n-0: #ffffff;
+  --p-n-50: #f7f8fa;
+  --p-n-100: #eef0f3;
+  --p-n-200: #dfe3e8;
+  --p-n-300: #b9bfc8;
+  --p-n-400: #7a828e;
+  --p-n-500: #545c68;
+  --p-n-700: #363b45;
+  --p-n-800: #23272e;
+  --p-n-850: #1c1f25;
+  --p-n-900: #16181d;
+  --p-n-950: #0e1013;
+
+  /* Accent: the user's pale blue rgb(178,190,209) plus one lighter and one darker
+     step of the same hue (HSL 217deg). #b2bed1 is 1.88:1 on white: never text on light. */
+  --p-blue-100: #e4e8ef;   /* HSL 217 25% 92% */
+  --p-blue-300: #b2bed1;
+  --p-blue-700: #3b4b63;   /* HSL 217 25% 31%: same hue and saturation as #b2bed1 */
+
+  /* Red: destructive, error, end call, missed. Nothing else. */
+  --p-red-600: #b42318;
+  --p-red-300: #ff8f85;
+
+  /* Type primitives: ONE family. No serif, no italic face is loaded or used. */
+  /* Circular (Lineto, commercial: needs a web licence). Upright cuts only: Book 400, Medium 500, Bold 700. */
+  --p-font-sans: "Circular XX", "CircularXX", "Circular Std", "CircularStd", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --p-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* --------------------------------------------------------------------------
+   Tier 2: semantic
+   -------------------------------------------------------------------------- */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --color-bg-canvas: light-dark(var(--p-n-100), var(--p-n-900));
+  --color-bg-surface: light-dark(var(--p-n-50), var(--p-n-850));
+  --color-bg-raised: light-dark(var(--p-n-0), var(--p-n-800));
+  --color-bg-sunken: light-dark(var(--p-n-200), var(--p-n-950));
+  --color-bg-overlay: light-dark(color-mix(in srgb, var(--p-n-900) 80%, transparent), color-mix(in srgb, var(--p-n-950) 85%, transparent));
+  --color-bg-veil: light-dark(color-mix(in srgb, var(--p-n-100) 65%, transparent), color-mix(in srgb, var(--p-n-900) 78%, transparent));
+
+  /* Accent (pale blue). Primary actions use the strong step; selected and active
+     states use the user's blue itself; quiet highlights use the subtle step. */
+  --color-bg-accent: light-dark(var(--p-blue-700), var(--p-blue-300));        /* primary button, listening orb, pins */
+  --color-bg-accent-hover: light-dark(var(--p-n-900), var(--p-blue-100));
+  --color-bg-selected: var(--p-blue-300);                                       /* selected segment, pressed pill, current phase */
+  --color-bg-accent-subtle: light-dark(var(--p-blue-100), var(--p-blue-700));  /* selected row, chart header, hover */
+
+  /* Text */
+  --color-text: light-dark(var(--p-n-900), var(--p-n-100));
+  --color-text-muted: light-dark(var(--p-n-500), var(--p-n-300));
+  --color-text-accent: light-dark(var(--p-blue-700), var(--p-blue-300));      /* never on bg-accent-subtle */
+  --color-text-on-accent: light-dark(var(--p-n-0), var(--p-n-950));
+  --color-text-on-selected: var(--p-n-900);
+  --color-text-on-overlay: var(--p-n-50);
+  --color-text-danger: light-dark(var(--p-red-600), var(--p-red-300));
+  --color-text-disabled: light-dark(var(--p-n-300), var(--p-n-500));
+
+  /* Borders and lines */
+  --color-border-subtle: light-dark(var(--p-n-200), var(--p-n-700));
+  --color-border-control: var(--p-n-400);
+  --color-border-selected: var(--color-bg-accent);
+  --color-focus-ring: light-dark(var(--p-blue-700), var(--p-blue-300));       /* #b2bed1 on white is 1.88:1, so light uses the dark step */
+
+  /* Aliases kept for components (no new colours) */
+  --color-graphic-line: var(--color-text-accent);
+  --color-graphic-grid: var(--color-border-subtle);
+  --color-status-missed: var(--color-text-danger);
+
+  /* Shadow colour */
+  --color-shadow: light-dark(var(--p-n-900), var(--p-n-950));
+
+  /* Typography: one family (Circular), five sizes, three weights, upright only.
+     Hierarchy comes from size, weight and colour. Never italic. */
+  --font-sans: var(--p-font-sans);
+  --font-style: normal;
+  --font-mono: var(--p-font-mono);
+  --font-size-display: 36px;  /* bold, max one per screen */
+  --font-size-speech: 24px;   /* patient speech only */
+  --font-size-title: 20px;    /* bold names, card titles, key numbers */
+  --font-size-body: 16px;     /* all content and every control */
+  --font-size-label: 13px;    /* hints, headers, badges, timestamps: medium, muted */
+  --line-height-display: 1.3;
+  --line-height-speech: 1.4;
+  --line-height-title: 1.4;
+  --line-height-body: 1.5;
+  --line-height-tight: 1.25;
+  --line-height-label: 1.4;
+  --font-weight-regular: 400;   /* speech, body (Circular Book) */
+  --font-weight-medium: 500;    /* controls, labels (Circular Medium) */
+  --font-weight-bold: 700;      /* display, titles (Circular has no 600 cut) */
+  --font-display: normal var(--font-weight-bold) var(--font-size-display)/var(--line-height-display) var(--font-sans);
+  --font-speech: normal var(--font-weight-regular) var(--font-size-speech)/var(--line-height-speech) var(--font-sans);
+  --font-title: normal var(--font-weight-bold) var(--font-size-title)/var(--line-height-title) var(--font-sans);
+  --font-body: normal var(--font-weight-regular) var(--font-size-body)/var(--line-height-body) var(--font-sans);
+  --font-control: normal var(--font-weight-medium) var(--font-size-body)/var(--line-height-tight) var(--font-sans);
+  --font-label: normal var(--font-weight-medium) var(--font-size-label)/var(--line-height-label) var(--font-sans);
+
+  /* Spacing: 4 px grid (index x 4 px) */
+  --space-0: 0;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  /* Fluid layout spacing (the only vw-based spacing allowed) */
+  --space-gutter: clamp(14px, 3vw, 56px);
+  --space-bar: clamp(14px, 1.6vw, 26px);
+  --space-card-block: clamp(20px, 2.2vw, 34px);
+  --space-card-inline: clamp(16px, 2.7vw, 42px);
+
+  /* Radii */
+  --radius-xs: 4px;   /* badges, category chips */
+  --radius-sm: 6px;   /* inputs, compact buttons, nav rows */
+  --radius-md: 10px;  /* list items, forms, inner cards */
+  --radius-lg: 14px;  /* chart window, popover, vitals card */
+  --radius-xl: 22px;  /* dialogue box, entry card, drawer edge */
+  --radius-pill: 999px;
+  --radius-round: 50%;
+
+  /* Borders */
+  --border-width: 1px;
+  --border-width-strong: 2px;
+  --border-width-status: 3px;
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+
+  /* Elevation (one shadow per level; dark mode leans on surface lightness) */
+  --shadow-0: none;
+  --shadow-1: 0 1px 4px color-mix(in srgb, var(--color-shadow) 12%, transparent);
+  --shadow-2: 0 2px 10px color-mix(in srgb, var(--color-shadow) 12%, transparent);
+  --shadow-3: 0 4px 18px color-mix(in srgb, var(--color-shadow) 16%, transparent);
+  --shadow-4: 0 8px 32px color-mix(in srgb, var(--color-shadow) 20%, transparent);
+  --shadow-5: 0 14px 54px color-mix(in srgb, var(--color-shadow) 24%, transparent);
+
+  /* Motion */
+  --duration-instant: 80ms;
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 450ms;
+  --duration-camera: 1500ms;
+  --duration-loop: 1500ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(.45, 0, .55, 1);
+
+  /* Z-index layers (dialogs opened with showModal() use the top layer instead) */
+  --z-backdrop: -1;
+  --z-base: 0;
+  --z-stage-overlay: 1;  /* pins, contact marker, model messages */
+  --z-chrome: 2;         /* scene bar, dialogue box, Prescribe side screen */
+  --z-popover: 3;        /* exam popover, menus */
+  --z-drawer: 4;         /* non-modal right drawer */
+  --z-toast: 5;
+
+  /* Layout */
+  --size-drawer: clamp(310px, 30vw, 480px);
+  /* Prescribe side screen: 506 px @1100, 598 px @1300, 782 px @1700 */
+  --size-side-screen: clamp(480px, 46vw, 860px);
+  --size-side-screen-two-col: 720px; /* container width where entries + form sit side by side */
+  --size-results: 1100px;            /* stats window and (teacher) results window max width */
+  --size-entry-card: min(100%, clamp(520px, 46vw, 736px));
+  --size-control: 42px;        /* round icon buttons */
+  --size-orb: clamp(52px, 4.5vw, 70px);
+  --size-pin: 28px;
+  --size-icon: 20px;
+  --size-target-min: 24px;     /* WCAG 2.5.8 minimum target */
+}
+
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+@media print {
+  :root, [data-theme] { color-scheme: light; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0ms;
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --duration-camera: 0ms;
+    /* Loops (breathing halo, listening pulse) must be switched off by the
+       component, not shortened. --duration-loop stays for reference. */
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --color-focus-ring: Highlight;
+    --color-border-control: ButtonText;
+    --color-border-subtle: GrayText;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Tier 3: component
+   -------------------------------------------------------------------------- */
+:root {
+  /* Focus (shared by every interactive component) */
+  --focus-outline: var(--focus-ring-width) solid var(--color-focus-ring);
+
+  /* Button */
+  --button-font: var(--font-control);
+  --button-radius: var(--radius-pill);
+  --button-padding-md: 10px 18px;
+  --button-padding-lg: 11px 26px;
+  --button-padding-sm: 9px 12px;
+  --button-primary-bg: var(--color-bg-accent);
+  --button-primary-bg-hover: var(--color-bg-accent-hover);
+  --button-primary-fg: var(--color-text-on-accent);
+  --button-secondary-bg: var(--color-bg-raised);
+  --button-secondary-bg-hover: var(--color-bg-surface);
+  --button-secondary-fg: var(--color-text);
+  --button-secondary-border: var(--color-border-control);
+  --button-text-fg: var(--color-text-accent);
+  --button-danger-fg: var(--color-text-danger);
+  --button-disabled-opacity: .45;
+
+  /* Round icon button and mic orb */
+  --icon-button-size: var(--size-control);
+  --icon-button-bg: var(--color-bg-surface);
+  --icon-button-border: var(--color-border-control);
+  --orb-size: var(--size-orb);
+  --orb-bg-idle: var(--color-bg-surface);
+  --orb-fg-idle: var(--color-text);
+  --orb-bg-listening: var(--color-bg-accent);
+  --orb-fg-listening: var(--color-text-on-accent);
+  --orb-halo: color-mix(in srgb, var(--color-bg-accent) 18%, transparent);
+  --orb-bg-speaking: var(--color-bg-accent-subtle);
+  --orb-fg-speaking: var(--color-text);
+  --orb-bg-interrupted: var(--color-bg-sunken);   /* neutral + mic-off icon */
+  --orb-fg-interrupted: var(--color-text-muted);
+  --orb-bg-error: var(--color-bg-raised);         /* neutral + red alert icon and edge */
+  --orb-fg-error: var(--color-text-danger);
+
+  /* Pill (tool buttons, timer, latency chip, brand) */
+  --pill-bg: var(--color-bg-surface);
+  --pill-fg: var(--color-text);
+  --pill-border: color-mix(in srgb, var(--color-border-control) 45%, transparent);
+  --pill-padding: 10px 16px;
+
+  /* Phase nav (Talk / Examine / Prescribe) */
+  --phase-bg: var(--color-bg-overlay);
+  --phase-fg: var(--color-text-on-overlay);
+  --phase-current-bg: var(--color-bg-selected);
+  --phase-current-fg: var(--color-text-on-selected);
+  --phase-focus-ring: var(--color-text-on-overlay); /* the light-mode ring (blue-700) is too dark on the overlay */
+
+  /* Segmented control (entry Voice|Text, drawer tabs, side-screen tabs) */
+  --seg-track-bg: var(--color-bg-sunken);
+  --seg-fg: var(--color-text-muted);
+  --seg-selected-bg: var(--color-bg-selected);
+  --seg-selected-fg: var(--color-text-on-selected);
+  --seg-selected-border: var(--color-border-selected); /* 3:1 state cue against the track */
+  --seg-padding: var(--space-1);
+
+  /* Surfaces */
+  --card-bg: var(--color-bg-raised);
+  --card-border: var(--color-border-subtle);
+  --card-radius: var(--radius-md);
+  --dialogue-bg: color-mix(in srgb, var(--color-bg-raised) 95%, transparent);
+  --dialogue-border: var(--color-border-subtle);
+  --dialogue-radius: var(--radius-xl);
+  --dialogue-shadow: var(--shadow-4);
+  --entry-card-radius: var(--radius-xl);
+  --entry-card-shadow: var(--shadow-5);
+  --drawer-bg: var(--color-bg-raised);
+  --drawer-width: var(--size-drawer);
+  --drawer-radius: var(--radius-xl) 0 0 var(--radius-xl);
+  --drawer-shadow: var(--shadow-5);
+  --popover-bg: var(--color-bg-raised);
+  --popover-radius: var(--radius-lg);
+  --popover-shadow: var(--shadow-3);
+  /* Chart parts (title bar, patient header, rows), used inside the side screen */
+  --chart-titlebar-bg: var(--color-bg-canvas);
+  --chart-header-bg: var(--color-bg-accent-subtle);
+  --chart-header-fg: var(--color-text);
+  --chart-row-alt-bg: var(--color-bg-surface);
+
+  /* Prescribe side screen ("the screen on the desk beside you") */
+  --side-screen-width: var(--size-side-screen);
+  --side-screen-bg: var(--color-bg-raised);
+  --side-screen-border: var(--color-border-subtle);
+  --side-screen-radius: var(--radius-lg);
+  --side-screen-shadow: var(--shadow-5);
+  --side-screen-footer-bg: var(--color-bg-surface);
+  --side-screen-enter: var(--duration-base) var(--ease-out);
+
+  /* Student stats screen (replaces the debrief in student mode) */
+  --stats-width: min(100%, var(--size-results));
+  --avatar-size: 72px;   /* initials at title size; the name is the one display on the screen */
+  --avatar-bg: var(--color-bg-selected);
+  --avatar-fg: var(--color-text-on-selected);
+  --stat-strip-border: var(--color-border-subtle);
+  --stat-strip-radius: var(--radius-lg);
+  --stat-value-font: var(--font-title);
+  --stat-label-font: var(--font-label);
+  /* Activity heatmap: 4 steps, sequential by lightness, built only from existing
+     primitives (neutral for "none", then the three blue steps / near-black).
+     Light runs light -> dark, dark runs dark -> light. */
+  --heat-0: light-dark(var(--p-n-200), var(--p-n-700));
+  --heat-1: light-dark(var(--p-blue-300), var(--p-blue-700));
+  --heat-2: light-dark(var(--p-blue-700), var(--p-blue-300));
+  --heat-3: light-dark(var(--p-n-900), var(--p-blue-100));
+  --heat-gap: 4px;
+  --heat-radius: 3px;
+
+  /* Teacher results / debrief (RESERVED: not shown in student mode; designed later) */
+  --results-width: min(100%, var(--size-results));
+  /* The debrief is a white sheet of paper in BOTH themes: the window forces the light
+     scheme, so every token inside resolves to its light value (and it matches print). */
+  --results-scheme: light;
+  --results-bg: var(--color-bg-raised);   /* = n-0 white under the forced light scheme */
+  --results-border: var(--color-border-subtle);
+  --results-radius: var(--radius-lg);
+  --results-shadow: var(--shadow-5);
+  --score-bg: var(--color-bg-surface);
+  --score-border: var(--color-border-subtle);
+  --score-radius: var(--radius-md);
+  --score-value-font: var(--font-display);
+  --score-value-fg: var(--color-text);
+  --score-label-font: var(--font-label);
+  --score-label-fg: var(--color-text-muted);
+
+  /* Inputs */
+  --input-bg: var(--color-bg-raised);
+  --input-fg: var(--color-text);
+  --input-border: var(--color-border-control);
+  --input-border-focus: var(--color-border-selected);
+  --input-border-invalid: var(--color-text-danger);
+  --input-radius: var(--radius-sm);
+  --input-padding: 7px 10px;
+  --input-placeholder: var(--color-text-muted);
+  --notes-row: 32px;
+  --notes-rule: var(--color-border-subtle);
+
+  /* Badges and tags */
+  --badge-font: var(--font-label);
+  --badge-radius: var(--radius-xs);
+  --badge-padding: 2px 8px;
+  --tag-radius: var(--radius-pill);
+  --tag-bg: var(--color-bg-sunken);         /* every status tag is neutral ... */
+  --tag-fg: var(--color-text);
+  --tag-missed-fg: var(--color-text-danger); /* ... except missed / error: red text + diamond */
+
+  /* Exam */
+  --pin-size: var(--size-pin);
+  --pin-bg: var(--color-bg-accent);
+  --pin-fg: var(--color-text-on-accent);
+  --pin-halo: color-mix(in srgb, var(--color-bg-selected) 45%, transparent);
+  --vitals-bg: var(--color-bg-surface);
+
+  /* Scene */
+  --scene-veil: var(--color-bg-veil);
+  --scene-blur: 7px;
+}

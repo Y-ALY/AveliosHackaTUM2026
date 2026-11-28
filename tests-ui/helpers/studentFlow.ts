@@ -1,0 +1,20 @@
+import type { Page } from '@playwright/test';
+
+export async function signInStudent(page: Page) {
+  await page.getByLabel('Name', { exact: true }).fill('Alex Student');
+  await page.getByRole('button', { name: 'Sign in as student' }).click();
+}
+
+export async function finishConsultation(page: Page) {
+  await page.getByRole('button', { name: 'Finish consultation', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Finish consultation?' });
+  await dialog.getByRole('button', { name: 'Finish consultation and view stats' }).click();
+}
+
+export async function exportSession(page: Page) {
+  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export session' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  return download;
+}

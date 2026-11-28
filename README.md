@@ -1,6 +1,6 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
-Interview a fictional patient, explore the full-body model, perform deliberate examinations, and review your reasoning and communication in the debrief.
+Interview a fictional patient, explore the full-body model, perform deliberate examinations, and review your practice in student stats or open a sample debrief as a teacher.
 
 | Patient | Case |
 | --- | --- |
@@ -8,9 +8,14 @@ Interview a fictional patient, explore the full-body model, perform deliberate e
 | Lena Ortiz | Ankle pain after a twist |
 | Sam Idris | Shoulder pain with overhead use |
 
-Once the app is running (below), it opens on a **case handoff**:
-"Next patient · Nora Weber, 29". Choose **Voice** or **Text** and press **Begin consultation**
-(**Choose another patient** switches to Lena or Sam). **Text** (the case text engine) needs no API credentials. The consultation then runs through four phases from the pill at the top left:
+Once the app is running (below), it opens on a **sign-in screen**. Enter your name and choose a role. The password field is for the demo and is ignored.
+
+- **Sign in as student** opens the case handoff. Choose **Voice** or **Text** and press **Begin consultation**. Use **Choose another patient** to switch patients. The handoff offers **Continue consultation with <patient name>** if you have unfinished work in the current page session. Text mode needs no API credentials.
+- **Sign in as teacher** opens a list of consultations finished on this device. Select **Open sample debrief** to see the bundled report.
+
+Use `?role=student` or `?role=teacher` to skip sign-in with a default name. Role and name survive reloads in the same tab. **Sign out** in the top-right tools returns to the entrance.
+
+The student consultation has three phases:
 
 - **Talk**: the patient sits in the consultation room and the latest line appears in the dialogue
   box. **Notes** and **Transcript** open one shared drawer on the right; click a transcript line
@@ -20,16 +25,12 @@ Once the app is running (below), it opens on a **case handoff**:
   spot such as the right wrist. Vitals show
   "No reading" until measured. **Exam findings** holds the exam record, sound replays and
   **Ask about this exam** and **Add to notes**.
-- **Plan**: write the four chart entries (History, Diagnosis, Referral, Treatment), optionally
+- **Prescribe**: write the four chart entries (History, Diagnosis, Referral, Treatment), optionally
   add an ICD-10-GM coded diagnosis, sign an e-prescription or check a free-text one, book a
   follow-up, then **Explain the plan** to hear the patient's reaction.
-- **Debrief**: the case diagnosis, your diagnosis as entered, and a table that puts your question,
-  the patient's words (with playback evidence) and your note side by side. Notes that state
-  something the patient never confirmed are flagged. **Print or save as PDF** expands every
-  section; **Export session (JSON)** downloads the full session.
+  **Finish consultation** records the visit and opens your stats.
 
-**Settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview), the theme
-and **Preview sample session**. Changing the engine reloads the app and starts a new session.
+**Settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
 add a draft when the check is unavailable.
 

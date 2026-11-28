@@ -26,11 +26,11 @@ async function selectMeshPoint(page: Page, assetId: string, center: number[]) {
 }
 
 test('regional ankle exams leave no pins and palpating the selected ankle adds one', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await choosePatient(page, 'Lena Ortiz · 24');
   await selectMeshPoint(page, ankle.asset.id, leftAnkle.center);
 
-  const findings = page.getByRole('button', { name: /^Exam findings/ });
+  const findings = page.getByRole('button', { name: /^View exam findings/ });
   const pins = page.getByRole('img', { name: /^Finding / });
   await page.getByRole('button', { name: 'Palpate the left ankle' }).click();
   await expect(findings).toContainText('1');
@@ -45,7 +45,7 @@ test('regional ankle exams leave no pins and palpating the selected ankle adds o
 });
 
 test('extending the wrist at Nora’s right hand sends the mesh point and adds one pin', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   const site = wrist.regions.find(region => region.finding_id === 'right-wrist-extension')!;
   await selectMeshPoint(page, wrist.asset.id, site.center);
 
@@ -66,7 +66,7 @@ test('extending the wrist at Nora’s right hand sends the mesh point and adds o
 
 test('the left ankle pin hides behind the right shin and reappears when rotated back', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await choosePatient(page, 'Lena Ortiz · 24');
   await selectMeshPoint(page, ankle.asset.id, leftAnkle.center);
   await page.getByRole('button', { name: 'Palpate here' }).click();
@@ -77,7 +77,7 @@ test('the left ankle pin hides behind the right shin and reappears when rotated 
   // Thirteen keyboard steps turn the model a quarter turn from the front.
   for (let i = 0; i < 13; i++) await body.press('ArrowLeft');
   await expect(pin).toBeHidden();
-  await expect(page.getByRole('button', { name: /^Exam findings/ })).toContainText('1');
+  await expect(page.getByRole('button', { name: /^View exam findings/ })).toContainText('1');
   for (let i = 0; i < 13; i++) await body.press('ArrowRight');
   await expect(pin).toBeVisible();
 });

@@ -1,34 +1,37 @@
+/* Compatibility aliases for styles that still consume the previous tokens. */
 :root {
-  --t-display: 36px;
-  --t-dialog: 24px;
-  --t-title: 20px;
-  --t-body: 16px;
-  --t-label: 13px;
-  --font-serif: "Iowan Old Style", "Fraunces", Georgia, serif;
-  --font-sans: Inter, system-ui, sans-serif;
-  --paper-base: #f1e9dc;
-  --paper: #fffaf1;
-  --paper-card: #fffdf8;
-  --ink: #24302c;
-  --muted: #6b6a62;
-  --teal: #1f4d45;
-  --sage: #9db8b0;
-  --line: #e3d9c7;
-  --amber: #b7791f;
-  --red: #b5452f;
-  font-family: var(--font-sans);
-  font-size: var(--t-body);
+  --t-display: var(--font-size-display);
+  --t-dialog: var(--font-size-speech);
+  --t-title: var(--font-size-title);
+  --t-body: var(--font-size-body);
+  --t-label: var(--font-size-label);
+  --font-serif: var(--font-sans);
+  --paper-base: var(--color-bg-canvas);
+  --page: var(--color-bg-canvas);
+  --paper: var(--color-bg-surface);
+  --surface-soft: var(--color-bg-surface);
+  --paper-card: var(--color-bg-raised);
+  --surface: var(--color-bg-raised);
+  --ink: var(--color-text);
+  --text: var(--color-text);
+  --muted: var(--color-text-muted);
+  --teal: var(--color-text-accent);
+  --accent: var(--color-text-accent);
+  --accent-hover: var(--color-bg-accent-hover);
+  --on-accent: var(--color-text-on-accent);
+  --sage: var(--color-border-control);
+  --amber: var(--color-border-control);
+  --warning: var(--color-text-muted);
+  --success: var(--color-text);
+  --red: var(--color-text-danger);
+  --danger: var(--color-text-danger);
+  --line: var(--color-border-subtle);
+  --border: var(--color-border-control);
+  --rule: var(--notes-rule);
+  --selected: var(--color-bg-accent-subtle);
+  --error-surface: var(--color-bg-raised);
+  --halo: var(--orb-halo);
+  --shadow: var(--shadow-1);
 }
 
-:root[data-theme="dark"] {
-  --paper-base: var(--page);
-  --paper: var(--surface-soft);
-  --paper-card: var(--surface);
-  --ink: var(--text);
-  --line: var(--border);
-}
-
-.t-label {
-  font: 600 var(--t-label)/1.4 var(--font-sans);
-  color: var(--muted);
-}
+.t-label { font: var(--font-label); color: var(--color-text-muted); }

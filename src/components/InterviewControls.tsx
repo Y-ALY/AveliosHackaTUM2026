@@ -5,6 +5,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
   const [text, setText] = useState('');
   const [sendError, setSendError] = useState('');
   const hintId = useId();
+  const questionId = useId();
   const talkButton = useRef<HTMLButtonElement>(null);
   const active = voice.status === 'live';
   const waiting = voice.waitingForReply ?? voice.transcript.at(-1)?.speaker === 'student';
@@ -35,14 +36,23 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
   }, [pttActive, hold]);
-  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Ready for your question';
+  const patientLine = voice.transcript.filter(line => line.speaker === 'patient').at(-1);
+  const orbState = voice.status === 'error' || voice.error || voice.microphoneError || voice.audioError ? 'error'
+    : voice.mode !== 'voice' || !active ? 'idle'
+      : voice.patientSpeaking ? 'speaking'
+        : patientLine?.delivery === 'interrupted' ? 'interrupted'
+          : voice.microphoneReady !== false ? 'listening' : 'idle';
+  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : orbState === 'interrupted' ? 'Patient interrupted' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Ready for your question';
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
     <div className="mode-toggle" aria-label="Input mode">{(['text', 'voice'] as const).map(mode =>
       <button type="button" key={mode} aria-label={mode === 'voice' ? 'Voice' : 'Text'} title={mode === 'voice' ? 'Voice input' : 'Text input'}
-        aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>
+        data-state={mode === 'voice' ? orbState : undefined} aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>
         <svg className="scene-control-icon" viewBox="0 0 24 24" aria-hidden="true">{mode === 'voice'
-          ? <><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></>
+          ? orbState === 'speaking' ? <path d="M3 12h3l2-5 4 10 4-10 2 5h3" />
+            : orbState === 'error' ? <><path d="M12 3 2 21h20L12 3zM12 9v4m0 4h.01" /></>
+              : orbState === 'interrupted' ? <path d="M3 3l18 18M9 5a3 3 0 0 1 6 0v6M5 10v2a7 7 0 0 0 12 5M12 19v3m-4 0h8" />
+                : <><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></>
           : <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8" /></>}</svg>
         <span>{mode === 'voice' ? 'Voice' : 'Text'}</span>
       </button>)}</div>
@@ -58,12 +68,13 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
           setSendError(error instanceof Error ? error.message : 'Could not send. Your question is still here; try again.');
         }
       }}>
-        <input aria-label="Your question to the patient" aria-describedby={hintId} placeholder="Type your question…" value={text}
+        <label htmlFor={questionId}>Your question to the patient</label>
+        <input id={questionId} aria-describedby={hintId} value={text}
           onChange={e => { setText(e.target.value); setSendError(''); }}
           onKeyDown={e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); }} />
-        <button type="submit" className="primary" disabled={!canSend}>Send ↗</button>
+        <button type="submit" className="primary" disabled={!canSend}>Send question</button>
       </form>
-      <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || 'Press Enter or click Send.'}</p>
+      <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || 'Press Enter or select Send question.'}</p>
     </div> : pttActive ? <div className="ptt-row">
       <button ref={talkButton} type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking} disabled={!voice.microphoneReady}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hold?.(true); }}

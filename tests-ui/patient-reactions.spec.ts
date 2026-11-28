@@ -21,11 +21,11 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
     sequence: 1, reply: { text: social }, facts_revealed: ['social'],
   } }));
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.getByText('My wrist hurts.', { exact: true })).toBeVisible();
-  const planTab = page.getByRole('button', { name: 'Plan', exact: true });
-  const explain = page.getByRole('button', { name: 'Explain the plan' });
+  const planTab = page.getByRole('button', { name: 'Prescribe', exact: true });
+  const explain = page.getByRole('button', { name: 'Explain to the patient' });
   await planTab.click();
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint. Repeat: carry trays at the bakery tomorrow.');
   await explain.click();
@@ -55,10 +55,10 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
   await page.route('**/case-api/api/v1/sessions/nora', route => route.fulfill({ json: {
     session_id: 'nora', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } }, history: [],
   } }));
-  await page.goto('/?engine=live');
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.goto('/?role=student&engine=live');
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
-  const explain = page.getByRole('button', { name: /Explain the plan|Retry patient reaction/i });
+  const explain = page.getByRole('button', { name: /Explain to the patient|Retry patient reaction/i });
   const reaction = page.locator('.plan-reactions');
   await management.fill('Splint');
   await explain.click();
@@ -132,7 +132,7 @@ const failAudio = (page: Page) => page.evaluate(() => (window as any).__live.aud
 
 async function beginLive(page: Page) {
   const encounter = page.waitForResponse(response => response.url().endsWith('/api/voice/encounters'));
-  await page.goto('/?engine=live');
+  await page.goto('/?role=student&engine=live');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const session = await (await encounter).json();
   await expect.poll(() => spoken(page)).toContain('wrist');
@@ -143,9 +143,9 @@ test('live mode without a connection shows the text fallback', async ({ page }) 
   await mockLiveBrowser(page);
   await beginLive(page);
   await page.getByRole('button', { name: 'End interview' }).click();
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint');
-  await page.getByRole('button', { name: 'Explain the plan' }).click();
+  await page.getByRole('button', { name: 'Explain to the patient' }).click();
   await expect(page.locator('.plan-reactions')).toContainText(/live voice is unavailable/i);
   await expect(page.locator('.plan-reactions blockquote')).toContainText('How long would I wear that?');
 });
@@ -153,14 +153,15 @@ test('live mode without a connection shows the text fallback', async ({ page }) 
 test('the closing card speaks one authored line and confirms only completed playback', async ({ page }) => {
   await mockLiveBrowser(page);
   const sessionId = await beginLive(page);
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await management.fill('Splint the wrist.');
-  await page.getByRole('button', { name: /explain the plan/i }).click();
-  const review = page.getByRole('button', { name: /finish and view debrief/i });
+  await page.getByRole('button', { name: 'Explain to the patient' }).click();
+  const finish = page.getByRole('button', { name: 'Finish consultation', exact: true });
   const result = page.locator('.plan-reactions');
   await expect(result).toContainText('Waiting for Nora');
-  await expect(review).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Explain to the patient' })).toBeDisabled();
+  await expect(finish).toBeEnabled();
   // Explaining the plan queues its authored reaction behind the greeting.
   expect(await page.evaluate(() => (window as any).__live.audio[0].paused)).toBe(false);
   await finishAudio(page);
@@ -169,7 +170,7 @@ test('the closing card speaks one authored line and confirms only completed play
   // Playback that fails is not confirmed; the retried line plays to the end.
   await failAudio(page);
   await expect(result).toContainText('Voice playback could not be confirmed');
-  await expect(review).toBeEnabled();
+  await expect(finish).toBeEnabled();
   await page.getByRole('button', { name: 'Retry patient reaction' }).click();
   await expect(result).toContainText('Waiting for Nora');
   await expect.poll(() => page.evaluate(() => (window as any).__live.output.length)).toBe(3);
@@ -183,11 +184,11 @@ test('the closing card speaks one authored line and confirms only completed play
 
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await page.getByRole('button', { name: 'End interview' }).click();
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await management.fill('Review the wrist again.');
-  await page.getByRole('button', { name: /explain the plan/i }).click();
+  await page.getByRole('button', { name: 'Explain to the patient' }).click();
   await expect(result).toContainText('Live voice is unavailable');
-  await expect(review).toBeEnabled();
+  await expect(finish).toBeEnabled();
 });
 
 test('an audio end without a playback start leaves the authored line text-only', async ({ page }) => {
@@ -195,13 +196,13 @@ test('an audio end without a playback start leaves the authored line text-only',
   await beginLive(page);
   await finishAudio(page);
   await page.evaluate(() => { (window as any).__live.startAudio = false; });
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint');
-  await page.getByRole('button', { name: 'Explain the plan' }).click();
+  await page.getByRole('button', { name: 'Explain to the patient' }).click();
   await expect.poll(() => spoken(page)).toBe('How long would I wear that?');
   await finishAudio(page);
   await expect(page.locator('.plan-reactions')).toContainText('Voice playback could not be confirmed');
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Transcript' }).getByRole('button', { name: /How long would I wear that/ })).toContainText('text only');
 });
 
@@ -218,6 +219,7 @@ test('exam actions wait for the patient to finish speaking', async ({ page }) =>
 });
 
 test('a denied microphone keeps typing available when Voice is pressed', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await mockLiveBrowser(page);
   await beginLive(page);
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
@@ -225,7 +227,10 @@ test('a denied microphone keeps typing available when Voice is pressed', async (
   await page.getByRole('button', { name: 'Voice', exact: true }).click();
   await expect(question).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: /Microphone permission was denied/ })).toBeVisible();
-  await expect(page.getByText('Listening', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Listening', { exact: true })).not.toBeVisible();
+  const orb = page.getByRole('button', { name: 'Voice', exact: true });
+  await expect(orb).toHaveAttribute('data-state', 'error');
+  await expect(orb).toHaveCSS('border-top-color', 'rgb(180, 35, 24)');
 });
 
 test('a granted microphone in the next consultation clears the unavailable notice', async ({ page }) => {
@@ -235,8 +240,9 @@ test('a granted microphone in the next consultation clears the unavailable notic
   await expect(notice).toBeVisible();
   await page.getByRole('button', { name: 'End interview' }).click();
   await page.evaluate(() => { (window as any).__live.allowed = true; });
-  await page.getByRole('button', { name: 'New consultation' }).click();
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Start new consultation' }).click();
+  await page.getByRole('region', { name: 'Nora Weber, 29' })
+    .getByRole('button', { name: 'Start new consultation', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Voice', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(notice).toHaveCount(0);
 });

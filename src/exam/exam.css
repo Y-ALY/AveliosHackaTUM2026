@@ -1,91 +1,135 @@
 .scene-shell[data-phase="exam"] .scene-content,
-.scene-content > :has(> .exam-scene) { display: flex; flex-direction: column; flex: 1; padding: 0; }
+.scene-content > :has(> .exam-scene) { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 0; }
 .exam-scene.talk-scene { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.exam-stage {
-  position: relative;
-  flex: 1;
-  min-height: 330px;
-  padding: 0 2vw 20px;
-  background: radial-gradient(ellipse at center, #fffaf160, transparent 58%);
-}
+.exam-stage { position: relative; flex: 1; min-height: 330px; padding: 0 var(--space-gutter) var(--space-5); }
 .exam-stage .exam-model-panel {
   position: absolute;
   inset: 0 24%;
   height: auto;
-  overflow: hidden;
   background: transparent;
-  border: 0;
 }
-.exam-stage .exam-model-panel > .patient-model { background: transparent; }
-.exam-summary { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 12px; pointer-events: none; }
-.exam-stage .exam-hint { border-radius: 99px; padding: 7px 15px; color: #fffaf1; background: #24302cdd; }
-.exam-vitals { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-.exam-vitals > div, .exam-areas, .exam-popover {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 4px 18px #49341820;
+.exam-summary { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3); pointer-events: none; }
+.exam-hint.t-label, .exam-reference.t-label { font-weight: var(--font-weight-regular); }
+.exam-stage .exam-hint {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-on-overlay);
+  background: var(--color-bg-overlay);
 }
-.exam-vitals > div { padding: 8px 14px; }
-.exam-vitals dd { margin: 2px 0 0; }
-.exam-reading { color: var(--ink); font: 500 var(--t-title)/1.4 var(--font-serif); font-variant-numeric: tabular-nums; }
-.exam-count { border-radius: 99px; padding: 0 6px; color: #fff; background: var(--amber); font-size: var(--t-label); }
+.exam-vitals { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; }
+.exam-vitals > div, .exam-areas, .exam-popover { border: var(--border-width) solid var(--card-border); }
+.exam-vitals > div { padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--vitals-bg); }
+.exam-vitals dd { margin: var(--space-0-5) 0 0; }
+.exam-reading { font: var(--font-title); font-variant-numeric: tabular-nums; }
+.exam-count {
+  display: inline-block;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--pin-bg);
+  color: var(--pin-fg);
+  font: var(--font-label);
+  text-align: center;
+}
 .exam-selection {
   position: relative;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: start;
-  gap: 8px;
-  width: min(42vw, 600px);
-  margin-top: 8px;
+  gap: var(--space-2);
+  width: min(100%, 520px);
+  margin-top: var(--space-2);
   pointer-events: none;
 }
 .exam-selection > * { pointer-events: auto; }
-.exam-areas { display: grid; gap: 3px; padding: 4px; }
-.exam-areas button, .exam-popover button { padding: 8px 12px; border-radius: 9px; background: transparent; color: var(--ink); text-align: left; }
-.exam-areas button { padding-inline: 8px; }
-.exam-areas [aria-expanded=true] { background: var(--teal); color: #fff; }
-.exam-popover { padding: 12px; background: var(--paper-card); overflow-wrap: anywhere; }
-.exam-popover header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.exam-popover h2 { font: 500 var(--t-title)/1.4 var(--font-serif); color: var(--teal); margin: 0; }
-.exam-popover .exam-close { padding: 2px 10px; }
-.regional-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.regional-actions button { padding: 5px 8px; background: var(--paper-base); overflow-wrap: anywhere; line-height: 1.25; }
-.regional-actions button:focus-visible, .regional-actions button:enabled:hover { background: var(--teal); color: #fff; }
-.exam-result { margin-top: 12px; }
-.exam-result .t-label { display: inline-block; margin-inline-start: 6px; }
-.exam-dialogue { margin-bottom: 16px; }
-.exam-dialogue .scene-card { padding-block: 14px; }
-.exam-dialogue .scene-turn { align-items: start; }
-.exam-dialogue .exam-reply { margin: 0; color: var(--ink); font-size: var(--t-dialog); overflow-wrap: anywhere; }
-.exam-dialogue .scene-nametag h1 { color: var(--teal); }
-.exam-mute { display: flex; align-items: center; gap: 6px; margin-block: 12px; }
-.exam-mute input { accent-color: var(--teal); }
-.exam-sounds { display: grid; justify-items: start; gap: 6px; padding-block: 12px; border-block: 1px solid var(--line); }
-.findings-list { overflow-wrap: anywhere; }
-.findings-list blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid var(--line); }
+.exam-areas {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--vitals-bg);
+}
+.exam-areas button, .exam-popover button {
+  padding: var(--button-padding-sm);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: var(--font-control);
+  text-align: left;
+}
+.exam-areas button:hover:enabled:not([aria-expanded="true"]) { background: var(--color-bg-accent-subtle); }
+.exam-areas [aria-expanded="true"] {
+  background: var(--color-bg-selected);
+  color: var(--color-text-on-selected);
+  border-color: var(--color-border-selected);
+}
+.exam-popover {
+  position: relative;
+  z-index: var(--z-popover);
+  padding: var(--space-3);
+  border-radius: var(--popover-radius);
+  background: var(--popover-bg);
+  box-shadow: var(--popover-shadow);
+  overflow-wrap: anywhere;
+}
+.exam-popover header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.exam-popover h2 { font: var(--font-title); color: var(--color-text-accent); }
+.exam-popover .exam-close {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  flex: none;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  border-color: var(--icon-button-border);
+  border-radius: var(--radius-round);
+  background: var(--icon-button-bg);
+  font: var(--font-title);
+}
+.regional-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1-5); }
+.regional-actions button { background: var(--color-bg-surface); border-color: var(--color-border-control); overflow-wrap: anywhere; }
+.regional-actions button:enabled:hover { background: var(--color-bg-accent-subtle); border-color: var(--color-border-selected); }
+.exam-result { margin-top: var(--space-3); }
+.exam-result .t-label { display: inline-block; margin-inline-start: var(--space-1-5); }
+.exam-dialogue .scene-card { padding-block: var(--space-4); }
+.exam-dialogue .exam-reply { font: var(--font-speech); }
+.exam-mute { display: flex; align-items: center; gap: var(--space-1-5); margin-block: var(--space-3); }
+.exam-sounds { display: grid; justify-items: start; gap: var(--space-1-5); padding-block: var(--space-3); border-block: var(--border-width) solid var(--card-border); }
+.findings-list { overflow: auto; overflow-wrap: anywhere; }
+.findings-list article { padding: var(--space-4) 0; border-bottom: var(--border-width) solid var(--card-border); }
+.findings-list article .text-button { display: block; margin-top: var(--space-2); text-decoration: underline; }
+.findings-list article button[aria-pressed="true"] { font-weight: var(--font-weight-bold); }
+.findings-list blockquote { margin: var(--space-2) 0; padding-left: var(--space-3); border-left: var(--border-width-strong) solid var(--card-border); }
 .findings-list blockquote span { display: block; }
-.patient-finding-pins { pointer-events: none; position: absolute; inset: 0; z-index: 1; }
+.patient-finding-pins { pointer-events: none; position: absolute; inset: 0; z-index: var(--z-stage-overlay); }
 .patient-finding-pins span {
   position: absolute;
+  display: grid;
+  place-items: center;
   transform: translate(-50%, -50%);
-  width: 28px; height: 28px; line-height: 28px; text-align: center;
-  border-radius: 50%; color: white; background: var(--amber);
-  font-size: var(--t-label); font-weight: 600;
+  width: var(--pin-size);
+  height: var(--pin-size);
+  border-radius: var(--radius-round);
+  background: var(--pin-bg);
+  color: var(--pin-fg);
+  font: var(--font-label);
 }
 .patient-model:has(.patient-model-message) .patient-finding-pins { visibility: hidden; }
+.exam-spot { display: grid; gap: var(--space-1); margin-bottom: var(--space-2); font: var(--font-label); color: var(--color-text-muted); }
+.exam-reference { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-1-5); }
+
 @media (min-width: 1100px) {
   .scene-shell:has(.scene-drawer[open]) .exam-stage { margin-right: var(--drawer-width); }
 }
 @media (max-width: 760px) {
-  .exam-summary { gap: 6px; }
-  .exam-vitals { gap: 4px; }
-  .exam-vitals > div { padding: 5px 7px; }
-  .exam-stage { display: flex; flex-direction: column; padding-inline: 12px; }
+  .exam-summary { gap: var(--space-1-5); }
+  .exam-vitals { gap: var(--space-1); }
+  .exam-vitals > div { padding: var(--space-1) var(--space-2); }
+  .exam-stage { display: flex; flex-direction: column; padding-inline: var(--space-3); }
   .exam-stage .exam-model-panel { position: relative; inset: auto; order: 1; min-height: 270px; flex: 1; }
-  .exam-selection { order: 2; width: 100%; margin-top: 0; }
+  .exam-selection { order: 2; margin-top: 0; }
 }
-.exam-spot { display: grid; gap: 4px; margin-bottom: 8px; font: 600 var(--t-label)/1.3 var(--font-sans); color: var(--muted); }
-.exam-spot select { min-width: 0; font: 400 var(--t-body)/1.3 var(--font-sans); color: var(--ink); }
-.exam-reference { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; overflow-wrap: anywhere; }
-.exam-reference .text-button { font-size: var(--t-label); }
+@media (max-width: 425px) {
+  .exam-selection { grid-template-columns: minmax(0, 1fr); }
+  .exam-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

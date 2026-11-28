@@ -3,8 +3,8 @@
   isolation: isolate;
   display: grid;
   grid-template: minmax(200px, 1fr) auto / minmax(0, 1fr);
-  color: var(--ink);
-  font-size: var(--t-body);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
 }
 .talk-scene > .portrait-stage {
   grid-area: 1 / 1 / 3 / 2;
@@ -24,110 +24,126 @@
 }
 .talk-scene .portrait-halo { left: 12%; top: 12%; width: 52%; max-height: 88%; }
 .talk-scene .patient-state { display: none; }
-.scene-dialogue { position: relative; grid-area: 2 / 1; margin: 0 clamp(14px, 3vw, 56px) clamp(16px, 3vw, 40px); }
-.scene-corner { display: flex; justify-content: flex-end; margin: 0 5px 12px; }
-.scene-corner .latency-badge {
-  width: auto;
-  padding: 6px 12px;
-  gap: 12px;
-  border: 0;
-  border-radius: 99px;
-  background: var(--paper);
-  color: var(--muted);
-  font-size: var(--t-label);
+.scene-dialogue {
+  position: relative;
+  z-index: var(--z-chrome);
+  grid-area: 2 / 1;
+  min-width: 0;
+  margin: 0 var(--space-gutter) var(--space-gutter);
+}
+.scene-corner { display: flex; justify-content: flex-end; margin-bottom: var(--space-3); }
+.scene-dialogue .scene-corner .latency-badge {
+  padding: var(--pill-padding);
+  color: var(--color-text-muted);
+  font: var(--font-label);
+  font-variant-numeric: tabular-nums;
 }
 .scene-card {
   position: relative;
-  padding: clamp(20px, 2.2vw, 34px) clamp(16px, 2.7vw, 42px);
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--paper-card) 95%, transparent);
-  box-shadow: 0 8px 32px #49341830;
-}
-.scene-nametag { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-.scene-nametag h1 { margin: 0; color: light-dark(var(--teal), var(--ink)); font: 500 var(--t-title)/1.5 var(--font-serif); letter-spacing: normal; }
-.scene-nametag span { color: var(--muted); font-size: var(--t-label); font-weight: 600; }
-.scene-turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .9fr); align-items: center; gap: clamp(16px, 3vw, 48px); }
-.scene-line p, .scene-line .current-utterance {
-  display: block;
-  margin: 0;
-  padding: 0;
-  border-radius: 3px;
-  color: var(--ink);
-  background: transparent;
-  font-size: var(--t-dialog);
-  line-height: 1.4;
-  text-align: left;
+  container-type: inline-size;
+  padding: var(--space-card-block) var(--space-card-inline);
+  border: var(--border-width) solid var(--dialogue-border);
+  border-radius: var(--dialogue-radius);
+  background: var(--dialogue-bg);
+  box-shadow: var(--dialogue-shadow);
   overflow-wrap: anywhere;
 }
-.scene-line .current-utterance:hover { box-shadow: none; color: var(--accent); }
-.scene-line p { font-size: var(--t-body); }
-.talk-scene .interview-controls {
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  min-height: 0;
+.scene-nametag { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
+.scene-nametag h1 { margin: 0; color: var(--color-text-accent); font: var(--font-title); }
+.scene-nametag span { color: var(--color-text-muted); font: var(--font-label); }
+.scene-turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); align-items: start; gap: var(--space-4); }
+.scene-line .current-utterance {
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--color-text);
   background: transparent;
-  box-shadow: none;
+  font: var(--font-speech);
 }
-.talk-scene .mode-toggle { padding: 0; background: transparent; gap: 12px; align-items: center; }
+.scene-line .current-utterance:hover { color: var(--color-text-accent); }
+.talk-scene .interview-controls {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.talk-scene .mode-toggle { gap: var(--space-3); align-items: center; }
 .talk-scene .mode-toggle button, .talk-scene .end-interview {
   display: inline-grid;
   place-items: center;
   padding: 0;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--paper);
-  color: var(--ink);
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  border-radius: var(--radius-round);
+  border: var(--border-width) solid var(--icon-button-border);
+  background: var(--icon-button-bg);
+  color: var(--color-text);
 }
-.talk-scene .mode-toggle button[aria-pressed=true] { background: var(--teal); color: #fffaf1; }
-.talk-scene .mode-toggle button[aria-label="Voice"][aria-pressed=true] {
-  width: clamp(52px, 4.5vw, 70px);
-  height: clamp(52px, 4.5vw, 70px);
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--teal) 16%, transparent);
+.talk-scene .mode-toggle button:hover:enabled, .talk-scene .end-interview:hover:enabled {
+  background: var(--color-bg-raised);
 }
-.talk-scene .end-interview { color: var(--danger); }
+.talk-scene .mode-toggle button[aria-pressed="true"] {
+  background: var(--color-bg-selected);
+  color: var(--color-text-on-selected);
+  border-color: var(--color-border-selected);
+}
+.interview-controls .mode-toggle button[data-state]:where([aria-pressed="true"], [data-state="error"]) {
+  width: var(--orb-size);
+  height: var(--orb-size);
+  background: var(--orb-bg-idle);
+  color: var(--orb-fg-idle);
+  border-radius: var(--radius-round);
+  border: var(--border-width-strong) solid transparent;
+}
+.interview-controls .mode-toggle button[data-state="listening"][aria-pressed="true"] {
+  background: var(--orb-bg-listening);
+  color: var(--orb-fg-listening);
+  border-color: var(--orb-halo);
+  background-clip: padding-box;
+}
+.interview-controls .mode-toggle button[data-state="speaking"][aria-pressed="true"] {
+  background: var(--orb-bg-speaking);
+  color: var(--orb-fg-speaking);
+  border: var(--border-width-strong) dashed currentColor;
+}
+.interview-controls .mode-toggle button[data-state="interrupted"][aria-pressed="true"] {
+  background: var(--orb-bg-interrupted);
+  color: var(--orb-fg-interrupted);
+  border: var(--border-width-strong) dotted currentColor;
+}
+.interview-controls .mode-toggle button[data-state="error"] {
+  background: var(--orb-bg-error);
+  color: var(--orb-fg-error);
+  border-color: currentColor;
+}
+.talk-scene .end-interview { color: var(--button-danger-fg); }
 .talk-scene .mode-toggle button span, .talk-scene .end-interview span { display: none; }
-.scene-control-icon { display: none; }
-.talk-scene .scene-control-icon { display: inline; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.talk-scene .mode-toggle, .talk-scene .end-interview, .talk-scene .mic-status { order: 0; }
+.talk-scene .scene-control-icon { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .talk-scene :is(.text-composer, .ptt-row, .controls-hint, .ptt-toggle) { order: 1; }
 .talk-scene .mic-status { min-width: 0; margin: 0 auto 0 0; }
-.talk-scene .mic-status strong { font-size: var(--t-body); }
+.talk-scene .mic-status strong { font-weight: var(--font-weight-medium); }
 .talk-scene .text-composer { flex: 1 0 100%; }
-.talk-scene .text-entry input { font-size: var(--t-body); }
 .talk-scene .ptt-row { flex-wrap: wrap; }
 .talk-scene .controls-hint { flex: 1 0 100%; margin: 0; }
-.talk-scene :is(button, textarea, input, select, .ptt-toggle) { font-size: var(--t-body); }
-.talk-scene .scene-line .current-utterance { font-size: var(--t-dialog); }
-.talk-scene :is(.mic-status small, .controls-hint, .composer-hint, .scene-quote-status) {
-  font-size: var(--t-label); font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: normal;
+.scene-quote-status { font: var(--font-label); color: var(--color-text-muted); }
+
+.scene-drawer :is(.notes-panel, .dialogue-panel):not(:fullscreen) { background: transparent; border: 0; }
+.scene-drawer .notes-panel:not(:fullscreen) .panel-heading { padding: var(--space-2) var(--space-1-5) var(--space-4); }
+.scene-drawer .notes-panel:not(:fullscreen) textarea { width: calc(100% - var(--space-3)); margin-inline: var(--space-1-5); background-color: transparent; }
+.scene-drawer .notes-panel:not(:fullscreen) .panel-footer { padding: var(--space-3) var(--space-1-5) 0; }
+
+@container (max-width: 520px) {
+  .scene-turn { grid-template-columns: minmax(0, 1fr); }
 }
-.talk-scene .controls-hint kbd { font-size: inherit; }
-.scene-drawer :is(.notes-panel, .dialogue-panel):not(:fullscreen) { background: transparent; border: 0; box-shadow: none; }
-.scene-drawer .notes-panel:not(:fullscreen) { --rule: var(--line); }
-.scene-drawer .notes-panel:not(:fullscreen) .panel-heading { padding: 10px 6px 16px; }
-.scene-drawer .notes-panel:not(:fullscreen) textarea { width: calc(100% - 12px); margin-inline: 6px; background-color: transparent; }
-.scene-drawer .notes-panel:not(:fullscreen) .panel-footer { padding: 12px 6px 0; }
 @media (min-width: 1100px) {
   .scene-shell[data-phase="interview"]:has(.scene-drawer[open]) .scene-tools > button { display: none; }
   .scene-shell:has(.scene-drawer[open]) .portrait-stage > .patient-model { margin-left: 6%; }
 }
 @media (max-width: 760px) {
   .talk-scene .portrait-stage > .patient-model { width: 86%; margin-left: 4%; }
-  .scene-turn { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .scene-card { padding: 16px; }
-  .scene-nametag { gap: 7px; }
-  .scene-nametag span { line-height: 1.1; }
-  .scene-corner { margin-bottom: 30px; }
-  .scene-nametag h1 { white-space: nowrap; }
+  .scene-turn { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 425px) {
-  .scene-nametag { flex-wrap: wrap; gap: 2px 10px; }
-  .scene-dialogue { margin-inline: 10px; }
+  .scene-dialogue { margin-inline: var(--space-2); }
+  .text-entry { grid-template-columns: minmax(0, 1fr); }
 }
