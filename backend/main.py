@@ -87,7 +87,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
         case = cases.get(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
-        session = sessions.start(case)
+        session = sessions.start(case, request.mood)
         with session.lock:
             return session.view()
 
@@ -190,7 +190,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
                 if request.revision is not None and request.exam_event_id and request.exam_event_id not in session.exams:
                     raise HTTPException(422, "Exam event is unavailable in this encounter")
                 context = DialogueContext(
-                    session.case, tuple(session.history), MappingProxyType(session.exams), selection,
+                    session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood,
                 )
                 utterance = request
                 if request.revision is not None and request.trust_score is None:

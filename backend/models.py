@@ -35,9 +35,14 @@ class CaseSummary(BaseModel):
     asset: AssetRef
 
 
+Mood = Literal["calm", "irritated"]
+
+
 class StartSession(Input):
     case_id: Identifier
     case_version: Version | None = None
+    # How the patient arrives. An irritated patient is curt and guarded until the student acknowledges the wait.
+    mood: Mood = "calm"
 
 
 class EncounterWrite(Input):
@@ -157,6 +162,7 @@ class ExamTurn(TurnBase):
 class SessionView(BaseModel):
     session_id: UUID
     case: CaseSummary
+    mood: Mood = "calm"
     opening: Reply
     revision: Version = 1
     selection: SelectionView | None = None

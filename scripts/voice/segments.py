@@ -13,19 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from backend.casebook import Casebook  # noqa: E402
-from backend.conversation import LINES, UNKNOWN_HISTORY, line_options  # noqa: E402
-from backend.dialogue import AFFECTED_REGION, NO_SPOT_EXAM, RATING_WORDS, UNKNOWN_FACT  # noqa: E402
+from backend.conversation import LINES, MOODS, UNKNOWN_HISTORY, has_line, line_options  # noqa: E402
+from backend.dialogue import AFFECTED_REGION, RATING_WORDS, UNKNOWN_FACT  # noqa: E402
 
+# Lines from the case engine itself rather than shared/patient-lines.json.
 CLARIFICATIONS = [
-    "Which touch or movement did you mean?",
-    "Do you mean how it feels right now? I haven't been examined yet.",
-    "Which spot or movement did you mean? I don't remember that one.",
-    "Do you mean the latest one there, or an earlier one?",
-    "Which one do you mean, the last touch or movement, or an earlier one?",
-    "Which spot do you mean?",
-    "No, that's not where it hurts.",
-    "Yes, it hurts there.",
-    NO_SPOT_EXAM,
     UNKNOWN_FACT,
     "Zero. It didn't hurt.",
     "That one didn't hurt.",
@@ -52,8 +44,14 @@ def segments():
         case = book.get(case_id)
         neutral = [case.opening, *case.history.values(), *UNKNOWN_HISTORY.values(), *CLARIFICATIONS]
         neutral += [aside.text for asides in case.asides.values() for aside in asides]
-        neutral += [line for key in LINES["default"] if key != "repeat_lead" for line in line_options(case_id, key)]
-        neutral += [lead.strip() for lead in line_options(case_id, "repeat_lead")]
+        # Every conversational line in every mood. A line with the student's own word in it is synthesized live,
+        # and the station brief is for the student, not spoken.
+        keys = {key for group in ("default", case_id, *(f"{case_id}:{mood}" for mood in MOODS))
+                for key in LINES.get(group, {})} - {"brief", "repeat_lead"}
+        for mood in MOODS:
+            neutral += [line for key in sorted(keys) if has_line(case_id, key, mood)
+                        for line in line_options(case_id, key, mood) if "{term}" not in line]
+            neutral += [lead.strip() for lead in line_options(case_id, "repeat_lead", mood)]
         side, region = AFFECTED_REGION[case_id]
         for either in ("left", "right"):
             neutral += [f"I felt you pressing on my {either} {region}.", f"That was my {either} {region} moving."]

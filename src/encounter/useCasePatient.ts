@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PatientVoice, LogEvent, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
+import type { PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
 import { TrustSession } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
 import { caseRequest, sessionPath, type Session, type EncounterTurn, type EncounterContext } from './api';
@@ -31,7 +31,7 @@ export function useCasePatient(): PatientVoice {
       setLog(items => [...items, { speaker, text, turn, t, delivery: 'text', ...extra }]);
     }
   };
-  const connect = async (caseId: string) => {
+  const connect = async (caseId: string, mood: Mood = 'calm') => {
     const token = ++generation.current;
     connected.current = false; busy.current = true; session.current = undefined;
     ledger.current?.close();
@@ -42,7 +42,7 @@ export function useCasePatient(): PatientVoice {
     setStatus('connecting'); setError(undefined); setSessionId(undefined);
     setTranscript([]); setLog([]); setLatencies([]);
     try {
-      const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId });
+      const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId, mood });
       if (token !== generation.current) return;
       session.current = result; setSessionId(result.session_id);
       connected.current = true; setStatus('live'); line('patient', result.opening.text, 0);

@@ -23,6 +23,8 @@ export interface TurnLatency {
   inputOrigin?: "voice" | "typed";
 }
 
+export type Mood = "calm" | "irritated";
+
 export interface LogEvent {
   turn: number;
   speaker: Speaker | "system";
@@ -64,7 +66,8 @@ export interface PatientVoice {
   patientSpeaking: boolean;
   studentSpeaking: boolean;
   log: LogEvent[];
-  connect(personaId: string): Promise<void>;
+  /** Starts a consultation. An irritated patient has been kept waiting and is curt until the student acknowledges it. */
+  connect(personaId: string, mood?: Mood): Promise<void>;
   disconnect(): void;
   setMode(mode: InputMode): void;
   /** True when live voice has no usable microphone track (e.g. permission denied); typing stays available. */

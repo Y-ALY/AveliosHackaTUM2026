@@ -138,12 +138,12 @@ def test_questions_only_and_broad_opening(client, wrist):
     ("How are you doing today?", "thanks"),
     ("It's raining outside today.", "weather"),
     ("I'm sorry to hear that.", "appreciate"),
-    ("Where did you grow up?", "haven't really got an answer"),
-    ("When do you go on holiday?", "haven't really got an answer"),
-    ("Have you seen my phone?", "couldn't tell you"),
+    ("Where did you grow up?", "why do you ask"),
+    ("When do you go on holiday?", "why do you ask"),
+    ("Have you seen my phone?", "what do you mean"),
     ("When do you start work?", "schedule"),
     ("Can I examine your wrist?", "that's fine"),
-    ("How much does ibuprofen cost?", "couldn't tell you"),
+    ("How much does ibuprofen cost?", "no idea"),
     ("You have allergies and took paracetamol.", "listening"),
 ])
 def test_conversation_does_not_disclose_history_in_either_interpreter(client, wrist, question, response):
@@ -234,7 +234,7 @@ def test_an_invitation_preserves_the_actual_question(client, wrist):
     assert sensitive["facts_revealed"] == []
     for question in ("Was there anything you took to the clinic?", "Tell me about how the argument began?"):
         unknown = ask(client, wrist, invitation + question, trust_score=50)
-        assert unknown["reply"]["text"] in line_options("wrist-fall", "unknown")
+        assert unknown["reply"]["text"] in {*line_options("wrist-fall", "unknown"), *line_options("wrist-fall", "confused")}
         assert unknown["unconfirmed_topics"] == [question[:-1].lower()]
         assert unknown["facts_revealed"] == []
 
@@ -349,11 +349,11 @@ def test_thinking_topic_switches_and_revisiting(client, wrist, asset):
     earlier = ask(client, wrist, "How much did it hurt when I pressed the thumb side earlier?")
     assert earlier["exam_event_id"] == event["event_id"]
     assert earlier["reply"]["text"] == "About a seven."
-    assert ask(client, wrist, "Blood type?")["reply"]["text"] == "I couldn't tell you off the top of my head."
+    assert ask(client, wrist, "Blood type?")["reply"]["text"] == line_options("wrist-fall", "unknown")[0]
 
 
 def test_close_exams_and_explicit_event_disambiguation(client, wrist, asset):
-    assert "haven't been examined" in ask(client, wrist, "How much did that hurt?")["reply"]["text"]
+    assert "haven't actually examined it" in ask(client, wrist, "How much did that hurt?")["reply"]["text"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         right = pool.submit(touch, client, wrist, asset, RIGHT_WRIST)
         left = pool.submit(touch, client, wrist, asset, LEFT_WRIST)
@@ -361,7 +361,7 @@ def test_close_exams_and_explicit_event_disambiguation(client, wrist, asset):
     assert {event["sequence"] for event in events} == {2, 3}
     assert len({event["event_id"] for event in events}) == 2
     ambiguous = ask(client, wrist, "How much did that hurt?")
-    assert ambiguous["exam_event_id"] is None and "Which one" in ambiguous["reply"]["text"]
+    assert ambiguous["exam_event_id"] is None and "which one" in ambiguous["reply"]["text"].lower()
     for event, pain in zip(events, (7, 0)):
         precise = ask(client, wrist, "How much did that hurt?", event["event_id"])
         assert precise["exam_event_id"] == event["event_id"]
@@ -378,7 +378,8 @@ def test_sessions_isolate_history_and_reset_event_context(client, wrist, asset):
     event = touch(client, wrist, asset, RIGHT_WRIST)
     foreign = ask(client, other, "How much?", event["event_id"])
     nonexistent = ask(client, other, "How much?", str(uuid4()))
-    assert foreign["reply"] == nonexistent["reply"]
+    # Both are the same "which one?" question, in the patient's next wording the second time.
+    assert [foreign["reply"]["text"], nonexistent["reply"]["text"]] == line_options("wrist-fall", "exam_which")
     assert foreign["exam_event_id"] is None
     reset = client.post(path(wrist) + "/reset")
     assert reset.json() == {**wrist, "revision": wrist["revision"] + 1}

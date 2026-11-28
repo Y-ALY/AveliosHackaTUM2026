@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Persona } from '../personas';
-import type { InputMode } from '../voice/types';
+import type { InputMode, Mood } from '../voice/types';
+import patientLines from '../../shared/patient-lines.json';
 import { SceneDrawer, SceneShell } from '../v9/SceneShell';
 import './entry.css';
 
@@ -16,9 +17,17 @@ interface EntryScreenProps {
   settings: ReactNode;
   /** Link for another engine that keeps the current URL settings and selected patient. */
   engineHref(engine: 'local' | 'live', input?: InputMode): string;
+  /** How the patient arrives: calm, or irritated after a long wait. */
+  mood: Mood;
+  onMood(mood: Mood): void;
 }
 
-export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, error, onBegin, settings, engineHref }: EntryScreenProps) {
+const LINES = patientLines as unknown as Record<string, Record<string, string[]> | undefined>;
+/** What the station brief tells the student about an irritated patient, from the patient's own lines. */
+export const moodBrief = (personaId: string) => LINES[`${personaId}:irritated`]?.brief?.[0];
+
+export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, error, onBegin, settings, engineHref, mood, onMood }: EntryScreenProps) {
+  const brief = moodBrief(persona.id);
   const [drawer, setDrawer] = useState<'Patients' | 'Settings' | null>(null);
   const active = drawer ?? 'Settings';
   const patients = <fieldset role="radiogroup" aria-labelledby="patient-list-title" className="entry-patients" disabled={busy}>
@@ -42,6 +51,12 @@ export default function EntryScreen({ persona, personas, onPersona, engine, inpu
         <h1 id="entry-name">{persona.name}</h1>
         <p>Take a focused history, examine the patient and write a plan. You get a debrief at the end.</p>
         <span className="t-label">About 10 minutes</span>
+        {brief && <div className="entry-modes entry-mood" role="radiogroup" aria-label="How the patient arrives">
+          {([['calm', 'Calm'], ['irritated', 'Kept waiting']] as const).map(([value, label]) =>
+            <button key={value} type="button" role="radio" aria-checked={mood === value} disabled={busy}
+              onClick={() => onMood(value)}>{label}</button>)}
+        </div>}
+        {brief && mood === 'irritated' && <span className="t-label entry-brief">{brief}</span>}
         {error && <p className="entry-error" role="alert">{error}</p>}
         <div className="entry-actions">
           <nav className="entry-modes" aria-label="Consultation mode">

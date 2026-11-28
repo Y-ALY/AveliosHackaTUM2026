@@ -222,7 +222,7 @@ test('case-text review keeps the unanswered question and student diagnosis with 
   await question.fill('Blood type?');
   await question.press('Enter');
   expect((await req).postDataJSON()).toMatchObject({ text: 'Blood type?', trust_score: 50 });
-  await expect(page.locator('.transcript-line.patient').last()).toContainText('off the top of my head');
+  await expect(page.locator('.transcript-line.patient').last()).toContainText('Honestly, no idea.');
   await expect(page.getByText(/internal simulator metric/i)).not.toBeVisible();
 
   await page.getByRole('button', { name: 'Plan', exact: true }).click();

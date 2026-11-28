@@ -191,7 +191,9 @@ export function installLiveRoutes(app) {
     const provider = activeVoiceProvider();
     if (!provider) return res.status(503).json({ error: 'Set up local voice with npm run setup:voice, or choose Case text.' });
     if (!isInterviewCase(req.body?.case_id)) return res.status(400).json({ error: 'Choose an available interview case.' });
-    const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id });
+    const mood = req.body?.mood ?? 'calm';
+    if (!['calm', 'irritated'].includes(mood)) return res.status(400).json({ error: 'Choose a calm or irritated patient.' });
+    const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id, mood });
     const now = Date.now();
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
     sessions.set(state.session_id, { revision: state.revision, startedAt: now, caseId: state.case.id,

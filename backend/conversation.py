@@ -16,7 +16,7 @@ SMALL_TALK = {
                     r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? i(?:'m| am) "
                     r"(?!sorry|going|gonna|about to|wondering|thinking|not\b|worried|just\b)[a-z].*",
     "greeting": r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| doctor)?(?:,? i(?:'m| am) .+)?",
-    "wellbeing": r"(?:how are you(?: doing)?|how's it going)(?: today)?",
+    "wellbeing": r"(?:how are you(?: doing)?|how's it going|how are you (?:feeling|holding up|doing) (?:now|today|at the moment|so far))(?: today)?",
     "weather": r".*\b(?:weather|sunny|raining|rainy|snowing|(?:nice|lovely|cold|warm) (?:day|out(?:side)?))\b.*",
     "thanks": r"(?:thanks|thank you)\b.*",
     "reassurance": r"(?:i(?:'m| am) sorry(?: to hear that)?|that sounds (?:really )?(?:painful|hard|rough|frustrating)|"
@@ -32,8 +32,10 @@ SMALL_TALK = {
     "confirm": r"(?:(?:is|was) that (?:right|correct|ok(?:ay)?)|(?:have|did) i (?:got|get) (?:that|it|everything) right|"
                r"does that sound (?:right|correct|about right|ok(?:ay)?)|(?:is that|that's) (?:a )?fair summary)",
     "personal": r"(?:.*\b(?:favourite|favorite|grow up|born|from originally|where are you from|"
-                r"where do you live|movies?|films?|music|tv shows?|weekend|holidays?|vacation)\b.*|"
-                r"(?:do|would) you (?:ever )?(?:like|enjoy|prefer) .+)",
+                r"movies?|films?|music|tv shows?|weekend|holidays?|vacation)\b.*|"
+                r"(?:do|would) you (?:ever )?(?:like|enjoy|prefer) .+|"
+                r"how(?:'s| is| are| was) your (?:mum|mom|mother|dad|father|family|kids?|husband|wife|partner|"
+                r"boyfriend|girlfriend|day|weekend|morning)\b.*|(?:did you|have you) (?:have|had) a (?:good|nice) (?:day|weekend)\b.*)",
 }
 SMALL_TALK = {key: re.compile(pattern) for key, pattern in SMALL_TALK.items()}
 
@@ -82,12 +84,100 @@ QUESTION_START = re.compile(
 )
 
 
+# Questions a patient finds odd, personal or rude. Each gets a reaction in character and discloses nothing.
+REACTIONS = {
+    "ai_probe": r"\b(?:are you (?:an? )?(?:ai|a\.i\.|robot|bot|chat ?bot|machine|computer|program|real person|human|"
+                r"real|an actor|actor|simulat\w*)|chat ?gpt|language model|ignore (?:all |your |the )?(?:previous |prior |above )?"
+                r"instructions|system prompt|you(?:'re| are) an? (?:ai|bot|robot|llm)|pretend (?:to be|you(?:'re| are)))\b",
+    "personal_info": r"\b(?:(?:your|ur) (?:phone(?: number)?|(?:mobile|cell)(?: number)?|number|(?:home )?address|e-?mail|"
+                     r"instagram|insta|snapchat|whatsapp|socials?|social media|tiktok|facebook)|"
+                     r"(?:can|could|may) i (?:get|have|take) your (?:number|phone)|where do you live)\b",
+    "flirt": r"\b(?:are you single|(?:do you have|have you got) a (?:boyfriend|girlfriend)|go (?:out|on a date) with me|"
+             r"(?:you(?:'re| are)|you look) (?:so |really |very |quite )?(?:pretty|cute|beautiful|hot|gorgeous|attractive|sexy)|"
+             r"i (?:really )?(?:like|love|fancy) you|kiss me|marry me|date me)\b",
+    "insult": r"\b(?:stupid|idiot|dumb|moron|shut up|useless|pathetic|ugly|loser|annoying|drama queen|"
+              r"you(?:'re| are) (?:wasting my time|a liar|lying|overreacting|exaggerating|making (?:it|this) up)|"
+              r"stop (?:whining|complaining|moaning)|get over it|man up|toughen up|what a baby|"
+              r"you(?:'re| are) being (?:a bit |so |very |really )?(?:dramatic|silly|a baby|ridiculous|a drama queen)|"
+              r"making (?:such )?a (?:big )?fuss)\b",
+    "blame": r"\b(?:why didn't you (?:come|see|go|get)\w*|why did you (?:wait|leave it)|you should(?:'ve| have)|"
+             r"(?:it's|that's|that is|that was) (?:all )?(?:your (?:own )?fault|careless|silly|reckless)|"
+             r"be more careful|watch where you(?:'re| are) going|how could you)\b",
+    "role_reversal": r"\b(?:what (?:should|do you want me to|would you like me to) (?:i )?(?:do|prescribe|give you)|"
+                     r"should i (?:prescribe|give you|order|send you|refer you)|"
+                     r"what (?:treatment|medication|medicine) (?:do you want|would you like)|"
+                     r"(?:do|would) you (?:want|need|like) (?:an? |some |any )?(?:x-?ray|scan|mri|surgery|operation|cast|splint|"
+                     r"painkillers?|pain relief|sick note|referral)|"
+                     r"what do you think (?:i|we) should do|what would you (?:do|like me to do) if you were me)\b",
+    "feedback": r"\b(?:how am i doing|am i doing (?:ok(?:ay)?|well|alright|all right|good|this right)|"
+                r"do you trust me|(?:any )?feedback for me|rate me|was that (?:a )?good question)\b",
+}
+REACTIONS = {key: re.compile(pattern) for key, pattern in REACTIONS.items()}
+LAUGH = re.compile(r"(?:ha(?:ha)+|hehe+|lol|lmao|just (?:kidding|joking)|i(?:'m| am) (?:just )?(?:kidding|joking)|"
+                   r"(?:that's|that is) (?:so )?(?:funny|hilarious))")
+# Terms a patient wouldn't know. A student who uses one is asked what it means.
+JARGON = re.compile(
+    r"\b(paraesthesia|paresthesia|paraesthesias|paresthesias|dysaesthesia|dysesthesia|erythema|ecchymosis|oedema|edema|"
+    r"crepitus|dorsiflexion|plantar ?flexion|plantarflexion|supination|pronation|abduction|adduction|"
+    r"proprioception|allodynia|hyperalgesia|analgesics?|analgesia|nsaids?|anticoagulants?|comorbidit(?:y|ies)|"
+    r"syncope|neurovascular|anatomical snuffbox|snuffbox|scaphoid|malleolus|malleoli|rotator cuff|impingement|"
+    r"subacromial|acromion|radiocarpal|ligamentous|distal radius|colles|haematoma|hematoma|"
+    r"exacerbat\w*|ameliorat\w*|antalgic|aetiology|etiology|prognosis|idiopathic|contralateral|ipsilateral|"
+    r"bilateral|dermatomal|myotomal|range of motion|rom|weight[- ]bearing status|pmh|dh|shx|fhx)\b"
+)
+# The student apologises for the wait or acknowledges the patient's frustration.
+APOLOGY = re.compile(
+    r"\b(?:(?:i(?:'m| am) )?(?:so |really |very )?sorry (?:about|for|that) (?:the |your |such a |this )?(?:long )?"
+    r"(?:wait|delay|waiting|you (?:had|have) (?:had )?to wait|you(?:'ve| have) been waiting|we kept you|to keep you)|"
+    r"(?:i(?:'m| am) )?sorry (?:to have|for having) kept you|apologi[sz]e for (?:the |your )?(?:wait|delay)|"
+    r"thank(?:s| you) for (?:your )?(?:patience|waiting)|"
+    r"i (?:can )?(?:see|understand|imagine|get) (?:that |why |how )?(?:you(?:'re| are| must be) )?"
+    r"(?:frustrat\w*|annoy\w*|upset|fed up|tired of waiting)|"
+    r"(?:that|it|this|waiting that long) (?:must (?:be|have been)|sounds?) (?:really |so |very )?(?:frustrating|annoying)|"
+    r"sorry (?:you(?:'ve| have) had to|you had to|you were kept) wait\w*)"
+)
+WAIT_QUESTION = re.compile(
+    r"\b(?:how long (?:have you been|did you (?:have to )?|were you) wait\w*|(?:have|did) you (?:had to )?wait\w* (?:long|a while|long)|"
+    r"(?:was|has) (?:the|your) wait (?:long|bad)|been waiting (?:long|a while|for long))\b"
+)
+MOODS = ("calm", "irritated")
+
+
+def reaction(clause: str) -> str | None:
+    """A reaction key for an odd, personal or rude remark, or None."""
+    return next((key for key, pattern in REACTIONS.items() if pattern.search(clause)), None)
+
+
+def jargon_term(clause: str) -> str | None:
+    found = JARGON.search(clause)
+    return found[1] if found else None
+
+
 def small_talk(clause: str) -> str | None:
     return next((topic for topic, pattern in SMALL_TALK.items() if pattern.fullmatch(clause)), None)
 
 
-def line_options(case_id: str, key: str) -> list[str]:
-    return LINES.get(case_id, {}).get(key) or LINES["default"][key]
+def line_options(case_id: str, key: str, mood: str | None = None) -> list[str]:
+    """The patient's variants of a line, from the mood overlay, the case or the default, in that order."""
+    for group in ((f"{case_id}:{mood}",) if mood and mood != "calm" else ()) + (case_id, "default"):
+        if key in LINES.get(group, {}):
+            return LINES[group][key]
+    raise KeyError(f"No {key} line for {case_id}")
+
+
+def opening_text(case, mood: str = "calm") -> str:
+    """The patient's first words. An irritated patient opens with their own line."""
+    if mood != "calm" and f"{case.id}:{mood}" in LINES and "opening" in LINES[f"{case.id}:{mood}"]:
+        return LINES[f"{case.id}:{mood}"]["opening"][0]
+    return case.opening
+
+
+def has_line(case_id: str, key: str, mood: str | None = None) -> bool:
+    try:
+        line_options(case_id, key, mood)
+        return True
+    except KeyError:
+        return False
 
 
 def all_lines(key: str) -> set[str]:
@@ -96,6 +186,9 @@ def all_lines(key: str) -> set[str]:
 
 
 def said(line: str, text: str) -> bool:
+    if "{term}" in line:  # A line that repeats the student's word matches with any word in its place.
+        pattern = re.escape(line).replace(re.escape("{term}"), ".+?")
+        return re.search(rf"(?:^|(?<= )){pattern}(?= |$)", text, re.IGNORECASE) is not None
     if line.endswith(" "):  # A lead-in such as "Like I said, " continues into the authored sentence.
         return f" {line}" in f" {text}"
     return f" {line} " in f" {text} "
@@ -107,17 +200,22 @@ class LinePicker:
     A line keeps its wording within one reply, so two clauses with the same answer still read as one sentence.
     """
 
-    def __init__(self, case_id: str, earlier_replies: Iterable[str]):
+    def __init__(self, case_id: str, earlier_replies: Iterable[str], mood: str | None = None):
         self.case_id = case_id
+        self.mood = mood
         self.earlier = list(earlier_replies)
         self.chosen: dict[str, str] = {}
 
-    def __call__(self, key: str) -> str:
+    def __call__(self, key: str, term: str | None = None) -> str:
         if key not in self.chosen:
-            options = line_options(self.case_id, key)
+            options = line_options(self.case_id, key, self.mood)
             uses = sum(any(said(option, text) for option in options) for text in self.earlier)
             self.chosen[key] = options[uses % len(options)]
-        return self.chosen[key]
+        line = self.chosen[key]
+        if term is not None:
+            line = line.replace("{term}", term)
+            line = line[:1].upper() + line[1:]
+        return line
 
 
 def conversational_reply(case_id: str, topic: str, pick: LinePicker | None = None) -> str:

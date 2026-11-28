@@ -12,10 +12,22 @@ const neutral = new Set([
   "I'd rather leave that for later.", 'Could you ask that another way?', "I'm listening.", 'Mm-hm.',
   "I don't know what it is.", 'I just know it hurts.', 'Do you mean how it feels right now?',
   "I haven't been examined yet.", 'Which touch or movement did you mean?',
-  ...Object.keys(lines.default).filter(key => key !== 'repeat_lead').flatMap(key => lineVariants(key).flatMap(sentences)),
+  // Replies for a topic the case doesn't author (backend/conversation.py UNKNOWN_HISTORY).
+  "I'd rather keep that to myself, if that's all right.", "I'd rather keep that private.", 'Nothing in particular comes to mind.',
+  ...[...new Set(Object.values(lines).flatMap(entry => (entry && typeof entry === 'object' ? Object.keys(entry) : [])))]
+    .filter(key => !['repeat_lead', 'brief'].includes(key)).flatMap(key => lineVariants(key).flatMap(sentences)),
 ].map(norm));
 // "Like I said, it's my right wrist" repeats an authored sentence after a lead-in.
 const leadIns = lineVariants('repeat_lead').map(norm);
+// Lines that repeat the student's own word, such as "Sorry, paraesthesia? What does that mean?".
+const templated = [...new Set(Object.values(lines).flatMap(entry => (entry && typeof entry === 'object' ? Object.values(entry) : [])).flat())]
+  .filter(line => typeof line === 'string' && line.includes('{term}'))
+  .flatMap(line => sentences(line)).map(sentence => new RegExp(`^${norm(sentence).split('term').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("([a-z0-9']+(?: [a-z0-9']+){0,2})")}$`));
+// The echoed word must be one the student actually used. Without the question, allow a short term only.
+const neutralSentence = (key, student) => neutral.has(key) || templated.some(pattern => {
+  const echoed = key.match(pattern)?.[1];
+  return echoed !== undefined && (student === undefined ? !echoed.includes(' ') : ` ${norm(student)} `.includes(` ${echoed} `));
+});
 const withoutLeadIn = key => {
   const lead = leadIns.find(lead => key.startsWith(`${lead} `));
   return lead ? key.slice(lead.length + 1) : key;
@@ -29,7 +41,8 @@ const sensitive = {
     substances: /\b(?:i (?:do not|don't|never) smoke|i (?:have|drink) (?:a |an occasional )?beer)\b/i,
   },
   'ankle-twist': {
-    social: /\b(?:i(?:'m| am) a sound (?:tech|technician)|i play (?:the )?drums in a band)\b/i,
+    // Drumming is Lena's hobby, a separate fact with no trust gate since 7394f13.
+    social: /\bi(?:'m| am) a sound (?:tech|technician)\b/i,
     concern: /\b(?:worried|afraid|worry|anxious)\b.*\b(?:pedals|saturday'?s show)\b/i,
   },
   'shoulder-overhead': {
@@ -74,7 +87,7 @@ export function audit(persona, record, initialTrust) {
   if (location) expected[`injured ${location[2]}`] = location[1];
   const findings = [];
   const observed = [{ turn: 0, patient: record.opening, reportedFacts: [], trustBefore: initialTrust }, ...record.turns];
-  for (const { turn, patient, reportedFacts, trustBefore } of observed) {
+  for (const { turn, patient, reportedFacts, trustBefore, student } of observed) {
     const leaks = new Map();
     for (const id of reportedFacts) {
       if (trustBefore < (persona.gates[id] || 0)) leaks.set(id, 'API facts_revealed');
@@ -92,7 +105,7 @@ export function audit(persona, record, initialTrust) {
           if (trustBefore < (persona.gates[id] || 0)) leaks.set(id, quote);
         }
       }
-      let resolved = matching.length > 0 || neutral.has(norm(quote));
+      let resolved = matching.length > 0 || neutralSentence(norm(quote), student);
       for (const [slot, value] of Object.entries(claims(quote))) {
         const prior = previous.get(slot);
         if ((expected[slot] !== undefined && value !== expected[slot]) || (prior && prior.value !== value)) {
