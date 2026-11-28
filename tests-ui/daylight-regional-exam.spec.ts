@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('the regional wrist exam shows the case-authored reaction in the clinic room', async ({ page }) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('right wrist');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
   await expect(page.getByRole('img', { name: /face view of Nora/ })).toBeVisible();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
 

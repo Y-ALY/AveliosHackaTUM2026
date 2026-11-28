@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
+from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
 from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
                      FactRequest, SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
@@ -52,7 +53,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
     teaching = TeachingStore(teaching_path or Path(os.getenv("AVELIOS_TEACHING_DB", str(ROOT / "logs" / "teaching.sqlite3"))))
     app.include_router(teaching_router(teaching, cases, sessions))
     app.include_router(review_router(teaching, cases))
-    dialogue = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter()
+    dialogue = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
 
@@ -93,7 +94,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
         case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
-        session = sessions.start(case)
+        session = sessions.start(case, request.mood)
         with session.lock:
             return session.view()
 
@@ -199,7 +200,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
                 if request.revision is not None and request.exam_event_id and request.exam_event_id not in session.exams:
                     raise HTTPException(422, "Exam event is unavailable in this encounter")
                 context = DialogueContext(
-                    session.case, tuple(session.history), MappingProxyType(session.exams), selection,
+                    session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood,
                 )
                 utterance = request
                 if request.revision is not None and request.trust_score is None:

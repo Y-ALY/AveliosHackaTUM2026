@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SpokenExamReply } from '../../shared/patient-voice.js';
 import { affectDelivery, dialogueAffect, examAffect, type PatientAffect } from '../../shared/patient-affect.js';
 import type { EncounterContext, EncounterTurn, Session } from '../encounter/api';
-import type { ConnectionStatus, InputMode, LogEvent, PatientVoice, TranscriptLine, TurnLatency } from './types';
+import type { ConnectionStatus, InputMode, LogEvent, Mood, PatientVoice, TranscriptLine, TurnLatency } from './types';
 import { heardFacts, type AudioDelivery } from './patientPlayback.js';
 import { TranscriptionTurns } from './transcription';
 import { createQuestionRecorder } from './questionRecorder';
@@ -506,7 +506,7 @@ export function useRealtimePatient(): PatientVoice {
   }, [stopPlayback]);
   useEffect(() => () => close(false), [close]);
 
-  const connect = async (id: string) => {
+  const connect = async (id: string, mood: Mood = 'calm') => {
     primeSpeechMeter(); // still inside the Begin click, so the browser lets the audio context start
     close(true);
     const state = runtime.current;
@@ -514,7 +514,7 @@ export function useRealtimePatient(): PatientVoice {
     setSessionId(undefined);
     setTranscript([]); setLog([]); setLatencies([]);
     try {
-      const session = await post<NonNullable<Runtime['session']>>('/api/voice/encounters', { case_id: id }, state.abort.signal);
+      const session = await post<NonNullable<Runtime['session']>>('/api/voice/encounters', { case_id: id, mood }, state.abort.signal);
       if (!isCurrent(state)) return;
       state.session = session;
       const forcePushToTalk = usesRecordedQuestions(session.voice_provider);

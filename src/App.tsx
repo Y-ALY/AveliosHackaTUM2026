@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
-import type { InputMode, LogEvent, Phase, TranscriptLine } from './voice/types';
+import type { InputMode, LogEvent, Mood, Phase, TranscriptLine } from './voice/types';
 import EntryScreen from './screens/EntryScreen';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
@@ -75,6 +75,14 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const [quoted, setQuoted] = useState('');
   const voice = useVoice();
   const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
+  const [mood, setMoodState] = useState<Mood>(() => query.get('mood') === 'irritated' ? 'irritated' : 'calm');
+  // The URL keeps the mood, so engine links and a reload start the same consultation.
+  const setMood = (next: Mood) => {
+    setMoodState(next);
+    const params = new URLSearchParams(location.search);
+    if (next === 'irritated') params.set('mood', next); else params.delete('mood');
+    history.replaceState(null, '', `?${params}`);
+  };
   const [teacher, setTeacher] = useState(false);
   const [customPatients, setCustomPatients] = useState<Persona[]>([]);
   const [caseLinkStatus, setCaseLinkStatus] = useState(requestedCustom ? 'Loading patient…' : '');
@@ -187,7 +195,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     setChartEvents([]);
     setStartedAt(null);
     setEndedAt(null);
-    try { await voice.connect(persona.id); }
+    try { await voice.connect(persona.id, mood); }
     catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); }
   };
   const exportSession = () => {
@@ -256,7 +264,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   if (showEntry) return <EntryScreen persona={persona} personas={teacherPreview ? [persona] : [...personas, ...customPatients]} onPersona={next => {
     if (next.asset && selectedEngine !== 'local') location.href = `?engine=local&patient=${encodeURIComponent(next.id)}`;
     else setPersona(next);
-  }}
+  }} mood={mood} onMood={setMood}
     engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} inputMode={voice.mode} engineHref={engineHref} settings={settings}
     busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
     onBegin={onStart} onTeacher={() => setTeacher(true)} preview={teacherPreview} />;

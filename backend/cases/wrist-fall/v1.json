@@ -32,7 +32,7 @@
     "swelling": "It puffed up a bit overnight. I haven't noticed much bruising.",
     "medications": "I took one 500-milligram paracetamol tablet last night.",
     "regular_medications": "I don't take any regular medication.",
-    "allergies": "None that I know of.",
+    "allergies": "No allergies that I know of.",
     "background": "I've never hurt that wrist before, and I don't have any ongoing medical problems.",
     "social": "I work at a bakery.",
     "concern": "Mostly I'm worried about how I'll manage my shift tomorrow. Those trays aren't going to carry themselves.",
@@ -131,5 +131,16 @@
       ],
       "mentor_review": true
     }
-  ]
+  ],
+  "asides": {
+    "dominance": [
+      {"text": "Makes the timing pretty lousy.", "after": ["location"]}
+    ],
+    "hobbies": [
+      {"text": "The wet steps were plenty of excitement this week.", "after": ["mechanism"]}
+    ],
+    "social": [
+      {"text": "Usually I can manage a full tray with one hand. Not this week, though.", "after": ["function"]}
+    ]
+  }
 }

@@ -6,6 +6,7 @@ from threading import Lock
 from uuid import UUID, uuid4
 
 from .casebook import Case
+from .conversation import LINES, opening_text
 from .exam import ExamRecord
 from .models import DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView, SessionView
 from .symptoms import onset_reply
@@ -18,6 +19,7 @@ class UnknownSessionError(LookupError):
 @dataclass
 class Session:
     case: Case
+    mood: str = "calm"
     id: UUID = field(default_factory=uuid4)
     history: list[DialogueTurn | ExamTurn] = field(default_factory=list)
     exams: dict[UUID, ExamRecord] = field(default_factory=dict)
@@ -30,9 +32,10 @@ class Session:
         return SessionView(
             session_id=self.id,
             case=self.case.summary(),
+            mood=self.mood,
             revision=self.revision,
             selection=next(reversed(self.selections.values()), None),
-            opening=Reply(text=self.case.opening, expression="concerned"),
+            opening=Reply(text=opening_text(self.case, self.mood), expression="concerned"),
             history=list(self.history),
         )
 
@@ -44,7 +47,10 @@ class SessionStore:
         self.sessions: dict[UUID, Session] = {}
         self.lock = Lock()
 
-    def start(self, case: Case) -> Session:
+    def start(self, case: Case, mood: str = "calm") -> Session:
+        # A patient-built case has no irritated lines, so it always arrives calm.
+        if mood != "calm" and f"{case.id}:{mood}" not in LINES:
+            mood = "calm"
         if case.symptom_onset or case.symptom_areas:
             history = dict(case.history)
             if case.symptom_onset:
@@ -54,7 +60,7 @@ class SessionStore:
                 detail = " and ".join(areas) if len(areas) <= 2 else ", ".join(areas[:-1]) + ", and " + areas[-1]
                 history["location"] = f"I feel it around {detail}."
             case = case.model_copy(update={"history": history})
-        session = Session(case)
+        session = Session(case, mood)
         with self.lock:
             self.sessions[session.id] = session
         return session

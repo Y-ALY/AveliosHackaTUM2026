@@ -3,7 +3,7 @@ import express from "express";
 import { mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { installLiveRoutes, activeVoiceProvider, openAIConfigured } from "./patient/live.js";
+import { installLiveRoutes, activeVoiceProvider, openAIConfigured, speech } from "./patient/live.js";
 import { localVoiceStatus } from "./patient/localVoice.js";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
@@ -159,7 +159,7 @@ app.post("/api/log", async (req, res) => {
 app.get("/api/health", (_req, res) => {
   const voiceProvider = activeVoiceProvider();
   res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: Boolean(voiceProvider),
-    voiceProvider, localVoice: localVoiceStatus() });
+    voiceProvider, localVoice: { ...localVoiceStatus(), speech: speech.status() } });
 });
 
 app.use((error, _req, res, next) => {

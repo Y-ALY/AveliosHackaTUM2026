@@ -149,6 +149,7 @@ test('the debrief lists every booked timing for a service in plan order', async 
   await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 1 week');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await page.getByText('View review', { exact: true }).click();
   await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Booked: Physiotherapy (routine; within 1 week)');
 });
 

@@ -8,7 +8,7 @@ export async function loadPatients(scope) {
   for (const { id, name, age } of personas) {
     const data = JSON.parse(await readFile(new URL(`../../backend/cases/${id}/v1.json`, import.meta.url)));
     patients.push({ id, name, age, adapter: 'case-api', version: data.version, opening: data.opening,
-      facts: data.history, restingPain: data.resting_pain, gates: thresholds[id] || {} });
+      facts: data.history, asides: data.asides ?? {}, restingPain: data.resting_pain, gates: thresholds[id] || {} });
   }
   for (const persona of patients) {
     for (const key of Object.keys(persona.gates)) {
@@ -43,7 +43,7 @@ export async function startPatient(persona, api) {
         throw new Error('Case API must confirm the frozen score alongside each disclosed fact list. Restart the current backend.');
       }
       return { patient: response.reply.text, reportedFacts: response.facts_revealed, trustAtDisclosure: response.trust_at_disclosure,
-        unconfirmedTopics: response.unconfirmed_topics, latencyMs };
+        unconfirmedTopics: response.unconfirmed_topics, interpreter: response.interpreter, latencyMs };
     },
   };
 }

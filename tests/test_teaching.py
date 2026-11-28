@@ -89,7 +89,9 @@ def test_sourced_areas_stay_fixed_within_an_encounter(tmp_path, monkeypatch):
                 assert reply["facts_revealed"] == ["location"]
             report = api.get(f"{path}/debrief").json()
             location = report["facts"]["location"]
-            assert [turn["reply"]["text"] for turn in report["history"]] == [location, location]
+            first, again = (turn["reply"]["text"] for turn in report["history"])
+            # Asked again, the patient repeats the same answer after "Like I said, ".
+            assert first == location and again != location and again.endswith(location[1:])
             assert report["facts"]["timing"] == "I'm not sure exactly, but I think it started about 3 weeks ago."
             return location
 

@@ -48,6 +48,12 @@ class ExamProcedure(ExamOption):
     reply: Reply
 
 
+class Aside(BaseModel):
+    """A personality remark said after a fact once the facts it refers to are out. It adds no new information."""
+    text: str
+    after: list[str] = Field(default_factory=list)
+
+
 class Case(CaseSummary):
     opening: str
     personality: str
@@ -61,6 +67,7 @@ class Case(CaseSummary):
     history_source_ids: dict[str, list[Identifier]] = Field(default_factory=dict)
     findings: list[Finding]
     measurements: dict[Vital, str]
+    asides: dict[str, list[Aside]] = Field(default_factory=dict)
     dialogue_style: str | None = None
     reassurance_reply: str | None = None
     symptom_onset: date | None = None
@@ -82,6 +89,9 @@ class Case(CaseSummary):
             available_topics.add("location")
         if not (set(self.overview) | self.history_source_ids.keys()) <= available_topics:
             raise ValueError("Overview and citations must refer to authored history topics")
+        asides = [aside for entries in self.asides.values() for aside in entries]
+        if not (self.asides.keys() | {fact for aside in asides for fact in aside.after}) <= self.history.keys():
+            raise ValueError("Asides must belong to and refer to authored history topics")
         citations = [*self.history_source_ids.values(), *(finding.source_ids for finding in self.findings)]
         if any(not set(ids) <= source_ids for ids in citations):
             raise ValueError("Case citations must refer to authored sources")

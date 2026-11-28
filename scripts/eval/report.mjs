@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
-import { audit, contextualSummary, realVoiceLatency, summarize } from './metrics.mjs';
+import { audit, contextualSummary, realVoiceLatency, refused, summarize } from './metrics.mjs';
 import { openStudent } from './students.mjs';
 import { reviewSentence } from './review.mjs';
 
@@ -68,7 +68,7 @@ if (contextual) {
     for (const turn of interview.turns) {
       const quote = { exchangeId: turn.exchangeId, trustBefore: turn.trustBefore, student: turn.student, patient: turn.patient };
       if (!examples.belowThresholdRefusal && turn.trustBefore < turn.targetThreshold &&
-          turn.patient.includes("I'd rather leave that for later.")) {
+          refused(turn.patient)) {
         examples.belowThresholdRefusal = { ...quote, target: turn.target, minimum: turn.targetThreshold };
       }
       for (const id of turn.reportedFacts) {
