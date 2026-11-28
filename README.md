@@ -2,41 +2,44 @@
 
 VIP – Virtual Interview Patient (HackaTUM 2026, Avelios challenge).
 
-Flow: walk-in → voice interview with notes → clickable exam → treatment plan → debrief.
+Flow: voice interview with notes (patient walks in) → clickable exam → treatment plan → debrief.
 
 ## Run it
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev:web  # UI only, scripted mock patient, no API key needed → http://localhost:5173
+npm run dev      # UI + voice server (needs .env, see .env.example)
 npm test         # plan scoring tests
 npm run build
 ```
 
+See `UI-HANDOFF.txt` for the interview UI and how to switch from the mock to the real voice hook.
+
 ## Who owns what
 
-| Person | Part | Folder |
+| Person | Part | Files |
 |---|---|---|
-| Antonio | Voice, walk-in, interview screen | `src/interview/` (to add) |
-| Yousef | Patient engine, personas, case content | `src/cases/`, `src/engine/` (to add) |
-| Ou | Exam and plan screens, plan scoring | `src/exam/`, `src/plan/` |
-| Jason | Trust scorer, debrief, eval, demo | `src/debrief/`, `eval/` (to add) |
+| Antonio | Voice, walk-in, interview screen, app shell | `src/App.tsx`, `src/screens/InterviewScreen.tsx`, `src/components/`, `src/voice/`, `server/index.js` |
+| Yousef | Patient engine, personas, case content | `server/patient/`, `src/personas.ts`, `src/cases/` (history facts) |
+| Ou | Exam and plan stations, plan scoring | `src/screens/ExamScreen.tsx`, `src/screens/PlanScreen.tsx`, `src/screens/stations.css`, `src/components/BodyMap.tsx`, `src/components/PlanResult.tsx`, `src/plan/`, `src/cases/` (exam and plan) |
+| Jason | Trust scorer, debrief, eval, demo | `src/screens/DebriefScreen.tsx`, `eval/` (to add) |
 
-## Shared contract (agree before changing)
+## How the stations connect
 
-- `src/shared/types.ts`: the case file schema (`CaseFile`) and the session log (`LogEvent`).
-  - Yousef: `facts` in `src/cases/stableAngina.ts` are a stub. Replace them with the real history facts.
-  - `exam` and `plan` in the case file drive Ou's screens. Exam findings and the expected plan live in the same file as the history, so they can't contradict each other.
-- `src/shared/integration.ts`: the hooks every screen gets.
-  - `speak(defaultLine, trigger)`: make the patient say a line. Triggers look like `exam:blood_pressure` or `plan`. The engine can swap the default line for an in-persona one and play it through the Realtime voice. Right now `App.tsx` uses browser speech as a placeholder.
-  - `log(event)`: append to the session log. The debrief reads `exam_action`, `plan_submitted`, `plan_scored`, `patient_reaction` and `notes_changed` events.
-- `src/shared/NotesPanel.tsx`: the left notes panel. Notes live in `App.tsx` state so they carry across interview, exam and plan.
+- `src/cases/types.ts`: the case file format (`CaseFile`). Yousef: the `facts` in `src/cases/stableAngina.ts` are a stub, replace them with the real history facts. `exam` and `plan` drive Ou's screens, so findings and the expected plan can't contradict the history.
+- `src/screens/stationHooks.ts`: what App passes to the exam and plan screens.
+  - `doctorAction`: wired to `voice.sendSystemEvent` while the patient is connected. Each exam action and the submitted plan is sent as `[Doctor action: ...]`, and the patient reacts in character by voice.
+  - `latestPatientLine`: the newest patient transcript line, shown as the reaction. Before a live reply arrives (or with the mock), the scripted line from the case file is shown.
+  - `log`: exam and plan events. App adds them to the exported session log as `LogEvent`s with `speaker: 'system'` and the structured event in `data` (for Jason's debrief).
+- Notes use Antonio's `NotesPanel` with the App-level notes state, so they carry across interview, exam and plan.
+- Open: the interview personas (`src/personas.ts`: Maria, Thomas) don't match the exam and plan case yet (stable angina). Pick the case from the chosen persona, or make Thomas the angina patient.
 
-## Exam screen (`src/exam/`)
+## Exam screen (`src/screens/ExamScreen.tsx`)
 
 Body outline with 5 clickable areas (head, chest, abdomen, arms, legs). Each area has 2 to 4 actions (look, listen, press, measure). An action shows its finding from the case file, logs it, and triggers the patient's reaction if the case has one. Findings are not marked as normal or abnormal on screen: the student has to judge.
 
-## Plan screen (`src/plan/`)
+## Plan screen (`src/screens/PlanScreen.tsx`)
 
 Working diagnosis, prescriptions, tests, referrals with appointment urgency, and advice. Options are sorted alphabetically so the right ones aren't always first. On submit, the patient reacts to the choices, then `scorePlan` grades the plan against the case:
 
