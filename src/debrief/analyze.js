@@ -92,25 +92,29 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
     const delivery = event?.delivery ?? (voice ? "unconfirmed" : "text");
     const confirmed = delivery === "text" ? new Set(topics)
       : delivery === "played" ? new Set(event?.factsRevealed ?? []) : new Set();
-    const said = event?.text ?? turn.reply?.text ?? "";
+    const evidence = {
+      sequence: turn.sequence, exchangeId: event?.exchangeId ?? null,
+      question: questions.get(event?.exchangeId) ?? turn.student_text,
+      said: event?.text ?? (delivery === "text" ? turn.reply?.text : null),
+      delivery, trustAtDisclosure: event?.trustAtDisclosure ?? turn.trust_at_disclosure ?? null,
+    };
     for (const topic of topics) {
       if (!(topic in facts)) continue;
-      const evidence = { sequence: turn.sequence, exchangeId: event?.exchangeId ?? null, question: turn.student_text, said, delivery, trustAtDisclosure: event?.trustAtDisclosure ?? turn.trust_at_disclosure ?? null };
       setOnce(approved, topic, evidence);
       if (confirmed.has(topic)) setOnce(heard, topic, evidence);
     }
     for (const key of turn.unconfirmed_topics ?? []) {
-      setOnce(asked, key, { sequence: turn.sequence, exchangeId: event?.exchangeId ?? null, question: turn.student_text, said: turn.reply?.text ?? "", delivery });
+      setOnce(asked, key, evidence);
     }
   }
   // Log-only evidence: engines without a backend session, or turns the history does not cover.
   for (const event of log) {
     if (event.speaker !== "patient") continue;
     const delivery = event.delivery ?? (voice ? "unconfirmed" : "text");
-    const evidence = { sequence: event.caseSequence ?? null, exchangeId: event.exchangeId ?? null, question: undefined, said: event.text, delivery, trustAtDisclosure: event.trustAtDisclosure ?? null };
+    const evidence = { sequence: event.caseSequence ?? null, exchangeId: event.exchangeId ?? null, question: questions.get(event.exchangeId), said: event.text, delivery, trustAtDisclosure: event.trustAtDisclosure ?? null };
     if (event.exchangeId) {
       for (const topic of event.unconfirmedTopics ?? []) {
-        if (Object.hasOwn(facts, topic)) setOnce(asked, topic, { ...evidence, question: questions.get(event.exchangeId) });
+        if (Object.hasOwn(facts, topic)) setOnce(asked, topic, evidence);
       }
     }
     for (const topic of event.factsApproved ?? []) if (topic in facts) setOnce(approved, topic, evidence);
@@ -205,7 +209,7 @@ export function compareFacts(factAnalysis, notesAnalysis) {
       const note = notes.get(item.topic);
       const noteLinesFor = note?.lines ?? [];
       return {
-        topic: item.topic, expected: item.expected, status: item.status, spec: item.text,
+        topic: item.topic, expected: item.expected, status: item.status, spec: item.text, question: item.question,
         said: item.status === "heard" || item.status === "not-heard" || item.status === "asked" ? item.said : null,
         delivery: item.delivery, notes: noteLinesFor,
         discrepancy: item.status === "heard" && !note?.noted ? "not-in-notes" : item.status !== "heard" && note?.noted ? "noted-not-heard" : null,

@@ -39,6 +39,34 @@ test("a direct fact refusal records the student's question without approving a f
   assert.deepEqual(result.asked.map(item => item.topic), ["concern"]);
 });
 
+test("log-only evidence pairs a played reply with its own student question", () => {
+  const student = { speaker: "student", exchangeId: "e1", text: "Where does that hurt?" };
+  const patient = { speaker: "patient", exchangeId: "e1", text: FACTS.site, delivery: "played",
+    factsApproved: ["site"], factsRevealed: ["site"] };
+  const result = analyzeFacts({ facts: FACTS, voice: true, log: [patient,
+    { ...student, exchangeId: "e2", text: "When did it start?" }, student] });
+  const [row] = compareFacts(result, null);
+  assert.equal(row.question, student.text);
+  assert.equal(row.said, patient.text);
+  assert.equal(row.status, "heard");
+  assert.equal(row.delivery, "played");
+});
+
+test("a refused voice question keeps the recorded words and playback state", () => {
+  const turn = dialogue(1, { student_text: "location", reply: { text: "I'd rather leave that for later." },
+    unconfirmed_topics: ["site"] });
+  const student = { speaker: "student", exchangeId: "e1", text: "Where does that hurt?" };
+  const patient = { speaker: "patient", exchangeId: "e1", caseSequence: 1, text: "I'd rather", delivery: "cut_off" };
+  const getRow = (voice, log) => compareFacts(analyzeFacts({ facts: FACTS, history: [turn], voice, log }), null)[0];
+  const partial = getRow(true, [student, patient]);
+  assert.equal(partial.question, student.text);
+  assert.equal(partial.said, patient.text);
+  assert.equal(partial.status, "asked");
+  assert.equal(partial.delivery, "cut_off");
+  assert.equal(getRow(true, []).said, null);
+  assert.equal(getRow(false, []).said, turn.reply.text);
+});
+
 test("case keys mirror backend/cases overview and findings", async () => {
   for (const key of Object.values(CASE_KEYS)) {
     const data = await readCase(key.caseId);
