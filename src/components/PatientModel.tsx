@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   DirectionalLight, HemisphereLight, MathUtils, Mesh, PerspectiveCamera,
-  Raycaster, Scene, Spherical, Vector2, Vector3, WebGLRenderer,
+  Raycaster, Scene, Spherical, Triangle, Vector2, Vector3, WebGLRenderer,
   type Material, type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -11,6 +11,9 @@ import './PatientModel.css';
 
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
+export type PatientExpression = 'neutral' | 'guarded' | 'open' | 'distressed' | 'wince';
+const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'jawOpen'] as const;
+const BREATH_MS = 3800;
 
 export interface PatientModelHit {
   point: [number, number, number];
@@ -21,6 +24,8 @@ interface PatientModelProps {
   asset: Pick<PatientAsset, 'url' | 'cameras'>;
   view: View;
   name: string;
+  expression?: PatientExpression;
+  speaking?: boolean;
   onHit?: (hit: PatientModelHit) => void;
 }
 
@@ -45,9 +50,11 @@ function raycastable(object: Object3D, root: Object3D) {
   return false;
 }
 
-export default function PatientModel({ asset, view, name, onHit }: PatientModelProps) {
+export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, onHit }: PatientModelProps) {
   const viewport = useRef<HTMLDivElement>(null);
+  const marker = useRef<HTMLSpanElement>(null);
   const cameraControl = useRef<((view: View, preset: PatientCamera) => void) | null>(null);
+  const poseControl = useRef<((pose: PatientExpression, talking: boolean) => void) | null>(null);
   const hitHandler = useRef(onHit);
   const [status, setStatus] = useState<LoadStatus>('loading');
 
@@ -55,7 +62,8 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
 
   useEffect(() => {
     const container = viewport.current;
-    if (!container) return;
+    const contactMarker = marker.current;
+    if (!container || !contactMarker) return;
 
     setStatus('loading');
     let renderer: WebGLRenderer;
@@ -93,13 +101,57 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
     let activeView: View = 'face';
     let baseFov = 40;
     let model: Object3D | undefined;
+    const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const morphs: { name: typeof morphTargets[number]; weights: number[]; index: number }[] = [];
+    let pose: PatientExpression = 'neutral';
+    let talking = false;
+    let breathStart = -Infinity;
+    let lastFrame = 0;
+    let placeMarker: (() => void) | undefined;
+    let markerTimer: ReturnType<typeof setTimeout> | undefined;
+    const hideMarker = () => {
+      clearTimeout(markerTimer);
+      placeMarker = undefined;
+      contactMarker.hidden = true;
+    };
 
     const draw = () => {
       if (frame || disposed || contextLost) return;
-      frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(now => {
         frame = 0;
-        if (container.clientWidth && container.clientHeight) renderer.render(scene, camera);
+        if (!container.clientWidth || !container.clientHeight) return;
+        const reduced = motionPreference?.matches;
+        const phase = Math.max(0, (now - breathStart) / BREATH_MS);
+        const breathing = !!model && activeView === 'face' && !reduced && phase < 1;
+        if (model) {
+          const breath = breathing ? (1 - Math.cos(phase * 2 * Math.PI)) / 2 : 0;
+          model.scale.y = 1 + .0025 * breath;
+          model.rotation.y = .035 * breath;
+        }
+        let moving = breathing;
+        const step = reduced ? 1 : MathUtils.clamp(now - lastFrame, 0, 50) / 180;
+        const jaw = reduced ? .4 : .45 + .30 * Math.sin(now * .017) + .15 * Math.sin(now * .031);
+        lastFrame = now;
+        for (const { name, weights, index } of morphs) {
+          if (name === 'jawOpen') {
+            weights[index] = talking ? jaw : 0;
+            moving ||= talking && !reduced;
+          } else {
+            const target = name === pose ? 1 : 0;
+            weights[index] += MathUtils.clamp(target - weights[index], -step, step);
+            moving ||= weights[index] !== target;
+          }
+        }
+        renderer.render(scene, camera);
+        placeMarker?.();
+        if (moving) draw();
       });
+    };
+    poseControl.current = (nextPose, nextTalking) => {
+      if (talking && !nextTalking && activeView === 'face') breathStart = performance.now();
+      pose = nextPose;
+      talking = nextTalking;
+      draw();
     };
 
     const resize = () => {
@@ -118,7 +170,6 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
 
     // Exam zoom: glide toward the clicked spot, hold, then glide back. Any drag or scroll by the
     // student cancels it and leaves the camera where they put it. Skipped for reduced motion.
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     let tween = 0;
     let tweening = false;
     let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -139,12 +190,12 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
         controls.update();
         tweening = false;
         if (k < 1) tween = requestAnimationFrame(step);
-        else { tween = 0; done?.(); }
+        else { tween = 0; draw(); done?.(); }
       };
       tween = requestAnimationFrame(step);
     };
     const zoomTo = (world: Vector3) => {
-      if (reducedMotion) return;
+      if (motionPreference?.matches) return;
       cancelAnimationFrame(tween);
       clearTimeout(holdTimer);
       if (!home) home = { position: camera.position.clone(), target: controls.target.clone() };
@@ -155,11 +206,25 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
         holdTimer = setTimeout(() => { if (home === back) { home = null; glide(back.position, back.target, 750); } }, 1600);
       });
     };
-    controls.addEventListener('change', () => { if (!tweening && (tween || home)) stopZoom(); });
+    controls.addEventListener('change', () => {
+      if (tweening) return;
+      if (tween || home) stopZoom();
+      hideMarker();
+    });
+    const changeMotion = () => {
+      if (motionPreference?.matches) {
+        breathStart = -Infinity;
+        stopZoom();
+      }
+      draw();
+    };
+    motionPreference?.addEventListener('change', changeMotion);
 
     cameraControl.current = (nextView, preset) => {
       stopZoom();
+      hideMarker();
       activeView = nextView;
+      breathStart = nextView === 'face' ? performance.now() : -Infinity;
       baseFov = preset.fov_degrees;
       controls.enabled = nextView === 'body';
       canvas.style.touchAction = nextView === 'body' ? 'none' : 'auto';
@@ -175,6 +240,10 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
     const loseContext = (event: Event) => {
       event.preventDefault();
       contextLost = true;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      stopZoom();
+      hideMarker();
       setStatus('failed');
     };
     const restoreContext = () => {
@@ -204,7 +273,7 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       const patient = model;
       const onPatientHit = hitHandler.current;
       contact = null;
-      if (!start || start.id !== event.pointerId || !patient || !onPatientHit || activeView !== 'body') return;
+      if (!start || start.id !== event.pointerId || !patient || !onPatientHit || activeView !== 'body' || contextLost) return;
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -215,11 +284,29 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       camera.updateMatrixWorld();
       patient.updateWorldMatrix(true, true);
       ray.setFromCamera(cursor, camera);
-      const hit = ray.intersectObject(patient, true).find(item => raycastable(item.object, patient));
-      if (!hit) return;
-      const world = hit.point.clone();
-      onPatientHit({ point: patient.worldToLocal(hit.point).toArray(), node: hit.object.name });
-      zoomTo(world);
+      const hit = ray.intersectObject<Mesh>(patient, true).find(item => raycastable(item.object, patient));
+      if (!hit?.face || !hit.barycoord) return;
+      const { object: mesh, face, barycoord } = hit;
+      // The exam API validates the neutral triangle. Its barycentric coordinates survive a facial morph.
+      const rest = Triangle.getInterpolatedAttribute(mesh.geometry.attributes.position, face.a, face.b, face.c, barycoord, new Vector3());
+      onPatientHit({ point: patient.worldToLocal(mesh.localToWorld(rest)).toArray(), node: mesh.name });
+
+      const vertex = new Vector3();
+      const point = new Vector3();
+      hideMarker();
+      placeMarker = () => {
+        point.set(0, 0, 0)
+          .addScaledVector(mesh.getVertexPosition(face.a, vertex), barycoord.x)
+          .addScaledVector(mesh.getVertexPosition(face.b, vertex), barycoord.y)
+          .addScaledVector(mesh.getVertexPosition(face.c, vertex), barycoord.z);
+        mesh.localToWorld(point).project(camera);
+        contactMarker.style.left = `${50 * (1 + point.x)}%`;
+        contactMarker.style.top = `${50 * (1 - point.y)}%`;
+        contactMarker.hidden = false;
+      };
+      markerTimer = setTimeout(hideMarker, 1000);
+      zoomTo(hit.point);
+      draw();
     };
 
     canvas.addEventListener('pointerdown', startContact);
@@ -260,6 +347,14 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
           return;
         }
         model = gltf.scene;
+        model.traverse(object => {
+          if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
+          for (const name of morphTargets) {
+            const index = object.morphTargetDictionary?.[name];
+            if (index !== undefined) morphs.push({ name, weights: object.morphTargetInfluences, index });
+          }
+        });
+        if (activeView === 'face') breathStart = performance.now();
         scene.add(model);
         modelStatus = 'ready';
         if (!contextLost) setStatus('ready');
@@ -273,9 +368,12 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
     return () => {
       disposed = true;
       stopZoom();
+      hideMarker();
       abort.abort();
       cancelAnimationFrame(frame);
       cameraControl.current = null;
+      poseControl.current = null;
+      motionPreference?.removeEventListener('change', changeMotion);
       sizeObserver.disconnect();
       controls.dispose();
       container.removeEventListener('keydown', handleKeyboard);
@@ -297,6 +395,10 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
     cameraControl.current?.(view, asset.cameras[view]);
   }, [asset.url, asset.cameras, view]);
 
+  useEffect(() => {
+    poseControl.current?.(expression, speaking);
+  }, [asset.url, expression, speaking]);
+
   return (
     <div className={`patient-model patient-model--${view}`}>
       <div
@@ -304,10 +406,12 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
         className="patient-model-viewport"
         role={view === 'face' ? 'img' : 'group'}
         aria-label={`3D ${view === 'face' ? 'face' : 'full body'} view of ${name}`}
-        aria-description={view === 'body' ? 'Use arrow keys to rotate and plus or minus to zoom.' : undefined}
+        aria-description={`Patient expression is ${expression}.${view === 'body' ? ' Use arrow keys to rotate and plus or minus to zoom.' : ''}`}
         aria-busy={status === 'loading'}
         tabIndex={view === 'body' && status === 'ready' ? 0 : undefined}
-      />
+      >
+        <span ref={marker} className="patient-contact-marker" aria-hidden="true" hidden />
+      </div>
       {status !== 'ready' && (
         <p className="patient-model-message" role="status">
           {status === 'loading' ? 'Loading 3D patient…' : 'The 3D patient could not be displayed in this browser.'}

@@ -6,6 +6,7 @@ import type { PatientAsset } from '../patientAssets';
 import NotesPanel from '../components/NotesPanel';
 import DialoguePanel from '../components/DialoguePanel';
 import PatientPortrait from '../components/PatientPortrait';
+import { patientExpression } from '../encounter/patientExpression';
 import InterviewControls from '../components/InterviewControls';
 import InterviewTimer from '../components/InterviewTimer';
 import LatencyBadge from '../components/LatencyBadge';
@@ -38,7 +39,8 @@ export default function InterviewScreen({
       <section ref={patientPanel} className="patient-panel" aria-label="Virtual patient">
         <div className="patient-heading"><span className="eyebrow">YOUR PATIENT</span><h2>{persona.name}</h2><p>{persona.age} years · {persona.detail}</p></div>
         {active && (
-          <PatientPortrait asset={asset} name={persona.name} connected={voice.status === 'live'} speaking={voice.patientSpeaking} />
+          <PatientPortrait asset={asset} name={persona.name} connected={voice.status === 'live'} speaking={voice.patientSpeaking}
+            expression={voice.status === 'live' ? patientExpression(voice.log) : 'neutral'} />
         )}
         <button className="secondary show-body" type="button" onClick={onShowBody}>View full body</button>
         {voice.status !== 'live' && (

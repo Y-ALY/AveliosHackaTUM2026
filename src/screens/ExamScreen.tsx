@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PatientAsset } from '../patientAssets';
 import type { Persona } from '../personas';
 import type { PatientVoice } from '../voice/types';
 import { caseRequest, sessionPath, type EncounterTurn, type Session } from '../encounter/api';
 import PatientModel, { type PatientModelHit } from '../components/PatientModel';
+import { patientExpression } from '../encounter/patientExpression';
 import NotesPanel from '../components/NotesPanel';
 import FullscreenButton from '../components/FullscreenButton';
 
@@ -25,6 +26,12 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const [action, setAction] = useState('palpation');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reaction, setReaction] = useState<EncounterTurn | null>(null);
+  useEffect(() => {
+    if (!reaction) return;
+    const timer = window.setTimeout(() => setReaction(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [reaction]);
   const pending = useRef(false);
   const panel = useRef<HTMLElement>(null);
   const blocked = busy || voice.patientSpeaking || voice.studentSpeaking;
@@ -37,6 +44,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
         asset: session.case.asset, action: action === 'palpation' ? 'palpation' : 'movement', point, node,
         ...(action === 'palpation' ? {} : { maneuver: action }),
       });
+      setReaction(result);
       voice.sendExamReaction(session.session_id, result.reply);
       onRefresh();
     } catch (e) { setError(`${e instanceof Error ? e.message : e} Refresh the findings before retrying if the request timed out.`); }
@@ -57,7 +65,9 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     <div className="exam-grid"><NotesPanel notes={notes} onNotesChange={onNotesChange} />
       <section ref={panel} className="panel exam-model-panel">
         <div className="panel-heading"><label>Examination action <select value={action} disabled={busy || !session} onChange={e => setAction(e.target.value)}><option value="palpation">Palpation</option><option value="wrist_extension">Wrist extension</option><option value="ankle_inversion">Ankle inversion</option><option value="overhead_raise">Overhead raise</option></select></label></div>
-        {active && <PatientModel asset={asset} view="body" name={persona.name} onHit={session ? hit => void examine(hit) : undefined} />}
+        {active && <PatientModel asset={asset} view="body" name={persona.name}
+          expression={patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply.expression)}
+          speaking={voice.patientSpeaking} onHit={session && !blocked ? hit => void examine(hit) : undefined} />}
         <div className="panel-footer section-footer"><span role="status" aria-live="polite">{status}</span><FullscreenButton target={panel} label="examination" /></div>
       </section>
       <section className="panel"><div className="panel-heading"><h2>Findings</h2><button className="secondary" disabled={busy || !session} onClick={onRefresh}>Refresh</button></div>
