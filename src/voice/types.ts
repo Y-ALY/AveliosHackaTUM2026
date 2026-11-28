@@ -1,5 +1,6 @@
 import type { EncounterContext } from "../encounter/api";
 import type { SpokenExamReply } from "../../shared/patient-voice.js";
+import type { PatientAffect } from "../../shared/patient-affect.js";
 
 export type Phase = "interview" | "exam" | "plan" | "debrief";
 export type Speaker = "student" | "patient";
@@ -12,6 +13,8 @@ export interface TranscriptLine {
   text: string;
   final: boolean;
   delivery?: "pending" | "spoken" | "interrupted" | "text-only";
+  /** Display only: characters of `text` voiced so far. Undefined means show all of it. `text` always stays complete. */
+  revealed?: number;
   t: number;
 }
 
@@ -20,6 +23,8 @@ export interface TurnLatency {
   ms: number;
   inputOrigin?: "voice" | "typed";
 }
+
+export type Mood = "calm" | "irritated";
 
 export interface LogEvent {
   turn: number;
@@ -60,9 +65,11 @@ export interface PatientVoice {
   transcript: TranscriptLine[];
   latencies: TurnLatency[];
   patientSpeaking: boolean;
+  activeReply?: { sequence?: number; affect?: PatientAffect };
   studentSpeaking: boolean;
   log: LogEvent[];
-  connect(personaId: string): Promise<void>;
+  /** Starts a consultation. An irritated patient has been kept waiting and is curt until the student acknowledges it. */
+  connect(personaId: string, mood?: Mood): Promise<void>;
   disconnect(): void;
   setMode(mode: InputMode): void;
   /** True when live voice has no usable microphone track (e.g. permission denied); typing stays available. */

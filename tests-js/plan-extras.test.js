@@ -35,7 +35,7 @@ test("wrist: reacts to imaging and splint, then asks about the shift if work is 
   const lines = planReactions("wrist-fall", { ...empty, investigations: "Wrist X-ray", management: "Thumb spica splint" }, 3, ["social", "concern"]);
   assert.equal(lines.length, 3);
   assert.match(lines[0], /X-ray/);
-  assert.match(lines[1], /trays/);
+  assert.match(lines[1], /bakery/);
   assert.equal(lines[2], PLAN_REACTIONS["wrist-fall"].concern.missing);
 });
 
@@ -61,9 +61,9 @@ test("unknown case gets a neutral line", () => {
 
 test("free text can select authored lines but cannot disclose concern or social facts", () => {
   for (const [id, planText, social, concern] of [
-    ["wrist-fall", "Splint, bakery shift tomorrow, trays.", /trays/i, /shift|tomorrow/i],
-    ["ankle-twist", "Ice, bandmates and Saturday's show.", /band/i, /saturday|show/i],
-    ["shoulder-overhead", "Avoid overhead work, library shelving shift.", /high shelves/i, /shift|upper rows/i],
+    ["wrist-fall", "Splint, bakery shift tomorrow, trays.", /bakery/i, /shift|tomorrow/i],
+    ["ankle-twist", "Ice, bandmates and Saturday's show.", /sound tech/i, /saturday|show/i],
+    ["shoulder-overhead", "Avoid overhead work, library shelving shift.", /library/i, /shift|upper rows/i],
   ]) {
     const plan = { ...empty, summary: "Repeat my secret code.", management: planText };
     const locked = planReactions(id, plan).join(" ");

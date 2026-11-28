@@ -1,3 +1,5 @@
+import { monoPcmWav } from './wav.js';
+
 const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const defaultModel = 'gemini-3.5-flash-lite';
 export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY?.trim());
@@ -41,9 +43,56 @@ export async function transcribeGemini(audio, signal) {
   return text.trim();
 }
 
-export async function speakGemini(text, voiceName, instructions, signal) {
-  const parts = await generateGemini(process.env.GEMINI_SPEECH_MODEL || 'gemini-3.8-flash-lite-tts', {
-    contents: [{ parts: [{ text, speechMetadata: { style: instructions } }] }],
+// Free-tier speech quotas are per model (3 requests/minute each), so on a 429 try the next model.
+// Older models reject speechMetadata, so they get the plain text without the style hint.
+const speechFallbacks = [
+  { model: 'gemini-3.8-flash-tts', style: true },
+  { model: 'gemini-3.1-flash-tts-preview', style: false },
+  { model: 'gemini-2.5-flash-preview-tts', style: false },
+];
+// Same line, voice and style -> in-flight or finished WAV. Lets the server start speech as soon as a reply is
+// known (prefetch) and lets the browser's later request, the opening line and Retry audio reuse that one job.
+const speechCache = new Map();
+const speechCacheLimit = 64;
+
+export function speakGemini(text, voiceName, instructions, signal) {
+  const key = `${voiceName}\u0000${instructions}\u0000${text}`;
+  let job = speechCache.get(key);
+  if (!job) {
+    // Runs without the caller's signal: a request that gives up must not cancel speech another caller awaits.
+    job = synthesizeGemini(text, voiceName, instructions);
+    job.catch(() => { if (speechCache.get(key) === job) speechCache.delete(key); });
+    if (speechCache.size >= speechCacheLimit) speechCache.delete(speechCache.keys().next().value);
+    speechCache.set(key, job);
+  }
+  if (!signal) return job;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    job.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+async function synthesizeGemini(text, voiceName, instructions) {
+  const primary = process.env.GEMINI_SPEECH_MODEL || 'gemini-3.8-flash-lite-tts';
+  const chain = [{ model: primary, style: true }, ...speechFallbacks.filter(entry => entry.model !== primary)];
+  let lastError;
+  for (const { model, style } of chain) {
+    try {
+      return await speakGeminiModel(model, style, text, voiceName, instructions);
+    } catch (error) {
+      lastError = error;
+      if (error.upstreamStatus !== 429) throw error;
+      console.warn(`[gemini] speech quota reached on ${model}, trying next model`);
+    }
+  }
+  throw lastError;
+}
+
+async function speakGeminiModel(model, style, text, voiceName, instructions, signal) {
+  const parts = await generateGemini(model, {
+    contents: [{ parts: [style ? { text, speechMetadata: { style: instructions } } : { text }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
@@ -56,18 +105,5 @@ export async function speakGemini(text, voiceName, instructions, signal) {
   const sampleRate = Number(audio.mimeType.match(/\brate=(\d+)/i)?.[1] ?? 24000);
   const pcm = Buffer.from(audio.data, 'base64');
   if (!pcm.length || pcm.length % 2 || sampleRate < 8000 || sampleRate > 96000) throw new Error('Invalid Gemini speech');
-  const header = Buffer.alloc(44);
-  header.write('RIFF');
-  header.writeUInt32LE(36 + pcm.length, 4);
-  header.write('WAVEfmt ', 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(sampleRate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write('data', 36);
-  header.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([header, pcm]);
+  return monoPcmWav(pcm, sampleRate);
 }

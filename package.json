@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs\"",
-    "dev:case": "node scripts/run-case.mjs",
+    "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs --reload\"",
+    "dev:case": "node scripts/run-case.mjs --reload",
     "test:ui": "playwright test",
     "dev:web": "vite",
     "dev:server": "node --watch server/index.js",
@@ -13,12 +13,15 @@
     "start": "node server/index.js",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests-js/*.test.js",
+    "setup:voice": "node scripts/setup-local-voice.mjs",
     "preflight": "node scripts/preflight.mjs",
     "validate:assets": "node scripts/validate-patient-assets.mjs"
   },
   "dependencies": {
+    "@huggingface/transformers": "3.8.1",
     "dotenv": "^17.0.0",
     "express": "^5.1.0",
+    "kokoro-js": "1.2.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "three": "^0.187.0"

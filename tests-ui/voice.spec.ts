@@ -1,4 +1,4 @@
-import { exportSession } from './helpers/studentFlow';
+import { finishConsultation } from './helpers/studentFlow';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { LogEvent } from '../src/voice/types';
@@ -7,7 +7,9 @@ import { voiceBrowser } from './helpers/voiceBrowser';
 test.use(voiceBrowser);
 
 test('mocked WebRTC reaches the real voice bridge, case session and speech route', async ({ page }) => {
-  test.skip(process.env.TEST_VOICE_PROVIDER === 'gemini', 'Requires the OpenAI provider');
+  test.skip(['gemini', 'local'].includes(process.env.TEST_VOICE_PROVIDER ?? ''), 'Requires the OpenAI provider');
+  // A separately configured direct case proxy can point to a different in-memory store.
+  await page.route(/\/api\/v1\/sessions\//, route => route.fulfill({ status: 404, json: { detail: 'Session not found' } }));
   await page.addInitScript(() => {
     const state = {
       denied: true,
@@ -107,10 +109,10 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   };
 
   await utter('spot-utterance', 'Does it hurt there?');
-  await expect(latest).toContainText('until you examine');
+  await expect(latest).toContainText('Yes, it hurts there.');
   expect(requests).toHaveLength(1);
   expect(requests[0]).toHaveProperty('selection_id');
-  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('until you examine');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('Yes, it hurts there.');
   await expect(findingsButton).toContainText('0');
 
   await page.evaluate(() => (window as any).__voiceTest.currentAudio.finish());
@@ -157,7 +159,12 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   }));
   expect(requests).toHaveLength(3);
 
-  const download = exportSession(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await finishConsultation(page);
+  await page.getByText('View review', { exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
   const mechanisms = (saved.log as LogEvent[]).filter(e => e.speaker === 'patient' && e.text.includes('wet steps'));
   expect(mechanisms).toMatchObject([

@@ -2,11 +2,18 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Protocol
+from typing import Callable, Mapping, Protocol
 from uuid import UUID
 
 from .casebook import Case
+from .conversation import (
+    ANYTHING_ELSE, APOLOGY, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
+    REGION_WORDS, SIDE_MENTION,
+    REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY,
+    WAIT_QUESTION, LinePicker, all_lines, jargon_term, line_options, opening_text, reaction, said, small_talk,
+)
 from .exam import ExamRecord
+from .improvise import ImproviseRequest, Turn
 from .models import DialogueTurn, ExamTurn, FactDecision, Reply, SelectionView, Utterance
 
 FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
@@ -22,7 +29,11 @@ THINKING = re.compile(
 )
 ACKNOWLEDGEMENTS = {"hi", "hello", "hey", "sure", "right", "got it", "i see", "understood", "yes", "no"}
 REFUSAL = "I'd rather leave that for later."
-QUOTED_REFUSAL = re.compile(r"you said you(?:'d| would) rather leave (?:it|that) for later")
+REFUSALS = all_lines("refusal")
+QUOTED_REFUSAL = re.compile(
+    r"you said you(?:'d| would) (?:rather (?:leave (?:it|that) for later|not (?:say|go into|get into)(?: (?:it|that))?)"
+    r"(?: (?:right|just) now)?|prefer not to go into (?:it|that)(?: just now)?|like to come back to (?:it|that))"
+)
 ACCEPTED_REFUSAL = re.compile(r"(?:we can|let's) leave (?:it|that) for later")
 OPEN_INVITATION = re.compile(
     r"if there(?:'s| is) anything else (?:that (?:might be|is) )?bothering you,? "
@@ -30,19 +41,36 @@ OPEN_INVITATION = re.compile(
 )
 HOW_PAIN_BEGAN = re.compile(
     r"(?:(?:(?:can|could) you )?tell me (?:(?:a (?:bit|little) )?more )?(?:about )?)?"
-    r"how (?:did (?:the|your) pain (?:first )?(?:begin|start)|(?:the|your) pain (?:first )?(?:began|started))"
+    r"how (?:did (?:(?:the|your) pain|it|this) (?:first )?(?:begin|start)|"
+    r"(?:(?:the|your) pain|it|this) (?:first )?(?:began|started))"
 )
 QUESTION_PREFACE = re.compile(
-    r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see)[, ]+(?="
+    r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see|and)[, ]+(?="
     r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
 )
 OVERVIEW = re.compile(
-    r"^(?:what (?:happened|brings you (?:in|here)|is(?: the)? (?:problem|matter)|"
-    r"can i do for you|(?:is|are) your symptoms)|what's (?:wrong|going on|the matter|the problem)|"
-    r"(?:can|could) you tell me (?:what happened|(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
-    r"tell me (?:what happened|(?:your|the) (?:story|whole story)|(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
-    r"why are you (?:here|here today)|what's up|(?:chief|main) complaint|"
+    r"^(?:what(?:'s| has)? (?:brings?|brought) you (?:in|here|(?:in )?to (?:the |our )?(?:clinic|hospital|practice|surgery|"
+    r"department|emergency department|a&e|er|doctor|gp))|what (?:is(?: the)? (?:problem|matter)|"
+    r"can i do for you|(?:is|are) your symptoms|is your issue)|what's (?:wrong|going on|the matter|the problem|your issue)|"
+    r"(?:can|could) you tell me (?:(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
+    r"tell me (?:(?:your|the) (?:story|whole story)|(?:a bit )?about (?:it|your symptoms|your pain|your injury))|"
+    r"why are you (?:here|here today)|how are you feeling|what's up|(?:chief|main) complaint|"
     r"what (?:can|could) you tell me about (?:your symptoms|your pain|your injury))(?: today| to you)?$"
+)
+WHAT_HAPPENED = re.compile(
+    r"(?:(?:can|could|would) you (?:please )?)?(?:(?:tell me|describe|explain) (?:(?:a (?:bit|little) )?(?:more )?about )?)?"
+    r"what (?:exactly )?happened(?: to you| to your (?:wrist|ankle|shoulder))?(?: (?:today|yesterday|exactly))?"
+)
+UNKNOWN_FACT = "I'm not sure about that."
+BRIEF_TOPIC = re.compile(
+    r"^(?:pain|painful|meds|medications?|allergies|hobbies|blood type|"
+    r"past medical history|social history|sensation|numbness|swelling|fever|onset|timing|location|pain score|chief complaint|main complaint)$"
+)
+UNRELATED_QUESTION = re.compile(
+    r"\b(?:your (?:blood type|address|phone number)|(?:blood type|family history|family medical history|"
+    r"chest pain|abdominal pain|stomach pain|headache|what time is it)|"
+    r"tell me a joke|how (?:to|do i)|who (?:won|invented)|what is the capital|"
+    r"(?:how much|what).+\bcost|should i take|do you recommend)\b"
 )
 EXAM_REFERENCE = re.compile(
     r"\b(?:"
@@ -75,18 +103,23 @@ RATING_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "
 TOPICS = {
     "identity": r"\b(?:who are you|your name|how old|age|date of birth)\b",
     "mechanism": r"\b(?:what were you doing (?:just )?before|fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
-                 r"how (?:did (?:it|this) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
+                 r"how (?:did (?:it|this|that) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
-    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|part of your (?:wrist|ankle|shoulder))|"
+    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|hand|arm|foot|leg|part of your (?:wrist|ankle|shoulder))|"
+                r"(?:left|right) or (?:left|right)|"
                 r"location|point to|show me where|radiat\w*|spread)\b",
     "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|do(?:ing)? nothing|"
             r"keeping it still|if you (?:sit|keep it) still|when (?:you(?:'re| are) )?still|without mov\w*|"
             r"how (?:bad|painful|severe|much) (?:is (?:it|the pain)|does it (?:hurt|ache))|"
             r"pain (?:rating|score|scale|level)|rate (?:the|your|it)|out of (?:ten|10)|scale of (?:one|zero|1|0)|"
             r"with (?:your|the) arm down|"
+            r"(?:is it|does it) (?:still )?(?:hurt\w*|bother\w*|ach\w*|sore)(?: you)? (?:now|right now|at the moment)|"
             r"describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|"
             r"dull|sharp|how (?:much|bad)|pain level)\b",
     "aggravation": r"\b(?:aggravat\w*|what makes (?:it|the pain) worse|what worsens|hurts more|"
+                   r"(?:does |is there )?anything (?:that )?makes? (?:it|the pain) worse|makes? (?:it|the pain) worse|"
+                   r"worst (?:the pain|it) (?:has been|gets|got)|at its worst|"
+                   r"(?:at|during the) night|when (?:you(?:'re| are) )?(?:lying|sleeping)|(?:lie|lying|sleep\w*) on|"
                    r"when (?:does) it hurt|with (?:movement|motion|activity|use)|"
                    r"(?:when|if) you (?:move|bend|grip|walk|reach|lift|rotate|raise)|"
                    r"does (?:moving|bending|gripping|walking|reaching|lifting|raising)\b|"
@@ -98,11 +131,11 @@ TOPICS = {
                 r"function|limitations?|daily (?:life|activities)|hinder\w*|difficult\w*|trouble|"
                 r"what can(?:not|'t) you do|what (?:have you had|are you having) trouble with|affect(?:ing|s)? your|"
                 r"(?:put|bear|take) weight|weight.?bearing|climb stairs)\b",
-    "negatives": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|weakness|fever|hit your head|"
+    "negatives": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|weakness|fever|hit your head|neck (?:pain|stiffness)|"
                  r"can you (?:feel|move) your (?:fingers|toes)|black(?:ed)? out|lose consciousness|"
                  r"loss of consciousness|other (?:injuries|symptoms)|anything else hurt|"
                  r"anything else (?:bothering|wrong))\b",
-    "swelling": r"\b(?:swell\w*|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
+    "swelling": r"\b(?:swell\w*|swollen|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
     "medications": r"\b(?:meds?|medications?|medicines?|painkillers?|paracetamol|acetaminophen|"
                    r"ibuprofen|tablets?|prescriptions?|tak(?:e|en|ing) anything|"
                    r"^(?:what(?: else)? (?:did you take|have you taken)|"
@@ -111,6 +144,9 @@ TOPICS = {
                    r"(?:the |your )?pain)\b",
     "allergies": r"\ballerg\w*\b",
     "background": r"\b(?:have you (?:ever )?(?:had (?:this|it|that) before|hurt (?:it|that) before)|"
+                  r"(?:problems?|issues?|trouble|injur\w*) with (?:this|that|your|the) (?:wrist|ankle|shoulder)(?: \w+)* before|"
+                  r"(?:ever )?(?:hurt|injured|broken) (?:this|that|your|the) (?:wrist|ankle|shoulder) before|"
+                  r"(?:other |any )?medical conditions?|"
                   r"before (?:this|the fall)|previous (?:injur\w*|trauma)|"
                   r"(?:past|medical|health) history|health conditions?|medical problems?|"
                   r"prior (?:injur\w*|trauma)|surger\w*|operation\w*)\b",
@@ -123,16 +159,28 @@ TOPICS = {
 }
 TOPICS = {key: re.compile(pattern) for key, pattern in TOPICS.items()}
 SPECIFIC = {
-    "work_capacity": r"\b(?:can|could) you work\b",
-    "substances": r"\b(?:alcohol|smok\w*|drink\w*|recreational drug\w*)\b",
+    "nationality": r"\b(?:nationality|citizenship)\b",
+    "gender": r"\b(?:gender(?: identity)?|how do you identify)\b",
+    "clinical_context": r"\b(?:(?:relevant|reproductive) anatomy|reproductive history|pregnancy (?:possible|potential)|could you be pregnant)\b",
+    "regular_medications": r"\b(?:(?:regular|daily|usual) (?:meds?|medications?|medicines?|prescriptions?)|"
+                           r"(?:take|taking) (?:anything|meds?|medications?|medicines?) (?:regularly|every day))\b",
+    "work_capacity": r"\b(?:(?:can|could) you (?:still )?(?:go to )?work|(?:are|were) you able to (?:go to )?work|"
+                     r"(?:time|day) off work|off work|(?:manage|cope with|do) your (?:job|work|shifts?))\b",
+    "substances": r"\b(?:substance use|drinking or smoking history)\b",
+    "smoking": r"\b(?:smok\w*|cigarettes?|tobacco)\b",
+    "alcohol": r"\b(?:alcohol|do you drink(?: alcohol)?|alcoholic drinks?|beers?|wine)\b",
+    "recreational_drugs": r"\b(?:recreational drugs?|cannabis|marijuana|street drugs?)\b",
     "household": r"\b(?:live with|live alone|who.+home)\b",
     "head_injury": r"\b(?:hit your head|head injury|black(?:ed)? out|consciousness)\b",
     "sensation": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|can you feel)\b",
     "fever": r"\b(?:fever|chills)\b",
     "dominance": r"\b(?:dominant|handed|which hand do you (?:write|use))\b",
-    "hobbies": r"\b(?:hobb\w*|sports?|exercise)\b",
-    "pain_quality": r"\b(?:describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|quality)\b",
-    "radiation": r"\b(?:radiat\w*|spread|go anywhere else|does it travel)\b",
+    "hobbies": r"\b(?:hobb\w*|sports?|exercise|instruments?|(?:in|play in) a band|for fun)\b",
+    "pain_quality": r"\b(?:describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|quality|"
+                    r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting)(?: pain| ache)? or (?:more (?:of )?)?(?:a )?"
+                    r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting))\b",
+    "radiation": r"\b(?:radiat\w*|spread|go anywhere else|does it travel|"
+                 r"(?:go(?:es)?|shoot\w*|travel\w*|mov\w*|run\w*) (?:down|up|into) (?:your|the|my) (?:arm|leg|hand|foot|neck|back))\b",
     "weakness": r"\b(?:weak\w*|can you move your (?:fingers|toes))\b",
 }
 SPECIFIC = {key: re.compile(pattern) for key, pattern in SPECIFIC.items()}
@@ -144,6 +192,7 @@ class DialogueContext:
     history: tuple[DialogueTurn | ExamTurn, ...]
     exams: Mapping[UUID, ExamRecord]
     selection: SelectionView | None = None
+    mood: str = "calm"
 
 
 @dataclass(frozen=True)
@@ -162,10 +211,11 @@ class DialogueAdapter(Protocol):
 
 
 def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext) -> ExamRecord | str:
+    """The exam the student refers to, or the key of the patient's line asking which one."""
     if explicit_id:
-        return context.exams.get(explicit_id) or "Which touch or movement did you mean?"
+        return context.exams.get(explicit_id) or "exam_which"
     if not context.exams:
-        return "Do you mean how it feels right now? I haven't been examined yet."
+        return "exam_none"
     records = list(context.exams.values())
     named_side = re.search(
         r"\b(left|right)\s+(?:one|side|hand|wrist|ankle|shoulder|arm|leg|foot)\b", text,
@@ -191,7 +241,7 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
     if ANATOMICAL_ALIAS.search(text):
         candidates = [record for record in candidates if record in alias_match]
     if not candidates:
-        return "Which spot or movement did you mean? I don't remember that one."
+        return "exam_unknown"
     if ordinal:
         positions = {"first": 0, "second": 1, "earlier": -2, "previous": -2}
         if ordinal[1] in {"earlier", "previous"} and len(candidates) == 1 and len(records) > 1:
@@ -199,11 +249,11 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
         position = positions.get(ordinal[1], -1)
         if -len(candidates) <= position < len(candidates):
             return candidates[position]
-        return "Which touch or movement did you mean?"
+        return "exam_which"
     if side or region or named_exam or alias_match:
         if len(candidates) == 1:
             return candidates[0]
-        return "Do you mean the latest one there, or an earlier one?"
+        return "exam_latest_or_earlier"
     recent_exam_ids = set()
     for turn in reversed(context.history):
         if isinstance(turn, DialogueTurn):
@@ -220,7 +270,7 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
         return recent[0]
     if not recent and len(candidates) == 1:
         return candidates[0]
-    return "Which one do you mean, the last touch or movement, or an earlier one?"
+    return "exam_last_or_earlier"
 
 
 def describe_exam(text: str, record: ExamRecord) -> tuple[str, int | None]:
@@ -233,10 +283,10 @@ def describe_exam(text: str, record: ExamRecord) -> tuple[str, int | None]:
     if EXAM_LOCATION.search(text):
         region = f"my {turn.region}" if turn.side == "midline" else f"my {turn.side} {turn.region}"
         location = f"I felt you pressing on {region}." if turn.action == "palpation" else f"That was {region} moving."
-        return f"{location} {'That one hurt.' if pain else 'It felt fine.'}", pain
+        return location, pain
     if not pain:
         return "That one didn't hurt.", pain
-    return f"That one hurt. About a {RATING_WORDS[pain]}.", pain
+    return "That one hurt.", pain
 
 
 def matching_topics(clause: str) -> list[str]:
@@ -245,15 +295,34 @@ def matching_topics(clause: str) -> list[str]:
     specific = {key: pattern.search(clause) for key, pattern in SPECIFIC.items()}
     matched = {key: pattern.search(clause) for key, pattern in TOPICS.items()}
     for general, narrower in {
-        "social": ("substances", "household", "dominance", "hobbies", "work_capacity"),
+        "social": ("substances", "smoking", "alcohol", "recreational_drugs", "household", "dominance", "hobbies", "work_capacity"),
         "function": ("work_capacity",),
+        "medications": ("regular_medications",),
         "negatives": ("head_injury", "sensation", "fever", "weakness"),
-        "location": ("radiation",),
+        "location": ("radiation", "dominance"),
         "rest": ("pain_quality",),
     }.items():
         if any(specific.get(key) for key in narrower):
             matched.pop(general, None)
+    # "How much alcohol…" or "How much paracetamol…" asks for an amount, not a pain rating.
+    rest = matched.get("rest")
+    if rest and rest.group() == "how much" and not re.search(r"\b(?:pain\w*|hurt\w*|ach\w*|sore)\b", clause):
+        matched.pop("rest", None)
+    # "Any allergies to medications?" asks about allergies only.
+    if matched.get("allergies") and re.search(r"allerg\w* (?:to|from) (?:any )?(?:medic|drug|tablet|painkiller|antibiotic)", clause):
+        matched.pop("medications", None)
+        specific["regular_medications"] = None
+    # "When you fell, did you land on your hand?" sets the scene. It doesn't ask when.
+    if re.match(r"(?:when|as|after) you (?:fell|slipped|landed|tripped|twisted|rolled|hurt)\b[^,]*, ", clause):
+        matched.pop("timing", None)
+    if specific["head_injury"] and re.search(r"\b(?:when|as) you (?:fell|slipped|landed)", clause):
+        matched.pop("mechanism", None)
+        matched.pop("timing", None)
     if matched.get("concern") and matched.get("social") and "work" in clause:
+        matched.pop("social")
+    # "How is it affecting your work?" asks about function, not the job itself.
+    social = matched.get("social")
+    if social and social.group() == "work" and (matched.get("function") or specific["work_capacity"]):
         matched.pop("social")
     if matched.get("progress") and not re.search(r"what.+better|makes.+better", clause):
         matched.pop("relief", None)
@@ -267,33 +336,101 @@ def matching_topics(clause: str) -> list[str]:
         (matched.get("mechanism") and timing.start() > 0) or (matched.get("rest") and REST_CONTEXT.search(clause))
     ):
         matched.pop("timing", None)
+    if matched.get("location") and clause.startswith(("where ", "which ")) and not re.search(
+        r"\b(?:hurt\w*|pain\w*|ache\w*|sore|feel|is it|was it|exactly|wrist|ankle|shoulder|side|spot|point)\b", clause
+    ):
+        matched.pop("location", None)
+    timing = matched.get("timing")
+    if timing and timing.group() in {"when", "how long"} and clause not in {"when", "how long", "since when"} and not re.search(
+        r"\b(?:hurt\w*|pain\w*|ache\w*|sore|bother\w*|swell\w*|start\w*|begin\w*|happen\w*|fall|fell|"
+        r"roll\w*|twist\w*|injur\w*|notice\w*|been like this|(?:been )?going on|have you had (?:it|this|that)|did (?:it|this) start|"
+        r"was (?:that|this))\b", clause
+    ):
+        matched.pop("timing", None)
     if matched.get("aggravation") and re.search(r"when (?:does it hurt|you (?:move|bend|grip|walk|reach|lift|raise))", clause):
         matched.pop("timing", None)
     found = [(match.start(), key) for key, match in (specific | matched).items() if match]
     return [key for _, key in sorted(found)]
 
 
-def decide_fact(case: Case, fact_id: str, trust_score: int | None) -> FactDecision:
+def decide_fact(case: Case, fact_id: str, trust_score: int | None, refusal: str = REFUSAL,
+                gate_bonus: int = 0) -> FactDecision:
+    """gate_bonus raises every trust gate, for a patient who is guarded today."""
     if fact_id not in case.history:
-        return FactDecision(text="Could you ask that another way?")
-    if trust_score is not None and trust_score < FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0):
-        return FactDecision(text=REFUSAL, withheld_id=fact_id)
+        return FactDecision(text=UNKNOWN_HISTORY.get(fact_id, UNKNOWN_FACT))
+    gate = FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0)
+    if trust_score is not None and gate and trust_score < gate + gate_bonus:
+        return FactDecision(text=refusal, withheld_id=fact_id)
     return FactDecision(text=case.history[fact_id], id=fact_id)
 
 
+def split_clauses(text: str) -> list[tuple[str, bool]]:
+    """Split a turn into clauses and note which ended with a question mark."""
+    clauses: list[tuple[str, bool]] = []
+    start = 0
+    for delimiter in CLAUSE.finditer(text):
+        clauses.append((text[start:delimiter.start()], "?" in delimiter.group()))
+        start = delimiter.end()
+    clauses.append((text[start:], False))
+    clauses = [(clause.strip(" ,:"), asked) for clause, asked in clauses if clause.strip(" ,:")]
+    # "When you move it, does it hurt?" is one question: a leading when- or if-clause sets its scene.
+    merged: list[tuple[str, bool]] = []
+    for clause, asked in clauses:
+        if merged and not merged[-1][1] and SUBORDINATE.match(merged[-1][0]) and "," not in merged[-1][0]:
+            clause, asked = f"{merged.pop()[0]}, {clause}", asked
+        merged.append((clause, asked))
+    return merged
+
+
+# Typed questions often drop apostrophes.
+CONTRACTIONS = {
+    "dont": "don't", "didnt": "didn't", "doesnt": "doesn't", "isnt": "isn't", "arent": "aren't", "wasnt": "wasn't",
+    "werent": "weren't", "havent": "haven't", "hasnt": "hasn't", "cant": "can't", "couldnt": "couldn't",
+    "shouldnt": "shouldn't", "wouldnt": "wouldn't", "youre": "you're", "youve": "you've", "youll": "you'll",
+    "im": "i'm", "ive": "i've", "whats": "what's", "wheres": "where's", "hows": "how's", "thats": "that's",
+    "theres": "there's",
+}
+CONTRACTION = re.compile(r"\b(" + "|".join(CONTRACTIONS) + r")\b")
+# An unanswerable question about health or the visit gets "I don't know". Anything else puzzles the patient.
+CLINICAL_WORDS = re.compile(
+    r"\b(?:blood|family|mother|father|mum|mom|dad|parents?|brothers?|sisters?|grand\w*|vaccin\w*|tetanus|jabs?|shots?|"
+    r"sleep\w*|eat\w*|ate|appetite|weight|diet|pregnan\w*|periods?|menstrua\w*|contracept\w*|surger\w*|operation\w*|"
+    r"hospital|doctor|gp|x-?rays?|scans?|tests?|pain\w*|hurt\w*|injur\w*|symptoms?|medic\w*|tablets?|pills?|"
+    r"ibuprofen|paracetamol|cost|price|insurance|condition|health|heart|lungs?|breath\w*|chest|stomach|head\w*|"
+    r"bladder|bowel|urin\w*|stool|skin|rash|cough|cold|flu|covid|fever|ill|sick|time|date|day|today|yesterday)\b"
+)
+SUBORDINATE = re.compile(r"(?:and |so )?(?:when|if|after|before|while|as) (?:you|i|it|that|the)\b")
+# A specific question the case doesn't author is answered by the broader topic that contains it.
+BROADER = {
+    "pain_quality": "rest", "radiation": "location", "work_capacity": "function", "head_injury": "negatives",
+    "sensation": "negatives", "weakness": "negatives", "fever": "negatives",
+}
+
+
+def mentioned_again(lead_in: str, fact: str) -> str:
+    """Join a lead-in such as "Like I said, " to an authored fact without changing its words."""
+    if re.match(r"I(?:\b|')", fact):
+        return lead_in + fact
+    return lead_in + fact[:1].lower() + fact[1:]
+
+
+def first_aside(case: Case, fact_id: str, known: set[str]) -> str | None:
+    """A personality aside for a newly revealed fact, once the facts it refers to are already out."""
+    return next((aside.text for aside in case.asides.get(fact_id, []) if set(aside.after) <= known), None)
+
+
 def patient_declined(turn: DialogueTurn | ExamTurn) -> bool:
-    return isinstance(turn, DialogueTurn) and REFUSAL in turn.reply.text
+    return isinstance(turn, DialogueTurn) and any(said(line, turn.reply.text) for line in REFUSALS)
 
 
 SPOT_REFERENCE = re.compile(r"\b(?:there|here|this spot|that spot|where (?:you|i)(?:'m| am) pointing)\b")
 EXAM_INTENTS = {"exam-feeling": "", "exam-rating": "how much", "exam-location": "where did you press"}
-CONTROL_INTENTS = {"overview", "selected-spot", "uncertain", "acknowledge", *EXAM_INTENTS}
+CONTROL_INTENTS = {"overview", "diagnosis-unknown", "selected-spot", "uncertain", *RESPONSES, *EXAM_INTENTS}
 AFFECTED_REGION = {
     "wrist-fall": ("right", "wrist"),
     "ankle-twist": ("left", "ankle"),
     "shoulder-overhead": ("right", "shoulder"),
 }
-NO_SPOT_EXAM = "I can't tell you how that spot feels when pressed until you examine it."
 
 
 def applicable_spot_history(context: DialogueContext) -> bool:
@@ -312,29 +449,104 @@ def valid_intents(utterance: Utterance, context: DialogueContext) -> bool:
 
 
 class LocalDialogueAdapter:
+    def __init__(self, improviser: Callable[[ImproviseRequest], str | None] | None = None):
+        # Optional: an OpenAI-compatible model answers in character where the authored patient can't place a
+        # question (backend/improvise.py). Without one, the authored puzzled reply is used.
+        self.improviser = improviser
+
     def reply(self, utterance: Utterance, context: DialogueContext) -> DialogueResult:
         text = utterance.text.lower().replace("’", "'")
         text = re.sub(r"\bhow'd\b", "how did", text)
+        text = CONTRACTION.sub(lambda word: CONTRACTIONS[word[1]], text)
         text = re.sub(r"\b(?:please|um|uh)\b[, ]*", "", text)
         text = re.sub(r"[^\S\n]+", " ", text).strip()
-        clauses = [clause.strip(" ,:") for clause in CLAUSE.split(text) if clause.strip(" ,:")]
+        split = split_clauses(text)
+        clauses = [clause for clause, _ in split]
+        asked = {clause for clause, question_mark in split if question_mark}
         replies: list[str] = []
         revealed: list[str] = []
         unconfirmed: list[str] = []
+        earlier = [turn for turn in context.history if isinstance(turn, DialogueTurn)]
+        prior = [opening_text(context.case, context.mood), *(turn.reply.text for turn in earlier)]
+        stated = {fact for turn in earlier for fact in turn.facts_revealed}
+        # An irritated patient stays curt and guarded until the student apologises for the wait or
+        # acknowledges the frustration. From then on they answer as on a calm day.
+        irritated = context.mood == "irritated"
+        calmed = irritated and any(APOLOGY.search(turn.student_text.lower().replace("’", "'")) for turn in earlier)
+        calming = irritated and not calmed and bool(APOLOGY.search(text))
+        mood_pick = LinePicker(context.case.id, prior, context.mood)
+        pick = mood_pick if irritated and not calmed else LinePicker(context.case.id, prior)
+        if calming:
+            replies.append(mood_pick("softened"))
+            pick = LinePicker(context.case.id, prior)
+        guarded = irritated and not calmed and not calming
+        gate_bonus = 10 if guarded else 0
+
+        # Authored lines a persona model may replace, with the clause each one answers.
+        improvisable: list[tuple[str, str]] = []
+
+        def not_understood(clause: str) -> str:
+            """A question the patient can't answer: what a word means, "I don't know", or a puzzled look."""
+            term = jargon_term(clause)
+            if term:
+                # Echo the word as the student wrote it ("NSAIDs", not "nsaids").
+                original = re.search(re.escape(term).replace(r"\ ", r"[\s-]+"), utterance.text, re.IGNORECASE)
+                return pick("jargon", original[0] if original else term)
+            if CLINICAL_WORDS.search(clause):
+                return pick("unknown")
+            line = pick("confused")
+            improvisable.append((line, clause))
+            return line
+
+        def conversation_reply(topic: str) -> str:
+            # A teacher-built case may author its own reply to reassurance and empathy.
+            if topic in {"reassurance", "empathy"} and context.case.reassurance_reply:
+                return context.case.reassurance_reply
+            return pick(topic)
 
         def reveal(topics: list[str]) -> None:
             for key in topics:
-                decision = decide_fact(context.case, key, utterance.trust_score)
-                replies.append(decision.text)
+                if key not in context.case.history and BROADER.get(key) in context.case.history:
+                    key = BROADER[key]
+                decision = decide_fact(context.case, key, utterance.trust_score, pick("refusal"), gate_bonus)
                 if decision.id is None:
+                    replies.append(decision.text)
                     unconfirmed.append(key)
-                else:
-                    revealed.append(decision.id)
+                    continue
+                if decision.id in stated:
+                    # One "Like I said" per reply. Further repeated facts follow it plainly.
+                    leads = line_options(context.case.id, "repeat_lead")
+                    repeated = any(said(lead, reply) for reply in replies for lead in leads)
+                    replies.append(decision.text if repeated else mentioned_again(pick("repeat_lead"), decision.text))
+                elif decision.id not in revealed:
+                    # Personality asides are for a patient at ease, not one still fuming about the wait.
+                    aside = None if guarded else first_aside(context.case, decision.id, stated | set(revealed))
+                    replies.append(f"{decision.text} {aside}" if aside else decision.text)
+                revealed.append(decision.id)
 
-        def spot() -> None:
-            if applicable_spot_history(context):
+        def invited() -> None:
+            """An open "anything else?" lets a patient who trusts the student raise their main worry."""
+            if "concern" in context.case.history and "concern" not in stated | set(revealed):
+                decision = decide_fact(context.case, "concern", utterance.trust_score, gate_bonus=gate_bonus)
+                if decision.id:
+                    reveal(["concern"])
+                    return
+                unconfirmed.append("concern")
+            replies.append(pick("nothing_else"))
+
+        def spot(clause: str) -> None:
+            if not context.selection:
+                replies.append(pick("spot_which"))
+            elif EXAM_REFERENCE.search(clause) or re.search(r"\b(?:press|touch)\w*\b", clause):
+                replies.append(pick("spot_not_pressed"))
+            elif context.case.dialogue_style:
                 reveal(["location"])
-            replies.append(NO_SPOT_EXAM if context.selection else "Which spot do you mean?")
+            elif not applicable_spot_history(context):
+                replies.append(pick("spot_no"))
+            elif clause.startswith(("where", "which spot")):
+                reveal(["location"])
+            else:
+                replies.append(pick("spot_yes"))
 
         scores: list[int] = []
         referenced: set[UUID] = set()
@@ -342,7 +554,7 @@ class LocalDialogueAdapter:
         def recall(clause: str, event_id: UUID | None) -> None:
             reference = exam_reference(clause, event_id, context)
             if isinstance(reference, str):
-                replies.append(reference)
+                replies.append(pick(reference))
             else:
                 reply, score = describe_exam(clause, reference)
                 replies.append(reply)
@@ -350,39 +562,132 @@ class LocalDialogueAdapter:
                     scores.append(score)
                 referenced.add(reference.turn.event_id)
 
-        semantic = bool(utterance.intents and valid_intents(utterance, context))
+        asked = {QUESTION_PREFACE.sub("", clause) for clause in asked}
+        clauses = [QUESTION_PREFACE.sub("", clause) for clause in clauses]
+        question_like = [
+            clause for clause in clauses
+            if not (THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause))
+            and (QUESTION_START.match(clause) or BRIEF_TOPIC.fullmatch(clause) or clause in asked
+                 or clause in {"how much", "how bad", "did it hurt"})
+            and not (small_talk(clause) or UNRELATED_QUESTION.search(clause))
+        ]
+        # "If there's anything else bothering you, let me know." on its own is an open invitation too.
+        invitation_only = not question_like and any(OPEN_INVITATION.fullmatch(clause) for clause in clauses)
+
+        def locally_resolved(clause: str) -> bool:
+            return bool(OVERVIEW.fullmatch(clause) or WHAT_HAPPENED.fullmatch(clause) or ANYTHING_ELSE.fullmatch(clause)
+                        or UNCERTAIN_DIAGNOSIS.search(clause) or SPECIFIC["regular_medications"].search(clause)
+                        or reaction(clause) or WAIT_QUESTION.search(clause) or APOLOGY.search(clause)
+                        or (jargon_term(clause) and not matching_topics(clause)))
+
+        clinical_intents = sum(
+            intent.topic not in {*RESPONSES, "uncertain", "diagnosis-unknown"}
+            for intent in utterance.intents or []
+        )
+        requested_topics = sum(max(1, len(matching_topics(clause))) for clause in question_like)
+        semantic = bool(
+            question_like and not any(locally_resolved(clause) for clause in question_like)
+            and utterance.intents and valid_intents(utterance, context)
+            and clinical_intents <= requested_topics
+        )
         if semantic:
             for intent in utterance.intents or []:
                 topic = intent.topic
                 key = topic.replace("-", "_")
                 if topic == "selected-spot" or (context.selection and topic in EXAM_INTENTS):
-                    spot()
+                    spot(text)
                 elif topic in EXAM_INTENTS:
                     recall(EXAM_INTENTS[topic], utterance.exam_event_id or intent.exam_event_id)
                 elif topic == "overview":
-                    reveal(context.case.overview)
+                    reveal(["chief_complaint"])
                 elif key in TOPICS or key in SPECIFIC:
                     reveal([key])
                     if key == "rest" and key in revealed:
                         scores.append(context.case.resting_pain)
-                elif topic != "acknowledge":
-                    replies.append("Could you ask that another way?")
+                elif topic == "diagnosis-unknown":
+                    unconfirmed.append("diagnosis")
+                    replies.append(pick("diagnosis"))
+                elif topic in RESPONSES:
+                    replies.append(conversation_reply(topic))
+                    if topic == "personal":
+                        improvisable.append((replies[-1], " ".join(question_like)))
+                else:
+                    unconfirmed.append(" / ".join(question_like))
+                    replies.append(not_understood(" ".join(question_like)))
+        names = context.case.patient_name.split()
+        # "So it's your left wrist?" about the right one gets "No, the other one, actually." whatever else was said.
+        side, region = AFFECTED_REGION.get(context.case.id, (None, None))
+        sides = {mention[1] for mention in SIDE_MENTION.finditer(text)
+                 if mention[2] or mention[3] in REGION_WORDS.get(region, ())}
+        wrong_side = bool(side and sides and side not in sides)
+        if wrong_side:
+            replies.append(pick("other_side"))
         for clause in ([] if semantic else clauses):
-            clause = QUESTION_PREFACE.sub("", clause)
+            if wrong_side and (SIDE_MENTION.search(clause) or small_talk(clause) == "confirm"):
+                continue
+            # "Hi Laura" gets "It's Nora, actually." and "Good morning Mrs Smith" the full name.
+            called = GREETING_NAME.match(clause)
+            if called and called[2] not in NOT_A_NAME and called[2] not in {name.lower() for name in names}:
+                replies.append(pick("wrong_name", context.case.patient_name if called[1] else names[0]))
+            if APOLOGY.search(clause):
+                if not calming:
+                    replies.append(pick("apology"))
+                continue
+            # Odd, personal or rude remarks first, so "Would you like a sick note?" isn't taken as small talk.
+            odd = reaction(clause)
+            if odd:
+                replies.append(pick(odd))
+                continue
+            conversation = small_talk(clause)
+            if conversation:
+                replies.append(conversation_reply(conversation))
+                if conversation == "personal":  # "Where did you grow up?" can be answered from the persona card.
+                    improvisable.append((replies[-1], clause))
+                continue
+            if REPEAT_REQUEST.fullmatch(clause) and (len(clauses) == 1 or not re.fullmatch(r"(?:sorry|pardon)(?: me)?", clause)):
+                last = next((turn.reply.text for turn in reversed(context.history)), context.case.opening)
+                sure = pick("repeat_request")
+                replies.append(f"{sure} {last.removeprefix(sure + ' ')}")
+                continue
+            if ANYTHING_ELSE.fullmatch(clause) or (invitation_only and OPEN_INVITATION.fullmatch(clause)):
+                invited()
+                continue
+            if EXAM_ANNOUNCEMENT.search(clause) and clause not in question_like:
+                replies.append(pick("exam_announce"))
+                continue
+            if PLAN_STATEMENT.search(clause) and clause not in question_like:
+                replies.append(pick("plan_heard"))
+                continue
+            if WAIT_QUESTION.search(clause):
+                replies.append(mood_pick("wait"))
+                continue
+            if LAUGH.fullmatch(clause):
+                replies.append(pick("laugh"))
+                continue
             if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause):
                 continue
             if QUOTED_REFUSAL.fullmatch(clause) and any(patient_declined(t) for t in reversed(context.history)):
                 continue
             if ACCEPTED_REFUSAL.fullmatch(clause) and context.history and patient_declined(context.history[-1]):
                 continue
+            if clause not in question_like:
+                if UNRELATED_QUESTION.search(clause) or (len(clauses) == 1 and "?" in utterance.text):
+                    unconfirmed.append(clause)
+                    replies.append(not_understood(clause))
+                continue
             explicit_reference = utterance.exam_event_id and (
                 RATING.search(clause) or EXAM_REFERENCE.search(clause) or SPOT_REFERENCE.search(clause)
             )
             ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"}
-            if context.selection and (SPOT_REFERENCE.search(clause) or EXAM_REFERENCE.search(clause) or ambiguous_shorthand):
-                spot()
+            if UNCERTAIN_DIAGNOSIS.search(clause):
+                unconfirmed.append("diagnosis")
+                replies.append(pick("diagnosis"))
+            elif context.selection and (SPOT_REFERENCE.search(clause) or EXAM_REFERENCE.search(clause) or ambiguous_shorthand):
+                spot(clause)
+            elif WHAT_HAPPENED.fullmatch(clause):
+                reveal(["mechanism"])
             elif OVERVIEW.fullmatch(clause):
-                reveal(context.case.overview)
+                reveal(["chief_complaint"])
             elif (
                 explicit_reference or EXAM_REFERENCE.search(clause)
                 or (ambiguous_shorthand and context.exams)
@@ -390,24 +695,45 @@ class LocalDialogueAdapter:
                 recall(clause, utterance.exam_event_id)
             else:
                 topics = ["rest"] if clause in {"pain", "painful"} else matching_topics(clause)
-                if UNCERTAIN_DIAGNOSIS.search(clause):
-                    unconfirmed.append("diagnosis")
-                    replies.append("I don't know what it is. I just know it hurts.")
-                elif topics:
+                if topics:
                     reveal(topics)
                     if "rest" in topics and "rest" in revealed:
                         scores.append(context.case.resting_pain)
+                elif side in sides and SIDE_MENTION.search(clause):
+                    replies.append(pick("side_yes"))
                 else:
-                    if "?" in utterance.text:
-                        unconfirmed.append(clause)
-                    replies.append("Could you ask that another way?")
+                    unconfirmed.append(clause)
+                    replies.append(not_understood(clause))
+        # Still irritated: after a few answers the patient asks how much longer this will take.
+        answered_before = sum(bool(turn.facts_revealed) for turn in earlier)
+        if guarded and revealed and answered_before in {2, 5}:
+            replies.append(pick("nag"))
         if not replies:
-            replies.append("Mm-hm. I'm listening.")
+            replies.append(pick("acknowledge"))
+        interpreter = "semantic" if semantic else "local"
+        if self.improviser and improvisable:
+            fallback = {line for line, _ in improvisable}
+            improvised = self.improviser(ImproviseRequest(
+                case=context.case, mood="irritated" if guarded else "calm",
+                known_facts=frozenset(stated | set(revealed)),
+                history=tuple(Turn(turn.student_text, turn.reply.text) for turn in earlier),
+                utterance=utterance.text, targets=tuple(dict.fromkeys(clause for _, clause in improvisable)),
+                other_replies=tuple(dict.fromkeys(reply for reply in replies if reply not in fallback)),
+            ))
+            if improvised:
+                first = improvisable[0][0]
+                replies = [improvised if reply == first else reply for reply in replies
+                           if reply not in fallback or reply == first]
+                interpreter = "improvised"
         pain = scores[0] if scores and len(set(scores)) == 1 else None
+        reply_text = " ".join(dict.fromkeys(replies))
+        style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
+        if revealed and context.case.dialogue_style in style_prefix:
+            reply_text = style_prefix[context.case.dialogue_style] + reply_text
         return DialogueResult(
-            Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),
+            Reply(text=reply_text, pain_score=pain),
             next(iter(referenced)) if len(referenced) == 1 else None,
             tuple(dict.fromkeys(revealed)),
-            "semantic" if semantic else "local",
+            interpreter,
             tuple(dict.fromkeys(unconfirmed)),
         )

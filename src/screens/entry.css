@@ -1,4 +1,4 @@
-.scene-bar .entry-brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-4) var(--space-1-5) var(--space-2); font: var(--font-control); }
+:is(.scene-bar, .teacher-bar) .entry-brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-4) var(--space-1-5) var(--space-2); font: var(--font-control); }
 .entry-brand span {
   display: grid;
   place-items: center;
@@ -45,3 +45,6 @@
 .entry-draft { display: grid; justify-items: start; gap: var(--space-2); }
 .entry-draft p { color: var(--color-text-muted); font: var(--font-body); }
 .scene-tools > .sign-out:focus-visible { box-shadow: none; }
+
+.entry-mood { justify-self: start; }
+.entry-card .entry-brief { color: var(--color-text); }

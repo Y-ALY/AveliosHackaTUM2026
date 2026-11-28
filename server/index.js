@@ -3,7 +3,8 @@ import express from "express";
 import { mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { installLiveRoutes, activeVoiceProvider, openAIConfigured } from "./patient/live.js";
+import { installLiveRoutes, activeVoiceProvider, openAIConfigured, speech } from "./patient/live.js";
+import { localVoiceStatus } from "./patient/localVoice.js";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
 import { reviewPrescription, validPrescriptionInput } from "./prescription/index.js";
@@ -20,7 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOG_DIR = path.resolve(__dirname, "..", "logs");
 
 if (!activeVoiceProvider()) {
-  console.log("[server] Live voice is unconfigured. Set GEMINI_API_KEY or OPENAI_API_KEY in .env.");
+  console.log("[server] Live voice is unconfigured. Run npm run setup:voice for Kokoro and Whisper.cpp.");
 }
 
 const app = express();
@@ -117,7 +118,7 @@ app.post("/api/trust", async (req, res) => {
   if (!validTrustInput(req.body)) {
     return res.status(400).json({ error: "Expected an exchange ID, student text, previous patient text and paired reply." });
   }
-  res.json(await scoreTrust(req.body));
+  res.json(await scoreTrust(req.body, activeVoiceProvider() === 'local' ? 'local' : undefined));
 });
 
 app.post("/api/prescription-review", async (req, res) => {
@@ -143,13 +144,14 @@ app.post("/api/log", async (req, res) => {
 
 app.get("/api/health", (_req, res) => {
   const voiceProvider = activeVoiceProvider();
-  res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: Boolean(voiceProvider), voiceProvider });
+  res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: Boolean(voiceProvider),
+    voiceProvider, localVoice: { ...localVoiceStatus(), speech: speech.status() } });
 });
 
 app.use((error, _req, res, next) => {
   if (res.headersSent) return next(error);
   const status = Number.isInteger(error.status) ? error.status : 502;
-  res.status(status).json({ error: status < 500 ? error.message : "The voice or case service is unavailable. Try again or use Case text." });
+  res.status(status).json({ error: status < 500 || error.dialogueError ? error.message : "The voice or case service is unavailable. Try again or use Case text." });
 });
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`[server] listening on http://localhost:${PORT}  model=${REALTIME_MODEL}  vad=${TURN_DETECTION}`);

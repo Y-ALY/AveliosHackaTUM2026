@@ -11,6 +11,10 @@ export const SPECIALTIES = [
   "Sports medicine",
   "Radiology (imaging)",
   "GP review",
+  "Supervising clinician review",
+  "Gynaecology",
+  "Urology",
+  "Emergency department today",
 ];
 
 export const TIMINGS = ["today", "within 1 week", "within 2 weeks", "within 6 weeks", "routine"];
@@ -293,7 +297,7 @@ export const PLAN_REACTIONS = {
     rules: [
       { patterns: ["x-?ray", "radiograph", "imaging"], line: "An X-ray. Fine, as long as I'm not stuck there all afternoon." },
       { patterns: ["\\bmri\\b", "\\bct\\b", "occult", "repeat (x-?ray|imaging|film)"], line: "So it could still be broken even if the first picture looks fine?" },
-      { patterns: ["splint", "spica", "immobili[sz]", "\\bcast\\b", "brace"], line: "How long would I wear that?", socialLine: "How long would I wear that? I need both hands for the trays." },
+      { patterns: ["splint", "spica", "immobili[sz]", "\\bcast\\b", "brace"], line: "How long would I wear that?", socialLine: "How long would I wear that at the bakery?" },
       { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Good. Something for the ache would help." },
     ],
     concern: { patterns: ["\\bwork\\b", "shift", "tray", "lifting", "sick note", "off work", "bakery"], addressed: "Okay. I'll check about tomorrow's shift, then.", missing: "And my shift tomorrow? You haven't said if I can work." },
@@ -301,7 +305,7 @@ export const PLAN_REACTIONS = {
   "ankle-twist": {
     rules: [
       { patterns: ["x-?ray", "radiograph", "imaging"], line: "An X-ray? You think something's broken?" },
-      { patterns: ["\\brice\\b", "\\bice\\b", "elevat", "compress"], line: "Ice and feet up. For how long?", socialLine: "Ice and feet up. My bandmates will love that." },
+      { patterns: ["\\brice\\b", "\\bice\\b", "elevat", "compress"], line: "Ice and feet up. For how long?", socialLine: "Can I take breaks to ice it while I work as a sound tech?" },
       { patterns: ["crutch", "weight.?bear", "walk"], line: "So I can still walk on it? Slowly, I mean." },
       { patterns: ["physio", "rehab", "exercise", "balance"], line: "Exercises I can do. I'm good at practising." },
       { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Painkillers. Got it." },
@@ -311,7 +315,7 @@ export const PLAN_REACTIONS = {
   "shoulder-overhead": {
     rules: [
       { patterns: ["physio", "rehab", "exercise", "strengthen"], line: "Exercises. I can do those. How often?" },
-      { patterns: ["avoid(ing)? overhead", "activity modif", "relative rest", "modify", "reduce overhead"], line: "How long should I avoid reaching up?", socialLine: "How long should I avoid the high shelves?" },
+      { patterns: ["avoid(ing)? overhead", "activity modif", "relative rest", "modify", "reduce overhead"], line: "How long should I avoid reaching up?", socialLine: "How long should I avoid reaching up at the library?" },
       { patterns: ["injection"], line: "An injection. I'd rather try the exercises first, if that's all right." },
       { patterns: ["ultrasound", "imaging", "\\bmri\\b", "x-?ray"], line: "A scan. Is that because you think something is torn?" },
       { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "All right. How often would I take that?" },

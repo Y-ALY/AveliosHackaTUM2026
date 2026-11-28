@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 import trimesh
 
+from backend.conversation import line_options
+
 API = "/api/v1"
 CASE_DATA = Path(__file__).resolve().parents[1] / "backend/cases"
 RIGHT_WRIST = (-.314, .894, False)
@@ -107,9 +109,13 @@ def touch(client, session, asset, target, maneuver=None):
 
 
 def test_questions_only_and_broad_opening(client, wrist):
-    assert wrist["opening"]["text"] == "I fell yesterday and my right wrist still hurts."
-    overview = ask(client, wrist, "Could you tell me what happened?")["reply"]["text"]
-    assert all(fragment in overview for fragment in ("wet steps", "yesterday", "thumb side", "front-door key"))
+    assert wrist["opening"]["text"] == "Hello."
+    overview = ask(client, wrist, "What brings you in today?")
+    assert overview["reply"]["text"] == "My wrist hurts."
+    assert overview["facts_revealed"] == ["chief_complaint"]
+    mechanism = ask(client, wrist, "Could you tell me what happened?")
+    assert "wet steps" in mechanism["reply"]["text"]
+    assert mechanism["facts_revealed"] == ["mechanism"]
     for question, expected in [
         ("When did it start?", "yesterday evening"),
         ("How did it happen?", "wet steps"),
@@ -118,7 +124,7 @@ def test_questions_only_and_broad_opening(client, wrist):
         ("What makes it feel better?", "ice pack"),
         ("What is your pain at rest?", "three out of ten"),
         ("Any medications?", "paracetamol"),
-        ("Allergies?", "None that I know of"),
+        ("Allergies?", "No allergies that I know of"),
         ("Where do you work?", "bakery"),
         ("Did you hit your head?", "didn't hit my head"),
         ("Are your fingers numb?", "No numbness"),
@@ -126,6 +132,54 @@ def test_questions_only_and_broad_opening(client, wrist):
         assert expected in ask(client, wrist, question)["reply"]["text"]
     state = client.get(path(wrist)).json()
     assert all(turn["kind"] == "dialogue" for turn in state["history"])
+
+
+@pytest.mark.parametrize(("question", "response"), [
+    ("How are you doing today?", "thanks"),
+    ("It's raining outside today.", "weather"),
+    ("I'm sorry to hear that.", "not much fun"),
+    ("Where did you grow up?", "why do you ask"),
+    ("When do you go on holiday?", "why do you ask"),
+    ("Have you seen my phone?", "what do you mean"),
+    ("When do you start work?", "schedule"),
+    ("Can I examine your wrist?", "that's fine"),
+    ("How much does ibuprofen cost?", "no idea"),
+    ("You have allergies and took paracetamol.", "mm-hm"),
+])
+def test_conversation_does_not_disclose_history_in_either_interpreter(client, wrist, question, response):
+    local = ask(client, wrist, question, trust_score=80)
+    # A fresh encounter, because a repeated remark gets the patient's next variant.
+    fresh = start(client, "wrist-fall")
+    voice = client.post(path(fresh) + "/utterances", json={
+        "text": question, "intents": [{"topic": "uncertain"}], "trust_score": 80,
+    }).json()
+    for turn in (local, voice):
+        assert response in turn["reply"]["text"].lower()
+        assert not turn["facts_revealed"]
+
+
+def test_voice_cannot_add_history_to_small_talk_or_a_single_opening(client, wrist):
+    for text, expected in [("Nice weather today, isn't it?", []), ("What brings you in?", ["chief_complaint"])]:
+        response = client.post(path(wrist) + "/utterances", json={
+            "text": text, "intents": [{"topic": key} for key in ("timing", "location", "social")],
+            "trust_score": 80,
+        })
+        assert response.json()["facts_revealed"] == expected
+
+
+def test_work_and_hobbies_are_disclosed_separately(client, wrist):
+    work = ask(client, wrist, "Where do you work?", trust_score=80)
+    assert work["reply"]["text"] == "I work at a bakery."
+    assert work["facts_revealed"] == ["social"]
+    hobby = ask(client, wrist, "Do you have any hobbies?", trust_score=80)
+    assert hobby["reply"]["text"] == "I go cycling now and then."
+    assert hobby["facts_revealed"] == ["hobbies"]
+
+
+def test_sensitive_habits_can_be_asked_about_without_disclosing_other_habits(client, wrist):
+    reply = ask(client, wrist, "Do you smoke or drink alcohol?", trust_score=65)
+    assert reply["facts_revealed"] == ["smoking", "alcohol"]
+    assert "recreational" not in reply["reply"]["text"]
 
 
 def test_long_and_short_turns_cover_each_question(client, wrist):
@@ -139,7 +193,7 @@ def test_long_and_short_turns_cover_each_question(client, wrist):
     assert short["reply"]["pain_score"] == long["reply"]["pain_score"] == 3
     for phrase in ("yesterday", "thumb side", "three out of ten"):
         assert phrase in short["reply"]["text"] and phrase in long["reply"]["text"]
-    for phrase in ("No numbness", "bakery", "None that I know of", "paracetamol"):
+    for phrase in ("No numbness", "bakery", "No allergies that I know of", "paracetamol"):
         assert phrase in long["reply"]["text"]
 
 
@@ -159,6 +213,7 @@ def test_spoken_prefaces_and_transcript_line_breaks(client, wrist):
     ("wrist-fall", "If there's anything else that might be bothering you, I'd like to know about it. "
                    "Can you tell me a bit more about how the pain began?", "mechanism"),
     ("wrist-fall", "How did your pain first start?", "mechanism"),
+    ("wrist-fall", "How did it start?", "mechanism"),
     ("wrist-fall", "When did your pain begin?", "timing"),
 ])
 def test_archived_interview_paraphrases(client, case_id, question, fact):
@@ -179,7 +234,7 @@ def test_an_invitation_preserves_the_actual_question(client, wrist):
     assert sensitive["facts_revealed"] == []
     for question in ("Was there anything you took to the clinic?", "Tell me about how the argument began?"):
         unknown = ask(client, wrist, invitation + question, trust_score=50)
-        assert unknown["reply"]["text"] == "Could you ask that another way?"
+        assert unknown["reply"]["text"] in {*line_options("wrist-fall", "unknown"), *line_options("wrist-fall", "confused")}
         assert unknown["unconfirmed_topics"] == [question[:-1].lower()]
         assert unknown["facts_revealed"] == []
 
@@ -187,8 +242,8 @@ def test_an_invitation_preserves_the_actual_question(client, wrist):
 @pytest.mark.parametrize(("question", "followup", "topic"), [
     ("Do you live with anyone else, Nora?",
      "You said you'd rather leave it for later. Do you live alone, Nora?", "household"),
-    ("Do you currently smoke or drink alcohol?",
-     "You said you'd rather leave that for later. Do you currently smoke or drink alcohol?", "substances"),
+    ("Do you currently smoke?",
+     "You said you'd rather leave that for later. Do you currently smoke?", "smoking"),
 ])
 def test_quoting_an_earlier_refusal_preserves_the_followup(client, wrist, question, followup, topic):
     first = ask(client, wrist, question, trust_score=50)
@@ -196,7 +251,7 @@ def test_quoting_an_earlier_refusal_preserves_the_followup(client, wrist, questi
     ask(client, wrist, "When did it start?", trust_score=50)
 
     repeated = ask(client, wrist, followup, trust_score=50)
-    assert repeated["reply"]["text"] == first["reply"]["text"]
+    assert repeated["reply"]["text"] == line_options("wrist-fall", "refusal")[1]
     assert repeated["facts_revealed"] == []
     assert repeated["trust_at_disclosure"] is None
     assert repeated["unconfirmed_topics"] == [topic]
@@ -204,8 +259,8 @@ def test_quoting_an_earlier_refusal_preserves_the_followup(client, wrist, questi
 
 def test_accepting_a_boundary_preserves_both_questions_and_the_current_gate(client, wrist):
     facts = client.get(path(wrist) + "/debrief").json()["facts"]
-    refusal = "I'd rather leave that for later."
-    ask(client, wrist, "Do you live alone?", trust_score=50)
+    first_refusal, refusal = line_options("wrist-fall", "refusal")[:2]
+    assert ask(client, wrist, "Do you live alone?", trust_score=50)["reply"]["text"] == first_refusal
     compound = ask(client, wrist, "We can leave that for later. Do you live alone and when did it start?",
                    trust_score=50)
     assert compound["reply"]["text"] == f"{refusal} {facts['timing']}"
@@ -214,7 +269,7 @@ def test_accepting_a_boundary_preserves_both_questions_and_the_current_gate(clie
     assert compound["trust_at_disclosure"] == 50
 
     accepted = ask(client, wrist, "We can leave that for later.", trust_score=50)
-    assert accepted["reply"]["text"] == "Mm-hm. I'm listening."
+    assert accepted["reply"]["text"] == line_options("wrist-fall", "acknowledge")[0]
     assert accepted["facts_revealed"] == accepted["unconfirmed_topics"] == []
     assert accepted["trust_at_disclosure"] is None
 
@@ -226,9 +281,10 @@ def test_accepting_a_boundary_preserves_both_questions_and_the_current_gate(clie
 
 
 def test_student_quotation_does_not_establish_a_refusal(client, wrist):
-    for statement in ["You said you'd rather leave it for later.", "We can leave that for later."]:
+    statements = ["You said you'd rather leave it for later.", "We can leave that for later."]
+    for statement, acknowledgment in zip(statements, line_options("wrist-fall", "acknowledge")):
         turn = ask(client, wrist, statement, trust_score=50)
-        assert turn["reply"]["text"] == "Could you ask that another way?"
+        assert turn["reply"]["text"] == acknowledgment
         assert turn["facts_revealed"] == []
         assert turn["trust_at_disclosure"] is None
 
@@ -280,22 +336,24 @@ def test_movement_has_separate_maneuver_and_score(client, wrist, asset):
 
 def test_thinking_topic_switches_and_revisiting(client, wrist, asset):
     first = ask(client, wrist, "Any regular medicines?")
-    assert "paracetamol" in first["reply"]["text"]
+    assert first["reply"]["text"] == "I don't take any regular medication."
+    assert first["facts_revealed"] == ["regular_medications"]
     thinking = ask(client, wrist, "I think I might examine the wrist now.")
-    assert thinking["reply"]["text"] == "Mm-hm. I'm listening."
+    assert thinking["reply"]["text"] == "Mm-hm."
     event = touch(client, wrist, asset, RIGHT_WRIST)
     touch(client, wrist, asset, NEARBY_WRIST)
     assert "shift" in ask(client, wrist, "What are you most worried about?")["reply"]["text"]
     again = ask(client, wrist, "What medication have you taken?")
-    assert again["reply"]["text"] == first["reply"]["text"]
+    assert "paracetamol" in again["reply"]["text"]
+    assert again["facts_revealed"] == ["medications"]
     earlier = ask(client, wrist, "How much did it hurt when I pressed the thumb side earlier?")
     assert earlier["exam_event_id"] == event["event_id"]
     assert earlier["reply"]["text"] == "About a seven."
-    assert ask(client, wrist, "Blood type?")["reply"]["text"] == "Could you ask that another way?"
+    assert ask(client, wrist, "Blood type?")["reply"]["text"] == line_options("wrist-fall", "unknown")[0]
 
 
 def test_close_exams_and_explicit_event_disambiguation(client, wrist, asset):
-    assert "haven't been examined" in ask(client, wrist, "How much did that hurt?")["reply"]["text"]
+    assert "haven't actually examined it" in ask(client, wrist, "How much did that hurt?")["reply"]["text"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         right = pool.submit(touch, client, wrist, asset, RIGHT_WRIST)
         left = pool.submit(touch, client, wrist, asset, LEFT_WRIST)
@@ -303,7 +361,7 @@ def test_close_exams_and_explicit_event_disambiguation(client, wrist, asset):
     assert {event["sequence"] for event in events} == {2, 3}
     assert len({event["event_id"] for event in events}) == 2
     ambiguous = ask(client, wrist, "How much did that hurt?")
-    assert ambiguous["exam_event_id"] is None and "Which one" in ambiguous["reply"]["text"]
+    assert ambiguous["exam_event_id"] is None and "which one" in ambiguous["reply"]["text"].lower()
     for event, pain in zip(events, (7, 0)):
         precise = ask(client, wrist, "How much did that hurt?", event["event_id"])
         assert precise["exam_event_id"] == event["event_id"]
@@ -320,7 +378,8 @@ def test_sessions_isolate_history_and_reset_event_context(client, wrist, asset):
     event = touch(client, wrist, asset, RIGHT_WRIST)
     foreign = ask(client, other, "How much?", event["event_id"])
     nonexistent = ask(client, other, "How much?", str(uuid4()))
-    assert foreign["reply"] == nonexistent["reply"]
+    # Both are the same "which one?" question, in the patient's next wording the second time.
+    assert [foreign["reply"]["text"], nonexistent["reply"]["text"]] == line_options("wrist-fall", "exam_which")
     assert foreign["exam_event_id"] is None
     reset = client.post(path(wrist) + "/reset")
     assert reset.json() == {**wrist, "revision": wrist["revision"] + 1}
@@ -396,14 +455,14 @@ def test_local_frontend_preflight_and_timing_header(client, wrist):
     })
     assert preflight.is_success and preflight.headers["Access-Control-Allow-Origin"] == origin
     actual = client.post(endpoint, json={"text": "When?"}, headers={"Origin": origin})
-    assert actual.is_success and actual.headers["Access-Control-Expose-Headers"] == "Server-Timing"
+    assert actual.is_success and "Server-Timing" in actual.headers["Access-Control-Expose-Headers"].split(", ")
 
 
 def test_ankle_twist_bilateral_comparison(client, assets):
     session = start(client, "ankle-twist")
     assert session["case"]["asset"] == {"id": "lena-exam", "version": 1}
     asset = assets["lena-exam"]
-    assert "left ankle" in session["opening"]["text"]
+    assert session["opening"]["text"] == "Hello."
     assert "foot rolled inward" in ask(client, session, "How did you twist it?")["reply"]["text"]
     assert "I'm limping" in ask(client, session, "Can you put weight on it?")["reply"]["text"]
     assert "pedals" in ask(client, session, "What are you worried about?")["reply"]["text"]
@@ -423,7 +482,7 @@ def test_shoulder_differs_at_rest_palpation_and_overhead(client, assets):
     session = start(client, "shoulder-overhead")
     assert session["case"]["asset"] == {"id": "sam-exam", "version": 1}
     asset = assets["sam-exam"]
-    assert "right shoulder" in session["opening"]["text"]
+    assert session["opening"]["text"] == "Hello."
     assert "six weeks" in ask(client, session, "How long has it hurt?")["reply"]["text"]
     assert "library" in ask(client, session, "What do you do for a living?")["reply"]["text"]
     resting = ask(client, session, "How much does it hurt at rest?")
@@ -452,7 +511,7 @@ def regional_exam(client, session, option_id):
 def test_menu_only_exposes_choices_and_every_choice_records_an_exam(client, case_id):
     session = start(client, case_id)
     url = path(session)
-    case = json.loads((CASE_DATA / case_id / "v1.json").read_text())
+    case = json.loads((CASE_DATA / case_id / "v1.json").read_text(encoding="utf-8"))
     menu = client.get(url + "/exam-options").json()
     assert set(menu) == {"options"}
     options = menu["options"]
@@ -497,7 +556,7 @@ def test_accessible_exam_matches_calibrated_hit_and_recall(client, assets, case_
     hit = touch(client, session, assets[session["case"]["asset"]["id"]], target, maneuver)
     selected = regional_exam(client, session, option)
     assert selected["sequence"] == hit["sequence"] + 1 and selected["event_id"] != hit["event_id"]
-    case = json.loads((CASE_DATA / case_id / "v1.json").read_text())
+    case = json.loads((CASE_DATA / case_id / "v1.json").read_text(encoding="utf-8"))
     authored = next(item for item in case["findings"] if item["option_id"] == option)
     assert selected["finding"] == authored["finding"]
     for field in ("region", "action", "side", "maneuver", "finding", "reply"):

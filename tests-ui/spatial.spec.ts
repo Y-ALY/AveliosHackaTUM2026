@@ -80,7 +80,7 @@ for (const item of cases) {
     await page.getByRole('button', { name: 'Ask about this spot' }).click();
     await expect(page.getByRole('status').filter({ hasText: `Next question refers to: ${title(item.side)}` })).toBeVisible();
     await expect(findingsButton(page)).toContainText('0');
-    await question(page, 'Does it hurt there?', 'until you examine');
+    await question(page, 'Does it hurt there?', 'Yes, it hurts there.');
 
     // A click that misses the body and the orbit keys record nothing.
     await viewer.click({ position: { x: 10, y: 10 } });

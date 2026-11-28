@@ -1,8 +1,9 @@
 import type { PatientVoice, TranscriptLine } from '../voice/types';
+import { visibleText } from '../voice/visibleText';
 import type { Persona } from '../personas';
 import type { PatientAsset } from '../patientAssets';
 import PatientPortrait from '../components/PatientPortrait';
-import { patientExpression } from '../encounter/patientExpression';
+import { patientExpression, pendingQuestion } from '../encounter/patientExpression';
 import InterviewControls from '../components/InterviewControls';
 import LatencyBadge from '../components/LatencyBadge';
 import './talk.css';
@@ -15,33 +16,35 @@ interface InterviewScreenProps {
   settingsOpen: boolean;
   quoted: string;
   notesSaved?: boolean;
+  modelStatus?: string;
   onQuote(line: TranscriptLine): void;
   onNew(): void;
   onRetry(): void;
 }
 
 export default function InterviewScreen({
-  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, onQuote, onNew, onRetry,
+  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, modelStatus, onQuote, onNew, onRetry,
 }: InterviewScreenProps) {
   const live = voice.status === 'live';
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
 
   return <section className="talk-scene" aria-label="Interview with your patient">
     {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking}
-      expression={live ? patientExpression(voice.log) : 'neutral'}
+      expression={live ? voice.activeReply?.affect ?? patientExpression(voice.log, undefined, pendingQuestion(voice)) : 'neutral'}
       listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} />}
     <div className="scene-dialogue">
       <div className="scene-corner"><LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
       <div className="scene-card">
-        <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : `${persona.age} · ${persona.detail}`}</span></div>
+        <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : 'Listening'}</span></div>
+        {modelStatus && <small className="t-label" role="status">{modelStatus}</small>}
         {(voice.error || voice.status === 'error') && <div className="error-banner" role="alert">
           <span>{voice.error || 'The connection was interrupted.'}</span>
           {!live && <button type="button" onClick={onRetry} disabled={voice.status === 'connecting'}>Retry connection</button>}
         </div>}
         <div className="scene-turn">
           {live ? <div className="scene-line" aria-live="polite" aria-busy={Boolean(line && !line.final)}>
-            {line?.text ? <button type="button" className="transcript-line patient current-utterance" title="Add this quote to clinical notes"
-              onClick={() => onQuote(line)}>{line.text}</button> : <p>Waiting for {persona.name.split(' ')[0]}…</p>}
+            {visibleText(line) ? <button type="button" className="transcript-line patient current-utterance" title="Add this quote to clinical notes"
+              onClick={() => onQuote(line!)}>{visibleText(line)}</button> : <p>Waiting for {persona.name.split(' ')[0]}…</p>}
           </div> : voice.status === 'idle' && <button type="button" className="primary" onClick={onNew}>Start new consultation</button>}
           <InterviewControls voice={voice} visible={active && !settingsOpen} />
         </div>

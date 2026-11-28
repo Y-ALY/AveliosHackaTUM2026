@@ -93,7 +93,7 @@
   border-radius: var(--radius-pill);
   background: var(--seg-track-bg);
 }
-:is(.drawer-tabs button, .entry-modes a) {
+:is(.drawer-tabs button, .entry-modes a, .entry-modes button) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
@@ -106,14 +106,15 @@
   font: var(--font-control);
   text-decoration: none;
 }
-:is(.drawer-tabs button, .entry-modes a):hover { color: var(--color-text); }
-:is(.drawer-tabs button[aria-selected="true"], .entry-modes a[aria-current]) {
+:is(.drawer-tabs button, .entry-modes a, .entry-modes button):hover { color: var(--color-text); }
+:is(.drawer-tabs button[aria-selected="true"], .entry-modes a[aria-current], .entry-modes button[aria-checked="true"]) {
   background: var(--seg-selected-bg);
   color: var(--seg-selected-fg);
   border-color: var(--seg-selected-border);
 }
 .scene-drawer [role="tabpanel"]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 .scene-drawer .panel { flex: 1; min-height: 0; height: auto; }
+.scene-drawer .panel-footer { flex-wrap: wrap; gap: 8px; }
 .scene-drawer .panel:fullscreen { width: 100vw; height: 100dvh; }
 
 .scene-settings { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }

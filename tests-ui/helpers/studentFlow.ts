@@ -8,7 +8,7 @@ export async function signInStudent(page: Page) {
 export async function finishConsultation(page: Page) {
   await page.getByRole('button', { name: 'Finish consultation', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Finish consultation?' });
-  await dialog.getByRole('button', { name: 'Finish consultation and view stats' }).click();
+  await dialog.getByRole('button', { name: 'Finish consultation and view report card' }).click();
 }
 
 export async function exportSession(page: Page) {

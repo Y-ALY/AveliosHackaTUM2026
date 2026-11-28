@@ -8,11 +8,6 @@ export function auditLayout(page: Page): Promise<{ sizes: number[]; overflow: st
       'main, nav, dialog, article, section, aside, form, fieldset, button, th, td, [role="tabpanel"]',
       '.panel, .scene-card, .scene-line, .scene-tools, .timer, .latency-badge, .exam-vitals > div, .debrief-stat',
     ].join(', ');
-    // Chromium can return rectangles for the skipped contents of a closed <details>.
-    const closedDetailsContent = (el: Element) => {
-      const details = el.closest('details:not([open])');
-      return details && details !== el && el.closest('summary')?.parentElement !== details;
-    };
     const describe = (el: Element) => el.getAttribute('class') || el.localName;
     const outside = (r: DOMRect, b: DOMRect, vertical = true) =>
       r.left < b.left - 1 || r.right > b.right + 1 || (vertical && (r.top < b.top - 1 || r.bottom > b.bottom + 1));
@@ -27,7 +22,7 @@ export function auditLayout(page: Page): Promise<{ sizes: number[]; overflow: st
 
     for (const el of main.querySelectorAll<HTMLElement>('*')) {
       const rect = el.getBoundingClientRect();
-      if (closedDetailsContent(el) || !rect.width || !rect.height || getComputedStyle(el).visibility === 'hidden') continue;
+      if (!rect.width || !rect.height || !el.checkVisibility({ visibilityProperty: true })) continue;
       const panel = el.parentElement?.closest(panels);
       if (panel && outside(rect, panel.getBoundingClientRect(), !scrollsBetween(el, panel))) {
         overflow.add(`${describe(el)} outside ${describe(panel)}`);
@@ -45,7 +40,7 @@ export function auditLayout(page: Page): Promise<{ sizes: number[]; overflow: st
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const host = node.parentElement!;
       const text = node.textContent?.trim();
-      if (closedDetailsContent(host) || !text || getComputedStyle(host).visibility === 'hidden') continue;
+      if (!text || !host.checkVisibility({ visibilityProperty: true })) continue;
       range.selectNodeContents(node);
       for (const line of range.getClientRects()) {
         if (!line.width || !line.height) continue;

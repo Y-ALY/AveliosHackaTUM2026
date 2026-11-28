@@ -1,0 +1,106 @@
+/* Teacher review of one submitted consultation. Reuses .teacher-panel and the clinical notes look (.notes-panel). */
+.teacher-content:has(.review) { width: min(1640px, 96%); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.review { display: grid; gap: 16px; }
+.review-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.review-head h2 { font: var(--font-title); margin: 0; }
+.review-head > div { flex: 1; min-width: 240px; }
+.review-status { font-size: var(--t-label); color: var(--muted); }
+
+.review-stats { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.review-stats li { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-card); font-size: var(--t-label); }
+
+.review-grid {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(360px, 1.4fr) minmax(340px, 1.1fr);
+  gap: 16px;
+  align-items: start;
+}
+.review-patient, .review-feedback { position: sticky; top: 16px; }
+.review-patient h3, .review-dialogue h3 { font: var(--font-title); margin: 0; }
+.review-patient h4 { margin: 18px 0 8px; font-size: var(--t-label); letter-spacing: .04em; color: var(--muted); }
+.review-model {
+  display: flex; height: clamp(240px, 38vh, 420px); margin: 12px 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 36%, var(--paper-card), var(--paper-base));
+}
+.review-model > * { flex: 1; }
+.review-diagnosis { display: grid; gap: 4px; margin: 0; }
+.review-diagnosis dt { font-size: var(--t-label); color: var(--muted); margin-top: 6px; }
+.review-diagnosis dd { margin: 0; }
+.review-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.review-facts li { display: flex; gap: 8px; align-items: center; }
+.review-facts .found span:first-child { color: var(--success); font-weight: 700; }
+.review-facts .missed { color: var(--muted); }
+.review-facts .missed span:first-child { color: var(--danger); font-weight: 700; }
+
+.review-dialogue { display: grid; gap: 10px; }
+.review-help { font-size: var(--t-label); color: var(--muted); margin: 0 0 4px !important; }
+.review-turn { padding: 12px 14px; border-radius: 4px 12px 12px; background: var(--color-bg-surface); color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
+.review-turn .speaker { margin-bottom: 4px; color: var(--muted); }
+.review-turn--student { background: var(--color-bg-accent-subtle); border-radius: 12px 4px 12px 12px; margin-left: 8%; }
+.review-exchange { display: grid; gap: 6px; padding: 8px; border-radius: 14px; border: 2px solid transparent; }
+.review-exchange--good { border-color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); }
+.review-exchange--improve { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, var(--surface)); }
+.review-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.review-chip { font-size: var(--font-size-label); padding: 2px 8px; border-radius: 999px; background: var(--selected); color: var(--text); }
+.review-chip--key { background: var(--surface); color: var(--warning); margin-left: 6px; }
+.review-hint { font-size: var(--font-size-body); color: var(--warning); margin: 0 !important; padding-left: 8%; }
+.review-marks { display: flex; gap: 6px; flex-wrap: wrap; padding-left: 8%; }
+.review-marks button {
+  padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-card);
+  color: var(--ink); font: var(--font-control);
+}
+.review-marks button[aria-pressed="true"]:first-child { background: var(--success); border-color: var(--success); color: var(--surface); }
+.review-marks button[aria-pressed="true"]:nth-child(2) { background: var(--warning); border-color: var(--warning); color: var(--surface); }
+.review-turn-note {
+  margin-left: 8%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; resize: vertical;
+  font-size: var(--font-size-body); line-height: 1.6; color: var(--text);
+  background: var(--surface) repeating-linear-gradient(transparent, transparent 23px, var(--rule) 23px, var(--rule) 24px);
+}
+.review-exam { display: grid; gap: 2px; padding: 8px 12px; border-left: 3px solid var(--sage); background: var(--paper); font-size: var(--font-size-body); }
+.review-section { margin-top: 14px !important; font-size: var(--font-size-body) !important; }
+.review-missed, .review-tips { margin: 0; padding-left: 18px; display: grid; gap: 10px; }
+.review-missed li { display: grid; gap: 2px; }
+.review-missed li > .review-chip { justify-self: start; margin-left: 0; }
+.review-would { color: var(--muted); font-size: var(--font-size-body); }
+
+/* The feedback panel uses .notes-panel, so its ruled textareas match the clinical notes. */
+.review-feedback { min-height: 520px; max-height: calc(100vh - 32px); }
+.review-feedback .panel-heading { flex-wrap: wrap; }
+.review-notes { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
+.review-notes label { padding: 12px 22px 0; font-size: var(--t-label); font-weight: var(--font-weight-bold); color: var(--muted); letter-spacing: .03em; }
+.notes-panel.review-feedback .review-notes textarea { flex: none; min-height: 140px; resize: vertical; font-size: var(--font-size-body); }
+.review-board { padding: 0 16px 12px; overflow-y: auto; }
+
+.whiteboard { display: grid; gap: 10px; }
+.whiteboard-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.whiteboard-group { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.whiteboard-group button, .whiteboard-group select {
+  padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-card); color: var(--ink); font: var(--font-control);
+}
+.whiteboard-group button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.whiteboard-group .whiteboard-swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid var(--color-bg-raised); outline: 1px solid var(--line); }
+.whiteboard-group .whiteboard-swatch[aria-pressed="true"] { outline: 2px solid var(--ink); }
+.whiteboard-surface {
+  position: relative; aspect-ratio: 3 / 4; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  background: var(--color-bg-raised) linear-gradient(var(--color-graphic-grid) 1px, transparent 1px) 0 0 / 100% 24px;
+}
+.body-diagram { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.body-diagram path, .body-diagram rect, .body-diagram ellipse { fill: var(--color-bg-surface); stroke: var(--color-border-control); stroke-width: 1.4; stroke-linejoin: round; }
+.body-diagram .body-diagram-detail { fill: none; stroke: var(--color-graphic-grid); stroke-width: 1; stroke-dasharray: 3 3; }
+.body-diagram-labels text { font: var(--font-label); fill: var(--color-text-muted); text-anchor: middle; }
+.whiteboard-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.whiteboard-canvas--eraser { cursor: cell; }
+
+.teacher-list .review-badge { justify-self: start; font-size: var(--font-size-label); padding: 2px 8px; border-radius: 999px; background: var(--selected); color: var(--text); }
+
+@media (max-width: 1250px) {
+  .review-grid { grid-template-columns: minmax(240px, 1fr) minmax(0, 1.6fr); }
+  .review-feedback { grid-column: 1 / -1; position: static; max-height: none; }
+}
+@media (max-width: 800px) {
+  .review-grid { grid-template-columns: 1fr; }
+  .review-patient { position: static; }
+}

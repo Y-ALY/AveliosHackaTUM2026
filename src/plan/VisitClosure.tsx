@@ -9,8 +9,9 @@ const deliveryText: Record<PlanDelivery, string> = {
 };
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ hasBooking, line, patientName, live, onSpeakPlan, onPlanExplained, children }: {
+export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, onSpeakPlan, onPlanExplained, children }: {
   children?: ReactNode;
+  patientAdvice: string[];
   hasBooking: boolean; line?: string; patientName: string; live: boolean;
   onSpeakPlan?: (line: string) => Promise<boolean>;
   onPlanExplained?: (line: string, delivery: PlanDelivery) => void;
@@ -52,6 +53,9 @@ export default function VisitClosure({ hasBooking, line, patientName, live, onSp
       <div className="plan-reactions" role="status">
         {reaction && <>
           {reaction.delivery === 'pending' ? <p>Waiting for {firstName}’s spoken reaction…</p> : <>
+            {patientAdvice.length > 0 && <div aria-label="Your explanation to the patient">
+              {patientAdvice.map(advice => <p key={advice}>{advice}</p>)}
+            </div>}
             <blockquote>“{reaction.line}”</blockquote>
             <p>{deliveryText[reaction.delivery]}</p>
           </>}

@@ -23,20 +23,16 @@ test('the entrance places visible labels above the fields and stacks role button
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 
-test('teacher sign-in opens the teacher screen and opening a sample debrief earns activity', async ({ page }) => {
+test('teacher sign-in opens the real dashboard with the teacher streak', async ({ page }) => {
   await page.goto('/?engine=mock');
   await page.getByLabel('Name', { exact: true }).fill('Alex Teacher');
   await page.getByRole('button', { name: 'Sign in as teacher' }).click();
-  await expect(page.getByRole('heading', { name: 'Teacher view' })).toBeVisible();
-  await expect(page.locator('.teacher-card .streak-badge')).toHaveAttribute('data-state', 'none');
-  await page.getByRole('button', { name: 'Open sample debrief' }).click();
-  await expect(page.getByRole('heading', { name: 'Debrief', exact: true })).toBeVisible();
-  await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
-  await page.reload();
-  await expect(page.locator('.teacher-card .streak-badge')).toContainText('1-day streak');
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+  await expect(page.locator('.teacher .streak-badge')).toHaveAttribute('data-state', 'none');
+  await expect(page.getByRole('button', { name: 'Patient case builder' })).toBeVisible();
 });
 
-for (const [role, heading] of [['student', 'Nora Weber, 29'], ['teacher', 'Teacher view']]) {
+for (const [role, heading] of [['student', 'Nora Weber, 29'], ['teacher', 'Teacher dashboard']]) {
   test(`the ${role} query bypasses sign-in and sign-out clears it`, async ({ page }) => {
     await page.goto(`/?engine=mock&role=${role}`);
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
@@ -52,7 +48,7 @@ test('the handoff names the next patient and starts the consultation', async ({ 
   await expect(page.getByRole('heading', { name: 'Nora Weber, 29' })).toHaveCSS('font-size', '36px');
   await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
 });
 
 test('another patient can be chosen before beginning', async ({ page }) => {
@@ -66,7 +62,7 @@ test('another patient can be chosen before beginning', async ({ page }) => {
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Lena Ortiz, 24' })).toBeVisible();
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('ankle');
+  await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
 });
 
 test('voice mode never claims the microphone is ready before connecting', async ({ page }) => {
@@ -85,5 +81,21 @@ test('a failed connection can be retried from the handoff', async ({ page }) => 
   await begin.click();
   await expect(page.getByRole('alert')).toContainText('Case service unavailable');
   await page.getByRole('button', { name: 'Retry connection' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
+});
+
+test('a patient who was kept waiting can be chosen and opens curtly', async ({ page }) => {
+  await page.goto('/?role=student&engine=local');
+  const mood = page.getByRole('radiogroup', { name: 'How the patient arrives' });
+  await expect(mood.getByRole('radio', { name: 'Calm' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByText(/has been waiting/)).toHaveCount(0);
+  await mood.getByRole('radio', { name: 'Kept waiting' }).click();
+  await expect(page.getByText('Nora has been waiting for over an hour and a half and is running out of patience.')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('mood')).toBe('irritated');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.locator('.scene-line')).toContainText('Finally.', { timeout: 20000 });
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await question.fill("I'm so sorry about the long wait.");
+  await question.press('Enter');
+  await expect(page.locator('.scene-line')).toContainText("Thanks. Sorry, I'm just fed up with waiting.", { timeout: 20000 });
 });

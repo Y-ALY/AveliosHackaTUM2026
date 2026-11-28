@@ -18,6 +18,10 @@ def client():
         port = listener.getsockname()[1]
         with pytest.MonkeyPatch.context() as environment:
             environment.setenv("AVELIOS_CORS_ORIGINS", "http://localhost:5173")
+            # The suite checks authored replies. tests/test_improvise.py covers the persona model with a fake one.
+            environment.setenv("PATIENT_DIALOGUE_PROVIDER", "authored")
+            for name in ("PATIENT_LLM_BASE_URL", "PATIENT_LLM_MODEL"):
+                environment.delenv(name, raising=False)
             app = create_app()
         config = uvicorn.Config(app, log_level="warning", access_log=False)
         server = uvicorn.Server(config)

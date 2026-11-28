@@ -4,6 +4,7 @@ import { voiceBrowser } from './helpers/voiceBrowser';
 test.use(voiceBrowser);
 
 test('Space talks on the visible station and activates focused controls normally', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
   // Exercise the UI's PatientVoice contract without a microphone or a hosted session.
   await page.route('**/src/voice/useRealtimePatient.ts*', route => route.fulfill({
     contentType: 'application/javascript',

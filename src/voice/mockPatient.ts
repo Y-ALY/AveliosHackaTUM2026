@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PatientVoice, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
-import { personas, type Persona } from '../personas';
+import { personas } from '../personas';
 import { INITIAL_TRUST, mockTrustScore, TrustSession } from '../../shared/trust.js';
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
@@ -19,7 +19,7 @@ export function useRealtimePatient(): PatientVoice {
   const ledger = useRef<TrustSession | null>(null);
   const lastPatient = useRef('');
   const exchange = useRef<{ id: string; trust: number }>({ id: '', trust: INITIAL_TRUST });
-  const persona = useRef<Persona>(personas[0]);
+  const persona = useRef<(typeof personas)[number]>(personas[0]);
   const cancel = useCallback(() => {
     ledger.current?.close();
     generation.current++;
@@ -39,7 +39,7 @@ export function useRealtimePatient(): PatientVoice {
     ledger.current!.start(exchange.current.id, currentTurn, lastPatient.current);
     return currentTurn;
   };
-  const stream = async (speaker: 'student' | 'patient', text: string, token: number, currentTurn: number) => {
+  const stream = async (speaker: 'student' | 'patient', text: string, token: number, currentTurn: number, factsRevealed: string[] = []) => {
     if (token !== generation.current) return false;
     const id = crypto.randomUUID();
     const t = Date.now();
@@ -54,7 +54,6 @@ export function useRealtimePatient(): PatientVoice {
     speaking(false);
     if (speaker === 'student') void ledger.current?.student(exchange.current.id, text);
     else {
-      const factsRevealed = currentTurn === 0 ? ['chief_complaint'] : ['timing'];
       const { id: exchangeId, trust: trustAtDisclosure } = exchange.current;
       lastPatient.current = text;
       setLog(events => [...events, { turn: currentTurn, speaker, text, t, delivery: 'text', exchangeId: exchangeId || undefined, trustAtDisclosure, factsRevealed, factsApproved: factsRevealed }]);
@@ -62,12 +61,19 @@ export function useRealtimePatient(): PatientVoice {
     }
     return true;
   };
-  const answer = async (token: number, currentTurn: number) => {
+  const answer = async (question: string, token: number, currentTurn: number) => {
     const ms = 600 + Math.floor(Math.random() * 601);
     if (!(await wait(ms)) || token !== generation.current) return;
     setLatencies(items => [...items, { turn: currentTurn, ms }]);
     setLog(events => [...events, { turn: currentTurn, speaker: 'system', text: 'Mock response latency', latencyMs: ms, t: Date.now() }]);
-    await stream('patient', persona.current.answer, token, currentTurn);
+    const patient = persona.current;
+    const prompt = question.toLowerCase();
+    const askedOnset = /^(?:when|how long)\b.*(?:hurt|start|begin|happen)|^when\??$/.test(prompt);
+    const askedComplaint = /\bwhat (?:brings you in|can i do for you)|\bwhy are you here/.test(prompt);
+    const fact = askedOnset ? 'timing' : askedComplaint ? 'chief_complaint' : undefined;
+    const reply = askedOnset ? patient.answer : askedComplaint ? patient.complaint
+      : /^(?:hi|hello|hey)\b/.test(prompt) ? patient.greeting : "I'm listening.";
+    await stream('patient', reply, token, currentTurn, fact ? [fact] : []);
     if (token === generation.current) busy.current = false;
   };
   const connect = async (personaId: string) => {
@@ -93,7 +99,7 @@ export function useRealtimePatient(): PatientVoice {
     const t = Date.now();
     setTranscript(lines => [...lines, { id: crypto.randomUUID(), speaker: 'student', text, final: true, t }]);
     void ledger.current?.student(exchange.current.id, text);
-    void answer(generation.current, currentTurn);
+    void answer(text, generation.current, currentTurn);
   };
   const system = (text: string) => setLog(events => [...events, { turn: turn.current, speaker: 'system', text, t: Date.now() }]);
   return { status, isPreview: true, mode: 'text', transcript, latencies, log, patientSpeaking, studentSpeaking,

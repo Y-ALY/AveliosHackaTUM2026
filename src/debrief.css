@@ -1,4 +1,6 @@
 .debrief {
+  width: var(--results-width);
+  margin-inline: auto;
   padding-bottom: 24px;
   color: var(--ink);
   font: var(--t-body)/1.45 var(--font-sans);
@@ -49,8 +51,13 @@
   background: var(--paper-card);
 }
 .debrief-report [id] { scroll-margin-top: 12px; }
-.debrief-summary { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, .9fr); gap: 12px; }
-.debrief-summary > div, .debrief-section, .debrief-comm-stats > div {
+.debrief-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 32px;
+  padding: 18px clamp(16px, 2vw, 32px);
+}
+.debrief-section, .debrief-comm-stats > div {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -140,10 +147,20 @@
   .debrief-nav { position: static; display: flex; flex-wrap: wrap; }
   .debrief-report { border-left: 0; }
   .debrief-summary, .debrief-columns { grid-template-columns: minmax(0, 1fr); }
+  .debrief-summary { gap: 12px; padding: 12px 16px; }
   .debrief-table-wrap { overflow-x: auto; }
   .debrief-table { min-width: 620px; }
   .debrief-comm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+.debrief-summary h3 { margin: 0; }
+.debrief-summary h3:not(.t-label) { font: var(--font-title); }
+.debrief-review { border-top: 1px solid var(--color-border-subtle); }
+.debrief-review > summary { padding: var(--space-3) var(--space-4); cursor: pointer; font: var(--font-control); }
+.debrief-session { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: 0; }
+.debrief-session dt { font-weight: var(--font-weight-bold); }
+.debrief-session dd { margin: 0; }
 
 @media print {
   @page { margin: 12mm; }
@@ -155,6 +172,7 @@
   .debrief .chart-window, .debrief-report { border: 0; box-shadow: none; }
   .debrief-layout, .debrief-report { display: block; }
   .debrief-nav { display: none; }
+  .debrief-review > summary { display: none; }
   .debrief-print-meta { display: block; margin: 6px 0 12px; }
   .debrief-summary, .debrief-columns { grid-template-columns: minmax(0, 1fr); }
   .debrief-report > section { margin-bottom: 12px; }

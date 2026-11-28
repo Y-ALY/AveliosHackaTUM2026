@@ -1,5 +1,5 @@
 import { exportSession } from './helpers/studentFlow';
-import { enableTeacherPreview, openTeacherPreview } from './helpers/teacherPreview';
+import { finishConsultation } from './helpers/studentFlow';
 import { readFile } from 'node:fs/promises';
 import { choosePatient } from './helpers/entry';
 import { expect, test, type Page } from '@playwright/test';
@@ -12,7 +12,7 @@ test.use({ timezoneId: 'UTC' });
 async function begin(page: Page) {
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
 }
 
 test('signing records exactly the typed prescription in Management and the exported plan', async ({ page }) => {
@@ -79,7 +79,7 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
 test('referral and follow-up are separate forms that write the existing booking lines', async ({ page }) => {
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
@@ -100,7 +100,7 @@ test('referral and follow-up are separate forms that write the existing booking 
 test('a referral and the follow-up decision stay independent in both orders', async ({ page }) => {
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
@@ -132,7 +132,7 @@ test('a referral and the follow-up decision stay independent in both orders', as
 test('hand edits keep referral identity honest', async ({ page }) => {
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Fracture clinic');
@@ -152,7 +152,6 @@ test('hand edits keep referral identity honest', async ({ page }) => {
 });
 
 test('the debrief lists every booked timing for a service in plan order', async ({ page }) => {
-  await enableTeacherPreview(page);
   await page.goto('/?role=student&engine=local');
   await choosePatient(page, 'Lena Ortiz · 24');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
@@ -165,14 +164,16 @@ test('the debrief lists every booked timing for a service in plan order', async 
   await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Physiotherapy');
   await page.getByRole('combobox', { name: 'Interval' }).selectOption('within 1 week');
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
-  await openTeacherPreview(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await finishConsultation(page);
+  await page.getByText('View review', { exact: true }).click();
   await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Booked: Physiotherapy (routine; within 1 week)');
 });
 
 test('typing a new referral timing key by key keeps it a referral, and the export records each kind', async ({ page }, testInfo) => {
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
   await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');

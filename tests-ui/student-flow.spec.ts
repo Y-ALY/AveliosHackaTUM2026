@@ -15,13 +15,14 @@ for (const theme of ['light', 'dark'] as const) {
       if (/same key|unique "key" prop/.test(message.text())) reactWarnings.push(message.text());
     });
     await page.goto('/?engine=local');
+    await capture('entrance');
     await signInStudent(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await capture('entry');
+    await capture('handoff');
     await page.getByRole('button', { name: 'Begin consultation' }).click();
     const phases = page.getByRole('navigation', { name: 'Consultation phases' });
     await expect(phases.getByRole('button')).toHaveText(['Talk', 'Examine', 'Prescribe']);
-    await expect(page.locator('.scene-line')).toContainText('right wrist');
+    await expect(page.locator('.scene-line')).toContainText('Hello.');
     await expect(page.getByRole('img', { name: /3D face view/ })).toHaveAttribute('aria-busy', 'false');
     await capture('talk');
     await page.getByRole('button', { name: 'Open notes', exact: true }).click();
@@ -63,8 +64,11 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(finish).toBeFocused();
     await expect(prescription).toHaveValue('Discuss analgesia with supervisor.');
     await finish.click();
-    await dialog.getByRole('button', { name: 'Finish consultation and view stats' }).click();
+    await dialog.getByRole('button', { name: 'Finish consultation and view report card' }).click();
     await expect(phases).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await capture('report-card');
+    await page.getByRole('button', { name: 'View my stats' }).click();
     const recent = page.getByRole('region', { name: 'Consultations' }).getByRole('listitem');
     await expect(recent).toHaveCount(1);
     await expect(recent).toContainText('Nora Weber');
@@ -73,6 +77,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Start next consultation' }).click();
     await expect(page.getByRole('button', { name: 'Begin consultation' })).toBeVisible();
     await expect(page.locator('.entry-card .streak-badge')).toContainText('1-day streak');
+    await page.goto('/?role=teacher');
+    await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Submitted consultations' })).toBeVisible();
+    await capture('teacher-dashboard');
     expect(reactWarnings).toEqual([]);
   });
 }

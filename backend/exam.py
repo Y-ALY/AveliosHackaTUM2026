@@ -224,12 +224,17 @@ class ExamResolver:
                 raise ExamInputError("Unknown exam option")
             finding = next((item for item in case.findings if item.option_id == procedure.id), None)
             observation = case.measurements[procedure.vital] if procedure.vital else procedure.finding
+            if case.dialogue_style and not procedure.vital:
+                observation = case.regional_findings.get(procedure.id)
+            reply = finding.patient_reply() if finding else procedure.reply
+            if case.dialogue_style and not procedure.vital:
+                reply = Reply(text="Okay, I'll do that." if observation else "No response was recorded for this exam.")
             region = procedure.site or procedure.region
             turn = ExamTurn(
                 sequence=sequence, event_id=uuid4(), action=procedure.action, option_id=procedure.id, maneuver=procedure.maneuver,
                 side=procedure.side, region=region,
                 region_id=stable_region_id(procedure.side, region) if procedure.side != "bilateral" else None,
-                reply=finding.patient_reply() if finding else procedure.reply,
+                reply=reply,
                 finding=finding.finding if finding else observation, vital=procedure.vital, sound=procedure.sound,
             )
             return ExamRecord(turn, request, finding)
@@ -238,8 +243,14 @@ class ExamResolver:
         maneuver = request.maneuver if isinstance(request, Movement) else None
         if maneuver and MANEUVERS.get(region_label) != maneuver:
             raise ExamInputError("Select the body region that matches the movement")
+        if case.dialogue_style:
+            option = next((item for item in self.procedures.values()
+                           if (item.action, item.side, item.site, item.maneuver)
+                           == (request.action, side, region_label, maneuver)), None)
+            if option:
+                return self.resolve(case, Regional(asset=request.asset, action="regional", option_id=option.id), sequence)
         matches = []
-        for region, finding in self.landmarks[(case.id, case.version)]:
+        for region, finding in self.landmarks.get((case.id, case.version), []):
             if (finding.action, finding.maneuver) != (request.action, maneuver) or side != finding.side:
                 continue
             if request.protocol == 1 and region.node != request.node:
@@ -256,6 +267,8 @@ class ExamResolver:
         finding = closest[1] if closest else None
         if finding:
             reply = finding.patient_reply()
+        elif case.dialogue_style:
+            reply = Reply(text="I don't have a response recorded for this exam.")
         elif maneuver:
             reply = Reply(text="I can move it like that. It doesn't hurt.", pain_score=0)
         else:

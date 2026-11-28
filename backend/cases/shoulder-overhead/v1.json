@@ -4,9 +4,10 @@
   "title": "Shoulder pain with overhead use",
   "patient_name": "Sam Idris",
   "asset": {"id": "sam-exam", "version": 1},
-  "opening": "My right shoulder hurts when I reach up for anything.",
+  "opening": "Hello.",
   "personality": "Sam is methodical and reserved. They report small, concrete details and try to downplay how frustrating it is to ask for help at work.",
   "history": {
+    "chief_complaint": "My shoulder hurts.",
     "identity": "I'm Sam Idris. I'm 42.",
     "mechanism": "There wasn't a fall or one sharp moment. I first noticed it after a week of rearranging the higher shelves at work.",
     "timing": "About six weeks ago. It crept up over a few days.",
@@ -17,10 +18,11 @@
     "function": "I can work at desk height. Putting books on the top shelf or getting my arm into a coat takes some planning now.",
     "negatives": "No neck pain, numbness or tingling. I don't feel ill, and I didn't fall or get hit.",
     "swelling": "I haven't noticed any swelling, bruising or redness.",
-    "medications": "I tried one 400-milligram ibuprofen tablet on Sunday. I don't take regular medication.",
+    "medications": "I tried one 400-milligram ibuprofen tablet on Sunday.",
+    "regular_medications": "I don't take any regular medication.",
     "allergies": "No known allergies.",
     "background": "I haven't injured that shoulder before and don't have any ongoing medical conditions.",
-    "social": "I work at a library. We put a lot more on high shelves than you might think.",
+    "social": "I work at a library.",
     "concern": "I'd like to get back to a full shelving shift without asking somebody else to do the upper rows.",
     "progress": "It used to bother me only at work. This week I noticed it putting on my coat, too.",
     "sensation": "No numbness or tingling. My hand feels normal.",
@@ -78,5 +80,19 @@
       "source_ids": ["aaos-shoulder-overhead"],
       "mentor_review": true
     }
-  ]
+  ],
+  "asides": {
+    "chief_complaint": [
+      {"text": "It's probably nothing much.", "after": []}
+    ],
+    "function": [
+      {"text": "It's manageable, really.", "after": []}
+    ],
+    "dominance": [
+      {"text": "Same side, unfortunately.", "after": ["location"]}
+    ],
+    "social": [
+      {"text": "Shelving is a big part of the job.", "after": ["mechanism"]}
+    ]
+  }
 }

@@ -39,7 +39,7 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   await expect(page.getByText(social, { exact: true })).toBeVisible();
   await planTab.click();
   await explain.click();
-  await expect(reply).toContainText('I need both hands for the trays.');
+  await expect(reply).toContainText('at the bakery?');
   await expect(reply).not.toContainText(/shift|tomorrow/i);
 });
 
@@ -52,7 +52,7 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
         sendPlanReaction: () => new Promise(resolve => window.finishPlan.push(resolve)) };
     }
   ` }));
-  await page.route('**/case-api/api/v1/sessions/nora', route => route.fulfill({ json: {
+  await page.route('**/api/voice/nora/case', route => route.fulfill({ json: {
     session_id: 'nora', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } }, history: [],
   } }));
   await page.goto('/?role=student&engine=live');
@@ -87,7 +87,8 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
  */
 async function mockLiveBrowser(page: Page, microphone: 'denied' | 'granted' = 'denied') {
   await page.addInitScript(allowed => {
-    const state = { allowed: allowed === 'granted', startAudio: true, output: [] as { input: string }[], audio: [] as TestAudio[] };
+    const state = { allowed: allowed === 'granted', startAudio: true, output: [] as { input: string }[],
+      audio: [] as TestAudio[], browserSpeech: false, utterances: [] as SpeechSynthesisUtterance[] };
     class TestAudio {
       src = '';
       onplaying?: () => void;
@@ -118,6 +119,14 @@ async function mockLiveBrowser(page: Page, microphone: 'denied' | 'granted' = 'd
     window.fetch = (url, options) => String(url) === 'https://api.openai.com/v1/realtime/calls'
       ? Promise.resolve(new Response('test SDP answer')) : nativeFetch(url, options);
     Object.defineProperty(window, 'Audio', { value: TestAudio });
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      speak(utterance: SpeechSynthesisUtterance) {
+        state.utterances.push(utterance);
+        if (state.browserSpeech) utterance.dispatchEvent(new Event('start'));
+        else utterance.dispatchEvent(new Event('error'));
+      },
+      cancel() {},
+    } });
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
       if (!state.allowed) throw new DOMException('Denied by the test', 'NotAllowedError');
       const tracks = [{ enabled: true, stop() {} }];
@@ -135,9 +144,29 @@ async function beginLive(page: Page) {
   await page.goto('/?role=student&engine=live');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const session = await (await encounter).json();
-  await expect.poll(() => spoken(page)).toContain('wrist');
+  await expect.poll(() => spoken(page)).toBe(session.opening.text);
   return session.session_id as string;
 }
+
+test('a typed question is spoken when the speech provider rejects audio', async ({ page }) => {
+  await mockLiveBrowser(page);
+  await beginLive(page);
+  await finishAudio(page);
+  await page.evaluate(() => { (window as any).__live.browserSpeech = true; });
+  await page.route(/\/speech\/1\/1$/, route => route.fulfill({ status: 502, body: 'Bad Gateway' }));
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await question.fill('What were you doing just before you put your hand out?');
+  await question.press('Enter');
+  const reply = page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient').last();
+  await expect(reply).toContainText('wet steps');
+  await expect.poll(() => page.evaluate(() => (window as any).__live.utterances.map((line: SpeechSynthesisUtterance) => line.text)))
+    .toEqual([await reply.locator('.utterance').textContent()]);
+  await expect(page.getByLabel('Response delay')).toContainText('keyboard');
+  await page.evaluate(() => (window as any).__live.utterances.at(-1).dispatchEvent(new Event('end')));
+  await expect(reply).not.toContainText(/audio pending|text only|interrupted/);
+  await expect(page.getByRole('button', { name: 'Retry audio' })).toHaveCount(0);
+});
 
 test('live mode without a connection shows the text fallback', async ({ page }) => {
   await mockLiveBrowser(page);

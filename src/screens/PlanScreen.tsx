@@ -1,13 +1,14 @@
+import { personas } from '../personas';
 import { useId, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import InterviewControls from '../components/InterviewControls';
 import type { Session } from '../encounter/api';
-import { personas } from '../personas';
 import { ChartWindow } from '../v9/ChartWindow';
 import type { PatientVoice } from '../voice/types';
 import { TIMINGS, NO_FOLLOW_UP, PRESCRIPTION_PREFIX, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, reconcileReferrals, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 
 /** Referral priority maps onto the existing booking timings. */
 const PRIORITY_TIMING = { Urgent: 'today', Soon: 'within 1 week', Routine: 'routine' } as const;
+const PATIENT_ADVICE = 'Patient explanation for ';
 import PrescriptionReview from '../plan/PrescriptionReview';
 import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
@@ -74,6 +75,7 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
   const referralOptions = options.referral.filter(o => o.label !== NO_FOLLOW_UP);
   const [referral, setReferral] = useState(referralOptions[0]?.label ?? '');
   const [priority, setPriority] = useState<keyof typeof PRIORITY_TIMING>('Soon');
+  const [referralExplanation, setReferralExplanation] = useState('');
   const [referralEdited, setReferralEdited] = useState(false);
   const [specialty, setSpecialty] = useState(options.referral[0].label);
   const [timing, setTiming] = useState(TIMINGS[1]);
@@ -93,6 +95,8 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
   const followUps = entries.filter(entry => !isReferral(entry));
   const bookings = appointmentsIn(plan.management, caseId);
   const reactionLine = planReactions(caseId, plan, 1, revealedFacts)[0];
+  const patientAdvice = plan.management.split('\n').filter(line => line.startsWith(PATIENT_ADVICE))
+    .map(line => line.slice(PATIENT_ADVICE.length));
   const sameService = followUps.some(booking => booking.service === specialty);
   const due = specialty === 'Emergency department today' ? 'today' : timing;
   const withBooking = addFollowUp(plan.management, specialty, due, caseId, referralLines);
@@ -129,6 +133,7 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
       { label: 'Name', value: patientName },
       { label: 'Age', value: persona ? `${persona.age} years` : 'Unknown' },
       { label: 'Sex', value: caseId === 'wrist-fall' || caseId === 'ankle-twist' ? 'Female' : caseId === 'shoulder-overhead' ? 'Male' : 'Unknown' },
+      { label: 'Visit', value: 'Acute, today' },
       { label: 'Insurer', value: 'Simulated insurer' },
     ]}>
       <div className="prescribe-tabs" role="tablist" aria-label="Patient chart sections">
@@ -196,7 +201,9 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
                 e.preventDefault();
                 if (!canRefer) return;
                 setReferralLines(lines => [...lines, bookingLine(referral, referralDue)]);
-                updateField('management', withReferral);
+                const explanation = referralExplanation.replace(/\s+/g, ' ').trim();
+                updateField('management', explanation ? appendLine(withReferral, `${PATIENT_ADVICE}${referral}: ${explanation}`) : withReferral);
+                setReferralExplanation('');
                 setReferralEdited(false);
               }}>
                 <header id="plan-referral-form" tabIndex={-1}><h2 id="plan-referral-title">Referral</h2>
@@ -210,6 +217,12 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
                     disabled={referral === 'Emergency department today'} onChange={e => setPriority(e.target.value as keyof typeof PRIORITY_TIMING)}>
                     {Object.keys(PRIORITY_TIMING).map(p => <option key={p}>{p}</option>)}
                   </select></label>
+                </div>
+                <p className="plan-referral-guidance">Explain what you suspect, what needs checking, and when to seek help.</p>
+                <div className="plan-fields">
+                  <label>What will you tell the patient?
+                    <textarea rows={2} value={referralExplanation} onChange={e => setReferralExplanation(e.target.value)} />
+                  </label>
                 </div>
                 <div className="plan-referrals" role="status">
                   {referralsSent.length > 0 && <>
@@ -261,7 +274,7 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
       </footer>
     </ChartWindow>
     <div className="prescribe-dialogue">
-      <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName}
+      <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName} patientAdvice={patientAdvice}
         live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained}>
         {voice?.status === 'live' && voice.mode === 'voice' && voice.pushToTalk && <InterviewControls voice={voice} visible={voiceControlsVisible} />}
       </VisitClosure>
@@ -272,7 +285,7 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
       {drafts.length > 0 && <ul>{drafts.map(draft => <li key={draft}><span aria-hidden="true">▲ </span>{draft}</li>)}</ul>}
       <form method="dialog">
         <button className="secondary" type="submit" autoFocus>Resume consultation</button>
-        <button className="primary" type="button" onClick={onFinish}>Finish consultation and view stats</button>
+        <button className="primary" type="button" onClick={() => { finishDialog.current?.close(); onFinish(); }}>Finish consultation and view report card</button>
       </form>
     </dialog>
   </div>;

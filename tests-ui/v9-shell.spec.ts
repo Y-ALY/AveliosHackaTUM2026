@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, signInStudent } from './helpers/studentFlow';
 import { auditLayout } from './helpers/layoutAudit';
 
 const SIZES = [13, 16, 20, 24, 36];
@@ -19,7 +19,7 @@ async function expectClean(page: Page, where: string) {
 async function begin(page: Page) {
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
 }
 
 async function phase(page: Page, name: string) {
@@ -28,12 +28,15 @@ async function phase(page: Page, name: string) {
   await expect(tab).toHaveAttribute('aria-current', 'step');
 }
 
-for (const width of [1100, 1300, 1700]) {
-  test.describe(`${width}px`, () => {
-    test.use({ viewport: { width, height: 900 } });
+for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300, 1700]) {
+  test.describe(`${width}px ${theme}`, () => {
+    test.use({ viewport: { width, height: 900 }, colorScheme: theme });
 
     test('the entry handoff keeps the five sizes and its text inside its boxes', async ({ page }) => {
-      await page.goto('/?role=student&engine=local');
+      await page.goto('/?engine=local');
+      await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+      await expectClean(page, 'Entrance');
+      await signInStudent(page);
       await expect(page.getByRole('heading', { name: 'Nora Weber, 29' })).toBeVisible();
       await expectClean(page, 'Entry');
     });
@@ -66,10 +69,21 @@ for (const width of [1100, 1300, 1700]) {
         await expectClean(page, `Prescribe · ${tab}`);
       }
       await finishConsultation(page);
+      await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+      await expectClean(page, 'Report card');
+      await page.getByText('View review', { exact: true }).click();
+      await expectClean(page, 'Report card with review open');
+      await page.getByRole('button', { name: 'View my stats' }).click();
       await expect(page.getByRole('region', { name: 'Consultations' })).toContainText('Nora Weber');
       await expectClean(page, 'Stats');
       await page.getByText('Show activity as a table').click();
       await expectClean(page, 'Stats with activity table open');
+      await page.goto('/?role=teacher');
+      await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+      await expectClean(page, 'Teacher dashboard');
+      await page.getByRole('button', { name: 'Patient case builder' }).click();
+      await expect(page.getByLabel('Patient name')).toBeVisible();
+      await expectClean(page, 'Teacher case builder');
     });
   });
 }
@@ -104,6 +118,6 @@ test.describe('long copy', () => {
     await expectClean(page, 'Plan with long text');
 
     await finishConsultation(page);
-    await expectClean(page, 'Stats after a long diagnosis');
+    await expectClean(page, 'Report card after a long diagnosis');
   });
 });

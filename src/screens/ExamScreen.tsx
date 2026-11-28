@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PatientAsset } from '../patientAssets';
 import type { Persona } from '../personas';
 import type { PatientVoice } from '../voice/types';
+import { visibleText } from '../voice/visibleText';
 import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Selection, type Session } from '../encounter/api';
 import PatientModel, { type PatientModelHit } from '../components/PatientModel';
-import { patientExpression } from '../encounter/patientExpression';
+import { patientExpression, pendingQuestion } from '../encounter/patientExpression';
 import { SceneDrawer } from '../v9/SceneShell';
 import ExamPopover from '../exam/ExamPopover';
 import { useExamAudio } from '../exam/useExamAudio';
@@ -25,6 +26,7 @@ interface ExamScreenProps {
   /** Only mount the WebGL view while the exam tab is visible. */
   active: boolean;
   mock: boolean;
+  live: boolean;
   notes: string;
   onNotesChange: (value: string) => void;
   onRefresh: () => void;
@@ -36,7 +38,7 @@ interface ExamScreenProps {
   children?: ReactNode;
 }
 
-export default function ExamScreen({ session, voice, persona, asset, active, mock, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
+export default function ExamScreen({ session, voice, persona, asset, active, mock, live, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
   const [hit, setHit] = useState<(PatientModelHit & { contact: Contact; anchor?: string }) | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -53,15 +55,16 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reaction, setReaction] = useState<EncounterTurn | null>(null);
+  const reacting = reaction !== null && voice.activeReply?.sequence === reaction.sequence;
   useEffect(() => {
-    if (!reaction) return;
+    if (!reaction || reacting) return;
     const timer = window.setTimeout(() => setReaction(null), 2000);
     return () => window.clearTimeout(timer);
-  }, [reaction]);
+  }, [reaction, reacting]);
   const pending = useRef(false);
   // Choosing a spot or area stays open while the patient speaks; an exam waits until the reply has finished.
   const selecting = busy || voice.studentSpeaking || Boolean(voice.waitingForReply);
-  const blocked = selecting || voice.patientSpeaking;
+  const blocked = selecting || voice.patientSpeaking || reacting;
   const id = session?.session_id;
   const audio = useExamAudio(active);
 
@@ -69,11 +72,11 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     if (!id || !active) return;
     let current = true;
     setOptionsError('');
-    caseRequest<{ options: ExamOption[] }>(`${sessionPath(id)}/exam-options`)
+    caseRequest<{ options: ExamOption[] }>(`${sessionPath(id, live)}/exam-options`)
       .then(result => { if (current) setOptions(result.options); })
       .catch(e => { if (current) setOptionsError(e.message); });
     return () => { current = false; };
-  }, [active, id, attempt]);
+  }, [active, id, live, attempt]);
 
   /**
    * Every contact is a versioned write: it carries the encounter revision and a request ID, so a retry after a
@@ -89,7 +92,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
       let complete: (value?: EncounterContext) => void = () => {};
       voice.waitForContact?.(new Promise(resolve => { complete = resolve; }));
       try {
-        const result = await caseRequest<T>(`${sessionPath(session.session_id)}/${path}`, body);
+        const result = await caseRequest<T>(`${sessionPath(session.session_id, live)}/${path}`, body);
         if (!stillCurrent()) return;
         const context = apply(result);
         onReference(context);
@@ -156,8 +159,9 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const sounds = [...new Set(exams.flatMap(turn => turn.sound ? [turn.sound] : []))];
   const latest = reaction ?? exams.at(-1);
   // In a consultation, show the patient's latest line, whether it answered a question or reacted to an exam.
-  const patientLine = (voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1)?.text : undefined)
-    ?? latest?.reply.text;
+  const lastPatient = voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1) : undefined;
+  // A live line follows its audio, so it may still be (partly) hidden; only fall back when there is no live line.
+  const patientLine = lastPatient ? visibleText(lastPatient) : latest?.reply.text;
   const spot = selection ?? session?.selection ?? null;
   const referredExam = exams.find(turn => turn.event_id === reference.exam_event_id);
   const referenceText = referredExam ? `${[referredExam.side, referredExam.region].filter(Boolean).join(' ')} · ${(referredExam.maneuver || referredExam.action || 'exam').replaceAll('_', ' ')}`
@@ -169,6 +173,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return point ? [{ id: String(index + 1), label: [turn.side, turn.region].filter(Boolean).join(' '), point }] : [];
   });
 
+  const expression = patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice));
   return <>
     <div className="exam-scene talk-scene" onKeyDown={event => {
       if (region && event.key === 'Escape' && !findingsOpen) closeActions();
@@ -177,7 +182,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
         <div className="exam-model-panel">
           <PatientModel asset={asset} view="body" name={persona.name} pins={pins}
             marker={reference.selection_id && spot?.selection_id === reference.selection_id ? spot.point : undefined}
-            expression={patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply.expression)}
+            expression={expression}
             speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined} />
         </div>
         <div className="exam-summary">
@@ -223,8 +228,14 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           {referenceText && <p className="exam-reference t-label" role="status">Next question refers to: {referenceText}
             <button type="button" className="text-button" disabled={busy} onClick={() => onReference({})}>Clear exam reference</button></p>}
           <div className="scene-turn">
-            <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
-              : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}
+            <div className="exam-exchange">
+              {active && session && <div className="exam-expression" hidden={expression === 'neutral'}>
+                <PatientModel asset={asset} view="face" name={persona.name} expression={expression}
+                  speaking={voice.patientSpeaking} />
+              </div>}
+              <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
+                : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}
+              </div>
             </div>
             {children}
           </div>

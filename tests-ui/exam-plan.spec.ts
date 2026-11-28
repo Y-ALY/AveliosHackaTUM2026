@@ -1,13 +1,12 @@
-import { enableTeacherPreview, openTeacherPreview } from './helpers/teacherPreview';
+import { finishConsultation } from './helpers/studentFlow';
 import { choosePatient } from './helpers/entry';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('the measured exam, patient response, notes and booked plan reach the review and download', async ({ page }, testInfo) => {
-  await enableTeacherPreview(page);
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('right wrist');
+  await expect(page.locator('.transcript-line.patient').first()).toHaveText('Hello.');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const vitals = page.locator('.exam-vitals');
   await expect(vitals.locator('dd')).toHaveText(Array(4).fill('No reading'));
@@ -55,7 +54,9 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await expect(page.locator('.plan-appointment')).toContainText('within 1 week');
   await page.getByRole('button', { name: 'Explain to the patient' }).click();
   await expect(page.locator('.plan-reactions blockquote')).toBeVisible();
-  await openTeacherPreview(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await finishConsultation(page);
+  await page.getByText('View review', { exact: true }).click();
   const reviewedExams = page.getByRole('region', { name: 'Exam actions' });
   await expect(reviewedExams).toContainText('118/76 mmHg');
   await expect(reviewedExams).toContainText('1/3 key exams');
@@ -86,7 +87,7 @@ test('the diagnosis form appends a coded line', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 810 });
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Finish consultation' })).toBeInViewport({ ratio: 1 });
   const differential = page.getByRole('textbox', { name: 'Working diagnosis & alternatives' });
@@ -102,7 +103,7 @@ test('the diagnosis form appends a coded line', async ({ page }) => {
   await expect(differential).toHaveValue('Wrist injury\nS62.0 · Suspected · Right');
 });
 
-for (const [caseId, name, pulse] of [['ankle-twist', 'Lena Ortiz · 24', '82 bpm'], ['shoulder-overhead', 'Sam Idris · 42', '72 bpm']]) {
+for (const [caseId, name, pulse] of [['ankle-twist', 'Lena Ortiz', '82 bpm'], ['shoulder-overhead', 'Sam Idris', '72 bpm']]) {
   test(`${caseId} shows its own radial pulse only after measurement`, async ({ page }) => {
     await page.goto('/?role=student&engine=local');
     await choosePatient(page, name);

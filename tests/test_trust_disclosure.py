@@ -6,7 +6,10 @@ from backend.dialogue import FACT_THRESHOLDS
 QUESTIONS = {
     "concern": "What concerns you?",
     "household": "Who do you live with?",
-    "substances": "Do you smoke?",
+    "substances": "Can you tell me about your substance use?",
+    "smoking": "Do you smoke?",
+    "alcohol": "Do you drink alcohol?",
+    "recreational_drugs": "Do you use any recreational drugs?",
     "social": "Where do you work?",
 }
 
@@ -44,7 +47,8 @@ def test_fact_lookup_is_scoped_and_does_not_add_dialogue_turns(client):
     assert client.post(wrist_url + "/facts", json={"id": "household", "trust_score": 100}).json()["id"] == "household"
     for topic in ("household", "blood_type", "chest_pain", "instructor_diagnosis"):
         lookup = client.post(ankle_url + "/facts", json={"id": topic, "trust_score": 100})
-        assert lookup.json() == {"text": "Could you ask that another way?"}
+        expected = "I'd rather keep that to myself, if that's all right." if topic == "household" else "I'm not sure about that."
+        assert lookup.json() == {"text": expected}
     for payload in ({"id": "concern"}, {"id": "concern", "trust_score": None}, {"id": "concern", "trust_score": 101}):
         assert client.post(ankle_url + "/facts", json=payload).status_code == 422
     for url in (wrist_url, ankle_url):
@@ -76,7 +80,8 @@ def test_fact_thresholds_and_history(client, case_id):
     assert "facts" not in client.get(url).json()
 
     legacy = client.post(url + "/utterances", json=question).json()
-    assert legacy["reply"] == open_reply["reply"]
+    assert legacy["facts_revealed"] == ["timing", "concern"]
+    assert summary["facts"]["concern"] in legacy["reply"]["text"]
     assert client.post(url + "/utterances", json={**question, "trust_score": 101}).status_code == 422
 
 

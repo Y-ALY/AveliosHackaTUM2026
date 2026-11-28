@@ -1,2 +1,4 @@
 .plan-choices { margin: 14px 0 10px; }
 .plan-choices h3 { font: var(--font-title); margin-bottom: 10px; display: flex; gap: 8px; align-items: baseline; }
+
+.plan-referral-guidance { margin: 0; padding: var(--space-2) var(--space-3); }

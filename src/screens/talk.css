@@ -123,7 +123,9 @@
 .talk-scene .mic-status { min-width: 0; margin: 0 auto 0 0; }
 .talk-scene .mic-status strong { font-weight: var(--font-weight-medium); }
 .talk-scene .text-composer { flex: 1 0 100%; }
-.talk-scene .ptt-row { flex-wrap: wrap; }
+.talk-scene .text-entry { flex-wrap: wrap; }
+.talk-scene .ptt-row { flex: 1 0 100%; flex-wrap: wrap; }
+.talk-scene .ptt-button { min-width: min(190px, 100%); max-width: 100%; }
 .talk-scene .controls-hint { flex: 1 0 100%; margin: 0; }
 .scene-quote-status { font: var(--font-label); color: var(--color-text-muted); }
 
