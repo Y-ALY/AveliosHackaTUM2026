@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { answerStudent, isInterviewCase, openInterviewCase } from "./patient/cases.js";
-import { scoreTrust } from "./trust/index.js";
+import { scoreTrust, validTrustInput } from "./trust/index.js";
 import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -117,11 +117,10 @@ app.post("/api/tools/:name", async (req, res) => {
 });
 
 app.post("/api/trust", async (req, res) => {
-  const { text, interrupted = false } = req.body ?? {};
-  if (typeof text !== "string" || !text.trim() || text.length > 4000 || typeof interrupted !== "boolean") {
-    return res.status(400).json({ error: "Expected student text (1–4000 characters) and an optional interrupted flag." });
+  if (!validTrustInput(req.body)) {
+    return res.status(400).json({ error: "Expected an exchange ID, student text, previous patient text and paired reply." });
   }
-  res.json(await scoreTrust(text.trim(), interrupted));
+  res.json(await scoreTrust(req.body));
 });
 
 // --- 3. Logging --------------------------------------------------------------
