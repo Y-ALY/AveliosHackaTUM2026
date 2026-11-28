@@ -102,7 +102,10 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const [connectError, setConnectError] = useState('');
   const [consultationPersonaId, setConsultationPersonaId] = useState<string>(persona.id);
   const [session, setSession] = useState<Session | null>(null);
-  const asset = getPatientAsset(persona.id, session?.case.id === persona.id ? session.case.asset : persona.asset);
+  // The exam needs the session's calibrated mesh. Talk always shows the current patient portrait.
+  // Teacher-made patients are not in the built-in asset list, so they fall back to their own model.
+  const examAsset = phase === 'exam' && session?.case.id === persona.id ? session.case.asset : undefined;
+  const asset = getPatientAsset(persona.id, examAsset ?? persona.asset);
   const [reference, setReference] = useState<EncounterContext>({});
   const onReference = (next: EncounterContext) => {
     voice.setTurnContext?.(next);
