@@ -62,3 +62,20 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   await question.press('Enter');
   await expect(face).toHaveAccessibleDescription(/open/);
 });
+
+test('Talk loads a v2 skin with all five facial targets', async ({ page }) => {
+  await page.goto('/?engine=local');
+  const model = page.waitForRequest(request => new URL(request.url()).pathname === '/assets/adult-exam-v2.glb'
+    && request.resourceType() === 'fetch');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const response = await page.request.get((await model).url());
+  expect(response.ok()).toBe(true);
+  const bytes = await response.body();
+  const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+  const skin = gltf.nodes.find((node: { name: string }) => node.name === 'Skin');
+  expect(gltf.meshes[skin.mesh].extras.targetNames).toEqual(expect.arrayContaining([
+    'blink_left', 'blink_right', 'guarded', 'open', 'distressed', 'wince', 'jawOpen',
+  ]));
+  await expect(page.getByRole('img', { name: /face view of Nora/ })).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.patient-model--face .patient-model-message')).toHaveCount(0);
+});

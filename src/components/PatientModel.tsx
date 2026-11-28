@@ -475,7 +475,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         model = gltf.scene;
         model.traverse(object => {
           if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
-          const hasBlink = object.morphTargetDictionary?.blink !== undefined;
+          // V2 splits its blinks across two lids and its expression across skin, brows and mouth details.
+          const hasBlink = asset.protocol === 2 || object.morphTargetDictionary?.blink !== undefined;
           for (const name of morphTargets) {
             const index = object.morphTargetDictionary?.[name];
             if (index !== undefined) morphs.push({
