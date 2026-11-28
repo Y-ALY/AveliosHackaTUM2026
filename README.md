@@ -51,3 +51,13 @@ The tests start their own live Uvicorn server on a loopback port. Exam tests ray
 - `backend/cases/` and `backend/landmarks/` hold instructor case data and exam mappings. Treat these paths as private when serving an encounter.
 
 The shipped GLBs are procedural exam proxies. The cases use authored fictional data and are intended for educational role-play. Clinical findings and landmark placement are flagged for Avelios mentor review.
+
+## Run the spoken interview
+
+The browser uses the microphone and plays the patient's actual Realtime audio. The transcript is a record of the conversation. The FastAPI service still determines patient facts and exam findings.
+
+1. Start FastAPI using the commands above.
+2. Run `npm ci`, copy `.env.example` to `.env`, and set a valid `OPENAI_API_KEY` in `.env`.
+3. Run `npm run dev`, open the Vite URL, choose a case, and allow microphone access.
+
+Run `npm test` to check the spoken-delivery rules and case bridge, and `npm run build` to check the browser app. Set `VITE_PATIENT_VOICE=mock` for the original silent UI preview. The live voice path requires an OpenAI Realtime connection.

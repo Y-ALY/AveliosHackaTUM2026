@@ -128,3 +128,18 @@ Render `reply.text` as patient dialogue. Use `opening` for the initial complaint
 Speech can use finalized transcriptions as `text` and the patient's `reply.text` for synthesis. Use the same utterance route for typed and transcribed text. Apply reactions as the reply arrives and queue speech in turn order. Playback and recording state are client concerns. Toggle the camera independently of speech, exam and conversation state.
 
 A backend AI adapter can implement `DialogueAdapter.reply(utterance, context)` and be injected via `create_app(dialogue_adapter=…)`. The protocol returns `DialogueResult` with a typed `Reply` and optional elicited exam event ID. Preserve the local exam resolver as the authority for all scores and reactions. When connecting an external model, build its prompt from patient-appropriate facts, the student text and relevant elicited events. Keep instructor fields, private mappings and diagnoses server-side. The current app serializes each session's writes, so a remote adapter needs bounded timeouts to keep that session responsive.
+
+### Realtime audio integration
+
+The merged browser app defaults to the live microphone and speech path. A speech session for one of the three cases opens a FastAPI session and exposes its UUID as `voice.patientSessionId`. Use that same UUID when the viewer submits exams or retrieves the case timeline. Starting a fresh spoken interview opens a fresh case session.
+
+After an accepted `POST /api/v1/sessions/{session_id}/exams`, call `voice.sendExamReaction(sessionId, turn.reply)` exactly once. The live hook queues the response on the patient's existing audio connection. Only pass the backend's exam reply. Scores 0–3 or unknown sound neutral, 4–6 add strain, 7–8 sound sharply hurt, and 9–10 prompt a more breathless, shaky delivery. The requested words remain the authored exam reply. Ratings of previous touches come from the same case session and are spoken conversationally.
+
+```ts
+const sessionId = voice.patientSessionId
+if (!sessionId) return
+const turn = await postExam(sessionId, hit) // FastAPI returns an ExamTurn
+voice.sendExamReaction(sessionId, turn.reply)
+```
+
+`postExam` is the viewer's HTTP client. The viewer can still use `reply.expression` for a visual cue. The current interview UI leaves mesh rendering and exam controls to the viewer integration.

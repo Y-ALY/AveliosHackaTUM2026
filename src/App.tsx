@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-// Switch to './voice/useRealtimePatient' when the real voice engine is ready.
-import { useRealtimePatient } from './voice/mockPatient';
+import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
+import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
 import type { LogEvent, Phase } from './voice/types';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
@@ -8,6 +8,9 @@ import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
 import { readSavedNotes } from './components/NotesPanel';
 import ThemeToggle from './components/ThemeToggle';
+
+const useMock = import.meta.env.VITE_PATIENT_VOICE === 'mock';
+const useRealtimePatient = useMock ? useMockPatient : useLivePatient;
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('interview');
@@ -39,7 +42,7 @@ export default function App() {
     </header>
     <div className="demo-banner">TRAINING SIMULATION <span>{'isMock' in useRealtimePatient ? 'Scripted mock · no microphone or audio · use Text to try additional turns' : 'Virtual patient · practise your clinical interview'}</span></div>
     <main>
-      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
+      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} mock={useMock} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
       {phase === 'exam' && <ExamScreen />}{phase === 'plan' && <PlanScreen />}{phase === 'debrief' && <DebriefScreen />}
     </main>
     <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>

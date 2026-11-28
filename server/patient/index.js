@@ -1,3 +1,5 @@
+import { PATIENT_VOICE_INSTRUCTIONS } from "../../shared/patient-voice.js";
+
 // ============================================================================
 //  STUB — OWNED BY PERSON 2. REPLACE THIS WHOLE FILE WITH THE REAL PERSONA.
 //  It exists only so the voice engine can be tested end to end right now.
@@ -50,7 +52,7 @@ const TOOLS = [
 
 export function getSessionConfig(personaId) {
   const p = PERSONAS[personaId] ?? PERSONAS.default;
-  return { instructions: p.instructions, voice: p.voice, tools: TOOLS };
+  return { instructions: `${p.instructions}\n\n${PATIENT_VOICE_INSTRUCTIONS}`, voice: p.voice, tools: TOOLS };
 }
 
 export async function runTool(name, args, sessionId) {
