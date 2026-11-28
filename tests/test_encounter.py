@@ -1,6 +1,9 @@
 import hashlib
 import io
+import json
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
@@ -8,6 +11,7 @@ import pytest
 import trimesh
 
 API = "/api/v1"
+CASE_DATA = Path(__file__).resolve().parents[1] / "backend/cases"
 RIGHT_WRIST = (-.314, .894, False)
 NEARBY_WRIST = (-.342, .897, False)
 LEFT_WRIST = (.315, .894, False)
@@ -148,6 +152,13 @@ def test_spoken_prefaces_and_transcript_line_breaks(client, wrist):
 @pytest.mark.parametrize(("case_id", "question", "fact"), [
     ("wrist-fall", "What part of your wrist is hurting now, Nora?", "location"),
     ("ankle-twist", "What do you think helps now, Lena?", "relief"),
+    ("wrist-fall", "Was there anything else you took right now that may have helped with your pain?", "medications"),
+    ("wrist-fall", "What else did you take for the pain?", "medications"),
+    ("wrist-fall", "Did anything you took help your pain?", "medications"),
+    ("wrist-fall", "If there's anything else that might be bothering you, I'd like to know about it. "
+                   "Can you tell me a bit more about how the pain began?", "mechanism"),
+    ("wrist-fall", "How did your pain first start?", "mechanism"),
+    ("wrist-fall", "When did your pain begin?", "timing"),
 ])
 def test_archived_interview_paraphrases(client, case_id, question, fact):
     session = start(client, case_id)
@@ -155,6 +166,21 @@ def test_archived_interview_paraphrases(client, case_id, question, fact):
     authored = client.get(path(session) + "/debrief").json()["facts"]
     assert turn["facts_revealed"] == [fact]
     assert turn["reply"]["text"] == authored[fact]
+    assert turn["trust_at_disclosure"] == 50
+    assert turn["unconfirmed_topics"] == []
+
+
+def test_an_invitation_preserves_the_actual_question(client, wrist):
+    invitation = "If there's anything else bothering you, let me know. "
+    sensitive = ask(client, wrist, invitation + "Do you live alone?", trust_score=50)
+    assert sensitive["reply"]["text"] == "I'd rather leave that for later."
+    assert sensitive["unconfirmed_topics"] == ["household"]
+    assert sensitive["facts_revealed"] == []
+    for question in ("Was there anything you took to the clinic?", "Tell me about how the argument began?"):
+        unknown = ask(client, wrist, invitation + question, trust_score=50)
+        assert unknown["reply"]["text"] == "Could you ask that another way?"
+        assert unknown["unconfirmed_topics"] == [question[:-1].lower()]
+        assert unknown["facts_revealed"] == []
 
 
 @pytest.mark.parametrize(("question", "followup", "topic"), [
@@ -411,3 +437,114 @@ def test_shoulder_differs_at_rest_palpation_and_overhead(client, assets):
     mismatched = exam_payload(session, asset, (-.207, 1.388, True))
     mismatched["asset"] = {"id": "adult-exam", "version": 1}
     assert client.post(path(session) + "/exams", json=mismatched).status_code == 422
+
+
+def regional_exam(client, session, option_id):
+    response = client.post(path(session) + "/exams", json={
+        "asset": session["case"]["asset"], "action": "regional", "option_id": option_id,
+    })
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize("case_id", ["wrist-fall", "ankle-twist", "shoulder-overhead"])
+def test_menu_only_exposes_choices_and_every_choice_records_an_exam(client, case_id):
+    session = start(client, case_id)
+    url = path(session)
+    case = json.loads((CASE_DATA / case_id / "v1.json").read_text())
+    menu = client.get(url + "/exam-options").json()
+    assert set(menu) == {"options"}
+    options = menu["options"]
+    assert all(set(option) == {"id", "region", "label"} and option["label"] for option in options)
+    assert len({option["id"] for option in options}) == len(options)
+    counts = Counter(option["region"] for option in options)
+    assert set(counts) == {"head", "chest", "abdomen", "arms", "legs"} and min(counts.values()) >= 2
+    public = json.dumps(menu).lower()
+    for finding in case["findings"]:
+        assert all(finding[key].lower() not in public for key in ("id", "reaction_text", "finding", "landmark"))
+    assert all(secret not in public for secret in ("scaphoid", "snuffbox", "malleolus", "rotator cuff", "injured"))
+    assert client.get(url).json()["history"] == []
+
+    turns = [regional_exam(client, session, option["id"]) for option in options]
+    for sequence, turn in enumerate(turns, 1):
+        assert (turn["sequence"], turn["kind"]) == (sequence, "exam")
+        assert turn["option_id"] == options[sequence - 1]["id"]
+        assert turn["action"] != "regional" and turn["region"] and turn["reply"]["text"] and turn["finding"]
+    measurements = {turn["vital"]: turn for turn in turns if turn.get("vital")}
+    sounds = {turn["sound"]: turn for turn in turns if turn.get("sound")}
+    assert set(sounds) == {"heart", "lungs"}
+    assert {key: turn["finding"] for key, turn in measurements.items()} == case["measurements"]
+    for key, unit in {"pulse": " bpm", "blood_pressure": " mmHg", "oxygen": "%", "temperature": " °C"}.items():
+        assert measurements[key]["finding"].endswith(unit)
+    for turn in [*measurements.values(), *sounds.values()]:
+        assert turn["reply"]["pain_score"] is None and turn["reply"]["text"] != turn["finding"]
+    assert client.get(url).json()["history"] == client.get(url + "/debrief").json()["history"] == turns
+
+
+@pytest.mark.parametrize(("case_id", "option", "target", "maneuver"), [
+    ("wrist-fall", "palpate-right-wrist", RIGHT_WRIST, None),
+    ("wrist-fall", "palpate-left-wrist", LEFT_WRIST, None),
+    ("wrist-fall", "extend-right-wrist", RIGHT_EXTENSION, "wrist_extension"),
+    ("ankle-twist", "palpate-left-ankle", (.130, .130, True), None),
+    ("ankle-twist", "palpate-right-ankle", (-.130, .130, True), None),
+    ("ankle-twist", "invert-left-ankle", (.130, .115, True), "ankle_inversion"),
+    ("shoulder-overhead", "palpate-right-shoulder", (-.228, 1.365, True), None),
+    ("shoulder-overhead", "raise-right-arm", (-.207, 1.388, True), "overhead_raise"),
+])
+def test_accessible_exam_matches_calibrated_hit_and_recall(client, assets, case_id, option, target, maneuver):
+    session = start(client, case_id)
+    hit = touch(client, session, assets[session["case"]["asset"]["id"]], target, maneuver)
+    selected = regional_exam(client, session, option)
+    assert selected["sequence"] == hit["sequence"] + 1 and selected["event_id"] != hit["event_id"]
+    case = json.loads((CASE_DATA / case_id / "v1.json").read_text())
+    authored = next(item for item in case["findings"] if item["option_id"] == option)
+    assert selected["finding"] == authored["finding"]
+    for field in ("region", "action", "side", "maneuver", "finding", "reply"):
+        assert selected[field] == hit[field]
+    recalled = ask(client, session, "How much did that hurt?", selected["event_id"])
+    assert recalled["exam_event_id"] == selected["event_id"]
+    assert recalled["reply"]["pain_score"] == authored["pain_score"]
+
+
+def test_measurement_recall_preserves_pain_context(client, wrist, asset):
+    painful = touch(client, wrist, asset, RIGHT_WRIST)
+    temp = regional_exam(client, wrist, "temperature")
+    recalled = ask(client, wrist, "How did the last exam feel?")
+    assert recalled["exam_event_id"] == temp["event_id"]
+    assert recalled["reply"] == temp["reply"] and recalled["reply"]["pain_score"] is None
+    bp = regional_exam(client, wrist, "blood-pressure")
+    heart = regional_exam(client, wrist, "heart-sounds")
+    assert ask(client, wrist, "How did it feel when I checked your blood pressure?")["exam_event_id"] == bp["event_id"]
+    assert ask(client, wrist, "How did it feel when I listened to your heart?")["exam_event_id"] == heart["event_id"]
+    assert ask(client, wrist, "How much did the last press hurt?")["exam_event_id"] == painful["event_id"]
+    assert ask(client, wrist, "How much did it hurt?", painful["event_id"])["reply"]["pain_score"] == 7
+    assert ask(client, wrist, "How bad is it at rest?")["reply"]["pain_score"] == 3
+
+
+def test_invalid_regional_exam_is_atomic(client, wrist):
+    url = path(wrist)
+    valid = {"asset": wrist["case"]["asset"], "action": "regional", "option_id": "pulse"}
+    for change in [
+        {"option_id": "unknown"}, {"option_id": "right-snuffbox-press"}, {"option_id": ""},
+        {"asset": {"id": "lena-exam", "version": 1}}, {"asset": {"id": "adult-exam", "version": 2}},
+        {"node": "Head"}, {"finding": "override"},
+    ]:
+        assert client.post(url + "/exams", json={**valid, **change}).status_code == 422
+    assert client.get(url).json()["history"] == []
+    unknown = f"{API}/sessions/{uuid4()}"
+    assert client.get(unknown + "/exam-options").status_code == 404
+    assert client.post(unknown + "/exams", json=valid).status_code == 404
+
+
+@pytest.mark.parametrize("case_id", ["wrist-fall", "ankle-twist", "shoulder-overhead"])
+def test_each_published_mesh_node_resolves_to_a_region(client, assets, case_id):
+    session = start(client, case_id)
+    asset = session["case"]["asset"]
+    scene = assets[asset["id"]][1]
+    for node in scene.graph.nodes_geometry:
+        transform, geometry = scene.graph[node]
+        point = trimesh.transform_points(scene.geometry[geometry].vertices[:1], transform)[0]
+        result = client.post(path(session) + "/exams", json={
+            "asset": asset, "action": "palpation", "point": point.tolist(), "node": node,
+        })
+        assert result.status_code == 200 and result.json()["region"], (node, result.text)

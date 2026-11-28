@@ -6,7 +6,6 @@ import { askHint } from './askHints.js';
 import type { CommunicationAnalysis } from './communication.js';
 
 const topicLabel = (topic: string) => topic.replaceAll('_', ' ').replace(/^\w/, c => c.toUpperCase());
-const maneuverLabel = (maneuver: string | null) => maneuver ? maneuver.replaceAll('_', ' ') : 'palpation';
 const deliveryLabel: Record<Delivery, string> = { played: 'spoken aloud', text: 'shown as text', cut_off: 'audio cut off', unconfirmed: 'audio unconfirmed' };
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
@@ -106,9 +105,10 @@ export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null
     badge={expected.length > 0 && <Tag tone={done === expected.length ? 'good' : 'warn'}>{done}/{expected.length} key exams</Tag>}>
     {!exams ? <Empty title="No backend exam history">{unavailable}</Empty> : <>
       <div><h3>Completed ({exams.performed.length})</h3>{exams.performed.length ? <ol className="debrief-list">{exams.performed.map(({ turn, key }) => <li key={turn.event_id} className={key ? 'found' : ''}>
-        <div className="debrief-row-head"><strong>{turn.side} {turn.region} · {maneuverLabel(turn.maneuver)}</strong><span className="debrief-meta">turn {turn.sequence}</span>
+        <div className="debrief-row-head"><strong>{turn.side} {turn.region} · {(turn.maneuver || turn.action).replaceAll('_', ' ')}</strong><span className="debrief-meta">turn {turn.sequence}</span>
           {turn.reply.pain_score != null && <Tag tone={turn.reply.pain_score >= 7 ? 'bad' : turn.reply.pain_score >= 4 ? 'warn' : 'neutral'}>pain {turn.reply.pain_score}/10</Tag>}</div>
-        <p className="debrief-quote">“{turn.reply.text}”</p>{key ? <p className="debrief-meta">{key.finding}</p> : <p className="debrief-meta">Not one of the key findings for this case.</p>}</li>)}</ol>
+        {(turn.finding || key?.finding) && <p>{turn.finding || key?.finding}</p>}
+        <p className="debrief-quote">“{turn.reply.text}”</p></li>)}</ol>
         : <Empty title="No exam actions were recorded in this session." />}</div>
       {expected.some(item => !item.done) && <div><h3>Key exams not performed</h3><ul className="debrief-list compact">{expected.filter(item => !item.done).map(({ key }) => <li key={key.id} className="missed"><strong>{key.label}</strong></li>)}</ul></div>}
     </>}
@@ -118,11 +118,12 @@ export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null
 export function PlanSection({ plan, score, caseKey }: { plan: string; score: PlanScore | null; caseKey: CaseKey | undefined }) {
   return <Section id="debrief-plan" eyebrow="PLAN" title="Plan score"
     badge={score && !score.empty && <Tag tone={score.percent >= 70 ? 'good' : score.percent >= 40 ? 'warn' : 'bad'}>{score.score}/{score.max} · {score.percent}%</Tag>}>
-    <p className="debrief-provisional"><strong>Provisional rubric.</strong> Authored for this debrief from the case data. It has not been reviewed by an instructor. Items are matched by keywords.</p>
+    <p className="debrief-provisional"><strong>Provisional teaching rubric.</strong> Case keywords earn the points below. Each distinct medication or referral marked wrong deducts one point. The minimum score is zero. Instructor review is pending.</p>
     {!score ? <Empty title="No rubric available." /> : score.empty ? <Empty title="No plan was written.">Write your assessment and next steps on the Plan screen to have it scored.</Empty> : <>
       <ul className="debrief-list compact">{score.items.map(item => <li key={item.id} className={item.met ? 'found' : 'missed'}>
         <div className="debrief-row-head"><strong>{item.label}</strong><Tag tone={item.met ? 'good' : 'bad'}>{item.met ? `+${item.weight}` : `0/${item.weight}`}</Tag></div>
         {item.met && <span className="debrief-meta">matched “{item.matched}”</span>}</li>)}</ul>
+      {score.wrongChoices > 0 && <p>{score.coverage} points earned · {score.wrongChoices} {score.wrongChoices === 1 ? 'wrong choice' : 'wrong choices'} · final score {score.score}/{score.max}</p>}
       <PlanChoices caseId={caseKey?.caseId} plan={plan} />
       <details className="debrief-details"><summary>Your plan</summary><pre>{plan}</pre></details>
     </>}

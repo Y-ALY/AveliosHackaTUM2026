@@ -1,6 +1,5 @@
 // Pure debrief analysis. No I/O and no JSON imports, so Node tests and the React screen share it.
 // Inputs are the backend DebriefView history, the case facts, a CaseKey and the LogEvent stream.
-
 import { planChoices } from "../plan/planExtras.js";
 
 /**
@@ -223,10 +222,13 @@ export function analyzeExams({ exams = [], history = [] }) {
 /** Keyword rubric score for the student's plan. Patterns are case-insensitive regex sources. */
 export function scorePlan(plan, rubric = [], caseId) {
   const submitted = String(plan ?? "");
+  const wrongPicks = new Set();
+  // A wrong structured choice can itself contain rubric keywords, e.g. a referral to a surgeon.
   const text = submitted.split("\n").filter(line => {
-    const choice = line.trim().replace(/^management:\s*/i, "");
-    if (!/^(Medication|Referral booked): /.test(choice)) return true;
-    return planChoices(caseId, choice)[0]?.verdict !== "wrong";
+    const choice = planChoices(caseId, line.replace(/^management:\s*/i, ""))[0];
+    if (choice?.verdict !== "wrong") return true;
+    wrongPicks.add(choice.kind + "/" + choice.id);
+    return false;
   }).join("\n");
   const items = rubric.map(item => {
     let matched = null;
@@ -237,8 +239,9 @@ export function scorePlan(plan, rubric = [], caseId) {
     return { ...item, met: !!matched && !!text.trim(), matched };
   });
   const max = items.reduce((sum, item) => sum + item.weight, 0);
-  const score = items.reduce((sum, item) => sum + (item.met ? item.weight : 0), 0);
-  return { empty: !submitted.trim(), items, score, max, percent: max ? Math.round((score / max) * 100) : 0 };
+  const coverage = items.reduce((sum, item) => sum + (item.met ? item.weight : 0), 0);
+  const score = Math.max(0, coverage - wrongPicks.size);
+  return { empty: !submitted.trim(), items, coverage, wrongChoices: wrongPicks.size, score, max, percent: max ? Math.round((score / max) * 100) : 0 };
 }
 
 /**

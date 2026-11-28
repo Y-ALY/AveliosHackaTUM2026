@@ -24,6 +24,14 @@ ACKNOWLEDGEMENTS = {"hi", "hello", "hey", "sure", "right", "got it", "i see", "u
 REFUSAL = "I'd rather leave that for later."
 QUOTED_REFUSAL = re.compile(r"you said you(?:'d| would) rather leave (?:it|that) for later")
 ACCEPTED_REFUSAL = re.compile(r"(?:we can|let's) leave (?:it|that) for later")
+OPEN_INVITATION = re.compile(
+    r"if there(?:'s| is) anything else (?:that (?:might be|is) )?bothering you,? "
+    r"(?:i(?:'d| would) like to (?:know|hear) about it|let me know)"
+)
+HOW_PAIN_BEGAN = re.compile(
+    r"(?:(?:(?:can|could) you )?tell me (?:(?:a (?:bit|little) )?more )?(?:about )?)?"
+    r"how (?:did (?:the|your) pain (?:first )?(?:begin|start)|(?:the|your) pain (?:first )?(?:began|started))"
+)
 QUESTION_PREFACE = re.compile(
     r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see)[, ]+(?="
     r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
@@ -41,6 +49,7 @@ EXAM_REFERENCE = re.compile(
     r"(?:just|earlier|last) (?:press(?:ed|ure)?|touch(?:ed)?|mov(?:e|ed|ement)|test(?:ed)?|examin(?:ed|ation))|"
     r"(?:press(?:ed|ing|ure)?|touch(?:ed|ing)?|mov(?:ed|ing)|test(?:ed|ing)?) (?:there|that|it|again)|"
     r"(?:you|i) (?:press(?:ed)?|touch(?:ed)?|tested|moved|prodded|pushed)|"
+    r"(?:checked|measured|listened to) (?:my |your |the )?(?:pulse|blood pressure|temperature|oxygen|heart|lungs)|"
     r"(?:did|does) (?:that|this) (?:hurt|feel)|"
     r"how (?:much|bad|painful|sore) (?:was|did) (?:that|it)|"
     r"(?:the|my|your) (?:first|second|last|previous|earlier|latest|other) "
@@ -50,6 +59,7 @@ EXAM_REFERENCE = re.compile(
     r"(?:the|that) (?:press|touch|movement|exam)|did it hurt$"
     r")\b"
 )
+MEASUREMENT_OR_SOUND = re.compile(r"\b(pulse|blood pressure|temperature|oxygen|heart|lungs)\b")
 RATING = re.compile(r"\b(?:how (?:much|bad|strong|severe|painful)|rate|scale|score|number|out of ten|out of 10)\b")
 REST_CONTEXT = re.compile(
     r"\b(?:at rest|resting|sitting (?:still|here)|without mov\w*|right now|doing nothing|"
@@ -94,7 +104,11 @@ TOPICS = {
                  r"anything else (?:bothering|wrong))\b",
     "swelling": r"\b(?:swell\w*|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
     "medications": r"\b(?:meds?|medications?|medicines?|painkillers?|paracetamol|acetaminophen|"
-                   r"ibuprofen|tablets?|prescriptions?|tak(?:e|en|ing) anything)\b",
+                   r"ibuprofen|tablets?|prescriptions?|tak(?:e|en|ing) anything|"
+                   r"^(?:what(?: else)? (?:did you take|have you taken)|"
+                   r"(?:was there|is there|did) anything(?: else)? (?:that )?you took) "
+                   r"(?:(?:right now|today|last night) )?(?:for |(?:to |that (?:(?:may|might) have )?)?help(?:ed)? (?:with )?)"
+                   r"(?:the |your )?pain)\b",
     "allergies": r"\ballerg\w*\b",
     "background": r"\b(?:have you (?:ever )?(?:had (?:this|it|that) before|hurt (?:it|that) before)|"
                   r"before (?:this|the fall)|previous (?:injur\w*|trauma)|"
@@ -155,8 +169,9 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
         r"\b(left|right)\s+(?:one|side|hand|wrist|ankle|shoulder|arm|leg|foot)\b", text,
     )
     side = named_side or re.search(r"\b(?:on|to) (?:the|my|your) (left|right)\b", text)
-    region = re.search(r"\b(wrist|ankle|shoulder|forearm|upper arm|lower leg|torso|head|neck|foot|hand)\b", text)
-    palpation = re.search(r"\b(press\w*|push\w*|touch\w*|prodd\w*|palpat\w*)\b", text)
+    region = re.search(r"\b(wrist|ankle|shoulder|forearm|upper arm|lower leg|torso|head|neck|foot|hand|chest|abdomen|arms|legs)\b", text)
+    named_exam = MEASUREMENT_OR_SOUND.search(text)
+    palpation = re.search(r"\b(press\w*|push\w*|touch\w*|prodd\w*|palpat\w*)\b", text.replace("blood pressure", ""))
     movement = re.search(r"\b(movement|moved|moving|bent|going overhead|overhead raise|turned in)\b", text)
     ordinal = re.search(r"\b(first|second|earlier|previous|last|latest|most recent)\b", text)
     alias_match = [
@@ -169,6 +184,7 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
         and (not region or record.turn.region == region[1])
         and (not palpation or record.turn.action == "palpation")
         and (not movement or record.turn.action == "movement")
+        and (not named_exam or named_exam[1].replace(" ", "_") in (record.turn.vital, record.turn.sound))
     ]
     if ANATOMICAL_ALIAS.search(text):
         candidates = [record for record in candidates if record in alias_match]
@@ -182,7 +198,7 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
         if -len(candidates) <= position < len(candidates):
             return candidates[position]
         return "Which touch or movement did you mean?"
-    if side or region or alias_match:
+    if side or region or named_exam or alias_match:
         if len(candidates) == 1:
             return candidates[0]
         return "Do you mean the latest one there, or an earlier one?"
@@ -205,10 +221,11 @@ def exam_reference(text: str, explicit_id: UUID | None, context: DialogueContext
     return "Which one do you mean, the last touch or movement, or an earlier one?"
 
 
-def describe_exam(text: str, record: ExamRecord) -> tuple[str, int]:
+def describe_exam(text: str, record: ExamRecord) -> tuple[str, int | None]:
     turn = record.turn
     pain = turn.reply.pain_score
-    assert pain is not None
+    if pain is None:
+        return turn.reply.text, None
     if RATING.search(text):
         return f"About a {RATING_WORDS[pain]}." if pain else "Zero. It didn't hurt.", pain
     if EXAM_LOCATION.search(text):
@@ -221,6 +238,8 @@ def describe_exam(text: str, record: ExamRecord) -> tuple[str, int]:
 
 
 def matching_topics(clause: str) -> list[str]:
+    if HOW_PAIN_BEGAN.fullmatch(clause):
+        return ["mechanism"]
     specific = {key: pattern.search(clause) for key, pattern in SPECIFIC.items()}
     matched = {key: pattern.search(clause) for key, pattern in TOPICS.items()}
     for general, narrower in {
@@ -283,7 +302,7 @@ class LocalDialogueAdapter:
         referenced: set[UUID] = set()
         for clause in clauses:
             clause = QUESTION_PREFACE.sub("", clause)
-            if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS:
+            if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause):
                 continue
             if QUOTED_REFUSAL.fullmatch(clause) and any(patient_declined(t) for t in reversed(context.history)):
                 continue
@@ -305,7 +324,8 @@ class LocalDialogueAdapter:
                 else:
                     reply, score = describe_exam(clause, reference)
                     replies.append(reply)
-                    scores.append(score)
+                    if score is not None:
+                        scores.append(score)
                     referenced.add(reference.turn.event_id)
             else:
                 topics = ["rest"] if clause in {"pain", "painful"} else matching_topics(clause)

@@ -9,7 +9,7 @@ import trimesh
 from pydantic import BaseModel, Field
 
 from .casebook import Case, Casebook, Finding
-from .models import AssetRef, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Reply, Side
+from .models import AssetRef, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Regional, Reply, Side
 
 SURFACE_TOLERANCE_M = .002
 MANEUVERS: dict[str, Maneuver] = {
@@ -103,6 +103,7 @@ def label(node: str, point: np.ndarray) -> tuple[Side, str]:
 class ExamResolver:
     def __init__(self, assets: Path, landmarks: Path, casebook: Casebook):
         manifest = json.loads((assets / "manifest.json").read_text(encoding="utf-8"))
+        self.procedures = casebook.procedures
         self.surfaces: dict[tuple[str, int], dict[str, Surface]] = {}
         self.landmarks: dict[tuple[str, int], list[tuple[Landmark, Finding]]] = {}
         for asset in manifest["assets"]:
@@ -126,8 +127,13 @@ class ExamResolver:
             for region in mapping.regions:
                 finding = findings[region.finding_id]
                 point = np.asarray(region.center)
-                if not surfaces[region.node].contains(point) or label(region.node, point)[0] != finding.side:
+                site = label(region.node, point)
+                if not surfaces[region.node].contains(point) or site[0] != finding.side:
                     raise ValueError(f"Landmark surface or side mismatch for {region.finding_id}")
+                option = self.procedures.get(finding.option_id)
+                if (option is None or (option.side, option.site) != site
+                        or (option.action, option.maneuver) != (finding.action, finding.maneuver)):
+                    raise ValueError(f"Menu procedure must match the calibrated test for {region.finding_id}")
                 pairs.append((region, finding))
             if {finding.id for _, finding in pairs} != findings.keys():
                 raise ValueError(f"Incomplete landmark map for {key}")
@@ -138,6 +144,19 @@ class ExamResolver:
     def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
         if request.asset != case.asset:
             raise ExamInputError("Asset ID or version does not match this session")
+        if isinstance(request, Regional):
+            procedure = self.procedures.get(request.option_id)
+            if procedure is None:
+                raise ExamInputError("Unknown exam option")
+            finding = next((item for item in case.findings if item.option_id == procedure.id), None)
+            observation = case.measurements[procedure.vital] if procedure.vital else procedure.finding
+            turn = ExamTurn(
+                sequence=sequence, event_id=uuid4(), action=procedure.action, option_id=procedure.id, maneuver=procedure.maneuver,
+                side=procedure.side, region=procedure.site or procedure.region,
+                reply=finding.patient_reply() if finding else procedure.reply,
+                finding=finding.finding if finding else observation, vital=procedure.vital, sound=procedure.sound,
+            )
+            return ExamRecord(turn, request, finding)
         surface = self.surfaces[(case.asset.id, case.asset.version)].get(request.node)
         point = np.asarray(request.point)
         if surface is None or not surface.contains(point):
@@ -156,13 +175,13 @@ class ExamResolver:
         closest = min(matches, key=lambda candidate: (candidate[0], candidate[1].id), default=None)
         finding = closest[1] if closest else None
         if finding:
-            reply = Reply(text=finding.reaction_text, expression=finding.expression, pain_score=finding.pain_score)
+            reply = finding.patient_reply()
         elif maneuver:
             reply = Reply(text="I can move it like that. It doesn't hurt.", pain_score=0)
         else:
             reply = Reply(text="I can feel you pressing, but that doesn't hurt.", pain_score=0)
         turn = ExamTurn(
             sequence=sequence, event_id=uuid4(), action=request.action, maneuver=maneuver,
-            side=side, region=region_label, reply=reply,
+            side=side, region=region_label, reply=reply, finding=finding.finding if finding else None,
         )
         return ExamRecord(turn, request, finding)

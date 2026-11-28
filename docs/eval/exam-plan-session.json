@@ -1,0 +1,162 @@
+{
+  "engine": "local",
+  "session": {
+    "session_id": "fb943b76-bd93-417e-990b-b97df60535e7",
+    "case": {
+      "id": "wrist-fall",
+      "version": 1,
+      "title": "Wrist pain after a fall",
+      "patient_name": "Nora Weber",
+      "asset": {
+        "id": "adult-exam",
+        "version": 1
+      }
+    },
+    "opening": {
+      "text": "I fell yesterday and my right wrist still hurts.",
+      "expression": "concerned",
+      "pain_score": null
+    },
+    "history": [
+      {
+        "sequence": 1,
+        "reply": {
+          "text": "I can feel the cuff tightening.",
+          "expression": "neutral",
+          "pain_score": null
+        },
+        "kind": "exam",
+        "event_id": "608535a9-3ca6-4849-b891-b904047066ef",
+        "action": "measure_blood_pressure",
+        "option_id": "blood-pressure",
+        "maneuver": null,
+        "side": "left",
+        "region": "arms",
+        "finding": "118/76 mmHg",
+        "vital": "blood_pressure",
+        "sound": null
+      },
+      {
+        "sequence": 2,
+        "reply": {
+          "text": "Ow, right there.",
+          "expression": "wince",
+          "pain_score": 7
+        },
+        "kind": "exam",
+        "event_id": "893cfdec-d108-49f4-8755-8f1b531584ff",
+        "action": "palpation",
+        "option_id": "palpate-right-wrist",
+        "maneuver": null,
+        "side": "right",
+        "region": "wrist",
+        "finding": "Focal tenderness to palpation",
+        "vital": null,
+        "sound": null
+      },
+      {
+        "sequence": 3,
+        "reply": {
+          "text": "I can take a deep breath for you.",
+          "expression": "neutral",
+          "pain_score": null
+        },
+        "kind": "exam",
+        "event_id": "604ba8d3-ea65-4eab-bf58-b47006e79e74",
+        "action": "lung_auscultation",
+        "option_id": "lung-sounds",
+        "maneuver": null,
+        "side": "bilateral",
+        "region": "chest",
+        "finding": "Breath sounds are clear and equal on both sides.",
+        "vital": null,
+        "sound": "lungs"
+      }
+    ]
+  },
+  "personaId": "wrist-fall",
+  "patientSessionId": "fb943b76-bd93-417e-990b-b97df60535e7",
+  "plan": {
+    "summary": "",
+    "differential": "Suspected scaphoid fracture.",
+    "investigations": "",
+    "management": "Prescription: Paracetamol, dose to review with supervisor\nReferral booked: Fracture clinic, within 1 week."
+  },
+  "phase": "debrief",
+  "notes": "left arms · measure blood pressure\n118/76 mmHg\nPatient: “I can feel the cuff tightening.”",
+  "startedAt": 1795835556083,
+  "endedAt": null,
+  "transcript": [
+    {
+      "id": "073cffec-ac43-47aa-90cc-5a8ffe1dfb11",
+      "speaker": "patient",
+      "text": "I fell yesterday and my right wrist still hurts.",
+      "final": true,
+      "t": 1795835556049
+    },
+    {
+      "id": "a2a68f63-9ff7-4d94-bd86-21939ef38483",
+      "speaker": "patient",
+      "text": "I can feel the cuff tightening.",
+      "final": true,
+      "t": 1795835556262
+    },
+    {
+      "id": "77cd705d-d2f4-4df1-b4ba-3c4b4c28b127",
+      "speaker": "patient",
+      "text": "Ow, right there.",
+      "final": true,
+      "t": 1795835556659
+    },
+    {
+      "id": "7a5dff9b-9665-432a-92d3-3f8e01c44d7b",
+      "speaker": "patient",
+      "text": "I can take a deep breath for you.",
+      "final": true,
+      "t": 1795835556759
+    }
+  ],
+  "latencies": [],
+  "log": [
+    {
+      "speaker": "patient",
+      "text": "I fell yesterday and my right wrist still hurts.",
+      "turn": 0,
+      "t": 1795835556049,
+      "delivery": "text"
+    },
+    {
+      "speaker": "patient",
+      "text": "I can feel the cuff tightening.",
+      "turn": 0,
+      "t": 1795835556262,
+      "delivery": "text"
+    },
+    {
+      "turn": 0,
+      "speaker": "system",
+      "text": "Clinical notes updated:\nleft arms · measure blood pressure\n118/76 mmHg\nPatient: “I can feel the cuff tightening.”",
+      "t": 1795835556600
+    },
+    {
+      "speaker": "patient",
+      "text": "Ow, right there.",
+      "turn": 0,
+      "t": 1795835556659,
+      "delivery": "text"
+    },
+    {
+      "speaker": "patient",
+      "text": "I can take a deep breath for you.",
+      "turn": 0,
+      "t": 1795835556759,
+      "delivery": "text"
+    },
+    {
+      "t": 1795835557177,
+      "turn": 0,
+      "speaker": "system",
+      "text": "Plan explained (scripted): Good. Something for the ache would help."
+    }
+  ]
+}

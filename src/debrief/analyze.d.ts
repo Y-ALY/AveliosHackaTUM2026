@@ -11,8 +11,9 @@ export interface DialogueTurn {
   trust_at_disclosure?: number | null;
 }
 export interface ExamTurn {
-  kind: "exam"; sequence: number; event_id: string; action: "palpation" | "movement";
-  maneuver: string | null; side: "left" | "right" | "midline"; region: string; reply: Reply;
+  kind: "exam"; sequence: number; event_id: string; action: string;
+  maneuver: string | null; side: "left" | "right" | "midline" | "bilateral"; region: string; reply: Reply;
+  finding?: string | null;
 }
 export type HistoryTurn = DialogueTurn | ExamTurn;
 export interface SessionView {
@@ -96,7 +97,7 @@ export interface ExamAnalysis {
 export function analyzeExams(input: { exams?: ExamKey[]; history?: HistoryTurn[] }): ExamAnalysis;
 
 export interface ScoredRubricItem extends RubricItem { met: boolean; matched: string | null }
-export interface PlanScore { empty: boolean; items: ScoredRubricItem[]; score: number; max: number; percent: number }
+export interface PlanScore { empty: boolean; items: ScoredRubricItem[]; coverage: number; wrongChoices: number; score: number; max: number; percent: number }
 export function scorePlan(plan: string, rubric?: RubricItem[], caseId?: string): PlanScore;
 
 export interface TrustPoint {

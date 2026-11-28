@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
+import { reviewPrescription, validPrescriptionInput } from "./prescription/index.js";
 import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -114,6 +115,12 @@ app.post("/api/trust", async (req, res) => {
     return res.status(400).json({ error: "Expected an exchange ID, student text, previous patient text and paired reply." });
   }
   res.json(await scoreTrust(req.body));
+});
+
+app.post("/api/prescription-review", async (req, res) => {
+  if (!validPrescriptionInput(req.body)) return res.status(400).json({ error: "Choose a supported case and enter a prescription of 1–1000 characters." });
+  const result = await reviewPrescription(req.body);
+  res.status(result.status === "unavailable" ? 503 : 200).json(result);
 });
 
 // --- 3. Logging --------------------------------------------------------------

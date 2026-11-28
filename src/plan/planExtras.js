@@ -1,9 +1,7 @@
 // Plan extras (Ou): booking an appointment and the patient's reaction to the plan.
 //
 // Everything here works on the existing free-text Plan, so the debrief's planRubric
-// scoring (src/debrief/caseKeys.js) keeps working unchanged. Reaction lines are
-// AUTHORED SIMULATION DATA for the scripted fallback (case-text and mock modes).
-// In live voice the patient reacts on their own.
+// scoring (src/debrief/caseKeys.js) keeps working unchanged. Text and voice use the same authored reactions.
 
 export const SPECIALTIES = [
   "Fracture clinic",
@@ -16,25 +14,43 @@ export const SPECIALTIES = [
 ];
 
 export const TIMINGS = ["today", "within 1 week", "within 2 weeks", "within 6 weeks", "routine"];
+export const NO_FOLLOW_UP = "No follow-up needed";
+const noFollowUpDecision = "Follow-up decision: No follow-up needed.";
 
 /** The line a booking adds to the Management section. */
 export function bookingLine(specialty, timing) {
+  if (specialty === NO_FOLLOW_UP) return noFollowUpDecision;
   return `Referral booked: ${specialty}, ${timing}.`;
 }
 
 /** Returns the management text with the booking appended on its own line. */
-export function addBooking(management, specialty, timing) {
-  const line = bookingLine(specialty, timing);
-  const text = String(management ?? "").trimEnd();
-  return text ? `${text}\n${line}` : line;
+export function addBooking(management, specialty, timing, caseId) {
+  const services = caseId ? pickList(caseId).referral.map(option => option.label) : allServices;
+  if (!services.includes(specialty) || !TIMINGS.includes(timing)) return management;
+  const lines = String(management ?? "").split("\n").map(line => line.trim());
+  if (lines.includes(noFollowUpDecision) || TIMINGS.some(t => lines.includes(`Referral booked: ${NO_FOLLOW_UP}, ${t}.`))) return management;
+  const appointments = appointmentsIn(management, caseId);
+  if (specialty === NO_FOLLOW_UP ? appointments.length : appointments.some(a => a.service === specialty)) return management;
+  if (specialty === "Emergency department today" && timing !== "today") return management;
+  return appendLine(management, bookingLine(specialty, timing));
 }
 
-/** All booking lines currently in the management text. */
+/** Only an authored service and timing form a simulated appointment. */
+export function appointmentsIn(management, caseId) {
+  const services = caseId ? pickList(caseId).referral.map(option => option.label) : allServices;
+  const appointments = [];
+  for (const line of new Set(String(management ?? "").split("\n").map(line => line.trim()))) {
+    const parts = /^Referral booked: (.+), ([^,]+)\.$/.exec(line);
+    if (parts && parts[1] !== NO_FOLLOW_UP && services.includes(parts[1]) && TIMINGS.includes(parts[2])
+      && (parts[1] !== "Emergency department today" || parts[2] === "today") && !appointments.some(a => a.service === parts[1])) {
+      appointments.push({ service: parts[1], timing: parts[2] });
+    }
+  }
+  return appointments;
+}
+
 export function bookingsIn(management) {
-  return String(management ?? "")
-    .split("\n")
-    .map(line => line.trim())
-    .filter(line => line.startsWith("Referral booked: "));
+  return appointmentsIn(management).map(({ service, timing }) => bookingLine(service, timing));
 }
 
 /** Flattens the plan the same way App does for the debrief. */
@@ -51,9 +67,9 @@ export function planToText(plan) {
 // debrief so a wrong pick is explained. Picks are written into the plan text as
 // "Medication: <label>." or "Referral booked: <label>, <timing>." lines.
 
-const STRONG_OPIOID = { id: "strong-opioid", label: "Strong opioid (e.g. oxycodone)", verdict: "wrong", reason: "Not needed for this level of pain, and it brings sedation and dependence risk. Start with paracetamol or an NSAID." };
+const STRONG_OPIOID = { id: "strong-opioid", label: "Strong opioid (e.g. oxycodone)", verdict: "wrong", reason: "The case gives no indication for a strong opioid. Explain the expected benefit in light of sedation and dependence risk." };
 const ANTIBIOTICS = { id: "antibiotics", label: "Antibiotics", verdict: "wrong", reason: "There is no wound or sign of infection, so antibiotics would not help." };
-const PARACETAMOL = { id: "paracetamol", label: "Paracetamol", verdict: "good", reason: "Safe first-line pain relief." };
+const PARACETAMOL = { id: "paracetamol", label: "Paracetamol", verdict: "good", reason: "The case gives credit for considering simple analgesia. Check prior use and individual suitability." };
 const NEUROLOGY = { id: "neurology", label: "Neurology", verdict: "wrong", reason: "There is no numbness, weakness or other nerve sign. The problem is musculoskeletal." };
 
 export const PICK_LISTS = {
@@ -114,6 +130,7 @@ const GENERIC = {
   medication: [PARACETAMOL, { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: null, reason: "" }, STRONG_OPIOID, ANTIBIOTICS].map(o => ({ ...o, verdict: null, reason: "" })),
   referral: SPECIALTIES.map(label => ({ id: label, label, verdict: null, reason: "" })),
 };
+const allServices = [...new Set([...SPECIALTIES, ...Object.values(PICK_LISTS).flatMap(list => list.referral.map(option => option.label))])];
 
 /** Pick-list options for a case (generic, unjudged options for unknown cases). */
 export function pickList(caseId) {
@@ -127,7 +144,7 @@ export function medicationLine(label) {
 /** Appends a line to a plan field unless it is already there. */
 export function appendLine(text, line) {
   const current = String(text ?? "").trimEnd();
-  if (current.split("\n").some(l => l.trim() === line)) return current;
+  if (current.split("\n").some(l => l.trim() === line)) return text;
   return current ? `${current}\n${line}` : line;
 }
 
@@ -146,14 +163,17 @@ export function medicationsIn(management) {
 export function planChoices(caseId, planText) {
   const list = PICK_LISTS[caseId];
   if (!list) return [];
-  const lines = String(planText ?? "").split("\n").map(line => line.trim());
+  const lines = String(planText ?? "").split("\n").map(line => line.trim().replace(/^management: /, ""));
   const choices = [];
   for (const option of list.medication) {
-    if (lines.some(line => line.endsWith(medicationLine(option.label)))) choices.push({ kind: "medication", ...option });
+    if (lines.includes(medicationLine(option.label))) choices.push({ kind: "medication", ...option });
   }
   for (const option of list.referral) {
-    const timing = lines.map(line => line.match(new RegExp(`Referral booked: ${option.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, (.+)\\.$`))).find(Boolean);
-    if (timing) choices.push({ kind: "referral", timing: timing[1], ...option });
+    // Older exported plans recorded the no-follow-up decision as a booking.
+    const timing = TIMINGS.find(t => lines.includes(`Referral booked: ${option.label}, ${t}.`));
+    if (option.label === NO_FOLLOW_UP && (timing || lines.includes(noFollowUpDecision))) {
+      choices.push({ kind: "referral", ...option });
+    } else if (timing) choices.push({ kind: "referral", timing, ...option });
   }
   const order = { wrong: 0, okay: 1, good: 2 };
   return choices.sort((a, b) => order[a.verdict] - order[b.verdict]);
@@ -163,46 +183,45 @@ const re = source => new RegExp(source, "i");
 
 /**
  * Scripted reactions per backend case. Each rule fires when the plan text matches.
- * `concern` is what the patient worries about; if the plan never addresses it,
- * the patient asks about it at the end.
+ * Personal details become eligible only after the patient has disclosed that topic.
  */
 export const PLAN_REACTIONS = {
   "wrist-fall": {
     rules: [
       { patterns: ["x-?ray", "radiograph", "imaging"], line: "An X-ray. Fine, as long as I'm not stuck there all afternoon." },
       { patterns: ["\\bmri\\b", "\\bct\\b", "occult", "repeat (x-?ray|imaging|film)"], line: "So it could still be broken even if the first picture looks fine?" },
-      { patterns: ["splint", "spica", "immobili[sz]", "\\bcast\\b", "brace"], line: "How long would I wear that? I need both hands for the trays." },
-      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Good. Something for the ache would help me sleep." },
+      { patterns: ["splint", "spica", "immobili[sz]", "\\bcast\\b", "brace"], line: "How long would I wear that?", socialLine: "How long would I wear that? I need both hands for the trays." },
+      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Good. Something for the ache would help." },
     ],
-    concern: { patterns: ["\\bwork\\b", "shift", "tray", "lifting", "sick note", "off work", "bakery"], addressed: "Okay. I'll call the bakery tonight then.", missing: "And my shift tomorrow? You haven't said if I can work." },
+    concern: { patterns: ["\\bwork\\b", "shift", "tray", "lifting", "sick note", "off work", "bakery"], addressed: "Okay. I'll check about tomorrow's shift, then.", missing: "And my shift tomorrow? You haven't said if I can work." },
   },
   "ankle-twist": {
     rules: [
       { patterns: ["x-?ray", "radiograph", "imaging"], line: "An X-ray? You think something's broken?" },
-      { patterns: ["\\brice\\b", "\\bice\\b", "elevat", "compress"], line: "Ice and feet up. My bandmates will love that." },
+      { patterns: ["\\brice\\b", "\\bice\\b", "elevat", "compress"], line: "Ice and feet up. For how long?", socialLine: "Ice and feet up. My bandmates will love that." },
       { patterns: ["crutch", "weight.?bear", "walk"], line: "So I can still walk on it? Slowly, I mean." },
       { patterns: ["physio", "rehab", "exercise", "balance"], line: "Exercises I can do. I'm good at practising." },
       { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Painkillers. Got it." },
     ],
-    concern: { patterns: ["show", "gig", "saturday", "pedal", "perform", "band", "play"], addressed: "Okay. I'll tell the band I'm taking it easy until Saturday.", missing: "But what about Saturday? Can I play the show or not?" },
+    concern: { patterns: ["show", "gig", "saturday", "pedal", "perform", "band", "play"], addressed: "Okay. What should I watch for before Saturday's show?", missing: "But what about Saturday? Can I play the show or not?" },
   },
   "shoulder-overhead": {
     rules: [
       { patterns: ["physio", "rehab", "exercise", "strengthen"], line: "Exercises. I can do those. How often?" },
-      { patterns: ["avoid(ing)? overhead", "activity modif", "relative rest", "modify", "reduce overhead"], line: "So someone else does the top rows for a while. I'll have to ask, I suppose." },
+      { patterns: ["avoid(ing)? overhead", "activity modif", "relative rest", "modify", "reduce overhead"], line: "How long should I avoid reaching up?", socialLine: "How long should I avoid the high shelves?" },
       { patterns: ["injection"], line: "An injection. I'd rather try the exercises first, if that's all right." },
       { patterns: ["ultrasound", "imaging", "\\bmri\\b", "x-?ray"], line: "A scan. Is that because you think something is torn?" },
-      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "I've been trying not to take much. But all right." },
+      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "All right. How often would I take that?" },
     ],
-    concern: { patterns: ["\\bwork\\b", "shift", "shelv", "duties", "\\bjob\\b"], addressed: "Good. I can keep my shifts then, just not the top shelves.", missing: "Can I keep working in the meantime? I don't want to leave the team short." },
+    concern: { patterns: ["\\bwork\\b", "shift", "shelv", "duties", "\\bjob\\b"], addressed: "When can I try a full shelving shift again?", missing: "What about my shelving shifts? When could I do the upper rows again?" },
   },
 };
 
 const FALLBACK = "Okay. Could you go through that once more, in simpler words?";
 const UNKNOWN_CASE = "Okay, thank you. What should I do first?";
 
-/** Scripted patient lines for a plan: up to `max` matching rules, then the concern line. */
-export function planReactions(caseId, plan, max = 3) {
+/** Up to `max` matching rule lines, followed by a concern only if the student heard it. */
+export function planReactions(caseId, plan, max = 3, revealedFacts = []) {
   const reactions = PLAN_REACTIONS[caseId];
   const text = planToText(plan);
   if (!text.trim()) return [];
@@ -210,21 +229,10 @@ export function planReactions(caseId, plan, max = 3) {
   const lines = reactions.rules
     .filter(rule => rule.patterns.some(p => re(p).test(text)))
     .slice(0, max)
-    .map(rule => rule.line);
+    .map(rule => revealedFacts.includes("social") && rule.socialLine ? rule.socialLine : rule.line);
   const { concern } = reactions;
-  lines.push(concern.patterns.some(p => re(p).test(text)) ? concern.addressed : concern.missing);
+  if (revealedFacts.includes("concern")) {
+    lines.push(concern.patterns.some(p => re(p).test(text)) ? concern.addressed : concern.missing);
+  }
   return lines.length ? lines : [FALLBACK];
-}
-
-/** The "[Doctor action: …]" event sent to the live voice patient. */
-export function planEvent(plan) {
-  const parts = [
-    ["Summary", plan?.summary],
-    ["Working diagnosis", plan?.differential],
-    ["Investigations", plan?.investigations],
-    ["Management", plan?.management],
-  ]
-    .filter(([, value]) => typeof value === "string" && value.trim())
-    .map(([label, value]) => `${label}: ${value.trim().replace(/\s+/g, " ")}`);
-  return `[Doctor action: The doctor explains the plan to you. ${parts.join(" | ")}. React in character in 1 to 3 short sentences: ask about or push back on whatever worries you most, especially how it affects your work or plans.]`;
 }

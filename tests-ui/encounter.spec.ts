@@ -144,7 +144,7 @@ test('case-text review keeps the unanswered question and student diagnosis with 
   await page.getByRole('button', { name: /04.*Debrief/ }).click();
   await expect(page.getByText(/Suspected scaphoid fracture following acute trauma/).first()).toBeVisible();
   await page.getByRole('button', { name: /view review/i }).click();
-  await expect(page.getByText(submitted, { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.debrief-diagnosis-compare').getByText(submitted, { exact: true })).toBeVisible();
   await expect(page.getByText(/asked, not confirmed/i).first()).toBeVisible();
   await expect(page.locator('main')).toContainText(/blood type/i);
 });
