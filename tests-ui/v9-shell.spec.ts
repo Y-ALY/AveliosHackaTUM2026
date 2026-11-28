@@ -6,7 +6,6 @@ test.use({ viewport: { width: 1300, height: 900 } });
 for (const phase of ['Talk', 'Examine', 'Plan', 'Debrief']) {
   test.describe(phase, () => {
     test.fixme(phase === 'Examine', 'Task 4 migrates the Examine screen to the type scale.');
-    test.fixme(phase === 'Debrief', 'Task 6 migrates the Debrief screen to the type scale.');
 
     test('every phase uses the five sizes and keeps text inside its box', async ({ page }) => {
       await page.goto('/?engine=local');

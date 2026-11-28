@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ComparisonRow, Delivery, ExamAnalysis, FactAnalysis, FactItem, PlanScore, TrustPoint, TrustTimeline } from './analyze.js';
+import type { Delivery, ExamAnalysis, FactAnalysis, FactItem, PlanScore, TrustPoint, TrustTimeline } from './analyze.js';
 import type { CaseKey } from './caseKeys.js';
 import PlanChoices from '../plan/PlanChoices';
 import { askHint } from './askHints.js';
@@ -13,7 +13,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 function Section({ id, title, badge, wide, children }: { id: string; title: string; badge?: ReactNode; wide?: boolean; children: ReactNode }) {
-  return <section className={`panel debrief-section${wide ? ' wide' : ''}`} aria-labelledby={`${id}-title`}>
+  return <section id={id} className={`debrief-section${wide ? ' wide' : ''}`} aria-labelledby={`${id}-title`}>
     <div className="debrief-section-head"><h2 id={`${id}-title`}>{title}</h2>{badge}</div>
     <div className="debrief-section-body">{children}</div>
   </section>;
@@ -21,23 +21,6 @@ function Section({ id, title, badge, wide, children }: { id: string; title: stri
 
 export const Tag = ({ tone = 'neutral', children }: { tone?: 'good' | 'bad' | 'warn' | 'neutral'; children: ReactNode }) =>
   <span className={`debrief-tag ${tone}`}>{children}</span>;
-
-/** Leads the debrief: the case's actual diagnosis, then (on View review) the student's submission verbatim beside it. */
-export function DiagnosisLead({ caseDiagnosis, submitted, open, onToggle, unavailable }: {
-  caseDiagnosis: string | null; submitted: string; open: boolean; onToggle: () => void; unavailable?: ReactNode;
-}) {
-  return <section className="panel debrief-lead" aria-labelledby="debrief-diagnosis-title">
-    <span className="t-label">Case diagnosis</span>
-    <h2 id="debrief-diagnosis-title" className="debrief-diagnosis">{caseDiagnosis ?? 'The case diagnosis is not available.'}</h2>
-    {!caseDiagnosis && unavailable && <p className="debrief-meta">{unavailable}</p>}
-    <button className="primary" aria-expanded={open} aria-controls="debrief-review" onClick={onToggle}>{open ? 'Hide review' : 'View review'}</button>
-    <div className="debrief-diagnosis-compare" hidden={!open}>
-      <div><h3>Your submitted diagnosis</h3>
-        {submitted.trim() ? <p className="debrief-verbatim">{submitted}</p> : <p className="debrief-verbatim empty">No diagnosis submitted.</p>}</div>
-      <div><h3>Actual diagnosis</h3><p className="debrief-verbatim">{caseDiagnosis ?? 'Not available for this session.'}</p></div>
-    </div>
-  </section>;
-}
 
 function FactRow({ item, caseId }: { item: FactItem; caseId?: string }) {
   const hint = item.status === 'missed' || item.status === 'not-asked' ? askHint(caseId, item.topic) : null;
@@ -51,14 +34,14 @@ function FactRow({ item, caseId }: { item: FactItem; caseId?: string }) {
     {item.status === 'heard' && item.said && <p className="debrief-quote">Patient: “{item.said}”</p>}
     {item.status === 'not-heard' && <p className="debrief-meta">The case service approved this fact. Playback of the full detail was unconfirmed.</p>}
     {item.status === 'asked' && item.said && <p className="debrief-quote">Patient: “{item.said}”</p>}
-    {hint && <p className="debrief-ask">{hint.question && <><strong>Try asking:</strong> “{hint.question}”</>}
+    {hint && <p className="debrief-ask">{hint.question && <><strong>Suggested question</strong> “{hint.question}”</>}
       {hint.minTrust != null && <span> The internal simulator threshold for this detail is {hint.minTrust}/100.</span>}</p>}
     {(item.status === 'missed' || item.status === 'not-asked') && item.text && <p className="debrief-quote">Case: “{item.text}”</p>}
   </li>;
 }
 
-function FactGroup({ title, hint, items, empty, caseId }: { caseId?: string; title: string; hint?: string; items: FactItem[]; empty: string }) {
-  return <div><h3>{title} ({items.length})</h3>{hint && <p className="debrief-meta">{hint}</p>}
+function FactGroup({ id, title, hint, items, empty, caseId }: { id?: string; caseId?: string; title: string; hint?: string; items: FactItem[]; empty: string }) {
+  return <div id={id}><h3>{title} ({items.length})</h3>{hint && <p className="debrief-meta">{hint}</p>}
     {items.length ? <ul className="debrief-list">{items.map(item => <FactRow key={`${item.status}:${item.topic}`} item={item} caseId={caseId} />)}</ul> : <p className="debrief-meta">{empty}</p>}</div>;
 }
 
@@ -69,32 +52,12 @@ export function FindingsSection({ facts, unavailable, caseId }: { caseId?: strin
       <div className="debrief-columns">
         <FactGroup title="Heard" hint="Confirmed delivered: spoken aloud or shown in full." items={facts.heard} empty="No case fact was confirmed delivered." />
         <FactGroup caseId={caseId} title="Missed" hint="Only facts the case author marked as expected can be missed." items={facts.missed} empty="No expected fact was missed." />
-        <FactGroup title="Asked, not confirmed" hint="You asked, but the patient did not know, held back, or asked you to rephrase. Not counted as missed." items={facts.asked} empty="Every question you asked got an answer." />
-        <FactGroup title="Approved, not heard" hint="Tool results without confirmed audio (cut off or unconfirmed). Not counted as heard." items={facts.notHeard} empty="Every approved fact was confirmed delivered." />
+        <FactGroup id="debrief-asked" title="Asked, not confirmed" hint="You asked, but the patient did not know, held back, or asked you to rephrase. Not counted as missed." items={facts.asked} empty="Every question you asked got an answer." />
+        <FactGroup id="debrief-approved" title="Approved, not heard" hint="Tool results without confirmed audio (cut off or unconfirmed). Not counted as heard." items={facts.notHeard} empty="Every approved fact was confirmed delivered." />
       </div>
       {facts.notAsked.length > 0 && <details className="debrief-details"><summary>Other case details nobody asked about ({facts.notAsked.length}) · optional, not scored</summary>
         <ul className="debrief-list compact">{facts.notAsked.map(item => <FactRow key={item.topic} item={item} caseId={caseId} />)}</ul></details>}
     </>}
-  </Section>;
-}
-
-const statusText: Record<ComparisonRow['status'], string> = { heard: 'heard', 'not-heard': 'not heard', asked: 'not confirmed', missed: 'missed', 'not-asked': 'not asked' };
-
-export function ComparisonSection({ rows, notesEmpty, hasFacts }: { rows: ComparisonRow[]; notesEmpty: boolean; hasFacts: boolean }) {
-  return <Section wide id="debrief-compare" title="Case spec, what was said, and your notes" badge={<Tag>notes matched by keywords</Tag>}>
-    <p className="debrief-meta">Note discrepancies are documentation feedback only. They do not affect the communication score.</p>
-    {!hasFacts ? <Empty title="Nothing to compare yet">No fact list is available for this session.</Empty> : !rows.length ? <Empty title="No facts to compare." /> :
-      <div className="debrief-table-wrap"><table className="debrief-table">
-        <thead><tr><th scope="col">Fact</th><th scope="col">Case spec</th><th scope="col">What the patient said</th><th scope="col">Your notes{notesEmpty ? ' (none taken)' : ''}</th></tr></thead>
-        <tbody>{rows.map(row => <tr key={row.topic} className={row.discrepancy ? 'discrepancy' : ''}>
-          <th scope="row">{topicLabel(row.topic)}{row.expected && <Tag tone="neutral">expected</Tag>}<span className="debrief-meta">{statusText[row.status]}</span></th>
-          <td>{row.spec}</td>
-          <td>{row.said ? <>{(row.delivery === 'cut_off' || row.delivery === 'unconfirmed') && 'Generated reply · playback unconfirmed: '}“{row.said}”{row.delivery && <span className="debrief-meta"> · {deliveryLabel[row.delivery]}</span>}</> : <span className="debrief-meta">—</span>}</td>
-          <td>{row.notes.length ? row.notes.map(line => <div key={line}>{line}</div>) : <span className="debrief-meta">—</span>}
-            {row.discrepancy === 'not-in-notes' && <span className="debrief-meta debrief-flag">Heard but not in notes</span>}
-            {row.discrepancy === 'noted-not-heard' && <span className="debrief-meta debrief-flag">In notes, but not confirmed heard</span>}</td>
-        </tr>)}</tbody>
-      </table></div>}
   </Section>;
 }
 
@@ -115,9 +78,10 @@ export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null
   </Section>;
 }
 
-export function PlanSection({ plan, score, caseKey }: { plan: string; score: PlanScore | null; caseKey: CaseKey | undefined }) {
+export function PlanSection({ plan, score, caseKey, completed }: { completed?: number; plan: string; score: PlanScore | null; caseKey: CaseKey | undefined }) {
   return <Section id="debrief-plan" title="Plan score"
     badge={score && !score.empty && <Tag tone={score.percent >= 70 ? 'good' : score.percent >= 40 ? 'warn' : 'bad'}>{score.score}/{score.max} · {score.percent}%</Tag>}>
+    {completed != null && <p className="debrief-meta">{completed}/4 plan sections completed</p>}
     <p className="debrief-provisional"><strong>Provisional teaching rubric.</strong> Case keywords earn the points below. Each distinct medication or referral marked wrong deducts one point. The minimum score is zero. Instructor review is pending.</p>
     {!score ? <Empty title="No rubric available." /> : score.empty ? <Empty title="No plan was written.">Write your assessment and next steps on the Plan screen to have it scored.</Empty> : <>
       <ul className="debrief-list compact">{score.items.map(item => <li key={item.id} className={item.met ? 'found' : 'missed'}>
