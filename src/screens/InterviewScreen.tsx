@@ -14,13 +14,14 @@ interface InterviewScreenProps {
   active: boolean;
   settingsOpen: boolean;
   quoted: string;
+  notesSaved?: boolean;
   onQuote(line: TranscriptLine): void;
   onNew(): void;
   onRetry(): void;
 }
 
 export default function InterviewScreen({
-  voice, persona, asset, active, settingsOpen, quoted, onQuote, onNew, onRetry,
+  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, onQuote, onNew, onRetry,
 }: InterviewScreenProps) {
   const live = voice.status === 'live';
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
@@ -43,7 +44,7 @@ export default function InterviewScreen({
           </div> : voice.status === 'idle' && <button type="button" className="primary" onClick={onNew}>New consultation</button>}
           <InterviewControls voice={voice} visible={active && !settingsOpen} />
         </div>
-        {quoted && quoted === line?.id && <small className="scene-quote-status" role="status">Added to notes</small>}
+        {quoted && quoted === line?.id && <small className="scene-quote-status" role="status">{notesSaved ? 'Added to notes' : 'Added to notes · not saved on this device'}</small>}
       </div>
     </div>
   </section>;

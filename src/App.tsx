@@ -7,7 +7,7 @@ import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
-import NotesPanel, { readSavedNotes } from './components/NotesPanel';
+import NotesPanel, { NOTES_KEY, readSavedNotes } from './components/NotesPanel';
 import DialoguePanel from './components/DialoguePanel';
 import FullscreenButton from './components/FullscreenButton';
 import InterviewTimer from './components/InterviewTimer';
@@ -28,8 +28,9 @@ const useMock = selectedEngine === 'mock';
 const useRealtimePatient = useMock ? useMockPatient : selectedEngine === 'live' ? useLivePatient : useCasePatient;
 
 export default function App() {
-  const [phase, setPhase] = useState<Phase>('interview');
   const [sampleReview, setSampleReview] = useState(() => new URLSearchParams(location.search).get('debrief') === 'fixture');
+  // The bundled sample opens straight into Debrief, so it works without the case service.
+  const [phase, setPhase] = useState<Phase>(() => sampleReview ? 'debrief' : 'interview');
   const scene = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [quoted, setQuoted] = useState('');
@@ -58,6 +59,11 @@ export default function App() {
   }, [encounterId]);
   useEffect(() => { refreshSession(); }, [phase, voice.log.length, refreshSession]);
   const [notes, setNotes] = useState(readSavedNotes);
+  // Persist every notes change (including quick quotes added while the drawer is closed).
+  const [notesSaved, setNotesSaved] = useState(true);
+  useEffect(() => {
+    try { localStorage.setItem(NOTES_KEY, notes); setNotesSaved(true); } catch { setNotesSaved(false); }
+  }, [notes]);
   const [chartEvents, setChartEvents] = useState<LogEvent[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endedAt, setEndedAt] = useState<number | null>(null);
@@ -76,7 +82,13 @@ export default function App() {
     onNotesChange(`${notes}${notes ? '\n\n' : ''}${item.speaker === 'patient' ? 'Patient' : 'Student'}: “${item.text}”`);
     setQuoted(item.id);
   };
-  const showEntry = voice.status !== 'live' && (startedAt === null || newConsultation);
+  const engineHref = (engine: string) => {
+    const params = new URLSearchParams(location.search);
+    params.set('engine', engine);
+    params.set('patient', persona.id);
+    return `?${params}`;
+  };
+  const showEntry = !sampleReview && voice.status !== 'live' && (startedAt === null || newConsultation);
   const onStart = async () => {
     setConnectError('');
     setNewConsultation(false);
@@ -112,7 +124,7 @@ export default function App() {
       <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12Z" /><circle cx="12" cy="9" r="2" /></svg>
       Exam findings <span className="exam-count">{examSession?.history.filter(turn => turn.kind === 'exam').length ?? 0}</span>
     </button>}
-    {(phase === 'interview' || phase === 'exam') && asset && ['Notes', transcriptLabel].map(name =>
+    {(phase === 'interview' || phase === 'exam' || phase === 'plan') && asset && ['Notes', transcriptLabel].map(name =>
       <button type="button" key={name} aria-haspopup="dialog" onClick={() => { setQuoted(''); setDrawer(name); }}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">{name === 'Notes'
           ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
@@ -131,11 +143,11 @@ export default function App() {
   const settings = <div className="scene-settings">
     <nav className="settings-engines" aria-label="Session engine">
       {[['local', 'Case text'], ['live', 'Live voice'], ['mock', 'Mock fallback']].map(([value, label]) =>
-        <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={`?engine=${value}`}>{label}</a>)}
+        <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={engineHref(value)}>{label}</a>)}
     </nav>
     <p className="t-label">Changing mode starts a new session. Export first to keep your plan.</p>
     <ThemeToggle />
-    {phase === 'debrief' && <button className="secondary" onClick={() => { setSampleReview(!sampleReview); setDrawer(null); }}>
+    {(phase === 'debrief' || showEntry) && <button className="secondary" onClick={() => { setSampleReview(!sampleReview); setPhase('debrief'); setDrawer(null); }}>
       {sampleReview ? 'Back to my session' : 'Preview sample session'}
     </button>}
     <button className="secondary" onClick={exportSession}>Export session ↗</button>
@@ -155,7 +167,7 @@ export default function App() {
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
 
   if (showEntry) return <EntryScreen persona={persona} personas={personas} onPersona={setPersona}
-    engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} settings={settings}
+    engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
     busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)} onBegin={onStart} />;
 
   return <div ref={scene}>
@@ -166,7 +178,7 @@ export default function App() {
         <>
           <div className="scene-talk-wrap" hidden={phase !== 'interview'}>
             <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
-              settingsOpen={drawer === 'Settings'} quoted={quoted} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
+              settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
           </div>
           <div hidden={phase !== 'exam'}>
             <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}`}
