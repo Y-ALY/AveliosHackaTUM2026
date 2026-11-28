@@ -87,7 +87,7 @@ export function useRealtimePatient(): PatientVoice {
   return { status, mode, transcript, latencies, log, patientSpeaking, studentSpeaking,
     connect, disconnect, sendText,
     setMode: value => { modeRef.current = value; setModeState(value); },
-    sendSystemEvent: system, updateInstructions: instructions => system(`Mock instructions: ${instructions}`),
+    sendSystemEvent: system, sendExamReaction: (_sessionId, reply) => system(reply.text), updateInstructions: instructions => system(`Mock instructions: ${instructions}`),
   };
 }
 

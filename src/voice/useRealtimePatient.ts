@@ -1,3 +1,4 @@
+import { examVoiceResponse, PATIENT_VOICE_INSTRUCTIONS, type SpokenExamReply } from "../../shared/patient-voice.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ConnectionStatus,
@@ -11,9 +12,7 @@ import type {
 
 const REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 
-const GREETING_INSTRUCTIONS =
-  "The doctor has just walked into the examination room. Greet them briefly and naturally, in character as the patient. " +
-  "One or two short sentences. Do not reveal any medical facts yet.";
+const GREETING_CUE = "[Interview cue: greet the student now.]";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type ServerEvent = { type: string; [k: string]: any };
@@ -29,6 +28,7 @@ export function useRealtimePatient(): PatientVoice {
   // ---- UI state ------------------------------------------------------------
   const [status, setStatus] = useState<ConnectionStatus>("idle");
   const [error, setError] = useState<string | undefined>();
+  const [patientSessionId, setPatientSessionId] = useState<string>();
   const [mode, setModeState] = useState<InputMode>("voice");
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const [latencies, setLatencies] = useState<TurnLatency[]>([]);
@@ -41,6 +41,7 @@ export function useRealtimePatient(): PatientVoice {
   const dcRef = useRef<RTCDataChannel | null>(null);
   const micRef = useRef<MediaStream | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const patientSessionIdRef = useRef<string | undefined>(undefined);
   const sessionIdRef = useRef<string>("");
   const modeRef = useRef<InputMode>("voice");
   const closingRef = useRef(false);
@@ -51,6 +52,9 @@ export function useRealtimePatient(): PatientVoice {
   const speechStoppedAtRef = useRef<number | null>(null);
   const lastLatencyRef = useRef<number | undefined>(undefined);
   const activeResponseRef = useRef(false);
+  const manualResponseRef = useRef(0);
+  const examReactionsRef = useRef<SpokenExamReply[]>([]);
+  const waitingForToolsRef = useRef(false);
   const pendingToolsRef = useRef<PendingTool[]>([]);
   const pendingFactsRef = useRef<string[]>([]);
   const hiddenItemsRef = useRef(new Set<string>()); // system-event items, not shown in transcript
@@ -96,12 +100,21 @@ export function useRealtimePatient(): PatientVoice {
   };
 
   /** Ask the model to respond. Cancels an in-flight response first (e.g. typed text while patient talks). */
-  const requestResponse = (response?: Record<string, unknown>) => {
+  const requestResponse = () => {
+    manualResponseRef.current += 1;
     if (activeResponseRef.current) {
       send({ type: "response.cancel" });
       send({ type: "output_audio_buffer.clear" }); // WebRTC only: stop audio already queued
     }
-    send(response ? { type: "response.create", response } : { type: "response.create" });
+    activeResponseRef.current = send({ type: "response.create" });
+  };
+
+  const speakNextExam = () => {
+    if (activeResponseRef.current || waitingForToolsRef.current || dcRef.current?.readyState !== "open") return false;
+    const reply = examReactionsRef.current.shift();
+    if (!reply) return false;
+    activeResponseRef.current = send({ type: "response.create", response: examVoiceResponse(reply) });
+    return activeResponseRef.current;
   };
 
   const runToolCall = (name: string, call_id: string, rawArgs: string): PendingTool => {
@@ -113,7 +126,10 @@ export function useRealtimePatient(): PatientVoice {
     }
     return fetch(`/api/tools/${encodeURIComponent(name)}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Session-Id": sessionIdRef.current },
+      headers: {
+        "Content-Type": "application/json", "X-Session-Id": sessionIdRef.current,
+        ...(patientSessionIdRef.current ? { "X-Patient-Session-Id": patientSessionIdRef.current } : {}),
+      },
       body: JSON.stringify(args),
     })
       .then((r) => r.json())
@@ -219,15 +235,26 @@ export function useRealtimePatient(): PatientVoice {
         const pending = pendingToolsRef.current.splice(0);
         if (pending.length) {
           // Send outputs only after the response finished, otherwise response.create collides.
+          waitingForToolsRef.current = true;
+          const request = manualResponseRef.current;
+          const channel = dcRef.current;
           Promise.all(pending).then((outs) => {
+            if (dcRef.current !== channel || closingRef.current) return;
+            waitingForToolsRef.current = false;
             for (const o of outs) {
               send({
                 type: "conversation.item.create",
                 item: { type: "function_call_output", call_id: o.call_id, output: o.output },
               });
             }
-            send({ type: "response.create" });
+            if (request === manualResponseRef.current && !activeResponseRef.current) {
+              activeResponseRef.current = send({ type: "response.create" });
+            } else {
+              speakNextExam();
+            }
           });
+        } else {
+          speakNextExam();
         }
         if (ev.response?.status === "failed") console.warn("[voice] response failed", ev.response?.status_details);
         break;
@@ -237,6 +264,7 @@ export function useRealtimePatient(): PatientVoice {
         const code = ev.error?.code;
         console.error("[voice] server error", ev.error);
         if (code === "response_cancel_not_active") break; // harmless race
+        if (!activeResponseRef.current) speakNextExam();
         setError(ev.error?.message ?? "Realtime error");
         break;
       }
@@ -262,7 +290,11 @@ export function useRealtimePatient(): PatientVoice {
     pcRef.current = null;
     micRef.current = null;
     activeResponseRef.current = false;
+    patientSessionIdRef.current = undefined;
+    setPatientSessionId(undefined);
     pendingToolsRef.current = [];
+    examReactionsRef.current = [];
+    waitingForToolsRef.current = false;
     setPatientSpeaking(false);
     setStudentSpeaking(false);
     setStatus("idle");
@@ -295,6 +327,9 @@ export function useRealtimePatient(): PatientVoice {
         const r = await fetch(`/api/session?persona=${encodeURIComponent(personaId)}`);
         const sess = await r.json();
         if (!r.ok || !sess.value) throw new Error(sess.error ?? `session failed (${r.status})`);
+
+        patientSessionIdRef.current = sess.patient_session_id;
+        setPatientSessionId(sess.patient_session_id);
 
         // 2. peer connection + remote audio
         const pc = new RTCPeerConnection();
@@ -337,7 +372,14 @@ export function useRealtimePatient(): PatientVoice {
         dcRef.current = dc;
         dc.onopen = () => {
           setStatus("live");
-          send({ type: "response.create", response: { instructions: GREETING_INSTRUCTIONS } });
+          const id = newItemId("sys_");
+          hiddenItemsRef.current.add(id);
+          send({
+            type: "conversation.item.create",
+            item: { id, type: "message", role: "user",
+              content: [{ type: "input_text", text: GREETING_CUE }] },
+          });
+          requestResponse();
         };
         dc.onmessage = (m) => {
           try {
@@ -422,9 +464,17 @@ export function useRealtimePatient(): PatientVoice {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const sendExamReaction = useCallback((sessionId: string, reply: SpokenExamReply) => {
+    const text = reply.text.trim();
+    if (!text || sessionId !== patientSessionIdRef.current || dcRef.current?.readyState !== "open") return;
+    // This is patient's dialogue from the deterministic exam API, not a student prompt.
+    examReactionsRef.current.push({ ...reply, text });
+    speakNextExam();
+  }, []);
+
   const updateInstructions = useCallback((instructions: string) => {
     // NOTE: replaces the whole system prompt — pass the full persona prompt, not a diff.
-    send({ type: "session.update", session: { type: "realtime", instructions } });
+    send({ type: "session.update", session: { type: "realtime", instructions: `${instructions}\n\n${PATIENT_VOICE_INSTRUCTIONS}` } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -434,6 +484,7 @@ export function useRealtimePatient(): PatientVoice {
   return {
     status,
     error,
+    patientSessionId,
     mode,
     transcript,
     latencies,
@@ -445,6 +496,7 @@ export function useRealtimePatient(): PatientVoice {
     setMode,
     sendText,
     sendSystemEvent,
+    sendExamReaction,
     updateInstructions,
   };
 }

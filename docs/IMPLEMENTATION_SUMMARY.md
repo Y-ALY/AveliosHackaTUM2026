@@ -30,3 +30,9 @@ A manual stand-in line was drafted for each scenario, then the student prompt or
 - Avelios mentor review is pending for clinical plausibility, findings, palpation radii and movement targets in all three cases. The generated proxies are neutral, clothed, static meshes with simplified faces and bilateral limbs. A replacement needs a new asset version and a recalibrated private exam map. [AAOS ankle reference](https://orthoinfo.aaos.org/en/diseases--conditions/sprained-ankle/) · [AAOS shoulder reference](https://orthoinfo.aaos.org/en/diseases--conditions/shoulder-impingementrotator-cuff-tendinitis/)
 - The English local adapter is rule-based. Familiar phrasing and supported intent combinations are verified. Unfamiliar questions can trigger an in-character clarification. The dialogue protocol and session timeline are available for later AI and speech integration.
 - A single backend process holds sessions in memory. The frontend integration contract, asset and API are ready for the teammate's viewer and UI work.
+
+## Spoken interview follow-up
+
+The browser now defaults to microphone input and Realtime speech output. Spoken questions for all three cases are answered by the same FastAPI session used for exams. A verified exam reply selects neutral, strained, severe, or extreme spoken delivery. The exam frontend can pass the accepted reply to the existing voice session using the handoff contract.
+
+The production browser build, 20 Python tests, and two Node tests passed. A live FastAPI smoke check exercised all three voice-to-case routes and confirmed different audio requests for painless and painful wrist contacts. Auditioning the generated voice requires a configured Realtime key.

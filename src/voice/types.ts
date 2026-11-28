@@ -1,4 +1,6 @@
-﻿export type Phase = "interview" | "exam" | "plan" | "debrief";
+﻿import type { SpokenExamReply } from "../../shared/patient-voice.js";
+
+export type Phase = "interview" | "exam" | "plan" | "debrief";
 export type Speaker = "student" | "patient";
 export type ConnectionStatus = "idle" | "connecting" | "live" | "error";
 export type InputMode = "voice" | "text";
@@ -30,6 +32,7 @@ export interface LogEvent {
 export interface PatientVoice {
   status: ConnectionStatus;
   error?: string;
+  patientSessionId?: string;
   mode: InputMode;
   transcript: TranscriptLine[];
   latencies: TurnLatency[];
@@ -41,5 +44,6 @@ export interface PatientVoice {
   setMode(mode: InputMode): void;
   sendText(text: string): void;
   sendSystemEvent(text: string): void;
+  sendExamReaction(sessionId: string, reply: SpokenExamReply): void;
   updateInstructions(instructions: string): void;
 }

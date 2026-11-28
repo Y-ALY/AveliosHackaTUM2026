@@ -8,21 +8,9 @@ Open http://localhost:5173 (or the URL Vite prints if that port is occupied).
 The mock needs no environment variables, API server, microphone, or API key.
 Production verification: npm.cmd run build
 
-Switching to the real hook:
-Change exactly this import in src/App.tsx:
-  import { useRealtimePatient } from './voice/mockPatient';
-to:
-  import { useRealtimePatient } from './voice/useRealtimePatient';
-
-The real hook must implement the unchanged PatientVoice contract:
-- connect(personaId), disconnect(), idle/connecting/live/error status and readable errors;
-- actual microphone input, audio playback, voice/text mode and sendText;
-- transcript entries with stable IDs, speaker, timestamp and final flags;
-- patientSpeaking and studentSpeaking flags;
-- measured turn latencies and structured log events;
-- sendSystemEvent and updateInstructions for teammate integrations;
-- cleanup and cancellation on disconnect/unmount, including during connection.
-These responsibilities belong to the voice teammate. This UI implements none of them.
+The browser uses live microphone and speech by default. See the README for the
+FastAPI service and OpenAI Realtime setup. Set VITE_PATIENT_VOICE=mock before
+running Vite to use the original silent UI preview.
 
 The mock streams a greeting, one automatic student question in Voice mode, and
 a scripted patient answer. Text mode accepts additional questions and returns
@@ -49,7 +37,7 @@ Replace full.png with a transparent full-body image. Expression images are used
 in a small circular inset; each can be replaced independently. URLs omit /public.
 Persona IDs and visible labels live in src/personas.ts; align IDs with the voice engine.
 
-Manual demo check:
+Manual mock demo check:
 1. Start interview: patient slides in, greeting streams, timer starts.
 2. Wait for the automatic student question and patient answer; inspect latency.
 3. Switch to Text, type a question and press Enter. Send is disabled during a reply.
