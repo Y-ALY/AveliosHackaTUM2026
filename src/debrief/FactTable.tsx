@@ -22,7 +22,7 @@ export default function FactTable({ rows, hasFacts, notesEmpty }: { rows: FactRo
             <td>{row.sameAs ? <span className="debrief-meta">Same answer as {row.sameAs}</span> : row.said ? `“${row.said}”` : '—'}{row.playback && <span className="debrief-meta">{row.playback}</span>}</td>
             <td>{row.notes.length ? row.notes.map((line, i) => <div key={i}>{line}</div>) : '—'}
               {!notesEmpty && row.status === 'Heard' && !row.notes.length && <span className="debrief-meta">Heard but not in notes</span>}
-              {row.flag && <Tag tone="warn">{row.flag === 'not-said' ? 'Not said by the patient' : 'Not confirmed heard'}</Tag>}
+              {row.flag && <Tag tone="warn">{row.flag === 'not-said' ? 'Not said by the patient' : 'Not confirmed in the recorded exchange'}</Tag>}
             </td>
             <td><Tag tone={tones[row.status]}>{row.status}</Tag></td>
           </tr>

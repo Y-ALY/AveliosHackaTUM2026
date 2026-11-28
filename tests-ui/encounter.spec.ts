@@ -40,7 +40,7 @@ test('one case remains shared through interview, examination, plan and export', 
   await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('4/4 plan sections completed');
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Student differential for review.');
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export session (JSON)' }).click();
+  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const download = await downloadPromise;
   const stream = (await download.createReadStream())!;
   let text = ''; for await (const chunk of stream) text += chunk;

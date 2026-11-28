@@ -86,6 +86,8 @@ export function analyzeNotes(notes: string, factItems: FactItem[] | undefined): 
 export interface ComparisonRow {
   topic: string; expected: boolean; status: FactStatus; spec: string | null; question?: string; said: string | null;
   delivery: Delivery | null; notes: string[]; discrepancy: "not-in-notes" | "noted-not-heard" | null;
+  /** Turn and exchange of the evidence, when the session recorded them. */
+  sequence: number | null; exchangeId: string | null;
 }
 export function compareFacts(facts: FactAnalysis | null, notes: NotesAnalysis | null): ComparisonRow[];
 

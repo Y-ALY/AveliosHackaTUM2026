@@ -72,8 +72,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
     const expectedFacts = mockPersona ? [] : session.status === 'ready' ? session.view.expected_facts ?? caseKey?.coreTopics ?? [] : [];
     const factAnalysis = analyzeFacts({ facts, expectedFacts, history, log: source.log, voice: source.voice });
     const notesAnalysis = analyzeNotes(source.notes, factAnalysis?.items);
-    const sequences = new Map(factAnalysis?.items.map(item => [item.topic, item.sequence]));
-    const rows = compareFacts(factAnalysis, notesAnalysis).map(row => ({ ...row, sequence: sequences.get(row.topic) }));
+    const rows = compareFacts(factAnalysis, notesAnalysis);
     return {
       facts: factAnalysis,
       comparison: factRows(rows, caseKey?.caseId),

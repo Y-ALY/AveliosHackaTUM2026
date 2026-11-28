@@ -15,12 +15,16 @@ export function factRows(rows, caseId) {
     const unresolved = ['missed', 'asked', 'not-asked'].includes(row.status);
     let flag = null;
     if (row.discrepancy === 'noted-not-heard') {
-      if (unresolved) flag = 'not-said';
-      if (row.status === 'not-heard') flag = 'not-confirmed';
+      // "Not said" needs complete evidence: either nothing was asked, or the reply's words were delivered.
+      const delivered = row.delivery === 'played' || row.delivery === 'text';
+      const complete = row.status === 'missed' || row.status === 'not-asked' || (row.status === 'asked' && delivered);
+      flag = complete ? 'not-said' : 'not-confirmed';
     }
     const turn = row.sequence == null ? '' : `Turn ${row.sequence} · `;
     const label = row.topic.replaceAll('_', ' ').replace(/^\w/, c => c.toUpperCase());
-    const key = row.said ? `${row.sequence ?? ''}|${row.said}` : null;
+    // Merge only replies known to come from the same exchange; identical words from unknown turns stay separate.
+    const exchange = row.exchangeId ?? (row.sequence == null ? null : `turn-${row.sequence}`);
+    const key = row.said && exchange ? `${exchange}|${row.said}` : null;
     const sameAs = key && quoted.has(key) ? quoted.get(key) : null;
     if (key && !sameAs) quoted.set(key, label);
     return {

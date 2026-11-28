@@ -49,3 +49,23 @@ test('a reply that covers several topics is quoted once and referenced afterward
   assert.equal(second.sameAs, 'Mechanism');
   assert.equal(other.sameAs, null);
 });
+
+test('identical words from different unknown exchanges are not merged', () => {
+  const said = 'I am not sure.';
+  const rows = factRows([
+    { ...row, topic: 'onset', said, status: 'heard', discrepancy: null, sequence: null, exchangeId: null },
+    { ...row, topic: 'location', said, status: 'heard', discrepancy: null, sequence: null, exchangeId: null },
+    { ...row, topic: 'severity', said, status: 'heard', discrepancy: null, sequence: null, exchangeId: 'x1' },
+    { ...row, topic: 'function', said, status: 'heard', discrepancy: null, sequence: null, exchangeId: 'x1' },
+  ]);
+  assert.deepEqual(rows.map(r => r.sameAs), [null, null, null, 'Severity']);
+});
+
+test('an asked row with unconfirmed playback is only flagged as unconfirmed', () => {
+  const [unverified, confirmedWords] = factRows([
+    { ...row, delivery: 'unconfirmed' },
+    { ...row, delivery: 'played' },
+  ]);
+  assert.equal(unverified.flag, 'not-confirmed');
+  assert.equal(confirmedWords.flag, 'not-said');
+});

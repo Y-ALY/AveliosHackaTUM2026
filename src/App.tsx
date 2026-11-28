@@ -123,7 +123,7 @@ export default function App() {
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z" /></svg>Print or save as PDF
       </button>
       <button type="button" onClick={exportSession}>
-        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-7 5-5 5 5M5 15v6h14v-6" /></svg>Export session (JSON)
+        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-7 5-5 5 5M5 15v6h14v-6" /></svg>Export my session (JSON)
       </button>
     </> : <InterviewTimer startedAt={startedAt} endedAt={endedAt} />}
     <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Settings</button>

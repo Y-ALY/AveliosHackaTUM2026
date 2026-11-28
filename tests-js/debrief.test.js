@@ -320,3 +320,19 @@ test("a wrong surgery referral cannot earn follow-up credit for the word Referra
   const good = scorePlan("management: Referral booked: GP review, within 2 weeks.", rubric, id);
   assert.equal(good.items.find(item => item.id === "review").met, true);
 });
+
+test("the comparison keeps exchange ids and lists asked questions outside the authored facts", () => {
+  const facts = analyzeFacts({
+    facts: { onset: "Yesterday evening." },
+    history: [{ kind: "dialogue", sequence: 4, student_text: "Blood type?", reply: { text: "I don't know my blood type." }, unconfirmed_topics: ["Blood type?"] }],
+  });
+  const rows = compareFacts(facts, null);
+  const other = rows.find(row => row.topic === "Blood type?");
+  assert.ok(other, "asked question outside the case is listed");
+  assert.equal(other.spec, null);
+  assert.equal(other.status, "asked");
+  assert.equal(other.question, "Blood type?");
+  assert.equal(other.said, "I don't know my blood type.");
+  assert.equal(other.sequence, 4);
+  assert.ok(rows.every(row => "exchangeId" in row));
+});

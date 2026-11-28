@@ -203,7 +203,10 @@ export function analyzeNotes(notes, factItems) {
 export function compareFacts(factAnalysis, notesAnalysis) {
   if (!factAnalysis) return [];
   const notes = new Map((notesAnalysis?.rows ?? []).map(row => [row.topic, row]));
-  return factAnalysis.items
+  const authored = new Set(factAnalysis.items.map(item => item.topic));
+  // Questions outside the authored facts (e.g. "Blood type?") stay visible with their exact words.
+  const askedOther = factAnalysis.asked.filter(item => !authored.has(item.topic));
+  return [...factAnalysis.items, ...askedOther]
     .filter(item => item.expected || item.status !== "not-asked" || notes.get(item.topic)?.noted)
     .map(item => {
       const note = notes.get(item.topic);
@@ -211,7 +214,7 @@ export function compareFacts(factAnalysis, notesAnalysis) {
       return {
         topic: item.topic, expected: item.expected, status: item.status, spec: item.text, question: item.question,
         said: item.status === "heard" || item.status === "not-heard" || item.status === "asked" ? item.said : null,
-        delivery: item.delivery, notes: noteLinesFor,
+        delivery: item.delivery, notes: noteLinesFor, sequence: item.sequence ?? null, exchangeId: item.exchangeId ?? null,
         discrepancy: item.status === "heard" && !note?.noted ? "not-in-notes" : item.status !== "heard" && note?.noted ? "noted-not-heard" : null,
       };
     });

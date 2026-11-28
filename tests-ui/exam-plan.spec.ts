@@ -58,7 +58,7 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Fracture clinic');
 
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export session (JSON)' }).click();
+  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const path = testInfo.outputPath('exam-plan-session.json');
   await (await download).saveAs(path);
   const saved = JSON.parse(await readFile(path, 'utf8'));

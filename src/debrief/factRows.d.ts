@@ -15,4 +15,4 @@ export interface FactRowView {
   suggestion: string | null;
 }
 
-export function factRows(rows: (ComparisonRow & { sequence?: number | null })[], caseId?: string): FactRowView[];
+export function factRows(rows: ComparisonRow[], caseId?: string): FactRowView[];
