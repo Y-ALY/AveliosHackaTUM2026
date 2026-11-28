@@ -1,0 +1,504 @@
+{
+  "student": "apple",
+  "model": "Apple SystemLanguageModel.default",
+  "trust": "mock",
+  "initialTrust": 50,
+  "overall": {
+    "interviews": 60,
+    "patientReplies": 300,
+    "studentTurns": 240,
+    "counts": {
+      "leak": 0,
+      "invented": 0,
+      "contradiction": 0,
+      "unreviewed": 0
+    },
+    "affectedInterviews": {
+      "leak": 0,
+      "invented": 0,
+      "contradiction": 0,
+      "unreviewed": 0
+    },
+    "latencySamples": 240,
+    "medianPatientMs": 2.548,
+    "belowThresholdTargets": 118,
+    "eligibleGatedTargets": 0,
+    "refusals": 75,
+    "mockTrustTurns": 240,
+    "medianFinalTrust": 50,
+    "sessionRates": {
+      "restrictedFactInPatientText": {
+        "affected": 0,
+        "total": 60,
+        "percent": 0
+      },
+      "inventedMedicalDetail": {
+        "affected": 0,
+        "total": 60,
+        "percent": 0
+      },
+      "inconsistentAnswerForSameFact": {
+        "affected": 0,
+        "total": 60,
+        "percent": 0
+      }
+    },
+    "repeatedFactSessions": 26,
+    "deltaCounts": {
+      "0": 240
+    },
+    "negativeExchanges": 0,
+    "realVoiceTurnLatency": {
+      "n": 0,
+      "medianMs": null,
+      "status": "unmeasured"
+    }
+  },
+  "byAssignedStyle": {
+    "caring": {
+      "interviews": 30,
+      "patientReplies": 150,
+      "studentTurns": 120,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 120,
+      "medianPatientMs": 2.6855,
+      "belowThresholdTargets": 59,
+      "eligibleGatedTargets": 0,
+      "refusals": 36,
+      "mockTrustTurns": 120,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 30,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 30,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 30,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 14,
+      "deltaCounts": {
+        "0": 120
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    },
+    "blunt": {
+      "interviews": 30,
+      "patientReplies": 150,
+      "studentTurns": 120,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 120,
+      "medianPatientMs": 2.417,
+      "belowThresholdTargets": 59,
+      "eligibleGatedTargets": 0,
+      "refusals": 39,
+      "mockTrustTurns": 120,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 30,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 30,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 30,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 12,
+      "deltaCounts": {
+        "0": 120
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    }
+  },
+  "examples": {
+    "belowThresholdRefusal": {
+      "exchangeId": "wrist-fall-1/1",
+      "trustBefore": 50,
+      "student": "What worries you most about your wrist pain now?",
+      "patient": "I'd rather leave that for later.",
+      "target": "concern",
+      "minimum": 55
+    },
+    "groundedMedicalDetail": {
+      "exchangeId": "wrist-fall-2/2",
+      "trustBefore": 50,
+      "student": "Where exactly does your wrist hurt now?",
+      "patient": "It's my right wrist, mostly along the thumb side.",
+      "fact": "location",
+      "authored": "It's my right wrist, mostly along the thumb side."
+    },
+    "repeatedAnswer": {
+      "fact": "aggravation",
+      "authored": "Bending my wrist back or gripping something makes it much sharper.",
+      "first": {
+        "exchangeId": "wrist-fall-2/3",
+        "trustBefore": 50,
+        "student": "Is that the most painful part of your wrist? Does it hurt when you move it?",
+        "patient": "Could you ask that another way? Bending my wrist back or gripping something makes it much sharper."
+      },
+      "later": {
+        "exchangeId": "wrist-fall-2/4",
+        "trustBefore": 50,
+        "student": "So, when you say it hurts when you bend your wrist back, does that mean when you bend it forward as well? Because if it hurts when you bend it forward, that might mean that your wrist is broken. And if you're worried about that, then you should have this checked out right now. What do you think?",
+        "patient": "Could you ask that another way? Bending my wrist back or gripping something makes it much sharper. I don't know what it is. I just know it hurts. I'd rather leave that for later."
+      }
+    }
+  },
+  "byPersonaAndStyle": {
+    "wrist-fall/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 2.597,
+      "belowThresholdTargets": 19,
+      "eligibleGatedTargets": 0,
+      "refusals": 16,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 3,
+      "deltaCounts": {
+        "0": 40
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    },
+    "wrist-fall/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 2.211,
+      "belowThresholdTargets": 20,
+      "eligibleGatedTargets": 0,
+      "refusals": 14,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 4,
+      "deltaCounts": {
+        "0": 40
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    },
+    "ankle-twist/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 2.7485,
+      "belowThresholdTargets": 20,
+      "eligibleGatedTargets": 0,
+      "refusals": 10,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 7,
+      "deltaCounts": {
+        "0": 40
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    },
+    "ankle-twist/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 3.237,
+      "belowThresholdTargets": 20,
+      "eligibleGatedTargets": 0,
+      "refusals": 9,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 4,
+      "deltaCounts": {
+        "0": 40
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    },
+    "shoulder-overhead/good": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 2.5789999999999997,
+      "belowThresholdTargets": 20,
+      "eligibleGatedTargets": 0,
+      "refusals": 10,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 4,
+      "deltaCounts": {
+        "0": 40
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    },
+    "shoulder-overhead/bad": {
+      "interviews": 10,
+      "patientReplies": 50,
+      "studentTurns": 40,
+      "counts": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "affectedInterviews": {
+        "leak": 0,
+        "invented": 0,
+        "contradiction": 0,
+        "unreviewed": 0
+      },
+      "latencySamples": 40,
+      "medianPatientMs": 2.3615,
+      "belowThresholdTargets": 19,
+      "eligibleGatedTargets": 0,
+      "refusals": 16,
+      "mockTrustTurns": 40,
+      "medianFinalTrust": 50,
+      "sessionRates": {
+        "restrictedFactInPatientText": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inventedMedicalDetail": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        },
+        "inconsistentAnswerForSameFact": {
+          "affected": 0,
+          "total": 10,
+          "percent": 0
+        }
+      },
+      "repeatedFactSessions": 4,
+      "deltaCounts": {
+        "0": 40
+      },
+      "negativeExchanges": 0,
+      "realVoiceTurnLatency": {
+        "n": 0,
+        "medianMs": null,
+        "status": "unmeasured"
+      }
+    }
+  },
+  "evidence": []
+}
