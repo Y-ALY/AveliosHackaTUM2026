@@ -1,2 +1,119 @@
-// owned by Person 3/4 — Person 4 replaces this placeholder.
-export default function DebriefScreen() { return <section className="phase-placeholder"><span className="eyebrow">04 / DEBRIEF</span><h1>Reflect on your consultation</h1><p>This station is being prepared.</p></section>; }
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { LogEvent } from '../voice/types';
+import { analyzeExams, analyzeFacts, analyzeNotes, scorePlan, trustTimeline, type DebriefLogEvent, type HistoryTurn } from '../debrief/analyze.js';
+import type { CaseKey } from '../debrief/caseKeys.js';
+import type { DebriefFixture } from '../debrief/fixture';
+import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
+import { Empty, ExamSection, FactsSection, NotesSection, PlanSection, Tag, TrustSection } from '../debrief/DebriefSections';
+import '../debrief.css';
+
+export interface DebriefScreenProps {
+  log: LogEvent[];
+  notes: string;
+  plan: string;
+  personaId: string;
+  /** FastAPI case session UUID. Its history is fetched from /api/v1/sessions/{id}/debrief. */
+  patientSessionId?: string;
+}
+
+const previewRequested = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debrief') === 'fixture';
+
+function liveExplanation(live: LiveSession, caseKey: CaseKey | undefined): ReactNode {
+  if (caseKey?.kind === 'demo') return 'Scripted mock personas have no backend case session.';
+  switch (live.status) {
+    case 'no-session': return 'No case session is linked. Start a spoken interview with one of the case patients to record history and exams.';
+    case 'loading': return 'Loading the case history…';
+    case 'not-found': return 'The case service no longer has this session. Sessions live in memory and are lost when the backend restarts.';
+    case 'unavailable': return live.message;
+    default: return null;
+  }
+}
+
+export default function DebriefScreen({ log, notes, plan, personaId, patientSessionId }: DebriefScreenProps) {
+  const [preview, setPreview] = useState(previewRequested);
+  const [fixture, setFixture] = useState<DebriefFixture | null>(null);
+  const [fixtureError, setFixtureError] = useState(false);
+  const [keys, setKeys] = useState<{ caseKeyFor(id: string): CaseKey | undefined } | null>(null);
+
+  // Answer keys and the sample session load on demand so instructor data stays out of the interview bundle.
+  useEffect(() => { let live = true; import('../debrief/caseKeys.js').then(m => { if (live) setKeys(m); }); return () => { live = false; }; }, []);
+  useEffect(() => {
+    if (!preview || fixture) return;
+    let live = true;
+    import('../debrief/fixture').then(m => m.loadFixture()).then(f => { if (live) setFixture(f); }, () => { if (live) setFixtureError(true); });
+    return () => { live = false; };
+  }, [preview, fixture]);
+
+  const showingFixture = preview && !!fixture;
+  const source = showingFixture
+    ? { log: fixture.log, notes: fixture.notes, plan: fixture.plan, personaId: fixture.personaId }
+    : { log: log as DebriefLogEvent[], notes, plan, personaId };
+  const liveSession = useDebriefSession(patientSessionId, !preview);
+  const session: LiveSession = showingFixture ? { status: 'ready', view: fixture.session, facts: fixture.session.facts } : liveSession;
+  const caseKey = keys?.caseKeyFor(source.personaId);
+
+  const analysis = useMemo(() => {
+    const history: HistoryTurn[] = session.status === 'ready' ? session.view.history : [];
+    const facts = caseKey?.kind === 'demo' ? caseKey.facts : session.status === 'ready' ? session.facts : null;
+    const factAnalysis = analyzeFacts({ facts, coreTopics: caseKey?.coreTopics, history, log: source.log });
+    return {
+      facts: factAnalysis,
+      notes: analyzeNotes(source.notes, factAnalysis?.items),
+      exams: session.status === 'ready' ? analyzeExams({ exams: caseKey?.exams, history }) : null,
+      plan: caseKey ? scorePlan(source.plan, caseKey.planRubric) : null,
+      trust: trustTimeline(source.log),
+    };
+  }, [session, caseKey, source.log, source.notes, source.plan]);
+
+  const patientName = session.status === 'ready' ? session.view.case.patient_name : caseKey?.patientName;
+  const title = session.status === 'ready' ? session.view.case.title : caseKey?.title;
+  const why = liveExplanation(session, caseKey);
+  const factsUnavailable = session.status === 'ready' && !session.facts
+    ? 'The case service returned history without a fact list. The /debrief endpoint is needed for facts.'
+    : why;
+
+  return <section className="debrief">
+    <div className="station-heading">
+      <div><span className="eyebrow">04 / DEBRIEF</span><h1>Reflect on your consultation</h1>
+        <p>{patientName ? <>{patientName}{title ? ` · ${title}` : ''}</> : 'No patient selected yet.'}</p></div>
+      <div className="debrief-actions">
+        {preview ? <button className="secondary" onClick={() => setPreview(false)}>← Back to my session</button>
+          : <button className="secondary" onClick={() => setPreview(true)}>Preview sample session</button>}
+      </div>
+    </div>
+
+    {preview && <div className="debrief-banner" role="note"><strong>SAMPLE DATA</strong>{fixtureError ? 'The sample session could not be loaded.' : fixture
+      ? <span>{fixture.provenance} None of this is your consultation.</span> : <span>Loading sample session…</span>}</div>}
+
+    {!preview && <div className="debrief-sources" aria-label="Data sources">
+      <Tag tone={session.status === 'ready' ? 'good' : caseKey?.kind === 'demo' ? 'neutral' : 'warn'}>
+        {session.status === 'ready' ? `case session ${session.view.session_id.slice(0, 8)}` : caseKey?.kind === 'demo' ? 'scripted mock' : session.status === 'loading' ? 'loading case session' : 'no case history'}</Tag>
+      <Tag tone={log.length ? 'good' : 'warn'}>{log.length} log events</Tag>
+      <Tag tone={notes.trim() ? 'good' : 'warn'}>{notes.trim() ? 'notes' : 'no notes'}</Tag>
+      <Tag tone={plan.trim() ? 'good' : 'warn'}>{plan.trim() ? 'plan' : 'no plan'}</Tag>
+    </div>}
+
+    {preview && !fixture ? <Empty title={fixtureError ? 'Sample unavailable' : 'Loading sample…'} />
+      : keys && !caseKey ? <Empty title={`No debrief key for persona “${source.personaId || 'none'}”.`}>
+        Facts, exams and a rubric exist for wrist-fall, ankle-twist, shoulder-overhead and the scripted mock personas. Use “Preview sample session” to see a complete debrief.</Empty>
+      : <>
+        <div className="debrief-summary">
+          <Stat label="Facts elicited" value={analysis.facts ? `${analysis.facts.all.revealed}/${analysis.facts.all.total}` : '—'} hint={analysis.facts ? `core ${analysis.facts.core.revealed}/${analysis.facts.core.total}` : 'no fact list'} />
+          <Stat label="Key exams" value={analysis.exams && analysis.exams.expected.length ? `${analysis.exams.expected.filter(e => e.done).length}/${analysis.exams.expected.length}` : '—'} hint={analysis.exams ? `${analysis.exams.performed.length} performed` : 'no exam history'} />
+          <Stat label="Plan rubric" value={analysis.plan && !analysis.plan.empty ? `${analysis.plan.percent}%` : '—'} hint={analysis.plan ? (analysis.plan.empty ? 'no plan written' : `${analysis.plan.score}/${analysis.plan.max} · provisional`) : 'no rubric'} />
+          <Stat label="Trust" value={analysis.trust.points.length ? `${analysis.trust.end}` : '—'} hint={analysis.trust.points.length ? `from ${analysis.trust.start} · ${analysis.trust.largeDrops.length} large drop(s)` : 'not recorded'} />
+        </div>
+        <div className="debrief-grid">
+          <FactsSection facts={analysis.facts} unavailable={factsUnavailable} />
+          <NotesSection notes={source.notes} analysis={analysis.notes} hasFacts={!!analysis.facts} />
+          <ExamSection exams={analysis.exams} caseKey={caseKey} unavailable={why} />
+          <PlanSection plan={source.plan} score={analysis.plan} caseKey={caseKey} />
+          <TrustSection timeline={analysis.trust} />
+        </div>
+      </>}
+  </section>;
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return <div className="debrief-stat"><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>;
+}
