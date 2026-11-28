@@ -13,7 +13,7 @@ interface ExamPopoverProps {
   selectDisabled?: boolean;
   result?: EncounterTurn;
   onOption(id: string): void;
-  onPointExam?(movement: boolean): void;
+  onPointExam?(movement: boolean, pressure?: 'light' | 'firm'): void;
   onAskSpot?(): void;
   /** Calibrated spots in this area, so a spot can be chosen without clicking the 3D body. */
   spots?: { id: string; label: string }[];
@@ -35,6 +35,7 @@ export default function ExamPopover({ region, spot, options, movement, disabled,
         {spots.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select></label>}
     <div className="regional-actions" role="group" aria-label={`${title} exam actions`}>
+      {spot && onPointExam && <button type="button" disabled={disabled} onClick={() => onPointExam(false, 'light')}>Light touch here</button>}
       {spot && onPointExam && <button type="button" disabled={disabled} onClick={() => onPointExam(false)}>Palpate here</button>}
       {spot && onPointExam && movement && <button type="button" disabled={disabled}
         onClick={() => onPointExam(true)}>{movement.label}</button>}
