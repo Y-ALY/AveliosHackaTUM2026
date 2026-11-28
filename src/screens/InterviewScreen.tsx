@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import FullscreenButton from '../components/FullscreenButton';
 import type { PatientVoice, TranscriptLine } from '../voice/types';
 import { personas, type Persona } from '../personas';
@@ -9,11 +9,15 @@ import PatientPortrait from '../components/PatientPortrait';
 import InterviewControls from '../components/InterviewControls';
 import InterviewTimer from '../components/InterviewTimer';
 import LatencyBadge from '../components/LatencyBadge';
+import './talk.css';
+
 interface InterviewScreenProps {
   voice: PatientVoice;
   persona: Persona;
   asset: PatientAsset;
   active: boolean;
+  navigation: ReactNode;
+  sessionOptions: ReactNode;
   onPersonaChange: (persona: Persona) => void;
   onStart: () => void;
   onShowBody: () => void;
@@ -24,42 +28,90 @@ interface InterviewScreenProps {
 }
 
 export default function InterviewScreen({
-  voice, persona, asset, active, onPersonaChange, onStart, onShowBody, notes, onNotesChange, startedAt, endedAt,
+  voice, persona, asset, active, navigation, sessionOptions, onPersonaChange, onStart, onShowBody,
+  notes, onNotesChange, startedAt, endedAt,
 }: InterviewScreenProps) {
-  const patientPanel = useRef<HTMLElement>(null);
+  const scene = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [drawer, setDrawer] = useState<'Notes' | 'Log' | 'Session' | null>(null);
   const [connectError, setConnectError] = useState('');
-  const connect = async () => { setConnectError(''); onStart(); try { await voice.connect(persona.id); } catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); } };
-  const quote = (line: TranscriptLine) => onNotesChange(`${notes}${notes ? '\n\n' : ''}${line.speaker === 'patient' ? 'Patient' : 'Student'}: “${line.text}”`);
-  return <div className="interview-screen">
-    <div className="station-heading"><div><span className="eyebrow">CONSULTATION ROOM / 01</span><h1>Meet your patient.</h1><p>Listen with curiosity. Build a picture of the person behind the symptoms.</p></div><InterviewTimer startedAt={startedAt} endedAt={endedAt} /></div>
-    {(voice.error || connectError || voice.status === 'error') && <div className="error-banner" role="alert"><span>{voice.error || connectError || 'The connection was interrupted.'}</span><button onClick={() => void connect()} disabled={voice.status === 'connecting'}>Retry</button></div>}
-    <div className="interview-grid">
-      <NotesPanel notes={notes} onNotesChange={onNotesChange} />
-      <section ref={patientPanel} className="patient-panel" aria-label="Virtual patient">
-        <div className="patient-heading"><span className="eyebrow">YOUR PATIENT</span><h2>{persona.name}</h2><p>{persona.age} years · {persona.detail}</p></div>
-        {active && (
-          <PatientPortrait asset={asset} name={persona.name} connected={voice.status === 'live'} speaking={voice.patientSpeaking} />
-        )}
-        <button className="secondary show-body" type="button" onClick={onShowBody}>View full body</button>
-        {voice.status !== 'live' && (
-          <div className="start-card">
+  const [quoted, setQuoted] = useState('');
+  const live = voice.status === 'live';
+  const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
+
+  useEffect(() => {
+    if (active && drawer) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [active, drawer]);
+
+  const connect = async () => {
+    setConnectError('');
+    setQuoted('');
+    onStart();
+    try { await voice.connect(persona.id); }
+    catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); }
+  };
+  const quote = (item: TranscriptLine) => {
+    onNotesChange(`${notes}${notes ? '\n\n' : ''}${item.speaker === 'patient' ? 'Patient' : 'Student'}: “${item.text}”`);
+    setQuoted(item.id);
+  };
+
+  return <section className="talk-scene" ref={scene} aria-label="Interview with your patient">
+    {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking} />}
+    <header className="scene-bar">
+      {navigation}
+      <div className="scene-tools">
+        {(['Notes', 'Log'] as const).map(name =>
+          <button type="button" key={name} aria-haspopup="dialog" onClick={() => { setQuoted(''); setDrawer(name); }}>
+            <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">{name === 'Notes'
+              ? <><path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" /></>
+              : <path d="M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7" />}</svg>{name}
+          </button>)}
+        <InterviewTimer startedAt={startedAt} endedAt={endedAt} />
+        <button type="button" aria-label="Session settings" title="Session settings" aria-haspopup="dialog" onClick={() => setDrawer('Session')}>•••</button>
+      </div>
+    </header>
+
+    <div className="scene-dialogue">
+      <div className="scene-corner"><LatencyBadge latencies={voice.latencies} /></div>
+      <div className="scene-card">
+        <div className="scene-nametag"><h1>{persona.name}</h1><span>{persona.age} · {persona.detail}</span></div>
+        {(voice.error || connectError || voice.status === 'error') && <div className="error-banner" role="alert">
+          <span>{voice.error || connectError || 'The connection was interrupted.'}</span>
+          <button type="button" onClick={() => void connect()} disabled={voice.status === 'connecting'}>Retry</button>
+        </div>}
+        <div className="scene-turn">
+          {live ? <div className="scene-line" aria-live="polite" aria-busy={Boolean(line && !line.final)}>
+            {line?.text ? <button type="button" className="transcript-line patient current-utterance" title="Add this quote to clinical notes"
+              onClick={() => quote(line)}>{line.text}</button> : <p>Waiting for {persona.name.split(' ')[0]}…</p>}
+          </div> : <div className="scene-start">
             <label htmlFor="persona">Choose a patient</label>
             <select id="persona" value={persona.id} disabled={voice.status === 'connecting'} onChange={event => {
               const selected = personas.find(item => item.id === event.target.value);
               if (selected) onPersonaChange(selected);
-            }}>
-              {personas.map(item => <option key={item.id} value={item.id}>{item.name} · {item.age} years</option>)}
-            </select>
-            <button className="primary" disabled={voice.status === 'connecting'} onClick={() => void connect()}>
-              {voice.status === 'connecting' ? 'Connecting…' : 'Start interview →'}
+            }}>{personas.map(item => <option key={item.id} value={item.id}>{item.name} · {item.age}</option>)}</select>
+            <button type="button" className="primary" disabled={voice.status === 'connecting'} onClick={() => void connect()}>
+              {voice.status === 'connecting' ? 'Connecting…' : 'Start interview'}
             </button>
-          </div>
-        )}
-        <LatencyBadge latencies={voice.latencies} />
-        <div className="panel-footer section-footer patient-footer"><FullscreenButton target={patientPanel} label="patient" /></div>
-      </section>
-      <DialoguePanel lines={voice.transcript} onQuote={quote} />
+          </div>}
+          <InterviewControls voice={voice} visible={active && !drawer} />
+        </div>
+        {quoted && quoted === line?.id && <small className="scene-quote-status" role="status">Added to notes</small>}
+      </div>
     </div>
-    <InterviewControls voice={voice} visible={active} />
-  </div>;
+
+    <dialog ref={dialog} closedby="any" className={`scene-drawer ${drawer === 'Notes' ? 'drawer-left' : 'drawer-right'}`}
+      aria-label={drawer ?? undefined} onClose={() => setDrawer(null)}>
+      <div className="drawer-head"><h2>{drawer}</h2><button type="button" className="secondary"
+        onClick={() => dialog.current?.close()} aria-label={`Close ${drawer ?? 'panel'}`}>Close</button></div>
+      {drawer === 'Notes' && <NotesPanel notes={notes} onNotesChange={onNotesChange} />}
+      {drawer === 'Log' && <><DialoguePanel lines={voice.transcript} onQuote={quote} />
+        {quoted && <small role="status">Quote added to notes</small>}</>}
+      <div className="scene-settings" hidden={drawer !== 'Session'}>
+        {sessionOptions}
+        <button type="button" className="secondary" onClick={() => { dialog.current?.close(); onShowBody(); }}>View full body</button>
+        <FullscreenButton target={scene} label="patient" />
+      </div>
+    </dialog>
+  </section>;
 }
