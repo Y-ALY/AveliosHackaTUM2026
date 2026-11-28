@@ -4,6 +4,8 @@ export type AudioDelivery = "played" | "cut_off" | "unconfirmed";
 export interface Approval { text: string; ids: string[] }
 export interface StudentTurn {
   turn: number; trust: number; exchangeId?: string; inputOrigin?: "voice" | "typed";
+  interrupted?: boolean;
+  unconfirmedTopics?: string[];
   stoppedAt?: number; latencyMs?: number; caseSequence?: number; approvals: Approval[];
 }
 export class PatientPlayback {

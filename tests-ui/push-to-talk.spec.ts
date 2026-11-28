@@ -32,9 +32,11 @@ test('Space talks on the visible station and activates focused controls normally
   }
 
   await page.getByRole('button', { name: /01.*Interview/ }).click();
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
   await notes.press('Space');
   await expect(notes).toHaveValue(' ');
+  await page.keyboard.press('Escape');
   const exam = page.getByRole('button', { name: /02.*Exam/ });
   await exam.press('Space');
   await expect(exam).toHaveAttribute('aria-current', 'step');

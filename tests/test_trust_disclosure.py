@@ -24,7 +24,7 @@ def test_fact_lookup_and_utterance_enforce_each_gate(client, case_id, topic, cut
         turn = client.post(url + "/utterances", json={"text": QUESTIONS[topic], "trust_score": score}).json()
         assert lookup.json()["text"] == turn["reply"]["text"]
         if score < cutoff:
-            assert lookup.json() == {"text": "I'd rather leave that for later."}
+            assert lookup.json() == {"text": "I'd rather leave that for later.", "withheld_id": topic}
             assert turn["facts_revealed"] == [] and turn["trust_at_disclosure"] is None
             assert turn["unconfirmed_topics"] == [topic]
         else:

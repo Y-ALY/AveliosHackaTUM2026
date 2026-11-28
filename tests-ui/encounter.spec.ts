@@ -6,8 +6,10 @@ test('one case remains shared through interview, examination, plan and export', 
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.getByText('I fell yesterday and my right wrist still hurts.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
   await notes.fill('Wrist pain after a fall.');
+  await page.getByRole('button', { name: 'Close Notes' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('When did it start?');
   await question.press('Enter');
@@ -45,15 +47,20 @@ test('one case remains shared through interview, examination, plan and export', 
 
 test('mock fallback, themes, notes, and fullscreen controls remain available', async ({ page }) => {
   await page.goto('/?engine=mock');
+  await page.getByRole('button', { name: 'Session settings' }).click();
   await page.getByRole('button', { name: 'Dark mode', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Session' }).click();
   const theme = await page.locator('html').getAttribute('data-theme');
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill('Saved fallback notes');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme!);
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue('Saved fallback notes');
   await page.getByRole('button', { name: 'Open clinical notes fullscreen' }).click();
   await expect(page.getByRole('button', { name: 'Exit clinical notes fullscreen' })).toBeVisible();
   await page.getByRole('button', { name: 'Exit clinical notes fullscreen' }).click();
+  await page.getByRole('button', { name: 'Close Notes' }).click();
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
 });
@@ -83,8 +90,11 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
   for (const text of ['Any paraesthesia distal to the injury?', 'Why didn\'t you come in yesterday?', 'What happened?']) {
     await question.fill(text);
     await question.press('Enter');
-    await expect(page.locator('.transcript-line.student').last()).toContainText(text.slice(0, 12));
-    await expect(page.locator('.transcript-line').last()).toHaveClass(/patient/);
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
+    const log = page.getByRole('dialog', { name: 'Log', exact: true });
+    await expect(log.locator('.transcript-line.student').last()).toContainText(text.slice(0, 12));
+    await expect(log.locator('.transcript-line').last()).toHaveClass(/patient/);
+    await page.keyboard.press('Escape');
   }
   await page.getByRole('button', { name: /04.*Debrief/ }).click();
   await page.getByRole('button', { name: 'View review' }).click();

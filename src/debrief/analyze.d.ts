@@ -48,6 +48,7 @@ export interface DebriefLogEvent {
   feedbackExchangeId?: string | null;
   delivery?: Delivery;
   factsApproved?: string[];
+  unconfirmedTopics?: string[];
   factsRevealed?: string[];
 }
 
