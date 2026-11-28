@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
+from .conversation import APOLOGY
 from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
@@ -38,6 +39,13 @@ def previous_write(session: Session, operation: str, request: EncounterWrite):
     if original != request:
         raise HTTPException(409, "Request ID was already used with a different payload")
     return result
+
+
+def exam_mood(session: Session) -> str:
+    """An irritated patient stays curt during the exam until the student has apologised for the wait."""
+    calmed = any(isinstance(turn, DialogueTurn) and APOLOGY.search(turn.student_text.lower().replace("’", "'"))
+                 for turn in session.history)
+    return "calm" if calmed else session.mood
 
 
 def record_write(session: Session, operation: str, request: EncounterWrite, result):
@@ -163,7 +171,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
                 previous = previous_write(session, "exam", request)
                 if previous is not None:
                     return previous
-                record = exam.resolve(session.case, request, len(session.history) + 1)
+                record = exam.resolve(session.case, request, len(session.history) + 1, session.exams, exam_mood(session))
                 session.exams[record.turn.event_id] = record
                 session.history.append(record.turn)
                 return record_write(session, "exam", request, record.turn)

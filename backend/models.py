@@ -96,8 +96,15 @@ class SelectionView(BaseModel):
     region_id: str
 
 
+# How hard the student pressed. "firm" is examination pressure, where a tender spot gives its authored reaction.
+# "excessive" means the student kept pressing after that reaction, so it refers to the painful press in `after`.
+Pressure = Literal["light", "firm", "excessive"]
+
+
 class Palpation(Contact):
     action: Literal["palpation"]
+    pressure: Pressure = "firm"
+    after: UUID | None = None
 
 
 class Movement(Contact):
@@ -157,6 +164,10 @@ class ExamTurn(TurnBase):
     finding: str | None = None
     vital: Vital | None = None
     sound: Sound | None = None
+    pressure: Pressure | None = None
+    # The painful press this one continued, and whether it was rough technique.
+    after: UUID | None = None
+    rough: bool = False
 
 
 class SessionView(BaseModel):

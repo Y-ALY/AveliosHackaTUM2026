@@ -37,6 +37,10 @@ def delivery(pain_score):
     return "severe" if pain_score <= 8 else "extreme"
 
 
+# Lines spoken only as exam reactions, so they are recorded in the exam's affect below.
+EXAM_LINES = ("light_tender", "pressed_too_hard")
+
+
 def exam_affect(pain_score, expression):
     """Mirror examAffect() in shared/patient-affect.js: the voice affect of a completed exam."""
     if pain_score is not None and pain_score >= 7:
@@ -56,7 +60,7 @@ def segments():
         # Every conversational line in every mood. A line with the student's own word in it is synthesized live,
         # and the station brief is for the student, not spoken.
         keys = {key for group in ("default", case_id, *(f"{case_id}:{mood}" for mood in MOODS))
-                for key in LINES.get(group, {})} - {"brief", "repeat_lead"}
+                for key in LINES.get(group, {})} - {"brief", "repeat_lead", *EXAM_LINES}
         for mood in MOODS:
             neutral += [line for key in sorted(keys) if has_line(case_id, key, mood)
                         for line in line_options(case_id, key, mood) if "{term}" not in line]
@@ -74,6 +78,12 @@ def segments():
                    for finding in case.findings]
         spoken += [(procedure.reply.text, delivery(procedure.reply.pain_score),
                     exam_affect(procedure.reply.pain_score, procedure.reply.expression)) for procedure in book.procedures.values()]
+        # A press-and-hold palpation: a light touch on a tender spot, and pressing on after its pain reaction.
+        tender = [finding for finding in case.findings if finding.action == "palpation" and finding.pain_score]
+        for mood in MOODS:
+            spoken += [(line, "neutral", exam_affect(None, "concerned")) for line in line_options(case_id, "light_tender", mood)]
+            spoken += [(line, delivery(finding.pain_score), exam_affect(finding.pain_score, "wince"))
+                       for finding in tender for line in line_options(case_id, "pressed_too_hard", mood)]
         result[case_id] = [{"text": text, "delivery": level, "affect": affect}
                            for text, level, affect in dict.fromkeys(spoken)]
     return result
