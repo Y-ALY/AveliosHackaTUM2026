@@ -37,6 +37,15 @@ def delivery(pain_score):
     return "severe" if pain_score <= 8 else "extreme"
 
 
+def exam_affect(pain_score, expression):
+    """Mirror examAffect() in shared/patient-affect.js: the voice affect of a completed exam."""
+    if pain_score is not None and pain_score >= 7:
+        return "distressed"
+    if (pain_score is not None and pain_score >= 4) or expression == "wince":
+        return "wince"
+    return "distressed" if expression == "concerned" else "neutral"
+
+
 def segments():
     book = Casebook(ROOT / "backend/cases")
     result = {}
@@ -58,11 +67,15 @@ def segments():
         side, region = AFFECTED_REGION[case_id]
         for either in ("left", "right"):
             neutral += [f"I felt you pressing on my {either} {region}.", f"That was my {either} {region} moving."]
-        spoken = [(text, "neutral") for text in neutral]
-        # A completed exam is spoken with the delivery of its verified pain score.
-        spoken += [(finding.reaction_text, delivery(finding.pain_score)) for finding in case.findings]
-        spoken += [(procedure.reply.text, delivery(procedure.reply.pain_score)) for procedure in book.procedures.values()]
-        result[case_id] = [{"text": text, "delivery": level} for text, level in dict.fromkeys(spoken)]
+        # Conversation is spoken with the affect of the student's last turn, so it has none fixed here.
+        spoken = [(text, "neutral", None) for text in neutral]
+        # A completed exam is spoken with the delivery of its verified pain score and the affect of the reaction.
+        spoken += [(finding.reaction_text, delivery(finding.pain_score), exam_affect(finding.pain_score, finding.expression))
+                   for finding in case.findings]
+        spoken += [(procedure.reply.text, delivery(procedure.reply.pain_score),
+                    exam_affect(procedure.reply.pain_score, procedure.reply.expression)) for procedure in book.procedures.values()]
+        result[case_id] = [{"text": text, "delivery": level, "affect": affect}
+                           for text, level, affect in dict.fromkeys(spoken)]
     return result
 
 

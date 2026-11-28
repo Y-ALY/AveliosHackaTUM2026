@@ -333,9 +333,8 @@ export function installLiveRoutes(app) {
     res.once('close', () => abort.abort());
     try {
       if (session.provider === 'local') {
-        // A neutral reply plays from the recorded lines when it can. Any other affect is synthesized with its prosody.
-        const neutral = prosody === affectDelivery();
-        const recorded = neutral ? speech.compose(kokoro, 1, text) : undefined;
+        // A reply plays from lines recorded in its affect when it can, and is otherwise synthesized with that prosody.
+        const recorded = speech.compose(kokoro, affect ?? 'neutral', text);
         const wav = recorded ?? withoutLeadingSilence(await speech.live(() => speakKokoro(text, kokoro, abort.signal, prosody)));
         return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
           'X-Patient-Speech': recorded ? 'recorded' : 'synthesized' }).send(wav);

@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { authoredPlanLines } from '../../src/plan/planExtras.js';
 import { monoPcmWav } from './wav.js';
+import { affectDelivery } from '../../shared/patient-affect.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-// Kokoro speaks a strongly painful exam reaction slightly faster, as the live route does.
 // Kokoro pads each line with about 0.35 s of silence before and 0.45 s after. Replies trim that and use
 // pauses of a natural length between lines instead.
 const WORKER = fileURLToPath(new URL('./speechWorker.js', import.meta.url));
@@ -58,8 +58,14 @@ export function readMonoPcm(wav) {
 }
 
 /**
- * Every authored patient line (scripts/voice/segments.py) and plan reaction that the live route speaks with
- * neutral prosody. A painful exam reaction gets its affect's pitch and pace, so it is always synthesized live.
+ * Conversation and plan lines are spoken with the affect of the student's last turn. The two a consultation
+ * spends most of its time in are recorded; guarded, annoyed and distressed replies are synthesized live.
+ */
+export const RECORDED_DIALOGUE_AFFECTS = ['neutral', 'open'];
+
+/**
+ * Every authored patient line (scripts/voice/segments.py) and plan reaction, with each affect the live route
+ * would speak it in: a conversational line in the common affects, an exam reaction in its own.
  */
 export async function authoredSpeech() {
   const local = join(ROOT, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
@@ -69,15 +75,19 @@ export async function authoredSpeech() {
   const byCase = JSON.parse(stdout);
   const lines = [];
   for (const [caseId, segments] of Object.entries(byCase)) {
-    for (const { text, delivery } of segments) if (delivery === 'neutral') lines.push({ caseId, text, speed: 1 });
-    for (const text of authoredPlanLines(caseId)) lines.push({ caseId, text, speed: 1 });
+    for (const { text, affect } of segments) {
+      for (const each of affect ? [affect] : RECORDED_DIALOGUE_AFFECTS) lines.push({ caseId, text, affect: each });
+    }
+    for (const text of authoredPlanLines(caseId)) {
+      for (const affect of RECORDED_DIALOGUE_AFFECTS) lines.push({ caseId, text, affect });
+    }
   }
   return lines;
 }
 
 /** Where a recording of one line lives. */
-export const speechFile = (directory, voice, speed, text) =>
-  join(directory, voice, `${String(speed).replace('.', '_')}-${createHash('sha1').update(text).digest('hex').slice(0, 16)}.wav`);
+export const speechFile = (directory, voice, affect, text) =>
+  join(directory, voice, `${String(affect).replace('.', '_')}-${createHash('sha1').update(text).digest('hex').slice(0, 16)}.wav`);
 
 /**
  * Record queued lines one at a time. The queue may be reordered while this runs, and recording waits while
@@ -88,16 +98,16 @@ export async function recordLines({ directory, queue, synthesize, paused = () =>
   let failed = 0;
   while (queue.length) {
     while (paused()) await new Promise(resolve => setTimeout(resolve, 50));
-    const { voice, speed, text } = queue.shift();
-    const file = speechFile(directory, voice, speed, text);
+    const { voice, affect, text } = queue.shift();
+    const file = speechFile(directory, voice, affect, text);
     try {
-      const wav = await synthesize(text, voice, speed);
+      const wav = await synthesize(text, voice, affect);
       readMonoPcm(wav);
       mkdirSync(join(directory, voice), { recursive: true });
       writeFileSync(`${file}.tmp`, wav);
       renameSync(`${file}.tmp`, file);
       done++;
-      onRecorded({ voice, speed, text });
+      onRecorded({ voice, affect, text });
     } catch (error) {
       failed++;
       log.warn?.(`[voice] could not prepare "${text}": ${error.message}`);
@@ -111,10 +121,10 @@ export async function recordLines({ directory, queue, synthesize, paused = () =>
  * recordings joined with short pauses. A reply with any unrecorded part is synthesized live instead.
  */
 export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'), log = console } = {}) {
-  const recorded = new Map(); // `${voice}|${speed}` -> Map(text -> file)
-  const known = new Map(); // `${voice}|${speed}` -> Set(text), every line worth recording
-  const group = (voice, speed) => `${voice}|${speed}`;
-  const fileFor = (voice, speed, text) => speechFile(directory, voice, speed, text);
+  const recorded = new Map(); // `${voice}|${affect}` -> Map(text -> file)
+  const known = new Map(); // `${voice}|${affect}` -> Set(text), every line worth recording
+  const group = (voice, affect) => `${voice}|${affect}`;
+  const fileFor = (voice, affect, text) => speechFile(directory, voice, affect, text);
   const files = new Map();
   const pcm = file => {
     if (!files.has(file)) files.set(file, readMonoPcm(readFileSync(file)));
@@ -125,11 +135,11 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
   let worker;
   let queue = [];
 
-  function remember(voice, speed, text) {
-    const key = group(voice, speed);
+  function remember(voice, affect, text) {
+    const key = group(voice, affect);
     if (!known.has(key)) known.set(key, new Set());
     known.get(key).add(text);
-    const file = fileFor(voice, speed, text);
+    const file = fileFor(voice, affect, text);
     if (existsSync(file)) {
       if (!recorded.has(key)) recorded.set(key, new Map());
       recorded.get(key).set(text, file);
@@ -143,8 +153,8 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     && text[at].toLowerCase() === line[0].toLowerCase() && text.startsWith(line.slice(1), at + 1);
 
   /** The fewest recorded lines that make up the text, or null. */
-  function split(voice, speed, text) {
-    const lines = [...(recorded.get(group(voice, speed)) ?? new Map())].sort(([a], [b]) => b.length - a.length);
+  function split(voice, affect, text) {
+    const lines = [...(recorded.get(group(voice, affect)) ?? new Map())].sort(([a], [b]) => b.length - a.length);
     if (!lines.length || !text) return null;
     const best = new Array(text.length + 1).fill(null);
     best[0] = [];
@@ -160,8 +170,8 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     return best[text.length];
   }
 
-  function compose(voice, speed, text) {
-    const parts = split(voice, speed, text);
+  function compose(voice, affect, text) {
+    const parts = split(voice, affect, text);
     if (!parts?.length) return null;
     const audio = parts.map(({ file }) => pcm(file));
     const sampleRate = audio[0].sampleRate;
@@ -169,7 +179,9 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     const chunks = [];
     parts.forEach(({ line }, index) => {
       if (index) {
-        const pause = parts[index - 1].line.endsWith(',') ? PAUSE_SECONDS.comma : PAUSE_SECONDS.sentence;
+        // A hesitant affect leaves a longer beat between sentences, as live synthesis does.
+        const pause = parts[index - 1].line.endsWith(',') ? PAUSE_SECONDS.comma
+          : PAUSE_SECONDS.sentence + (affectDelivery(affect)?.pause ?? 0) / 1000;
         chunks.push(Buffer.alloc(Math.round(sampleRate * pause) * 2));
       }
       chunks.push(trimSilence(audio[index].pcm, sampleRate));
@@ -189,19 +201,19 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
   }
 
   function pending(entries) {
-    queue = entries.filter(({ voice, speed, text }) => !remember(voice, speed, text));
+    queue = entries.filter(({ voice, affect, text }) => !remember(voice, affect, text));
     return queue.length;
   }
 
   /**
-   * Record every line that is not on disk yet, in this process. entries: [{ voice, speed, text }].
+   * Record every line that is not on disk yet, in this process. entries: [{ voice, affect, text }].
    * Tests use this with a stand-in synthesizer. The voice server uses prepareInWorker.
    */
   function prepare(entries, synthesize) {
     if (!pending(entries) || warming) return warming;
     log.info?.(`[voice] preparing ${queue.length} patient lines in the background`);
     warming = recordLines({ directory, queue, synthesize, paused: () => active > 0, log,
-      onRecorded: ({ voice, speed, text }) => remember(voice, speed, text) })
+      onRecorded: ({ voice, affect, text }) => remember(voice, affect, text) })
       .then(({ done, failed }) => log.info?.(`[voice] prepared ${done} patient lines${failed ? `, ${failed} failed` : ''}`))
       .finally(() => { warming = undefined; });
     return warming;
@@ -217,7 +229,7 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     worker = fork(workerPath, [], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
     try { setPriority(worker.pid, 19); } catch { /* Lower priority is a nicety where the OS allows it. */ }
     worker.on('message', message => {
-      if (message.recorded) remember(message.recorded.voice, message.recorded.speed, message.recorded.text);
+      if (message.recorded) remember(message.recorded.voice, message.recorded.affect, message.recorded.text);
       if (message.finished) log.info?.(`[voice] prepared ${message.finished.done} patient lines`
         + `${message.finished.failed ? `, ${message.finished.failed} failed` : ''}`);
     });

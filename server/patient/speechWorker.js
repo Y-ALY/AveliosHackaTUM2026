@@ -18,8 +18,8 @@ process.on('message', async message => {
   queue = [...message.entries];
   const finished = await recordLines({
     directory: message.directory, queue, paused: () => paused,
-    // Recordings are for neutral replies, so they use neutral prosody at the recorded speed.
-    synthesize: (text, voice, speed) => speakKokoro(text, voice, undefined, { ...affectDelivery(), rate: speed }),
+    // Each line is recorded with the prosody of the affect it will be played in.
+    synthesize: (text, voice, affect) => speakKokoro(text, voice, undefined, affectDelivery(affect)),
     onRecorded: recorded => process.send({ recorded }),
   });
   process.send({ finished }, () => process.exit(0));
