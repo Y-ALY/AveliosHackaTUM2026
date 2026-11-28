@@ -6,7 +6,7 @@ test('one case remains shared through interview, examination, plan and export', 
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.scene-line .transcript-line.patient')).toBeVisible();
+  await expect(page.locator('.scene-line .transcript-line.patient')).toHaveText('Hello.');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
   await notes.fill('Wrist pain after a fall.');
@@ -14,12 +14,15 @@ test('one case remains shared through interview, examination, plan and export', 
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(page.getByText('Wrist pain after a fall', { exact: true })).toHaveCount(0);
   await question.fill('How are you doing today?');
+  await expect(page.getByRole('button', { name: /^Send/ })).toBeEnabled({ timeout: 15000 });
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText("I'm doing all right, thanks.");
   await question.fill('What brings you in today?');
+  await expect(page.getByRole('button', { name: /^Send/ })).toBeEnabled({ timeout: 15000 });
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText('My wrist hurts.');
   await question.fill('When did it start?');
+  await expect(page.getByRole('button', { name: /^Send/ })).toBeEnabled({ timeout: 15000 });
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText('yesterday');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
