@@ -48,6 +48,7 @@ test('one case remains shared through interview, examination, plan and export', 
   await page.getByRole('textbox', { name: 'Proposed investigations' }).fill('Discuss appropriate imaging with supervisor.');
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Explain next steps and arrange review.');
   await page.getByRole('button', { name: /finish and view debrief/i }).click();
+  await page.getByText('View review', { exact: true }).click();
   await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('4/4 plan sections completed');
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Student differential for review.');
   const downloadPromise = page.waitForEvent('download');
@@ -101,7 +102,7 @@ test('Talk opens at the face camera and shares the clinic room with Exam', async
   await expect(page.locator('.scene-shell')).toHaveCSS('background-image', /daylight-room/, { pseudo: 'before' });
 });
 
-test('debrief scores communication, suggests missed questions and prints to PDF', async ({ page }) => {
+test('debrief scores communication, suggests missed questions and prints to PDF', async ({ page }, testInfo) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
@@ -116,6 +117,7 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
     await page.keyboard.press('Escape');
   }
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await page.getByText('View review', { exact: true }).click();
   const comm = page.locator('section[aria-labelledby="debrief-communication-title"]');
   await expect(comm.getByRole('heading', { name: 'How you asked' })).toBeVisible();
   await expect(comm).toContainText('paraesthesia');
@@ -135,25 +137,31 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
   await expect(diagnosis).toBeVisible();
   await expect(comm).toBeVisible();
   await expect(page.locator('.debrief-print-meta')).toBeVisible();
-  await page.pdf({ path: 'test-results/debrief.pdf', format: 'A4', printBackground: true });
+  await page.pdf({ path: testInfo.outputPath('debrief.pdf'), format: 'A4', printBackground: true });
 });
 
-test('printing expands every debrief section', async ({ page }) => {
+test('printing expands every debrief section from the closed report card', async ({ page }, testInfo) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Preview sample session' }).click();
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
+  await page.getByText('View review', { exact: true }).click();
   const table = page.getByRole('table', { name: 'Case, responses and notes' });
   await expect(table).toContainText(/Turn \d+ · Audio played/);
   await expect(table).toContainText('Audio cut off');
   const sections = page.getByRole('navigation', { name: 'Debrief sections' });
   await sections.getByRole('link', { name: /Patient trust over time/ }).click();
   await expect(page.getByRole('heading', { name: 'Trust timeline' })).toBeInViewport();
+  await page.getByText('View review', { exact: true }).click();
+  await expect(table).toBeHidden();
   const collapsed = page.locator('.debrief details:not([open])');
   const before = await collapsed.count();
   expect(before).toBeGreaterThan(0);
+  const pdf = await page.pdf({ path: testInfo.outputPath('sample-card.pdf'), format: 'A4', printBackground: true });
+  expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)!.length).toBeGreaterThan(1);
+  await expect(collapsed).toHaveCount(before);
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await page.emulateMedia({ media: 'print' });
   await expect(collapsed).toHaveCount(0);
@@ -169,6 +177,7 @@ test('a mock debrief shows empty states without flags', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill('Yesterday evening. It hurt right away.');
   await page.getByRole('button', { name: 'Close Notes' }).click();
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  await page.getByText('View review', { exact: true }).click();
   await expect(page.getByText('Nothing to compare yet')).toBeVisible();
   await expect(page.getByText('No backend exam history')).toBeVisible();
   await expect(page.getByText('Not said by the patient')).toHaveCount(0);
@@ -180,7 +189,10 @@ test('a case service with history only leaves the fact comparison empty', async 
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.', { timeout: 20000 });
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
-  await expect(page.getByText(/returned history without a fact list/)).toBeVisible();
+  const card = page.getByRole('region', { name: 'Summary' });
+  await expect(card.getByText(/returned history without a fact list/)).toBeVisible();
+  await expect(card.getByText('No practice suggestion from the available evidence.')).toBeVisible();
+  await page.getByText('View review', { exact: true }).click();
   await expect(page.getByText('Nothing to compare yet')).toBeVisible();
   await expect(page.getByText('Not said by the patient')).toHaveCount(0);
 });
@@ -231,6 +243,7 @@ test('case-text review keeps the unanswered question and student diagnosis with 
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await expect(page.getByText(/Suspected scaphoid fracture following acute trauma/).first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Summary' }).getByText(submitted, { exact: true })).toBeVisible();
+  await page.getByText('View review', { exact: true }).click();
   await expect(page.getByText(/asked, not confirmed/i).first()).toBeVisible();
   await expect(page.locator('main')).toContainText(/blood type/i);
 });
