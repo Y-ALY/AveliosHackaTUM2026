@@ -55,7 +55,8 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   const face = page.getByRole('img', { name: /face view of Nora/ });
   await expect(face).toHaveAccessibleDescription(/neutral/);
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
-  await question.fill('Could you tell me what happened?');
+  // Nora answers only what is asked, so the student asks how the wrist affects her day.
+  await question.fill('How is this affecting your day-to-day life?');
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText('lifting trays');
   await question.fill("You're worried about lifting trays at work. Did I get that right?");

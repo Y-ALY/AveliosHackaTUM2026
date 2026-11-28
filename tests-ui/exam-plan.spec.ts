@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 test('the measured exam, patient response, notes and booked plan reach the review and download', async ({ page }, testInfo) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('right wrist');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const vitals = page.locator('.exam-vitals');
   await expect(vitals.locator('dd')).toHaveText(Array(4).fill('No reading'));
