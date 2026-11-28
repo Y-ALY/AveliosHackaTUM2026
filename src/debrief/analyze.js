@@ -63,6 +63,7 @@ const setOnce = (map, key, value) => { if (!map.has(key)) map.set(key, value); }
  *   asked      the student asked, but the patient did not confirm (backend unconfirmed_topics)
  *   missed     an author-designated expected fact (expected_facts) with none of the above
  *   not-asked  any other authored fact nobody asked about; never counted as missed
+ *   unassessed an untouched fact in an encounter ended by the patient
  * A patient LogEvent joined by caseSequence overrides the backend approval for that exchange:
  *   delivery text           -> every approved fact was shown in full
  *   delivery played         -> only its factsRevealed were spoken (a played reply can paraphrase or omit)
@@ -70,7 +71,7 @@ const setOnce = (map, key, value) => { if (!map.has(key)) map.set(key, value); }
  * With no LogEvent, or one without a delivery field (historical logs), `voice` decides:
  * true -> unconfirmed (never heard), false -> text (heard).
  */
-export function analyzeFacts({ facts, expectedFacts = [], history = [], log = [], voice = false }) {
+export function analyzeFacts({ facts, expectedFacts = [], history = [], log = [], voice = false, withdrawn = false }) {
   if (!facts || !Object.keys(facts).length) return null;
   const expected = new Set(expectedFacts.filter(topic => topic in facts));
   const heard = new Map();
@@ -131,7 +132,8 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
 
   const order = [...[...expected], ...Object.keys(facts).filter(topic => !expected.has(topic))];
   const items = order.map(topic => {
-    const status = heard.has(topic) ? "heard" : approved.has(topic) ? "not-heard" : asked.has(topic) ? "asked" : expected.has(topic) ? "missed" : "not-asked";
+    const status = heard.has(topic) ? "heard" : approved.has(topic) ? "not-heard" : asked.has(topic) ? "asked"
+      : withdrawn ? "unassessed" : expected.has(topic) ? "missed" : "not-asked";
     const evidence = heard.get(topic) ?? approved.get(topic) ?? asked.get(topic) ?? null;
     return {
       topic, text: facts[topic], expected: expected.has(topic), status, revealed: status === "heard",
@@ -149,7 +151,11 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
     asked: [...of("asked"), ...askedOther.map(entry => ({ topic: entry.key, text: null, expected: false, status: "asked", revealed: false, sequence: entry.sequence, exchangeId: entry.exchangeId, question: entry.question, said: entry.said, delivery: entry.delivery }))],
     missed: of("missed"),
     notAsked: of("not-asked"),
-    expected: { heard: items.filter(item => item.expected && item.status === "heard").length, total: expected.size },
+    unassessed: of("unassessed"),
+    expected: {
+      heard: items.filter(item => item.expected && item.status === "heard").length,
+      total: items.filter(item => item.expected && item.status !== "unassessed").length,
+    },
   };
 }
 
@@ -207,7 +213,7 @@ export function compareFacts(factAnalysis, notesAnalysis) {
   // Questions outside the authored facts (e.g. "Blood type?") stay visible with their exact words.
   const askedOther = factAnalysis.asked.filter(item => !authored.has(item.topic));
   return [...factAnalysis.items, ...askedOther]
-    .filter(item => item.expected || item.status !== "not-asked" || notes.get(item.topic)?.noted)
+    .filter(item => item.expected || ["heard", "not-heard", "asked"].includes(item.status) || notes.get(item.topic)?.noted)
     .map(item => {
       const note = notes.get(item.topic);
       const noteLinesFor = note?.lines ?? [];

@@ -2,7 +2,7 @@ import type { FactRowView } from './factRows.js';
 import { Empty, Tag } from './DebriefSections';
 
 const tones = {
-  Heard: 'good', Missed: 'bad', 'Asked, not confirmed': 'warn', 'Approved, not heard': 'warn', 'Not asked': 'neutral',
+  Heard: 'good', Missed: 'bad', 'Asked, not confirmed': 'warn', 'Approved, not heard': 'warn', 'Not asked': 'neutral', Unassessed: 'neutral',
 } as const;
 
 export default function FactTable({ rows, hasFacts, notesEmpty }: { rows: FactRowView[]; hasFacts: boolean; notesEmpty: boolean }) {

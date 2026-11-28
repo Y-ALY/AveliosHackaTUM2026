@@ -45,7 +45,8 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   const health = await page.request.get('/api/health');
   expect(await health.json()).toMatchObject({ voiceProvider: 'local', localVoice: { kokoro: true, whisper: true } });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start a consultation' }).click();
+  await page.getByRole('button', { name: 'Get started' }).click();
+  await page.getByRole('button', { name: /^Student mode/ }).click();
   await expect(page.getByRole('link', { name: 'Voice', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await expect(page.getByText('Type your questions. The patient replies aloud.')).toBeVisible();

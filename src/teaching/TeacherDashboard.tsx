@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { caseRequest, type Session } from '../encounter/api';
+import ThemeToggle from '../components/ThemeToggle';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
 import './teaching.css';
@@ -23,7 +24,10 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   return <main className="teacher">
     <header className="teacher-bar">
       <div className="entry-brand"><span aria-hidden="true">V</span>Virtual Interview Patient</div>
-      <button type="button" className="secondary" onClick={onExit}>Student mode</button>
+      <div className="teacher-bar-actions">
+        <ThemeToggle />
+        <button type="button" className="secondary" onClick={onExit}>Student mode</button>
+      </div>
     </header>
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>

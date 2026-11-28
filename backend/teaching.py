@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 
 from .casebook import Case, Casebook
 from .dialogue import SPECIFIC, TOPICS
@@ -19,6 +19,19 @@ from .symptoms import SYMPTOM_PATTERNS
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 CaseText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+PERSONALITY_CONFIG = json.loads(
+    (Path(__file__).resolve().parents[1] / "shared" / "personality-presets.json").read_text(encoding="utf-8")
+)
+PERSONALITY_PRESETS = {preset["id"]: preset for preset in PERSONALITY_CONFIG["personalities"]}
+DEFAULT_REASSURANCE = PERSONALITY_CONFIG["default_reassurance"]
+
+# Model anatomy is the fallback when the selected gender does not specify a body.
+MODEL_BODIES = {"wrist-fall": "female", "ankle-twist": "female", "shoulder-overhead": "male"}
+ANATOMY_EXAMPLES = {
+    "female": {"Uterus": "Uterine fibroids", "Ovaries": "Ovarian cyst"},
+    "male": {"Prostate": "Benign prostate enlargement"},
+}
 
 
 class CaseDraft(Input):
@@ -36,16 +49,25 @@ class CaseDraft(Input):
     title: ShortText
     template_id: Identifier
     diagnosis: CaseText
+    anatomy_example: ShortText | None = None
     opening: CaseText
     complaint: CaseText
-    style: Literal["direct", "reserved", "anxious", "talkative"]
+    style: Literal["direct", "reserved", "anxious", "talkative"] = "direct"
+    personality_preset: Identifier | None = None
     personality: CaseText | None = None
     reassurance_reply: CaseText | None = None
     resting_pain: PainScore
-    history: dict[str, CaseText]
+    history: dict[str, CaseText] = Field(default_factory=dict)
     expected_facts: list[str]
     regional_findings: dict[Identifier, CaseText]
     measurements: dict[Vital, ShortText]
+
+    @field_validator("history", mode="before")
+    @classmethod
+    def remove_blank_responses(cls, value):
+        if isinstance(value, dict):
+            return {key: text for key, text in value.items() if not isinstance(text, str) or text.strip()}
+        return value
 
 
 class Submission(Input):
@@ -133,15 +155,28 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             "templates": [casebook.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in casebook.cases)],
             "topics": [topic for topic in topics if topic not in {"timing", "location", "radiation"}],
             "symptom_patterns": [{"id": key, **pattern} for key, pattern in SYMPTOM_PATTERNS.items()],
+            "personalities": list(PERSONALITY_PRESETS.values()),
+            "model_bodies": MODEL_BODIES,
+            "anatomy_examples": ANATOMY_EXAMPLES,
             "exams": [{"id": option.id, "label": option.label, "region": option.region}
                       for option in casebook.procedures.values() if not option.vital],
         }
 
     @router.post("/teaching/cases", status_code=201)
     def publish(draft: CaseDraft):
+        preset = PERSONALITY_PRESETS.get(draft.personality_preset)
+        if draft.personality_preset is not None and preset is None:
+            raise HTTPException(422, "Choose a listed personality.")
         template = casebook.get(draft.template_id)
         if template is None:
             raise HTTPException(422, "Select an available 3D model.")
+        if draft.anatomy_example is not None:
+            body = {"woman": "female", "man": "male"}.get((draft.gender or "").casefold(), MODEL_BODIES.get(draft.template_id))
+            example = ANATOMY_EXAMPLES.get(body, {}).get(draft.anatomy_example)
+            if example is None or draft.diagnosis != example:
+                raise HTTPException(422, "Choose an anatomy example that matches the patient's body and diagnosis.")
+        if not draft.history:
+            raise HTTPException(422, "Add at least one interview response.")
         if not draft.history.keys() <= set(topics):
             raise HTTPException(422, "Select supported interview topics.")
         if draft.symptom_onset and draft.symptom_onset > date.today():
@@ -173,8 +208,11 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             history["clinical_context"] = draft.clinical_context
         case = Case(
             id=f"custom-{uuid4().hex}", version=1, title=draft.title, patient_name=draft.patient_name,
-            asset=template.asset, opening=draft.opening, personality=draft.personality or draft.style,
-            dialogue_style=draft.style, reassurance_reply=draft.reassurance_reply, history=history,
+            asset=template.asset, opening=draft.opening,
+            personality=preset["personality"] if preset else (draft.personality or draft.style),
+            dialogue_style=preset["style"] if preset else draft.style,
+            reassurance_reply=preset["reassurance_reply"] if preset else DEFAULT_REASSURANCE[draft.style],
+            history=history,
             overview=list(dict.fromkeys(draft.expected_facts)), resting_pain=draft.resting_pain,
             instructor_diagnosis=draft.diagnosis, simulation_note="Teacher-authored fictional case.",
             mentor_review=[], sources=[], findings=[], regional_findings=draft.regional_findings,

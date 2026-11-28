@@ -1,6 +1,15 @@
 import process from "node:process";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
+
+const reportUnavailable = (service: string): NonNullable<ProxyOptions["configure"]> => proxy => {
+  proxy.on("error", (_error, _request, response) => {
+    if ("writeHead" in response && !response.headersSent && !response.writableEnded) {
+      response.writeHead(502, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ error: `The ${service} is not running. Restart npm run dev.` }));
+    }
+  });
+};
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ["VITE_CASE_API_PROXY", "AVELIOS_CASE_API_URL", "PORT"]);
@@ -15,9 +24,9 @@ export default defineConfig(({ mode }) => {
         deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local-voice/**", "**/backend/cases/**", "**/backend/landmarks/**", "**/docs/eval/**", "**/logs/**", "**/*.sqlite3*"],
       },
       proxy: {
-        "/case-api": { target: caseApi, changeOrigin: true, rewrite: path => path.replace(/^\/case-api/, "") },
-        "/api/v1": { target: caseApi, changeOrigin: true },
-        "/api": { target: `http://127.0.0.1:${env.PORT || 3001}`, changeOrigin: true },
+        "/case-api": { target: caseApi, changeOrigin: true, rewrite: path => path.replace(/^\/case-api/, ""), configure: reportUnavailable("case service") },
+        "/api/v1": { target: caseApi, changeOrigin: true, configure: reportUnavailable("case service") },
+        "/api": { target: `http://127.0.0.1:${env.PORT || 3001}`, changeOrigin: true, configure: reportUnavailable("voice server") },
       },
     },
   };

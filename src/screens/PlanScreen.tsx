@@ -199,6 +199,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
       </div>
     </ChartWindow>
     <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName} patientAdvice={patientAdvice}
-      live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} onDebrief={onDebrief} />
+      live={live} withdrawn={Boolean(voice?.withdrawal ?? session?.withdrawal)}
+      onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} onDebrief={onDebrief} />
   </div>;
 }

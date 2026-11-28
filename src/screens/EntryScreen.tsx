@@ -42,7 +42,7 @@ export default function EntryScreen({ persona, personas, onPersona, engine, inpu
   </fieldset>;
 
   return <SceneShell phase="interview" showPhases={false} backdrop="blurred"
-    tools={<><button type="button" aria-haspopup="dialog" onClick={() => setDrawer('My reviews')}>My reviews</button><button type="button" onClick={onTeacher}>Teacher mode</button><button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>
+    tools={<><button type="button" aria-haspopup="dialog" onClick={() => setDrawer('My reviews')}>My reviews</button><button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>
       <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" /></svg>Settings
     </button></>}
     drawer={<SceneDrawer open={drawer !== null} active={active} title={active} tabs={[{

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { caseRequest, CaseRequestError } from '../encounter/api';
 import { overallGrade, bandRanges } from '../../shared/grading.js';
 import TranscriptLine, { marksOn, type Speaker } from './TranscriptLine';
-import { CRITERIA, downloadReviewPdf, submittedLabel, summarise, topicLabel, type Feedback, type Review, type ReviewSubmission } from './reviewDocument';
+import { CRITERIA, communicationPenalties, downloadReviewPdf, incidentReason, submittedLabel, summarise, topicLabel, withdrawalOf, type Feedback, type Review, type ReviewSubmission } from './reviewDocument';
 import { reviewHref, submittedConsultations } from './studentReviews';
 import './teaching.css';
 import './review.css';
@@ -42,7 +42,9 @@ export default function StudentReview({ id, onBack }: { id: string; onBack(): vo
   const { submission, review } = copy;
   const feedback: Feedback = { ...EMPTY, ...review.feedback };
   const facts = summarise(submission, review);
-  const grade = overallGrade(feedback.grade.scores);
+  const penalties = communicationPenalties(submission, feedback);
+  const withdrawal = withdrawalOf(submission);
+  const grade = overallGrade(feedback.grade.scores, penalties.points);
   const scored = CRITERIA.flatMap(criterion => feedback.grade.scores[criterion.key] ?? []);
   let number = 0;
 
@@ -85,6 +87,8 @@ export default function StudentReview({ id, onBack }: { id: string; onBack(): vo
         <p><b>Case checklist ({facts.found.length} of {facts.expected.length} captured):</b> {list(facts.found.map(topicLabel))}.
           {!!facts.missed.length && <> <b>Missed:</b> {list(facts.missed.map(topicLabel))}.</>}</p>
         {!!facts.skippedExams.length && <p><b>Examinations not performed:</b> {list(facts.skippedExams.map(exam => exam.label))}.</p>}
+        {penalties.points > 0 && <p><b>Communication deductions:</b> {penalties.points} point{penalties.points === 1 ? '' : 's'} off your grade. See the marked lines below.</p>}
+        {withdrawal && <p><b>The patient ended the consultation:</b> “{withdrawal.closing_line}”</p>}
       </section>
 
       <section className="review-doc-section" aria-labelledby="student-feedback-title">
@@ -107,7 +111,10 @@ export default function StudentReview({ id, onBack }: { id: string; onBack(): vo
             const mark = feedback.turns[turn.sequence]?.mark;
             return <div key={turn.sequence} className={`review-exchange${mark ? ` review-exchange--${mark}` : ''}`}>
               {turn.student_text !== undefined && renderLine(turn.sequence, 'student', turn.student_text ?? '')}
+              {penalties.incidents.filter(entry => entry.sequence === turn.sequence && !entry.dismissed).map(entry =>
+                <p key="incident" className="review-incident"><b>Communication deduction:</b> you {incidentReason(entry.incident)} (“{entry.incident.quote}”). 1 point off your grade.</p>)}
               {renderLine(turn.sequence, 'patient', turn.reply.text)}
+              {withdrawal?.sequence === turn.sequence && <p className="review-withdrawal">The patient ended the consultation here.</p>}
               {mark && <p className="review-mark-label">{mark === 'good' ? 'Your teacher marked this exchange good.' : 'Your teacher marked this exchange to improve.'}</p>}
             </div>;
           })}
@@ -122,7 +129,10 @@ export default function StudentReview({ id, onBack }: { id: string; onBack(): vo
             <th scope="row">{criterion.label}<span>{criterion.description}</span></th>
             <td>{feedback.grade.scores[criterion.key] ? `${feedback.grade.scores[criterion.key]} / 5` : 'Not scored'}</td>
           </tr>)}</tbody>
-          <tfoot><tr><th scope="row">Total</th><td>{scored.length ? `${scored.reduce((sum, value) => sum + value, 0)}/${scored.length * 5}` : 'Not scored'}</td></tr></tfoot>
+          <tfoot>
+            {penalties.points > 0 && <tr><th scope="row">Communication deductions</th><td>−{penalties.points}</td></tr>}
+            <tr><th scope="row">Total</th><td>{scored.length ? `${Math.max(0, scored.reduce((sum, value) => sum + value, 0) - penalties.points)}/${scored.length * 5}` : 'Not scored'}</td></tr>
+          </tfoot>
         </table>
         <ol className="review-bands" aria-label="Grade bands">
           {bandRanges().map(band => <li key={band.rating} data-rating={band.rating} aria-current={grade?.rating === band.rating || undefined}>
@@ -151,7 +161,7 @@ export function MyReviews() {
   useEffect(() => {
     for (const item of items) {
       caseRequest<StudentCopy>(`/api/v1/teaching/reviews/${encodeURIComponent(item.id)}`).then(copy => {
-        const grade = overallGrade(copy.review.feedback.grade?.scores);
+        const grade = overallGrade(copy.review.feedback.grade?.scores, communicationPenalties(copy.submission, copy.review.feedback).points);
         setStatus(current => ({ ...current, [item.id]: { title: copy.submission.session.case.title, grade: grade ? `${grade.label}, ${grade.points}/${grade.max}` : 'Not graded' } }));
       }, failure => setStatus(current => ({ ...current, [item.id]: failure instanceof CaseRequestError && failure.status === 404 ? 'waiting' : 'error' })));
     }

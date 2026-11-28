@@ -149,13 +149,15 @@ export function enqueueTurn(session, request, execute) {
 }
 
 function validatedQuestion(body) {
-  const { text, request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted = false } = body ?? {};
+  const { text, request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, delivered_sequences, interrupted = false } = body ?? {};
   if (typeof text !== 'string' || !text.trim() || text.length > 4000 || !uuid.test(request_id ?? '')
     || !Number.isSafeInteger(revision) || revision < 1 || !Number.isSafeInteger(case_version) || case_version < 1
     || (previous_case_sequence !== undefined && (!Number.isSafeInteger(previous_case_sequence) || previous_case_sequence < 0))
+    || (delivered_sequences !== undefined && (!Array.isArray(delivered_sequences)
+      || delivered_sequences.some(sequence => !Number.isSafeInteger(sequence) || sequence < 1)))
     || typeof interrupted !== 'boolean' || (selection_id && !uuid.test(selection_id))
     || (exam_event_id && !uuid.test(exam_event_id)) || (selection_id && exam_event_id)) return null;
-  return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted };
+  return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, delivered_sequences, interrupted };
 }
 
 const REGIONS = { 'wrist-fall': 'wrist', 'ankle-twist': 'ankle', 'shoulder-overhead': 'shoulder' };
@@ -283,8 +285,11 @@ export function installLiveRoutes(app) {
         throw Object.assign(new Error('The case session has changed. Start a new interview.'), { status: 409 });
       }
       const { interrupted, previous_case_sequence, ...utterance } = request;
-      const intents = session.provider === 'local' ? undefined : await interpret(request.text, state, request, session.provider);
-      const result = await caseApi(`${casePath(req.params.id)}/utterances`, { ...utterance, trust_score: trustScore, intents });
+      const intents = session.provider === 'local' || state.withdrawal ? undefined : await interpret(request.text, state, request, session.provider);
+      const delivered = request.delivered_sequences ?? (previous_case_sequence > 0 ? [previous_case_sequence] : []);
+      const result = await caseApi(`${casePath(req.params.id)}/utterances`, {
+        ...utterance, trust_score: trustScore, intents, delivered_sequences: delivered,
+      });
       const previousPatientText = previous_case_sequence === 0 ? state.opening.text
         : state.history.find(turn => turn.sequence === previous_case_sequence)?.reply.text ?? '';
       return { result, previousPatientText };
@@ -306,6 +311,7 @@ export function installLiveRoutes(app) {
     }
     const state = await caseApi(casePath(req.params.id));
     if (state.revision !== session.revision) return res.sendStatus(409);
+    if (state.withdrawal) return res.status(409).json({ error: 'The patient has ended the consultation.' });
     // A chosen line is spoken only when it is one of this case's authored plan reactions.
     if (line !== undefined && !authoredPlanLines(state.case.id).includes(line)) {
       return res.status(422).json({ error: 'Only an authored plan reaction can be spoken.' });

@@ -91,6 +91,8 @@ class Feedback(Input):
     annotations: Annotated[list[TranscriptAnnotation], Field(max_length=1200)] = []
     board: Board = Board()
     grade: Grade = Grade()
+    # Sequences of turns whose recorded communication deduction the teacher judged a false positive.
+    dismissed_penalties: Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=400)] = []
 
 
 def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
@@ -155,19 +157,19 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
                     raise HTTPException(422, "An annotation no longer matches the transcript.")
                 ids.add(annotation.id)
             db.execute("INSERT OR REPLACE INTO feedback VALUES (?, ?)", (str(session_id), json.dumps(record)))
-        return summary(record)
+        return summary(record, session)
 
     @router.post("/submissions/{session_id}/send")
     def send(session_id: UUID):
         """Release the review to the student. Sending again keeps the first sent time."""
         with closing(connect()) as db:
-            submission(db, session_id)
+            session = submission(db, session_id)["session"]
             saved = saved_feedback(db, session_id)
             if saved is None:
                 raise HTTPException(409, "Write some feedback or a grade before sending the review.")
             saved.setdefault("sent_at", datetime.now(timezone.utc).isoformat())
             db.execute("UPDATE feedback SET data = ? WHERE id = ?", (json.dumps(saved), str(session_id)))
-        return summary(saved)
+        return summary(saved, session)
 
     @router.get("/reviews/code/{code}")
     def find_review(code: str):
@@ -192,16 +194,28 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
     def reviewed():
         """Session id -> last update and grade, so the submission list can show reviewed and graded consultations."""
         with closing(connect()) as db:
-            rows = [(row_id, json.loads(data)) for row_id, data in db.execute("SELECT id, data FROM feedback")]
-        return {row_id: summary(data) for row_id, data in rows}
+            rows = db.execute("SELECT feedback.id, feedback.data, submissions.data FROM feedback "
+                              "JOIN submissions ON submissions.id = feedback.id").fetchall()
+        return {row_id: summary(json.loads(data), json.loads(record)["session"]) for row_id, data, record in rows}
 
     return router
 
 
-def summary(feedback: dict) -> dict:
+def penalty_points(session: dict, feedback: dict) -> int:
+    """Communication deductions the case service recorded, less those the teacher dismissed.
+
+    Each incident is one point and at most one per exchange (docs/superpowers/specs/2026-11-28-communication-penalties.md).
+    """
+    dismissed = set(feedback.get("dismissed_penalties") or [])
+    return sum(int(turn["communication_incident"].get("points", 1)) for turn in session.get("history", [])
+               if turn.get("communication_incident") and turn["sequence"] not in dismissed)
+
+
+def summary(feedback: dict, session: dict) -> dict:
     # Grades saved before the overall grade was computed may still hold a hand-picked "rating": it is ignored.
     scores = (feedback.get("grade") or {}).get("scores") or {}
-    grade = overall_grade(scores)
+    penalty = penalty_points(session, feedback)
+    grade = overall_grade(scores, penalty)
     return {"updated_at": feedback["updated_at"], "rating": grade["rating"] if grade else None,
             "score": grade["points"] if grade else None, "max_score": grade["max"] if grade else None,
-            "sent_at": feedback.get("sent_at")}
+            "penalty": penalty, "sent_at": feedback.get("sent_at")}

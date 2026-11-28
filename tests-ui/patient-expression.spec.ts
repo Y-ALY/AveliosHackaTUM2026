@@ -114,18 +114,14 @@ test('a dismissive question changes the rendered portrait and an apology softens
   await expect(face).toHaveAccessibleDescription(/open/);
 });
 
-test('the hidden meter keeps tracking trust across Talk and Examine', async ({ page }) => {
+test('trust keeps being tracked across Talk and Examine, with no meter on screen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  const toggle = page.getByRole('button', { name: 'Trust meter' });
-  const meter = page.getByRole('meter', { name: 'Patient trust' });
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(meter).toBeHidden();
-  await toggle.click();
-  await expect(meter).toHaveAttribute('value', '50');
-  await toggle.click();
+  // Trust is internal: it gates what the patient tells and shows on her face, with no meter for the student.
+  await expect(page.getByRole('button', { name: 'Trust meter' })).toHaveCount(0);
+  await expect(page.getByRole('meter')).toHaveCount(0);
 
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   const ready = page.getByRole('status').filter({ hasText: 'Ready for your question' });
@@ -134,16 +130,12 @@ test('the hidden meter keeps tracking trust across Talk and Examine', async ({ p
     await question.press('Enter');
     await expect(ready).toBeVisible();
   }
-  await expect(meter).toBeHidden();
-  await toggle.click();
-  await expect(meter).toHaveAttribute('aria-valuetext', 'withdrawn, 35 out of 100');
   await expect(page.getByRole('img', { name: /face view of Nora/ })).toHaveAccessibleDescription(/withdrawn/);
 
   await question.fill('What happened?');
   await question.press('Enter');
   await expect(page.locator('.current-utterance')).toContainText("I'd rather leave that for later.");
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
-  await expect(meter).toHaveAttribute('value', '35');
   await expect(page.getByRole('group', { name: /full body view of Nora/ })).toHaveAccessibleDescription(/withdrawn/);
 });
 

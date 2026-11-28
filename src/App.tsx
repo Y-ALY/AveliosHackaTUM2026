@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
 import type { InputMode, LogEvent, Mood, Phase, TranscriptLine } from './voice/types';
@@ -26,7 +26,6 @@ import StudentReview from './teaching/StudentReview';
 import TeachingSubmission from './teaching/TeachingSubmission';
 import { latestTrustTurn } from './encounter/patientExpression';
 import { INITIAL_TRUST } from '../shared/trust.js';
-import { trustAffect } from '../shared/patient-affect.js';
 import './workflow.css';
 
 const query = new URLSearchParams(location.search);
@@ -78,10 +77,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const [drawer, setDrawer] = useState<string | null>(null);
   const [quoted, setQuoted] = useState('');
   const voice = useVoice();
-  const [showTrust, setShowTrust] = useState(false);
-  const trustMeterId = useId();
   const trust = latestTrustTurn(voice.log)?.trustAfter ?? INITIAL_TRUST;
-  const trustLevel = trustAffect(trust);
   const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
   const [mood, setMoodState] = useState<Mood>(() => query.get('mood') === 'irritated' ? 'irritated' : 'calm');
   // The URL keeps the mood, so engine links and a reload start the same consultation.
@@ -231,14 +227,6 @@ function Consultation({ selectedEngine, useVoice, notice }: {
           ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
           : <path d="M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7" />}</svg>{name}
       </button>)}
-    {(phase === 'interview' || phase === 'exam') && voice.status === 'live' && <>
-      <button type="button" className="trust-toggle" aria-pressed={showTrust} aria-controls={trustMeterId}
-        onClick={() => setShowTrust(shown => !shown)}>Trust meter</button>
-      <div id={trustMeterId} className="trust-meter" data-level={trustLevel} hidden={!showTrust}>
-        <span aria-hidden="true">{trustLevel} · {trust}/100</span>
-        <meter min={0} max={100} value={trust} aria-label="Patient trust" aria-valuetext={`${trustLevel}, ${trust} out of 100`} />
-      </div>
-    </>}
     {phase === 'debrief' ? <>
       <button type="button" onClick={() => window.print()}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z" /></svg>Print or save as PDF
@@ -247,7 +235,6 @@ function Consultation({ selectedEngine, useVoice, notice }: {
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-7 5-5 5 5M5 15v6h14v-6" /></svg>Export my session (JSON)
       </button>
     </> : <InterviewTimer startedAt={startedAt} endedAt={endedAt} />}
-    <button type="button" onClick={() => { setDrawer(null); setTeacher(true); }}>Teacher mode</button>
     <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Settings</button>
   </>;
   const settings = <div className="scene-settings">
@@ -278,7 +265,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
 
   if (studentReviewId) return <StudentReview id={studentReviewId} onBack={() => { location.href = '?engine=local'; }} />;
   if (caseLinkStatus) return <main className="app-checking"><p role="status">{caseLinkStatus}</p>{caseLinkStatus !== 'Loading patient…' && <a href="?engine=local">Back to patient picker</a>}</main>;
-  if (landing && showEntry && !teacher) return <HeroScreen onStart={() => setLanding(false)} onTeacher={() => { setLanding(false); setTeacher(true); }} />;
+  if (landing && showEntry && !teacher) return <HeroScreen onStudent={() => setLanding(false)} onTeacher={() => { setLanding(false); setTeacher(true); }} />;
   if (showEntry && teacher) return <TeacherDashboard onExit={() => setTeacher(false)} />;
   if (showEntry) return <EntryScreen persona={persona} personas={teacherPreview ? [persona] : [...personas, ...customPatients]} onPersona={next => {
     if (next.asset && selectedEngine !== 'local') location.href = `?engine=local&patient=${encodeURIComponent(next.id)}`;

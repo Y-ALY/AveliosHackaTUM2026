@@ -182,3 +182,11 @@ def test_a_case_without_a_persona_card_keeps_the_authored_line(model):
     assert improviser(request) is None and model.requests == []
     # A teacher-built case has no irritated lines either, so it arrives calm.
     assert SessionStore().start(custom, "irritated").mood == "calm"
+
+
+@pytest.mark.parametrize("reply", ["I'd rather leave that for later.", "Ha, I'm not sure that matters right now. Last time I checked, I was here for help."])
+def test_echoing_the_patients_own_example_lines_is_not_a_leak(api, model, reply):
+    # The prompt offers the authored refusal as a model for putting things off, so its words are allowed back.
+    model.reply = reply
+    turn = ask(api, start(api), "Where did you grow up?")
+    assert turn["reply"]["text"] == reply and turn["interpreter"] == "improvised"

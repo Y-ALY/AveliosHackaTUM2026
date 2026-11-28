@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Delivery, ExamAnalysis, FactAnalysis, FactItem, PlanScore, TrustPoint, TrustTimeline } from './analyze.js';
+import type { Delivery, DialogueTurn, ExamAnalysis, FactAnalysis, FactItem, PlanScore, TrustPoint, TrustTimeline } from './analyze.js';
 import type { CaseKey } from './caseKeys.js';
 import PlanChoices from '../plan/PlanChoices';
 import { askHint } from './askHints.js';
@@ -45,13 +45,15 @@ function FactGroup({ id, title, hint, items, empty, caseId }: { id?: string; cas
     {items.length ? <ul className="debrief-list">{items.map(item => <FactRow key={`${item.status}:${item.topic}`} item={item} caseId={caseId} />)}</ul> : <p className="debrief-meta">{empty}</p>}</div>;
 }
 
-export function FindingsSection({ facts, unavailable, caseId }: { caseId?: string; facts: FactAnalysis | null; unavailable?: ReactNode }) {
+export function FindingsSection({ facts, unavailable, caseId, withdrawn }: { caseId?: string; facts: FactAnalysis | null; unavailable?: ReactNode; withdrawn?: boolean }) {
   return <Section wide id="debrief-findings" title="What the patient told you"
-    badge={facts && <Tag tone={facts.missed.length ? 'warn' : 'good'}>{facts.expected.heard}/{facts.expected.total} expected facts heard</Tag>}>
+    badge={facts && facts.expected.total > 0 && <Tag tone={facts.missed.length ? 'warn' : 'good'}>{facts.expected.heard}/{facts.expected.total} {withdrawn ? 'assessed' : 'expected'} facts heard</Tag>}>
     {!facts ? <Empty title="No fact list for this session">{unavailable}</Empty> : <>
       <div className="debrief-columns">
         <FactGroup title="Heard" hint="Confirmed delivered: spoken aloud or shown in full." items={facts.heard} empty="No case fact was confirmed delivered." />
-        <FactGroup caseId={caseId} title="Missed" hint="Only facts the case author marked as expected can be missed." items={facts.missed} empty="No expected fact was missed." />
+        {withdrawn
+          ? <FactGroup title="Unassessed history" items={facts.unassessed.filter(item => item.expected)} empty="All expected topics were assessed." />
+          : <FactGroup caseId={caseId} title="Missed" hint="Only facts the case author marked as expected can be missed." items={facts.missed} empty="No expected fact was missed." />}
         <FactGroup id="debrief-asked" title="Asked, not confirmed" hint="You asked, but the patient did not know, held back, or asked you to rephrase. Not counted as missed." items={facts.asked} empty="Every question you asked got an answer." />
         <FactGroup id="debrief-approved" title="Approved, not heard" hint="Tool results without confirmed audio (cut off or unconfirmed). Not counted as heard." items={facts.notHeard} empty="Every approved fact was confirmed delivered." />
       </div>
@@ -61,11 +63,11 @@ export function FindingsSection({ facts, unavailable, caseId }: { caseId?: strin
   </Section>;
 }
 
-export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null; caseKey?: CaseKey; unavailable?: ReactNode }) {
+export function ExamSection({ exams, unavailable, withdrawn }: { exams: ExamAnalysis | null; caseKey?: CaseKey; unavailable?: ReactNode; withdrawn?: boolean }) {
   const expected = exams?.expected ?? [];
   const done = expected.filter(item => item.done).length;
   return <Section id="debrief-exams" title="Exam actions"
-    badge={expected.length > 0 && <Tag tone={done === expected.length ? 'good' : 'warn'}>{done}/{expected.length} key exams</Tag>}>
+    badge={!withdrawn && expected.length > 0 && <Tag tone={done === expected.length ? 'good' : 'warn'}>{done}/{expected.length} key exams</Tag>}>
     {!exams ? <Empty title="No backend exam history">{unavailable}</Empty> : <>
       <div><h3>Completed ({exams.performed.length})</h3>{exams.performed.length ? <ol className="debrief-list">{exams.performed.map(({ turn, key }) => <li key={turn.event_id} className={key ? 'found' : ''}>
         <div className="debrief-row-head"><strong>{turn.side} {turn.region} · {(turn.maneuver || turn.action).replaceAll('_', ' ')}</strong><span className="debrief-meta">turn {turn.sequence}</span>
@@ -73,7 +75,7 @@ export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null
         {(turn.finding || key?.finding) && <p>{turn.finding || key?.finding}</p>}
         <p className="debrief-quote">“{turn.reply.text}”</p></li>)}</ol>
         : <Empty title="No exam actions were recorded in this session." />}</div>
-      {expected.some(item => !item.done) && <div><h3>Key exams not performed</h3><ul className="debrief-list compact">{expected.filter(item => !item.done).map(({ key }) => <li key={key.id} className="missed"><strong>{key.label}</strong></li>)}</ul></div>}
+      {expected.some(item => !item.done) && <div><h3>{withdrawn ? 'Unassessed exams' : 'Key exams not performed'}</h3><ul className="debrief-list compact">{expected.filter(item => !item.done).map(({ key }) => <li key={key.id} className={withdrawn ? undefined : 'missed'}><strong>{key.label}</strong></li>)}</ul></div>}
     </>}
   </Section>;
 }
@@ -144,6 +146,25 @@ const pct = (ratio: number | null) => ratio == null ? '—' : `${Math.round(rati
 
 function Quotes({ items }: { items: string[] }) {
   return items.length ? <ul className="debrief-list compact">{items.map(q => <li key={q}><span className="debrief-quote">“{q}”</span></li>)}</ul> : null;
+}
+
+export function CommunicationDeductions({ turns }: { turns: DialogueTurn[] }) {
+  const incidents = turns.flatMap(turn => turn.communication_incident ? [{ turn, incident: turn.communication_incident }] : []);
+  const count = incidents.reduce((total, { incident }) => total + incident.points, 0);
+  return <Section id="debrief-deductions" title={`${count} communication deduction${count === 1 ? '' : 's'}`}>
+    {incidents.length > 0 && <>
+      <ul className="debrief-list compact">{incidents.map(({ turn, incident }) => <li key={turn.sequence}>
+        <strong>{incident.reason === 'insult' ? 'Direct insult' : 'Pressure after a refusal'}</strong>
+        <p className="debrief-quote">“{incident.quote}”</p>
+        <a href={`#debrief-exchange-${turn.sequence}`}>View exchange {turn.sequence}</a>
+      </li>)}</ul>
+      {incidents.map(({ turn }) => <article key={turn.sequence} id={`debrief-exchange-${turn.sequence}`}>
+        <h3>Exchange {turn.sequence}</h3>
+        <p>Student · {turn.student_text}</p>
+        <p>Patient · {turn.reply.text}</p>
+      </article>)}
+    </>}
+  </Section>;
 }
 
 export function CommunicationSection({ analysis }: { analysis: CommunicationAnalysis | null }) {

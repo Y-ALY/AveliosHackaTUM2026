@@ -1,4 +1,5 @@
 import type { ExamKey, RubricItem } from "./caseKeys.js";
+import type { CommunicationIncident, Withdrawal } from '../encounter/api';
 
 export type Expression = "neutral" | "concerned" | "wince";
 export interface Reply { text: string; expression?: Expression; pain_score?: number | null }
@@ -9,6 +10,7 @@ export interface DialogueTurn {
   unconfirmed_topics?: string[];
   /** Trust score frozen at the start of this turn, present when facts were revealed. */
   trust_at_disclosure?: number | null;
+  communication_incident?: CommunicationIncident | null;
 }
 export interface ExamTurn {
   kind: "exam"; sequence: number; event_id: string; action: string;
@@ -21,6 +23,7 @@ export interface SessionView {
   case: { id: string; version: number; title: string; patient_name: string };
   opening: Reply;
   history: HistoryTurn[];
+  withdrawal?: Withdrawal | null;
 }
 /** GET /api/v1/sessions/{id}/debrief. */
 export interface DebriefView extends SessionView {
@@ -58,7 +61,7 @@ export const LARGE_TRUST_DROP: number | null;
 export function isDialogueTurn(turn: HistoryTurn): turn is DialogueTurn;
 export function isExamTurn(turn: HistoryTurn): turn is ExamTurn;
 
-export type FactStatus = "heard" | "not-heard" | "asked" | "missed" | "not-asked";
+export type FactStatus = "heard" | "not-heard" | "asked" | "missed" | "not-asked" | "unassessed";
 export interface FactItem {
   topic: string; text: string | null; expected: boolean; status: FactStatus; revealed: boolean;
   sequence: number | null; exchangeId: string | null; question?: string; said: string | null;
@@ -72,11 +75,12 @@ export interface FactAnalysis {
   asked: FactItem[];
   missed: FactItem[];
   notAsked: FactItem[];
+  unassessed: FactItem[];
   expected: { heard: number; total: number };
 }
 export function analyzeFacts(input: {
   facts: Record<string, string> | null | undefined; expectedFacts?: string[];
-  history?: HistoryTurn[]; log?: DebriefLogEvent[]; voice?: boolean;
+  history?: HistoryTurn[]; log?: DebriefLogEvent[]; voice?: boolean; withdrawn?: boolean;
 }): FactAnalysis | null;
 
 export interface NoteRow { topic: string; text: string | null; revealed: boolean; status: FactStatus; noted: boolean; matched: string[]; lines: string[] }

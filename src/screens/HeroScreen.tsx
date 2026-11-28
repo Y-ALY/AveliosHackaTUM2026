@@ -1,58 +1,60 @@
-import { useEffect, useState } from 'react';
-import PatientModel from '../components/PatientModel';
-import { getPatientAsset } from '../patientAssets';
-import { personas } from '../personas';
+import { useEffect, useRef, useState } from 'react';
+import '@fontsource-variable/figtree';
+import ParticleField from './ParticleField';
 import './hero.css';
 
-const nora = personas[0];
+type Step = 'hero' | 'choose';
+const stepFromHash = (): Step => location.hash === '#choose' ? 'choose' : 'hero';
 
-/** The landing page: what the app is, shown with the patient a student is about to interview. */
-export default function HeroScreen({ onStart, onTeacher }: { onStart(): void; onTeacher(): void }) {
-  const asset = getPatientAsset(nora.id);
-  // One moment of motion: the student's question, then the patient's answer. Reduced motion shows both at once.
-  const [answered, setAnswered] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+/**
+ * Cue's front door: the name in particles, then a choice between student and teacher mode.
+ * The choice has its own address (#choose), so Back returns to the name.
+ */
+export default function HeroScreen({ onStudent, onTeacher }: { onStudent(): void; onTeacher(): void }) {
+  const [step, setStep] = useState<Step>(stepFromHash);
+  const heading = useRef<HTMLHeadingElement>(null);
+
   useEffect(() => {
-    if (answered) return;
-    const timer = setTimeout(() => setAnswered(true), 1400);
-    return () => clearTimeout(timer);
-  }, [answered]);
+    const follow = () => setStep(stepFromHash());
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  useEffect(() => { if (step === 'choose') heading.current?.focus(); }, [step]);
 
-  return <main className="hero">
-    <header className="hero-bar">
-      <div className="entry-brand"><span aria-hidden="true">V</span>Virtual Interview Patient</div>
+  const leave = (next: () => void) => {
+    // Leave the landing addresses behind so the app's own screens start clean.
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    next();
+  };
+
+  if (step === 'hero') return <main className="cue cue--hero">
+    <ParticleField word="Cue" />
+    <h1 className="cue-visually-hidden">Cue</h1>
+    <div className="cue-hero-foot">
+      <p>Practise patient interviews with a virtual patient.</p>
+      <button type="button" className="cue-primary" onClick={() => { location.hash = 'choose'; }}>Get started</button>
+    </div>
+  </main>;
+
+  return <main className="cue cue--choose">
+    <ParticleField density={0.6} />
+    <header className="cue-bar">
+      <a className="cue-wordmark" href="#" onClick={event => { event.preventDefault(); history.back(); }}>Cue</a>
     </header>
-
-    <section className="hero-main" aria-labelledby="hero-title">
-      <div className="hero-copy">
-        <h1 id="hero-title" className="visually-hidden">Practise patient interviews with a virtual patient</h1>
-        <figure className="hero-exchange" aria-label={`A consultation with ${nora.name}`}>
-          <blockquote className="hero-question"><p>What brings you in today?</p></blockquote>
-          <blockquote className="hero-answer" data-shown={answered}>
-            <p>{nora.complaint} I slipped on wet steps and caught myself with my hand.</p>
-          </blockquote>
-          <figcaption>{nora.name}, {nora.age}, one of the patients you can interview.</figcaption>
-        </figure>
-        <p className="hero-lede">Practise the consultation before the real one. Take the history by voice or text,
-          examine the patient, write your plan, and get a debrief. Your teacher can review the transcript and send you feedback.</p>
-        <div className="hero-actions">
-          <button type="button" className="hero-start" onClick={onStart}>Start a consultation</button>
-          <button type="button" className="hero-teacher" onClick={onTeacher}>I’m a teacher</button>
-        </div>
+    <section className="cue-choose" aria-labelledby="cue-choose-title">
+      <h1 id="cue-choose-title" ref={heading} tabIndex={-1}>How are you using Cue today?</h1>
+      <div className="cue-modes">
+        <button type="button" className="cue-mode" onClick={() => leave(onStudent)}>
+          <span className="cue-mode-name">Student mode</span>
+          <span className="cue-mode-text">Interview a virtual patient, examine them, write your plan and get a debrief. Your teacher’s reviews are here too.</span>
+          <span className="cue-mode-go" aria-hidden="true">Start practising</span>
+        </button>
+        <button type="button" className="cue-mode" onClick={() => leave(onTeacher)}>
+          <span className="cue-mode-name">Teacher mode</span>
+          <span className="cue-mode-text">Create patient cases, review submitted consultations, grade them and send feedback to your students.</span>
+          <span className="cue-mode-go" aria-hidden="true">Open the dashboard</span>
+        </button>
       </div>
-      <div className="hero-patient" aria-hidden={!asset}>
-        {asset && <PatientModel asset={asset} view="face" name={nora.name} expression={answered ? 'guarded' : 'neutral'} />}
-      </div>
-    </section>
-
-    <section className="hero-steps" aria-labelledby="hero-steps-title">
-      <h2 id="hero-steps-title">How a consultation runs</h2>
-      <ol>
-        <li><strong>Talk</strong><span>Ask your questions. The patient answers only what you ask, the way a person would.</span></li>
-        <li><strong>Examine</strong><span>Choose where to examine on the 3D patient and read the findings.</span></li>
-        <li><strong>Plan</strong><span>Write your notes, diagnosis and management, and explain the plan to the patient.</span></li>
-        <li><strong>Debrief</strong><span>See which key facts you found and missed, then submit it for your teacher to review.</span></li>
-      </ol>
-      <p className="hero-teachers">Teachers build their own patient cases, annotate submitted transcripts, grade them and send the review back to the student.</p>
     </section>
   </main>;
 }

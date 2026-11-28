@@ -3,7 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { localVoiceStatus, prepareKokoro, whisperModelName, whisperModelPath } from '../server/patient/localVoice.js';
+import { localVoiceStatus, prepareKokoro, prepareOnnxWhisper, whisperModelName, whisperModelPath } from '../server/patient/localVoice.js';
 
 const model = whisperModelPath();
 const hasModel = await access(model).then(() => true, () => false);
@@ -29,6 +29,9 @@ if (!hasModel) {
 
 console.log('Preparing the Kokoro model…');
 await prepareKokoro();
+// Whisper inside Node needs no whisper-cli program, so the microphone works even where one cannot be installed or run.
+console.log('Preparing the Whisper model for Node…');
+await prepareOnnxWhisper();
 if (localVoiceStatus().whisper) {
   console.log('Kokoro and Whisper.cpp are ready. Start the dev services with VOICE_PROVIDER=local.');
 } else {

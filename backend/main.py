@@ -1,8 +1,10 @@
 import logging
 import os
 from pathlib import Path
+from random import random
 from time import perf_counter
 from types import MappingProxyType
+from typing import Callable
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
@@ -12,11 +14,11 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
-from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
+from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
 from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
-                     FactRequest, SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
+                     FactRequest, Reply, SelectionRequest, SelectionView, SessionView, StartSession, Utterance, UtteranceResult)
 from .sessions import Session, SessionStore, UnknownSessionError
 from .teaching import TeachingStore, teaching_router
 from .teaching_review import review_router
@@ -26,12 +28,17 @@ logger = logging.getLogger("uvicorn.error").getChild("avelios")
 DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"
 
 
+def require_patient_contact(session: Session):
+    if session.withdrawal:
+        raise HTTPException(409, "The patient has ended the consultation.")
+
+
 def previous_write(session: Session, operation: str, request: EncounterWrite):
+    record = session.writes.get((operation, request.request_id)) if request.request_id else None
+    if record is None:
+        require_patient_contact(session)
     if request.revision is not None and request.revision != session.revision:
         raise HTTPException(409, "Encounter changed. Refresh the session.")
-    if request.request_id is None:
-        return None
-    record = session.writes.get((operation, request.request_id))
     if record is None:
         return None
     original, result = record
@@ -46,10 +53,14 @@ def record_write(session: Session, operation: str, request: EncounterWrite, resu
     return result
 
 
-def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: Path | None = None) -> FastAPI:
+def create_app(
+    dialogue_adapter: DialogueAdapter | None = None, teaching_path: Path | None = None,
+    withdrawal_draw: Callable[[], bool] | None = None,
+) -> FastAPI:
     app = FastAPI(title="Avelios Virtual Interview Patient", version="1.0.0")
     cases = Casebook(ROOT / "backend" / "cases")
     sessions = SessionStore()
+    draw = withdrawal_draw if withdrawal_draw is not None else lambda: random() < 0.1
     teaching = TeachingStore(teaching_path or Path(os.getenv("AVELIOS_TEACHING_DB", str(ROOT / "logs" / "teaching.sqlite3"))))
     app.include_router(teaching_router(teaching, cases, sessions))
     app.include_router(review_router(teaching, cases))
@@ -96,6 +107,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
             raise HTTPException(404, "Case version not found")
         session = sessions.start(case, request.mood)
         with session.lock:
+            logger.info("communication encounter started")
             return session.view()
 
     @app.get("/api/v1/sessions/{session_id}")
@@ -130,11 +142,17 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
     def reset_session(session_id: UUID) -> SessionView:
         try:
             with sessions.access(session_id) as session:
+                require_patient_contact(session)
                 session.history.clear()
                 session.exams.clear()
                 session.selections.clear()
                 session.writes.clear()
+                session.withdrawal_outcome = None
+                session.delivered_dialogue.clear()
+                session.refusals.clear()
+                session.repaired_at.clear()
                 session.revision += 1
+                logger.info("communication encounter started")
                 return session.view()
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
@@ -176,13 +194,14 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
     def lookup_fact(session_id: UUID, request: FactRequest) -> FactDecision:
         try:
             with sessions.access(session_id) as session:
+                require_patient_contact(session)
                 # A lookup approves wording. Playback records whether the student heard it.
                 return decide_fact(session.case, request.id, request.trust_score)
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
 
     @app.post("/api/v1/sessions/{session_id}/utterances")
-    def submit_utterance(session_id: UUID, request: Utterance) -> DialogueTurn:
+    def submit_utterance(session_id: UUID, request: Utterance) -> UtteranceResult | DialogueTurn:
         try:
             with sessions.access(session_id) as session:
                 previous = previous_write(session, "dialogue", request)
@@ -205,16 +224,26 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
                 utterance = request
                 if request.revision is not None and request.trust_score is None:
                     utterance = request.model_copy(update={"trust_score": 50})
-                result = dialogue.reply(utterance, context)
+                already_eligible = session.withdrawal_outcome is not None
+                line, incident, warning_sequence = session.communication_reply(utterance, draw)
+                result = dialogue.reply(utterance, context) if line is None else DialogueResult(
+                    Reply(text=line), unconfirmed_topics=(incident.boundary,) if incident and incident.reason == "pressure" else (),
+                )
                 turn = DialogueTurn(
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
                     facts_revealed=list(result.facts_revealed), interpreter=result.interpreter,
                     trust_at_disclosure=utterance.trust_score if result.facts_revealed else None,
                     unconfirmed_topics=list(result.unconfirmed_topics),
+                    communication_incident=incident, communication_warning_sequence=warning_sequence,
                 )
+                if result.refused_topics:
+                    session.refusals[turn.sequence] = result.refused_topics
                 session.history.append(turn)
-                return record_write(session, "dialogue", request, turn)
+                if not already_eligible and session.withdrawal_outcome is not None:
+                    logger.info("communication encounter eligible withdrawal=%s", session.withdrawal_outcome)
+                response = UtteranceResult(**turn.model_dump(), withdrawal=session.withdrawal) if session.withdrawal else turn
+                return record_write(session, "dialogue", request, response)
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
 

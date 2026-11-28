@@ -6,18 +6,20 @@ import { personas } from '../personas';
 import GrowingTextarea from './GrowingTextarea';
 import './teaching.css';
 
+type PatientBody = 'female' | 'male';
+
 interface BuilderOptions {
   topics: string[];
   exams: { id: string; label: string; region: string }[];
   symptom_patterns: { id: string; diagnosis: string; source_name: string; source_url: string; areas: Record<string, string> }[];
+  personalities: { id: string; label: string; personality: string }[];
+  model_bodies: Partial<Record<string, PatientBody>>;
+  anatomy_examples: Record<PatientBody, Record<string, string>>;
 }
 
 const topicLabel = (key: string) => key.replaceAll('_', ' ');
-const ANATOMY_EXAMPLES = {
-  Uterus: 'Uterine fibroids',
-  Ovaries: 'Ovarian cyst',
-  Prostate: 'Benign prostate enlargement',
-} as const;
+const PAIN_AT_REST = ['0 – no pain at rest', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10 – worst imaginable'];
+const INTERVIEW_STEP = 2;
 export const teachingError = (error: Error) => error instanceof CaseRequestError && error.status === 404
   ? 'Teacher mode needs the current case service. Restart the dev servers with npm run dev, then retry.'
   : error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
@@ -36,11 +38,15 @@ export default function CaseBuilder() {
   const [patientName, setPatientName] = useState('');
   const [nationality, setNationality] = useState('');
   const [gender, setGender] = useState('');
-  const [anatomy, setAnatomy] = useState<keyof typeof ANATOMY_EXAMPLES | ''>('');
+  const [anatomy, setAnatomy] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
-  const [personality, setPersonality] = useState('');
+  const [diagnosisExample, setDiagnosisExample] = useState('');
+  const [personalityChoice, setPersonalityChoice] = useState<string | null>(null);
+  const [customPersonality, setCustomPersonality] = useState('');
+  const [customStyle, setCustomStyle] = useState('direct');
   const [view, setView] = useState<'face' | 'body'>('body');
   const [history, setHistory] = useState<string[]>([]);
+  const [interviewError, setInterviewError] = useState(false);
   const [exams, setExams] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [published, setPublished] = useState<CaseSummary>();
@@ -49,6 +55,7 @@ export default function CaseBuilder() {
   const [nextStep, setNextStep] = useState<number | null>(null);
   const stepViewport = useRef<HTMLDivElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
+  const interviewErrorMessage = useRef<HTMLParagraphElement>(null);
   const previousStep = useRef(step);
   const lastStep = step === BUILDER_STEPS.length - 1;
 
@@ -59,15 +66,20 @@ export default function CaseBuilder() {
     stepHeading.current?.focus();
   }, [step]);
 
+  useLayoutEffect(() => {
+    if (interviewError && step === INTERVIEW_STEP) interviewErrorMessage.current?.focus();
+  }, [interviewError, step]);
+
   function loadBuilder() {
     setConnectionError('');
     void Promise.all([
       caseRequest<BuilderOptions>('/api/v1/teaching/builder'),
       caseRequest<CaseSummary[]>('/api/v1/cases'),
     ]).then(([builder, cases]) => {
-      if (!Array.isArray(builder.symptom_patterns)) {
+      if (!Array.isArray(builder.symptom_patterns) || !Array.isArray(builder.personalities)
+        || !builder.model_bodies || !builder.anatomy_examples) {
         setOptions(undefined);
-        setConnectionError('Symptom authoring needs the current case service. Restart the dev servers with npm run dev, then retry.');
+        setConnectionError('Case authoring needs the current case service. Restart the dev servers with npm run dev, then retry.');
         return;
       }
       setOptions(builder);
@@ -76,9 +88,30 @@ export default function CaseBuilder() {
   }
   useEffect(loadBuilder, []);
   const asset = getPatientAsset(model);
+  const body = gender === 'Woman' ? 'female' : gender === 'Man' ? 'male' : options?.model_bodies[model];
+  const anatomyExamples = body ? options?.anatomy_examples[body] : undefined;
+  const chosenExample = anatomyExamples?.[anatomy];
+  const personalityPresets = options?.personalities ?? [];
+  const personalityId = personalityChoice ?? personalityPresets[0]?.id ?? '';
+  const selectedPersonality = personalityPresets.find(preset => preset.id === personalityId);
+  const personalityText = selectedPersonality?.personality ?? customPersonality.trim();
   const patterns = options?.symptom_patterns ?? [];
   const symptomPattern = patterns.find(item => item.diagnosis.toLowerCase() === diagnosis.trim().toLowerCase());
   const patientDetails = [gender.trim(), nationality.trim()].filter(Boolean).join(' · ');
+
+  useEffect(() => {
+    if (!options) return;
+    if (anatomy && !chosenExample) setAnatomy('');
+    if (diagnosisExample && !anatomyExamples?.[diagnosisExample]) {
+      setDiagnosisExample('');
+      setDiagnosis('');
+    }
+  }, [options, anatomy, chosenExample, anatomyExamples, diagnosisExample]);
+
+  function updateDiagnosis(value: string) {
+    setDiagnosisExample('');
+    setDiagnosis(value);
+  }
 
   function goToStep(target: number) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setStep(target);
@@ -96,25 +129,36 @@ export default function CaseBuilder() {
       invalid.reportValidity();
       return;
     }
-    if (!lastStep) {
+    if (step < INTERVIEW_STEP) {
       goToStep(step + 1);
       return;
     }
-    if (!options) return;
     const data = new FormData(form);
     const optionalFields = (keys: string[], prefix: string) => Object.fromEntries(keys.flatMap(key => {
       const value = String(data.get(prefix + key) ?? '').trim();
       return value ? [[key, value]] : [];
     }));
     const responses = optionalFields(history, 'history-');
+    if (step === INTERVIEW_STEP) {
+      if (!Object.keys(responses).length) {
+        setInterviewError(true);
+        interviewErrorMessage.current?.focus();
+        return;
+      }
+      setInterviewError(false);
+      goToStep(step + 1);
+      return;
+    }
+    if (!options) return;
     const symptomOnset = String(data.get('symptom_onset') ?? '');
     const symptomAreas = data.getAll('symptom_area_ids');
     setError('');
     setSaving(true);
     try {
       const result = await caseRequest<CaseSummary>('/api/v1/teaching/cases', {
-        ...Object.fromEntries(['patient_name', 'title', 'template_id', 'opening', 'complaint', 'style'].map(key => [key, String(data.get(key)).trim()])),
+        ...Object.fromEntries(['patient_name', 'title', 'template_id', 'opening', 'complaint'].map(key => [key, String(data.get(key)).trim()])),
         diagnosis: diagnosis.trim(),
+        anatomy_example: diagnosisExample || null,
         nationality: nationality.trim() || null,
         gender: gender.trim() || null,
         clinical_context: String(data.get('clinical_context')).trim() || null,
@@ -124,8 +168,9 @@ export default function CaseBuilder() {
         symptom_pattern: symptomPattern?.id ?? null,
         symptom_area_ids: symptomAreas,
         symptom_area_mode: data.get('symptom_area_mode') ?? 'all',
-        personality: personality.trim() || null,
-        reassurance_reply: String(data.get('reassurance_reply')).trim() || null,
+        ...(selectedPersonality
+          ? { personality_preset: selectedPersonality.id }
+          : { personality: customPersonality.trim() || null, style: customStyle }),
         age: Number(data.get('age')),
         resting_pain: Number(data.get('resting_pain')),
         history: responses,
@@ -147,8 +192,12 @@ export default function CaseBuilder() {
       setGender('');
       setAnatomy('');
       setDiagnosis('');
-      setPersonality('');
+      setDiagnosisExample('');
+      setPersonalityChoice(null);
+      setCustomPersonality('');
+      setCustomStyle('direct');
       setHistory([]);
+      setInterviewError(false);
       setExams([]);
       setStep(0);
     } catch (e) {
@@ -172,7 +221,7 @@ export default function CaseBuilder() {
       <div className="teacher-model-caption">
         <strong>{patientName.trim() || 'Unnamed patient'}</strong>
         {patientDetails && <span>{patientDetails}</span>}
-        {personality.trim() && <p className="teacher-verbatim">{personality.trim()}</p>}
+        {personalityText && <p className="teacher-verbatim">{personalityText}</p>}
       </div>
     </section>
     <section className="teacher-panel teacher-builder-editor" aria-labelledby="new-case">
@@ -218,35 +267,60 @@ export default function CaseBuilder() {
           <label className="teacher-field">3D body model<select name="template_id" value={model} onChange={event => setModel(event.target.value)}>
             {personas.map(template => <option value={template.id} key={template.id}>{template.name} model</option>)}
           </select></label>
-          <label className="teacher-field">Speaking style<select name="style">
-            <option value="direct">Direct</option><option value="reserved">Reserved</option>
-            <option value="anxious">Anxious</option><option value="talkative">Talkative</option>
-          </select></label>
-          <label className="teacher-field teacher-wide">Custom personality<GrowingTextarea name="personality" value={personality} onChange={event => setPersonality(event.target.value)} maxLength={2000} placeholder="Type here… describe the patient’s manner, worries, and how they communicate." /></label>
-          <label className="teacher-field teacher-wide">Response to reassurance<input name="reassurance_reply" maxLength={2000} placeholder="Optional. Write what the patient says when the student reassures them." /></label>
+          <div className="teacher-field">
+            <label htmlFor="teacher-personality">Personality</label>
+            <select id="teacher-personality" value={selectedPersonality?.id ?? ''}
+              aria-describedby={selectedPersonality ? 'teacher-personality-description' : undefined}
+              onChange={event => setPersonalityChoice(event.target.value)}>
+              {personalityPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
+              <option value="">Other (write your own)</option>
+            </select>
+          </div>
+          {selectedPersonality
+            ? <p className="teacher-wide teacher-personality-description" id="teacher-personality-description">{selectedPersonality.personality}</p>
+            : <>
+              <label className="teacher-field teacher-wide">Custom personality<GrowingTextarea name="personality" value={customPersonality} onChange={event => {
+                setPersonalityChoice('');
+                setCustomPersonality(event.target.value);
+              }} maxLength={2000} placeholder="Type here… describe the patient’s manner, worries, and how they communicate." /></label>
+              <label className="teacher-field">Speaking style<select name="style" value={customStyle} onChange={event => {
+                setPersonalityChoice('');
+                setCustomStyle(event.target.value);
+              }}>
+                <option value="direct">Direct</option><option value="reserved">Reserved</option>
+                <option value="anxious">Anxious</option><option value="talkative">Talkative</option>
+              </select></label>
+            </>}
         </fieldset>
         <fieldset disabled={saving} hidden={step !== 1} className="teacher-form teacher-step" aria-label="Condition">
           <div className="teacher-wide teacher-fields">
-            <label className="teacher-field">Case ideas by anatomy
-              <select value={anatomy} onChange={event => setAnatomy(event.target.value as typeof anatomy)}>
+            {anatomyExamples && Object.keys(anatomyExamples).length > 0 && <label className="teacher-field">Case ideas by anatomy
+              <select value={chosenExample ? anatomy : ''} onChange={event => setAnatomy(event.target.value)}>
                 <option value="">Choose relevant anatomy (optional)</option>
-                {Object.keys(ANATOMY_EXAMPLES).map(option => <option key={option}>{option}</option>)}
+                {Object.keys(anatomyExamples).map(option => <option key={option}>{option}</option>)}
               </select>
-            </label>
-            {anatomy && <button type="button" className="secondary" disabled={!!diagnosis.trim()} onClick={() => setDiagnosis(ANATOMY_EXAMPLES[anatomy])}>
-              Use example: {ANATOMY_EXAMPLES[anatomy]}
+            </label>}
+            {chosenExample && <button type="button" className="secondary" disabled={!!diagnosis.trim()} onClick={() => {
+              setDiagnosis(chosenExample);
+              setDiagnosisExample(anatomy);
+            }}>
+              Use example: {chosenExample}
             </button>}
             <label className="teacher-field">Relevant anatomy or reproductive history
               <GrowingTextarea name="clinical_context" maxLength={2000} placeholder="Type here… write what the patient would say if asked. Leave blank if irrelevant to the case." />
             </label>
           </div>
           <label className="teacher-field">Case title<input name="title" required maxLength={160} placeholder="Use a title that keeps the diagnosis private" /></label>
-          <label className="teacher-field">Pain at rest (0–10)<input name="resting_pain" type="number" min={0} max={10} defaultValue={0} required /></label>
-          <label className="teacher-field teacher-wide">Expected diagnosis<GrowingTextarea name="diagnosis" required maxLength={2000} value={diagnosis} onChange={event => setDiagnosis(event.target.value)} /></label>
+          <label className="teacher-field">Pain at rest (0–10)
+            <select name="resting_pain" defaultValue="0" required>
+              {PAIN_AT_REST.map((label, score) => <option key={score} value={score}>{label}</option>)}
+            </select>
+          </label>
+          <label className="teacher-field teacher-wide">Expected diagnosis<GrowingTextarea name="diagnosis" required maxLength={2000} value={diagnosis} onChange={event => updateDiagnosis(event.target.value)} /></label>
           <div className="teacher-wide teacher-fields">
             <label className="teacher-field">Sourced condition
               <select value={symptomPattern?.id ?? ''} disabled={!patterns.length}
-                onChange={event => setDiagnosis(patterns.find(item => item.id === event.target.value)?.diagnosis ?? '')}>
+                onChange={event => updateDiagnosis(patterns.find(item => item.id === event.target.value)?.diagnosis ?? '')}>
                 <option value="">Choose a condition to use its symptom areas</option>
                 {patterns.map(item => <option value={item.id} key={item.id}>{item.diagnosis}</option>)}
               </select>
@@ -285,11 +359,18 @@ export default function CaseBuilder() {
               <label><input name="expected-onset" type="checkbox" defaultChecked /> Check symptom onset in debrief</label>
             </div>
             {history.map(key => <div className="teacher-fields" key={key}>
-              <label className="teacher-field teacher-topic">{topicLabel(key)}<GrowingTextarea name={'history-' + key} maxLength={2000} /></label>
+              <label className="teacher-field teacher-topic">{topicLabel(key)}<GrowingTextarea name={'history-' + key} maxLength={2000} onChange={event => {
+                if (event.target.value.trim()) setInterviewError(false);
+              }} /></label>
               <label><input name={'expected-' + key} type="checkbox" defaultChecked /> Expected fact</label>
               <button type="button" className="secondary" onClick={() => setHistory(items => items.filter(item => item !== key))}>Remove {topicLabel(key)}</button>
             </div>)}
-            <label className="teacher-field">Add interview topic<select value="" disabled={!options} onChange={event => setHistory([...history, event.target.value])}>
+            {interviewError && <p className="teacher-interview-error" id="teacher-interview-error" ref={interviewErrorMessage} tabIndex={-1}>
+              Add at least one interview topic and write what the patient says.
+            </p>}
+            <label className="teacher-field">Add interview topic<select value="" disabled={!options}
+              aria-describedby={interviewError ? 'teacher-interview-error' : undefined}
+              onChange={event => setHistory([...history, event.target.value])}>
               <option value="" disabled>Choose a topic</option>
               {options?.topics.filter(key => !['timing', 'location', 'radiation'].includes(key) && !history.includes(key)).map(key => <option key={key} value={key}>{topicLabel(key)}</option>)}
             </select></label>

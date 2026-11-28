@@ -1,10 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/** Teacher mode is chosen on the front door (Cue -> Get started -> Teacher mode). */
+async function openTeacherMode(page: Page) {
+  await page.goto('/#choose');
+  await page.getByRole('button', { name: /^Teacher mode/ }).click();
+}
 
 test('teachers publish cases and review submitted student consultations', async ({ page }) => {
   const patient = `Demo Patient ${Date.now()}`;
   const student = `Demo Student ${Date.now()}`;
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Teacher mode' }).click();
+  await openTeacherMode(page);
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   const next = page.getByRole('button', { name: 'Next', exact: true });
   await next.click();
@@ -13,20 +19,26 @@ test('teachers publish cases and review submitted student consultations', async 
   await page.getByLabel('Patient name').fill(patient);
   await page.getByLabel('Nationality').fill('Filipino');
   await page.getByRole('combobox', { name: 'Gender identity' }).selectOption('Nonbinary');
-  const personality = page.getByLabel('Custom personality');
-  const personalityHeight = (await personality.boundingBox())!.height;
-  await expect(personality).toHaveCSS('resize', 'none');
-  await expect(personality).toHaveCSS('overflow', 'hidden');
-  await personality.fill('Reserved\nWorried about work\nSpeaks quietly\nAnswers briefly\nAsks for reassurance');
-  expect((await personality.boundingBox())!.height).toBeGreaterThan(personalityHeight);
-  await personality.fill('Reserved and worried about missing work.');
-  expect((await personality.boundingBox())!.height).toBe(personalityHeight);
+  const personality = page.getByRole('combobox', { name: 'Personality', exact: true });
+  const customPersonality = page.getByLabel('Custom personality');
+  const speakingStyle = page.getByRole('combobox', { name: 'Speaking style' });
+  await expect(personality.getByRole('option', { name: 'Quiet and reserved' })).toBeAttached();
+  await personality.selectOption({ label: 'Other (write your own)' });
+  await expect(customPersonality).toBeVisible();
+  await expect(speakingStyle).toBeVisible();
+  await personality.selectOption({ label: 'Quiet and reserved' });
+  await expect(customPersonality).toHaveCount(0);
+  await expect(speakingStyle).toHaveCount(0);
+  await expect(page.getByLabel('Response to reassurance')).toHaveCount(0);
   await page.getByRole('combobox', { name: /3d body model/i }).selectOption('ankle-twist');
   const model = page.getByRole('region', { name: 'Patient preview' });
   const body = model.getByRole('group', { name: `3D full body view of ${patient}` });
   await expect(body).toHaveAttribute('aria-busy', 'false');
   await expect(model.getByText('Filipino')).toBeVisible();
   await expect(model.getByText('Nonbinary')).toBeVisible();
+  const personalityDescription = 'Speaks softly and gives brief answers. Worries about taking up too much time and is more comfortable with specific questions.';
+  await expect(personality).toHaveAccessibleDescription(personalityDescription);
+  await expect(model.getByText(personalityDescription, { exact: true })).toBeVisible();
   await model.getByRole('button', { name: 'Face', exact: true }).click();
   const face = model.getByRole('img', { name: `3D face view of ${patient}` });
   await expect(face).toBeVisible();
@@ -60,6 +72,8 @@ test('teachers publish cases and review submitted student consultations', async 
   await expect(page.getByRole('heading', { name: 'Interview responses', exact: true })).toBeFocused();
   await expect(page.getByLabel('Symptom start date')).toHaveValue('2025-01-15');
   await expect(page.getByLabel('Location', { exact: true })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Add interview topic' }).selectOption('medications');
+  await page.getByRole('textbox', { name: 'medications', exact: true }).fill("I haven't taken anything for it.");
   await next.click();
   await page.getByRole('button', { name: 'Publish patient case' }).click();
   await expect(page.getByText(`${patient} is available in Student mode.`, { exact: true })).toBeVisible();
@@ -92,7 +106,7 @@ test('teachers publish cases and review submitted student consultations', async 
   await page.getByLabel('Student name or demo ID').fill(student);
   await page.getByRole('button', { name: 'Submit for teacher review' }).click();
   await expect(page.getByText('Consultation submitted for teacher review.')).toBeVisible();
-  await page.getByRole('button', { name: 'Teacher mode' }).click();
+  await openTeacherMode(page);
   const dashboard = page.getByRole('region', { name: 'Submitted consultations' });
   await dashboard.getByRole('combobox', { name: 'Student' }).selectOption({ label: student });
   await dashboard.getByRole('button', { name: 'Open review' }).click();
@@ -100,7 +114,73 @@ test('teachers publish cases and review submitted student consultations', async 
   await expect(review.getByText('January 15, 2025 at 2:30 PM', { exact: false }).first()).toBeVisible();
   await review.getByRole('button', { name: '← All submissions' }).click();
   await page.getByRole('button', { name: 'Student mode' }).click();
-  await expect(page.getByText('Consultation submitted for teacher review.')).toBeVisible();
+  // Back on the start screen, the student finds the submission waiting for the teacher's review.
+  await page.getByRole('button', { name: 'My reviews' }).click();
+  await expect(page.getByText('Waiting for your teacher')).toBeVisible();
+});
+
+test('case builder filters anatomy by body and requires a written interview response', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?engine=local');
+  await openTeacherMode(page);
+  await page.getByRole('button', { name: 'Patient case builder' }).click();
+  await page.getByLabel('Patient name').fill('Alex Demo');
+  const gender = page.getByRole('combobox', { name: 'Gender identity' });
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  const anatomy = page.getByRole('combobox', { name: 'Case ideas by anatomy' });
+  const diagnosis = page.getByLabel('Expected diagnosis');
+
+  await gender.selectOption('Man');
+  await page.getByRole('combobox', { name: '3D body model' }).selectOption('shoulder-overhead');
+  await next.click();
+  await expect(anatomy.locator('option')).toHaveText(['Choose relevant anatomy (optional)', 'Prostate']);
+  const pain = page.getByRole('combobox', { name: 'Pain at rest (0–10)' });
+  await expect(pain.locator('option')).toHaveText(['0 – no pain at rest', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10 – worst imaginable']);
+  await expect(pain).toHaveValue('0');
+  await pain.selectOption('10');
+  await expect(pain).toHaveValue('10');
+  await pain.selectOption('0');
+  await anatomy.selectOption('Prostate');
+  await page.getByRole('button', { name: 'Use example: Benign prostate enlargement' }).click();
+
+  await back.click();
+  await gender.selectOption('Woman');
+  await next.click();
+  await expect(anatomy.locator('option')).toHaveText(['Choose relevant anatomy (optional)', 'Uterus', 'Ovaries']);
+  await expect(anatomy).toHaveValue('');
+  await expect(diagnosis).toHaveValue('');
+  await anatomy.selectOption('Ovaries');
+  await diagnosis.fill('Teacher-written diagnosis');
+
+  await back.click();
+  await gender.selectOption('Nonbinary');
+  await next.click();
+  await expect(anatomy.locator('option')).toHaveText(['Choose relevant anatomy (optional)', 'Prostate']);
+  await expect(anatomy).toHaveValue('');
+  await expect(diagnosis).toHaveValue('Teacher-written diagnosis');
+
+  await page.getByLabel('Case title').fill('Sore shoulder');
+  await page.getByLabel('Chief complaint').fill('My shoulder hurts.');
+  await next.click();
+  await page.getByLabel('Symptom start date').fill('2025-01-15');
+  const steps = page.getByRole('list', { name: 'Case builder steps' }).getByRole('listitem');
+  const interviewStep = steps.filter({ hasText: 'Interview responses' });
+  await steps.filter({ hasText: 'Examination findings' }).click();
+  await expect(interviewStep).toHaveAttribute('aria-current', 'step');
+  await next.click();
+  const interviewError = page.getByText('Add at least one interview topic and write what the patient says.');
+  await expect(interviewError).toBeFocused();
+  await expect(interviewStep).toHaveAttribute('aria-current', 'step');
+  await page.getByRole('combobox', { name: 'Add interview topic' }).selectOption('medications');
+  const medications = page.getByRole('textbox', { name: 'medications', exact: true });
+  await medications.fill('   ');
+  await next.click();
+  await expect(interviewError).toBeFocused();
+  await medications.fill("I haven't taken anything for it.");
+  await expect(interviewError).toHaveCount(0);
+  await next.click();
+  await expect(page.getByRole('heading', { name: 'Examination findings', exact: true })).toBeFocused();
 });
 
 test('the patient draft stays available when the running case service is outdated', async ({ page }) => {
@@ -109,7 +189,7 @@ test('the patient draft stays available when the running case service is outdate
   await page.route('**/case-api/api/v1/teaching/builder', route =>
     route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Teacher mode' }).click();
+  await openTeacherMode(page);
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   const preview = page.getByRole('region', { name: 'Patient preview' });
   const editor = page.getByRole('region', { name: 'Create a patient case' });
@@ -130,9 +210,14 @@ test('the patient draft stays available when the running case service is outdate
   await next.click();
   await expect(page.getByRole('heading', { name: 'Interview responses' })).toBeVisible();
   await next.click();
-  await expect(page.getByRole('button', { name: 'Publish patient case' })).toBeDisabled();
+  await expect(page.getByText('Add at least one interview topic and write what the patient says.')).toBeFocused();
+  const topics = page.getByRole('combobox', { name: 'Add interview topic' });
+  await expect(topics).toBeDisabled();
   await page.unroute('**/case-api/api/v1/teaching/builder');
   await page.getByRole('button', { name: 'Retry connection' }).click();
+  await topics.selectOption('medications');
+  await page.getByRole('textbox', { name: 'medications', exact: true }).fill("I haven't taken anything.");
+  await next.click();
   await expect(page.getByRole('button', { name: 'Publish patient case' })).toBeEnabled();
   await expect(preview.getByText('Alex Demo')).toBeVisible();
 });

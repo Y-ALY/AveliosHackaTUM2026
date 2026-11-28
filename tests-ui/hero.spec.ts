@@ -1,25 +1,31 @@
 import { expect, test } from '@playwright/test';
 
-test('the landing page shows the first exchange with the patient and leads students and teachers in', async ({ page }) => {
+test('the front door shows Cue, then lets the visitor choose student or teacher mode', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Practise patient interviews with a virtual patient' })).toBeAttached();
-  const exchange = page.getByRole('figure', { name: 'A consultation with Nora Weber' });
-  await expect(exchange.getByText('What brings you in today?')).toBeVisible();
-  await expect(exchange.getByText(/^My wrist hurts\. I slipped on wet steps/)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'How a consultation runs' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cue', exact: true })).toBeAttached();
+  await expect(page.locator('canvas.particle-field')).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator('canvas')).toHaveCount(1); // Particles only: no 3D patient on the front door.
 
-  await page.getByRole('button', { name: 'Start a consultation' }).click();
+  await page.getByRole('button', { name: 'Get started' }).click();
+  await expect(page).toHaveURL(/#choose$/);
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeFocused();
+  await page.getByRole('button', { name: /^Student mode/ }).click();
   await expect(page.getByRole('button', { name: 'Begin consultation' })).toBeVisible();
+  await expect(page).not.toHaveURL(/#choose/);
 
-  await page.goto('/');
-  await page.getByRole('button', { name: 'I’m a teacher' }).click();
+  await page.goto('/#choose');
+  await page.getByRole('button', { name: /^Teacher mode/ }).click();
   await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
-  await page.getByRole('button', { name: 'Student mode' }).click();
-  await expect(page.getByRole('button', { name: 'Begin consultation' })).toBeVisible();
 });
 
-test('links with app settings open the app directly, without the landing page', async ({ page }) => {
+test('Back from the mode choice returns to Cue, and links with app settings skip the front door', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Get started' }).click();
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Get started' })).toBeVisible();
+
   await page.goto('/?engine=local');
   await expect(page.getByRole('button', { name: 'Begin consultation' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start a consultation' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Get started' })).toHaveCount(0);
 });

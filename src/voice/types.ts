@@ -1,4 +1,4 @@
-import type { EncounterContext } from "../encounter/api";
+import type { EncounterContext, Withdrawal } from "../encounter/api";
 import type { SpokenExamReply } from "../../shared/patient-voice.js";
 import type { PatientAffect } from "../../shared/patient-affect.js";
 
@@ -16,6 +16,7 @@ export interface TranscriptLine {
   /** Display only: characters of `text` voiced so far. Undefined means show all of it. `text` always stays complete. */
   revealed?: number;
   t: number;
+  caseSequence?: number;
 }
 
 export interface TurnLatency {
@@ -61,6 +62,8 @@ export interface PatientVoice {
   setTurnContext?(context: EncounterContext): void;
   waitForContact?(contact: Promise<EncounterContext | undefined>): void;
   patientSessionId?: string;
+  withdrawal?: Withdrawal;
+  acknowledgeReply?(sequence: number): void;
   mode: InputMode;
   transcript: TranscriptLine[];
   latencies: TurnLatency[];

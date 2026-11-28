@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
 import { TrustSession } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
-import { caseRequest, sessionPath, type Session, type EncounterTurn, type EncounterContext } from './api';
+import { caseRequest, sessionPath, type Session, type UtteranceResult, type EncounterContext, type Withdrawal } from './api';
 
 // Text-only UI adapter for the existing case API. No generated patient facts.
 export function useCasePatient(): PatientVoice {
@@ -13,6 +13,8 @@ export function useCasePatient(): PatientVoice {
   const [log, setLog] = useState<LogEvent[]>([]);
   const [latencies, setLatencies] = useState<TurnLatency[]>([]);
   const [waitingForReply, setWaitingForReply] = useState(false);
+  const [withdrawal, setWithdrawal] = useState<Withdrawal>();
+  const delivered = useRef(new Set<number>());
   const context = useRef<EncounterContext>({});
   const settling = useRef<Promise<EncounterContext | undefined> | undefined>(undefined);
   const ledger = useRef<TrustSession | undefined>(undefined);
@@ -25,7 +27,7 @@ export function useCasePatient(): PatientVoice {
   useEffect(() => () => { generation.current++; connected.current = false; ledger.current?.close(); }, []);
   const line = (speaker: 'student' | 'patient', text: string, turn: number, extra: Partial<LogEvent> = {}) => {
     const t = Date.now();
-    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker, text, final: true, t }]);
+    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker, text, final: true, t, caseSequence: extra.caseSequence }]);
     if (speaker === 'patient') {
       lastPatient.current = text;
       setLog(items => [...items, { speaker, text, turn, t, delivery: 'text', ...extra }]);
@@ -39,6 +41,7 @@ export function useCasePatient(): PatientVoice {
     lastPatient.current = '';
     turn.current = 0;
     context.current = {}; settling.current = undefined; setWaitingForReply(false);
+    delivered.current.clear(); setWithdrawal(undefined);
     setStatus('connecting'); setError(undefined); setSessionId(undefined);
     setTranscript([]); setLog([]); setLatencies([]);
     try {
@@ -51,6 +54,7 @@ export function useCasePatient(): PatientVoice {
   };
   const sendText = (raw: string) => {
     const text = raw.trim();
+    if (session.current?.withdrawal) throw new Error('The patient has ended the consultation.');
     if (!text || !session.current || !connected.current || busy.current) throw new Error('Wait for the current reply before sending.');
     if (text.length > 4000) throw new Error('Please keep your question under 4,000 characters.');
     busy.current = true; setWaitingForReply(true); setError(undefined);
@@ -62,6 +66,7 @@ export function useCasePatient(): PatientVoice {
     const trustAtDisclosure = score.score;
     const initialContext = context.current;
     const requestId = crypto.randomUUID();
+    const delivered_sequences = [...delivered.current];
     score.start(requestId, currentTurn, lastPatient.current);
     void score.student(requestId, text);
     line('student', text, currentTurn);
@@ -69,8 +74,8 @@ export function useCasePatient(): PatientVoice {
       const reference = await settling.current ?? initialContext;
       if (token !== generation.current) return;
       const request = { text, request_id: requestId, revision, case_version: activeCase.version,
-        trust_score: trustAtDisclosure, ...reference };
-      const submit = () => caseRequest<EncounterTurn>(`${sessionPath(session_id)}/utterances`, request);
+        trust_score: trustAtDisclosure, delivered_sequences, ...reference };
+      const submit = () => caseRequest<UtteranceResult>(`${sessionPath(session_id)}/utterances`, request);
       let result;
       try {
         result = await submit();
@@ -79,6 +84,10 @@ export function useCasePatient(): PatientVoice {
         result = await submit();
       }
       if (token !== generation.current) return;
+      if (result.withdrawal && session.current) {
+        session.current.withdrawal = result.withdrawal;
+        setWithdrawal(result.withdrawal);
+      }
       line('patient', result.reply.text, currentTurn, {
         exchangeId: requestId, caseSequence: result.sequence, trustAtDisclosure,
         factsRevealed: result.facts_revealed, factsApproved: result.facts_revealed,
@@ -90,7 +99,8 @@ export function useCasePatient(): PatientVoice {
       if (token === generation.current) { score.close(); setError(`${e.message} The request may have reached the server. Retry starts a new encounter.`); setStatus('error'); connected.current = false; }
     }).finally(() => { if (token === generation.current) { busy.current = false; setWaitingForReply(false); } });
   };
-  return { status, error, waitingForReply, setTurnContext: value => { context.current = value; },
+  return { status, error, waitingForReply, withdrawal, acknowledgeReply: sequence => delivered.current.add(sequence),
+    setTurnContext: value => { context.current = value; },
     waitForContact: job => {
       settling.current = job;
       void job.then(() => { if (settling.current === job) settling.current = undefined; });
@@ -98,7 +108,11 @@ export function useCasePatient(): PatientVoice {
     connect, disconnect: () => { ledger.current?.close(); generation.current++; connected.current = false; busy.current = false; setWaitingForReply(false); setStatus('idle'); },
     setMode: mode => { if (mode === 'voice') setError('Choose Live voice in Settings to use the microphone. Case text accepts typed questions.'); },
     sendText, sendSystemEvent: text => setLog(items => [...items, { speaker: 'system', text, turn: 0, t: Date.now() }]),
-    sendExamReaction: (id, reply, sequence) => { if (id === session.current?.session_id) line('patient', reply.text, sequence ?? 0, { caseSequence: sequence }); },
+    sendExamReaction: (id, reply, sequence) => {
+      if (id === session.current?.session_id && !session.current.withdrawal) {
+        line('patient', reply.text, sequence ?? 0, { caseSequence: sequence });
+      }
+    },
     updateInstructions: () => {},
   };
 }

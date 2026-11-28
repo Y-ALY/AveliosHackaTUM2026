@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import type { PatientVoice, TranscriptLine } from '../voice/types';
 import { visibleText } from '../voice/visibleText';
 import type { Persona } from '../personas';
@@ -26,6 +27,9 @@ export default function InterviewScreen({
 }: InterviewScreenProps) {
   const live = voice.status === 'live';
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
+  useLayoutEffect(() => {
+    if (active && live && line?.caseSequence) voice.acknowledgeReply?.(line.caseSequence);
+  }, [active, live, line, voice.acknowledgeReply]);
 
   return <section className="talk-scene" aria-label="Interview with your patient">
     {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking}
@@ -34,7 +38,7 @@ export default function InterviewScreen({
     <div className="scene-dialogue">
       <div className="scene-corner"><LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
       <div className="scene-card">
-        <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : 'Listening'}</span></div>
+        <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.withdrawal ? 'Consultation ended' : voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : 'Listening'}</span></div>
         {(voice.error || voice.status === 'error') && <div className="error-banner" role="alert">
           <span>{voice.error || 'The connection was interrupted.'}</span>
           {!live && <button type="button" onClick={onRetry} disabled={voice.status === 'connecting'}>Retry</button>}
@@ -45,6 +49,7 @@ export default function InterviewScreen({
               onClick={() => onQuote(line!)}>{visibleText(line)}</button> : <p>Waiting for {persona.name.split(' ')[0]}…</p>}
           </div> : voice.status === 'idle' && <button type="button" className="primary" onClick={onNew}>New consultation</button>}
           <InterviewControls voice={voice} visible={active && !settingsOpen} />
+          {voice.withdrawal && live && <button type="button" className="secondary" onClick={() => { voice.disconnect(); onNew(); }}>New consultation</button>}
         </div>
         {quoted && quoted === line?.id && <small className="scene-quote-status" role="status">{notesSaved ? 'Added to notes' : 'Added to notes · not saved on this device'}</small>}
       </div>

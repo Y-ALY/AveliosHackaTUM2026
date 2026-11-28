@@ -62,6 +62,7 @@ class Utterance(EncounterWrite):
     selection_id: UUID | None = None
     case_version: Version | None = None
     intents: Annotated[list[Intent], Field(min_length=1, max_length=6)] | None = None
+    delivered_sequences: list[Version] | None = None
 
 
 class FactRequest(Input):
@@ -135,6 +136,19 @@ class TurnBase(BaseModel):
     reply: Reply
 
 
+class CommunicationIncident(BaseModel):
+    reason: Literal["insult", "pressure"]
+    points: Literal[1] = 1
+    quote: str
+    boundary: str
+    warning_level: Literal[1, 2, 3]
+
+
+class Withdrawal(BaseModel):
+    sequence: int
+    closing_line: str
+
+
 class DialogueTurn(TurnBase):
     kind: Literal["dialogue"] = "dialogue"
     student_text: str
@@ -143,6 +157,12 @@ class DialogueTurn(TurnBase):
     unconfirmed_topics: list[str] = Field(default_factory=list)
     interpreter: Literal["semantic", "local", "improvised"] = "local"
     exam_event_id: UUID | None = None
+    communication_incident: CommunicationIncident | None = None
+    communication_warning_sequence: int | None = None
+
+
+class UtteranceResult(DialogueTurn):
+    withdrawal: Withdrawal | None = None
 
 
 class ExamTurn(TurnBase):
@@ -167,6 +187,7 @@ class SessionView(BaseModel):
     revision: Version = 1
     selection: SelectionView | None = None
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
+    withdrawal: Withdrawal | None = None
 
 
 class DebriefView(SessionView):

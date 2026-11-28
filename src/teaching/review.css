@@ -200,3 +200,12 @@
 .review-doc .review-mark-label { margin: 0 0 2px; font-size: 13px; color: var(--muted); }
 .review-doc .review-exchange--good .review-mark-label { color: var(--success); }
 .review-doc .review-exchange--improve .review-mark-label { color: var(--warning); }
+
+/* Communication deductions recorded by the case service, and an early end to the consultation. */
+.review-doc .review-incident {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 4px 1.6em; padding: 6px 10px;
+  border-left: 3px solid var(--danger); border-radius: 3px; background: #fdf1ef; color: var(--ink); font-size: 13.5px;
+}
+.review-doc .review-incident[data-dismissed="true"] { border-left-color: var(--line); background: var(--paper); color: var(--muted); }
+.review-doc .review-incident button { margin-left: auto; padding: 3px 10px; font-size: 12.5px; }
+.review-doc .review-withdrawal { margin: 4px 0 4px 1.6em; font-weight: 700; color: var(--danger); }

@@ -2,7 +2,7 @@ import { askHint } from './askHints.js';
 
 const statuses = {
   heard: 'Heard', missed: 'Missed', asked: 'Asked, not confirmed',
-  'not-heard': 'Approved, not heard', 'not-asked': 'Not asked',
+  'not-heard': 'Approved, not heard', 'not-asked': 'Not asked', unassessed: 'Unassessed',
 };
 const deliveries = {
   played: 'Audio played', text: 'Shown as text', cut_off: 'Audio cut off', unconfirmed: 'Audio unconfirmed',
@@ -14,7 +14,7 @@ export function factRows(rows, caseId) {
   return rows.map(row => {
     const unresolved = ['missed', 'asked', 'not-asked'].includes(row.status);
     let flag = null;
-    if (row.discrepancy === 'noted-not-heard') {
+    if (row.status !== 'unassessed' && row.discrepancy === 'noted-not-heard') {
       // "Not said" needs complete evidence: either nothing was asked, or the reply's words were delivered.
       const delivered = row.delivery === 'played' || row.delivery === 'text';
       const complete = row.status === 'missed' || row.status === 'not-asked' || (row.status === 'asked' && delivered);

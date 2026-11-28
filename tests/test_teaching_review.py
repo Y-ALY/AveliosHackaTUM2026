@@ -43,7 +43,7 @@ def test_review_returns_the_case_key_and_round_trips_teacher_feedback(tmp_path):
         assert {key: stored[key] for key in feedback} == feedback
         # Not every criterion is scored yet, so there is no overall grade.
         assert saved.json() == {"updated_at": saved.json()["updated_at"], "rating": None, "score": None, "max_score": None,
-                                "sent_at": None}
+                                "penalty": 0, "sent_at": None}
         assert api.get("/api/v1/teaching/feedback").json() == {session_id: saved.json()}
 
 
@@ -128,3 +128,26 @@ def test_the_schema_is_versioned_and_older_databases_gain_review_codes(tmp_path)
         assert db.execute("SELECT count(*) FROM feedback").fetchone()[0] == 0
     finally:
         db.close()
+
+
+def test_recorded_communication_deductions_lower_the_grade_unless_the_teacher_dismisses_them(tmp_path):
+    import json
+    import sqlite3
+    db_path = tmp_path / "teaching.sqlite3"
+    with TestClient(create_app(teaching_path=db_path)) as api:
+        session_id = submitted(api)
+        # The case service records an incident on the offending turn (communication-penalties spec).
+        with sqlite3.connect(db_path) as db:
+            (data,), = db.execute("SELECT data FROM submissions WHERE id = ?", (session_id,))
+            record = json.loads(data)
+            turn = record["session"]["history"][0]
+            turn["communication_incident"] = {"reason": "insult", "points": 1, "quote": "hurt", "boundary": "respect",
+                                              "warning_level": 1}
+            db.execute("UPDATE submissions SET data = ? WHERE id = ?", (json.dumps(record), session_id))
+        path = f"/api/v1/teaching/submissions/{session_id}/feedback"
+        grade = {"scores": {"history": 5, "communication": 4, "examination": 4, "reasoning": 5}}  # 18/20: Excellent
+        penalised = api.put(path, json={"grade": grade}).json()
+        assert (penalised["score"], penalised["rating"], penalised["penalty"]) == (17, "good", 1)
+        assert api.get("/api/v1/teaching/feedback").json()[session_id]["rating"] == "good"
+        dismissed = api.put(path, json={"grade": grade, "dismissed_penalties": [turn["sequence"]]}).json()
+        assert (dismissed["score"], dismissed["rating"], dismissed["penalty"]) == (18, "excellent", 0)

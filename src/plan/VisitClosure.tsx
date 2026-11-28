@@ -9,9 +9,10 @@ const deliveryText: Record<PlanDelivery, string> = {
 };
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, onSpeakPlan, onPlanExplained, onDebrief }: {
+export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, withdrawn, onSpeakPlan, onPlanExplained, onDebrief }: {
   hasBooking: boolean; line?: string; patientName: string; live: boolean;
   patientAdvice: string[];
+  withdrawn?: boolean;
   onSpeakPlan?: (line: string) => Promise<boolean>; onDebrief: () => void;
   onPlanExplained?: (line: string, delivery: PlanDelivery) => void;
 }) {
@@ -20,6 +21,11 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
   const closed = useRef(false);
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); timer.current = null; }, []);
   const firstName = patientName.split(' ')[0];
+
+  if (withdrawn) return <section className="scene-card plan-dialogue" aria-label="Visit closure">
+    <p>The patient has ended the consultation.</p>
+    <button className="primary" type="button" onClick={onDebrief}>Finish and view debrief</button>
+  </section>;
 
   async function closeVisit() {
     if (timer.current !== null || closed.current || !line) return;

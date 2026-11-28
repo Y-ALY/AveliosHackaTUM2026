@@ -213,6 +213,7 @@ class DialogueResult:
     facts_revealed: tuple[str, ...] = ()
     interpreter: str = "local"
     unconfirmed_topics: tuple[str, ...] = ()
+    refused_topics: tuple[str, ...] = ()
 
 
 class DialogueAdapter(Protocol):
@@ -475,6 +476,56 @@ def valid_intents(utterance: Utterance, context: DialogueContext) -> bool:
     )
 
 
+DIRECT_INSULT = re.compile(
+    r"(?:^|[.!?;\n])\s*(?:please\s+)?(?P<quote>"
+    r"you(?:\s+are|['’]re)\s+(?:(?:such|so|really)\s+)?(?:(?:a|an)\s+)?(?:fucking\s+)?"
+    r"(?:idiot|stupid(?:\s+idiot)?|moron|dumb(?:ass)?|asshole|bitch|prick|dickhead|retard|piece\s+of\s+shit)|"
+    r"you\s+(?:idiot|moron|dumbass|asshole)|shut(?:\s+the\s+fuck)?\s+up|fuck\s+(?:you|off)|go\s+fuck\s+yourself)"
+    r"(?!\s*,\s*(?:she|he|they|someone|the \w+)\s+(?:said|asked|yelled|shouted)\b)"
+    r"(?=\s*(?:[.!;\n,]|$)|\s+and\s+(?:you(?:\s|['’])|shut\b|fuck\b|go\b))",
+    re.IGNORECASE,
+)
+PRESSURE_DEMAND = re.compile(
+    r"(?:^|[.!?;,\n]|\b(?:you said no|you refused)\s+but)\s*(?P<quote>(?:just tell me|you (?:have to|must) tell me|"
+    r"tell me(?: [^.!?;\n]+)? anyway|answer (?:it|me|that(?: question)?|the question)(?: anyway)?)"
+    r"\b[^.!?;\n]*)",
+    re.IGNORECASE,
+)
+BARE_DEMAND = re.compile(
+    r"(?:(?:just tell me|you (?:have to|must) tell me)(?: (?:it|that))?|tell me(?: (?:it|that))? anyway|"
+    r"answer (?:it|me|that(?: question)?|the question)(?: anyway)?)",
+    re.IGNORECASE,
+)
+REFUSAL_CALLBACK = re.compile(
+    r"\byou (?:said no|refused|said you (?:wouldn['’]t|won['’]t|don['’]t want to))\b",
+    re.IGNORECASE,
+)
+RESPECT_REPAIR = re.compile(
+    r"^(?:(?:i['’]m|i am) sorry(?: for (?:what i said|insulting you|calling you that))?"
+    r"|i shouldn['’]t have (?:said that|called you that|spoken to you like that))\s*(?:[.!]|$)",
+    re.IGNORECASE,
+)
+PRIVACY_REPAIR = re.compile(
+    r"^(?:(?:we can|let['’]s) (?:leave|skip|drop) (?:it|that(?: topic)?|the topic|[^.!?;\n]+)"
+    r"|you don['’]t have to (?:answer|tell me)(?: that)?)\s*(?:[.!]|$)",
+    re.IGNORECASE,
+)
+COMMUNICATION_LINES = {
+    "respect": ("Please speak to me respectfully.",
+                "If you speak to me that way again, I may end this consultation."),
+    "privacy": ("I don't want to discuss that topic. Please respect my decision.",
+                "If you keep pressing me about that topic, I may end this consultation."),
+}
+COMMUNICATION_REPAIR = "Thank you. We can continue."
+COMMUNICATION_CLOSING = "I'm ending this consultation now."
+QUOTED_SPEECH = re.compile(r'"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)\'[^\n]+?\'(?!\w)')
+
+
+def communication_evidence(text: str) -> str:
+    """Blank out quoted speech while keeping spans aligned with the student's words."""
+    return QUOTED_SPEECH.sub(lambda match: " " * len(match[0]), text)
+
+
 class LocalDialogueAdapter:
     def __init__(self, improviser: Callable[[ImproviseRequest], str | None] | None = None):
         # Optional: an OpenAI-compatible model answers in character where the authored patient can't place a
@@ -493,6 +544,7 @@ class LocalDialogueAdapter:
         replies: list[str] = []
         revealed: list[str] = []
         unconfirmed: list[str] = []
+        refused: list[str] = []
         earlier = [turn for turn in context.history if isinstance(turn, DialogueTurn)]
         prior = [opening_text(context.case, context.mood), *(turn.reply.text for turn in earlier)]
         stated = {fact for turn in earlier for fact in turn.facts_revealed}
@@ -539,6 +591,8 @@ class LocalDialogueAdapter:
                 if decision.id is None:
                     replies.append(decision.text)
                     unconfirmed.append(key)
+                    if decision.withheld_id:
+                        refused.append(decision.withheld_id)
                     continue
                 if decision.id in stated:
                     # One "Like I said" per reply. Further repeated facts follow it plainly.
@@ -771,4 +825,5 @@ class LocalDialogueAdapter:
             tuple(dict.fromkeys(revealed)),
             interpreter,
             tuple(dict.fromkeys(unconfirmed)),
+            tuple(dict.fromkeys(refused)),
         )

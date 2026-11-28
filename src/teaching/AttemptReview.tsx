@@ -4,7 +4,7 @@ import { caseRequest } from '../encounter/api';
 import { ASK_HINTS } from '../debrief/askHints.js';
 import { GRADE_BANDS, bandRanges, overallGrade, type Criterion, type Rating } from '../../shared/grading.js';
 import GrowingTextarea from './GrowingTextarea';
-import { CRITERIA, downloadReviewPdf, topicLabel, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
+import { CRITERIA, communicationPenalties, downloadReviewPdf, incidentReason, topicLabel, withdrawalOf, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
 import TranscriptLine, { annotationLabels, marksOn, selectedPassage, type AnnotationTool, type Passage, type Speaker, type TranscriptAnnotation } from './TranscriptLine';
 import './review.css';
 
@@ -25,7 +25,7 @@ function closeInlineEditor(current: InlineEditor | null) {
     : null;
 }
 
-const EMPTY: Feedback = { went_well: '', to_improve: '', notes: '', turns: {}, annotations: [], grade: { scores: {} } };
+const EMPTY: Feedback = { went_well: '', to_improve: '', notes: '', turns: {}, annotations: [], grade: { scores: {} }, dismissed_penalties: [] };
 const timeLabel = (date: string) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const DEFAULT_HINT = 'Can you tell me more about what you noticed?';
 
@@ -360,7 +360,12 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
 
   const scored = CRITERIA.flatMap(criterion => feedback.grade.scores[criterion.key] ?? []);
   const scoreTotal = scored.reduce((total, value) => total + value, 0);
-  const grade = overallGrade(feedback.grade.scores);
+  const penalties = communicationPenalties(item, feedback);
+  const withdrawal = withdrawalOf(item);
+  const grade = overallGrade(feedback.grade.scores, penalties.points);
+  const toggleDeduction = (sequence: number) => update({ dismissed_penalties: penalties.incidents.find(entry => entry.sequence === sequence)?.dismissed
+    ? (feedback.dismissed_penalties ?? []).filter(value => value !== sequence)
+    : [...(feedback.dismissed_penalties ?? []), sequence] });
   const submitted = new Date(item.submitted_at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' });
   const found = analysis.expected.filter(fact => analysis.revealed.has(fact));
   const list = (items: string[]) => items.length ? items.join(', ') : 'none';
@@ -410,6 +415,9 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
         <p><b>Case checklist ({found.length} of {analysis.expected.length} captured):</b> {list(found.map(topicLabel))}.
           {!!analysis.missed.length && <> <b>Missed:</b> {list(analysis.missed.map(topicLabel))}.</>}</p>
         {!!analysis.skippedExams.length && <p><b>Examinations not performed:</b> {list(analysis.skippedExams.map(exam => exam.label))}.</p>}
+        {!!penalties.incidents.length && <p><b>Communication deductions:</b> {penalties.points} point{penalties.points === 1 ? '' : 's'} off the grade
+          {penalties.incidents.some(entry => entry.dismissed) ? ` (${penalties.incidents.filter(entry => entry.dismissed).length} dismissed)` : ''}.</p>}
+        {withdrawal && <p><b>The patient ended the consultation:</b> “{withdrawal.closing_line}”</p>}
       </section>
 
       <section className="review-doc-section review-dialogue" aria-labelledby="review-dialogue-title" ref={transcript}>
@@ -425,6 +433,13 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
             const line = turn.student_text || turn.reply.text;
             return <div key={turn.sequence} className={`review-exchange${own?.mark ? ` review-exchange--${own.mark}` : ''}`}>
               {turn.student_text !== undefined && renderLine(turn.sequence, 'student', turn.student_text ?? '')}
+              {penalties.incidents.filter(entry => entry.sequence === turn.sequence).map(entry =>
+                <p key="incident" className="review-incident" data-dismissed={entry.dismissed}>
+                  <b>Communication deduction:</b> the student {incidentReason(entry.incident)} (“{entry.incident.quote}”).
+                  {' '}{entry.dismissed ? 'Dismissed, no points deducted.' : '1 point off the grade.'}
+                  <button type="button" className="secondary" disabled={!review} onClick={() => toggleDeduction(entry.sequence)}>
+                    {entry.dismissed ? 'Restore deduction' : 'Dismiss deduction'}</button>
+                </p>)}
               {/* Line controls trail the patient's reply, so they never cover transcript text. */}
               {renderLine(turn.sequence, 'patient', turn.reply.text, <span className="review-marks" role="group" aria-label={`Feedback on: ${turn.student_text}`}>
                 <button type="button" aria-pressed={own?.mark === 'good'}
@@ -434,6 +449,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
                 <button type="button" data-review-comment disabled={!review || !line.length}
                   onClick={() => applyTool('comment', { sequence: turn.sequence, speaker, start: 0, end: line.length })}>Comment on line</button>
               </span>)}
+              {withdrawal?.sequence === turn.sequence && <p className="review-withdrawal">The patient ended the consultation here.</p>}
             </div>;
           })}
           {!history.length && <p>No interview turns or examinations recorded.</p>}
@@ -463,9 +479,12 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
               </label>)}
             </fieldset></td>
           </tr>)}</tbody>
-          <tfoot><tr><th scope="row">Total</th><td>{scored.length
-            ? `${scoreTotal}/${scored.length * 5}${scored.length < CRITERIA.length ? ` (${CRITERIA.length - scored.length} not scored)` : ''}`
-            : 'Not scored'}</td></tr></tfoot>
+          <tfoot>
+            {!!penalties.incidents.length && <tr><th scope="row">Communication deductions</th><td>−{penalties.points}</td></tr>}
+            <tr><th scope="row">Total</th><td>{scored.length
+              ? `${Math.max(0, scoreTotal - penalties.points)}/${scored.length * 5}${scored.length < CRITERIA.length ? ` (${CRITERIA.length - scored.length} not scored)` : ''}`
+              : 'Not scored'}</td></tr>
+          </tfoot>
         </table>
         <p className="review-overall" aria-live="polite" data-rating={grade?.rating}>
           <b>Overall grade:</b> {grade ? <><strong>{grade.label}</strong>, {grade.points}/{grade.max} points</> : 'scored once all four criteria have a score.'}

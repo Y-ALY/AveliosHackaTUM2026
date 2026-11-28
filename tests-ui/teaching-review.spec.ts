@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+/** Teacher mode is chosen on the front door (Cue -> Get started -> Teacher mode). */
+async function openTeacherMode(page: Page) {
+  await page.goto('/#choose');
+  await page.getByRole('button', { name: /^Teacher mode/ }).click();
+}
+
 async function selectText(line: Locator, excerpt: string) {
   await line.evaluate((element, excerpt) => {
     const start = element.textContent!.indexOf(excerpt);
@@ -35,7 +41,7 @@ async function submitConsultation(page: Page, student: string, questions = ['How
 }
 
 async function openTeacherReview(page: Page, student: string) {
-  await page.getByRole('button', { name: 'Teacher mode' }).first().click();
+  await openTeacherMode(page);
   const list = page.getByRole('region', { name: 'Submitted consultations' });
   await list.getByRole('combobox', { name: 'Student' }).selectOption({ label: student });
   return list;
@@ -50,7 +56,7 @@ test('submitted consultations of every length sort by any column, not only by na
     'Where exactly does it hurt?', 'Does the pain spread anywhere?', 'What makes it worse?', 'Has anything helped?',
     'Any swelling?', 'Any numbness or tingling?', 'Which hand do you write with?', 'What do you do for work?', 'Any allergies?']);
   await submitConsultation(page, `Moe ${tag}`, ['What happened?', 'When was this?', 'Where does it hurt?', 'Any allergies?', 'What worries you?']);
-  await page.getByRole('button', { name: 'Teacher mode' }).first().click();
+  await openTeacherMode(page);
   const list = page.getByRole('region', { name: 'Submitted consultations' });
   await list.getByRole('searchbox', { name: 'Search' }).fill(tag);
   const students = () => list.locator('tbody th').allTextContents();
@@ -275,6 +281,34 @@ test('a teacher downloads the review as a PDF and sends it to the student, who r
   expect((await studentDownload).suggestedFilename()).toMatch(/^consultation-review-send-student-/);
 });
 
+test('a recorded communication deduction lowers the grade until the teacher dismisses it', async ({ page }) => {
+  const student = `Penalty Student ${Date.now()}`;
+  await page.goto('/?engine=local');
+  await submitConsultation(page, student, ['How did you hurt it?', "You're stupid.", 'Sorry, I should not have said that. When did it happen?']);
+  const list = await openTeacherReview(page, student);
+  await list.getByRole('button', { name: 'Open review' }).click();
+  const review = page.getByRole('region', { name: new RegExp(student) });
+  await expect(review.locator('.review-abstract p', { hasText: 'Communication deductions:' })).toContainText('1 point off the grade');
+  const incident = review.locator('.review-incident');
+  await expect(incident).toContainText('the student insulted the patient');
+  await expect(incident).toContainText("You're stupid");
+
+  const rubric = review.getByRole('region', { name: '3. Grade' });
+  for (const [criterion, score] of [['History taking', '5 Excellent'], ['Communication and empathy', '4 Good'], ['Examination', '4 Good'], ['Clinical reasoning', '5 Excellent']]) {
+    await rubric.getByRole('group', { name: criterion }).getByRole('radio', { name: score }).check();
+  }
+  // 18 rubric points would be Excellent; the deduction makes it 17, Good.
+  await expect(rubric.getByRole('row', { name: /Communication deductions/ })).toContainText('−1');
+  await expect(rubric.locator('.review-overall')).toHaveText('Overall grade: Good, 17/20 points');
+
+  await incident.getByRole('button', { name: 'Dismiss deduction' }).click();
+  await expect(incident).toContainText('Dismissed, no points deducted.');
+  await expect(rubric.locator('.review-overall')).toHaveText('Overall grade: Excellent, 18/20 points');
+  await expect(review.locator('.review-status')).toHaveText(/^Saved \d/);
+  await review.getByRole('button', { name: '← All submissions' }).click();
+  await expect(list.locator('.progress-grade')).toHaveText('Excellent');
+});
+
 async function expectCenteredZoom(page: Page, viewer: Locator) {
   await expect(viewer).toHaveAttribute('aria-busy', 'false');
   const canvas = viewer.locator('canvas');
@@ -291,11 +325,34 @@ async function expectCenteredZoom(page: Page, viewer: Locator) {
 test('wheel zoom stays centered in teacher and student views', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Teacher mode' }).click();
+  await openTeacherMode(page);
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   await expectCenteredZoom(page, page.getByRole('group', { name: '3D full body view of the draft patient' }));
   await page.getByRole('button', { name: 'Student mode' }).click();
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await expectCenteredZoom(page, page.getByRole('group', { name: '3D full body view of Nora Weber' }));
+});
+
+test('teacher mode has its own light and dark switch, shared with student mode', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/?engine=local');
+  await page.evaluate(() => localStorage.removeItem('avelios.theme'));
+  await page.reload();
+  await openTeacherMode(page);
+  const bar = page.locator('.teacher-bar');
+  const toggle = bar.getByRole('button', { name: 'Dark mode' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const background = await page.locator('.teacher').evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(background).not.toBe('rgb(241, 233, 220)'); // The light paper background is gone.
+
+  await page.reload();
+  await openTeacherMode(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.locator('.teacher-bar').getByRole('button', { name: 'Dark mode' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });

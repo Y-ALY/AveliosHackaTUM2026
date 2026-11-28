@@ -19,7 +19,30 @@ export interface Grade { scores: Partial<Record<Criterion, number>> }
 export interface Feedback {
   went_well: string; to_improve: string; notes: string; turns: Record<string, TurnFeedback>;
   board?: unknown; annotations: TranscriptAnnotation[]; grade: Grade;
+  /** Turns whose recorded communication deduction the teacher judged a false positive. */
+  dismissed_penalties?: number[];
 }
+
+/** Recorded by the case service on the offending turn (docs/superpowers/specs/2026-11-28-communication-penalties.md). */
+export interface CommunicationIncident {
+  reason: 'insult' | 'pressure'; points: number; quote: string; boundary: string; warning_level: 1 | 2 | 3;
+}
+type RecordedTurn = EncounterTurn & { communication_incident?: CommunicationIncident | null };
+export const incidentReason = (incident: CommunicationIncident) =>
+  incident.reason === 'insult' ? 'insulted the patient' : 'pressed the patient after a refusal';
+
+/** Communication deductions for this consultation: recorded incidents, minus any the teacher dismissed. */
+export function communicationPenalties(submission: ReviewSubmission, feedback: Pick<Feedback, 'dismissed_penalties'>) {
+  const dismissed = new Set(feedback.dismissed_penalties ?? []);
+  const incidents = (submission.session.history as RecordedTurn[]).flatMap(turn => turn.communication_incident
+    ? [{ sequence: turn.sequence, incident: turn.communication_incident, dismissed: dismissed.has(turn.sequence) }] : []);
+  const points = incidents.reduce((total, item) => total + (item.dismissed ? 0 : item.incident.points || 1), 0);
+  return { incidents, points };
+}
+
+/** Set when the patient ended the consultation early. */
+export const withdrawalOf = (submission: ReviewSubmission) =>
+  (submission.session as typeof submission.session & { withdrawal?: { sequence: number; closing_line: string } | null }).withdrawal ?? null;
 /** The case key the teacher compares against, with the saved feedback. */
 export interface Review {
   facts: Record<string, string>;
@@ -113,7 +136,9 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
   };
 
   const facts = summarise(submission, review);
-  const grade = overallGrade(feedback.grade.scores);
+  const penalties = communicationPenalties(submission, feedback);
+  const withdrawal = withdrawalOf(submission);
+  const grade = overallGrade(feedback.grade.scores, penalties.points);
 
   // Title block.
   write('Consultation review', { size: 22, style: 'bold', after: 2 });
@@ -136,6 +161,9 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
   write(`${facts.found.map(topicLabel).join(', ') || 'none'}.${facts.missed.length ? ` Missed: ${facts.missed.map(topicLabel).join(', ')}.` : ''}`,
     { label: `Case checklist (${facts.found.length} of ${facts.expected.length} captured):`, indent: 12 });
   if (facts.skippedExams.length) write(facts.skippedExams.map(exam => exam.label).join(', ') + '.', { label: 'Examinations not performed:', indent: 12 });
+  if (penalties.incidents.length) write(`${penalties.points} point${penalties.points === 1 ? '' : 's'} deducted${penalties.incidents.some(item => item.dismissed) ? ' (some dismissed by the teacher)' : ''}.`,
+    { label: 'Communication deductions:', indent: 12 });
+  if (withdrawal) write(`"${withdrawal.closing_line}"`, { label: 'The patient ended the consultation:', indent: 12 });
   if (pdf.getNumberOfPages() === 1) {
     pdf.setDrawColor(...accent);
     pdf.setLineWidth(2.5);
@@ -166,7 +194,11 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
       continue;
     }
     if (turn.student_text !== undefined) line(turn.sequence, 'student', turn.student_text ?? '');
+    const incident = penalties.incidents.find(item => item.sequence === turn.sequence);
+    if (incident) write(`The student ${incidentReason(incident.incident)}: "${incident.incident.quote}".${incident.dismissed ? ' Dismissed by the teacher.' : ' 1 point deducted.'}`,
+      { label: 'Communication deduction:', size: 9, color: [179, 38, 30], indent: 18, after: 2 });
     line(turn.sequence, 'patient', turn.reply.text);
+    if (withdrawal?.sequence === turn.sequence) write('The patient ended the consultation here.', { size: 9, style: 'bold', color: muted, indent: 18, after: 2 });
     const mark = feedback.turns[turn.sequence]?.mark;
     if (mark) write(mark === 'good' ? 'Good' : 'To improve', { label: 'Teacher mark:', size: 9, color: mark === 'good' ? green : [138, 90, 0], indent: 18, after: 2 });
     y += 3;
@@ -186,6 +218,16 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
   const scoreColumn = margin + width - 90;
   pdf.setDrawColor(212, 215, 209);
   pdf.setLineWidth(0.6);
+  if (penalties.incidents.length) {
+    // Shown as its own row so the deduction is visible next to the rubric total.
+    room(rowHeight);
+    font(10);
+    pdf.text('Communication deductions', margin + 8, y + 6, { baseline: 'top' });
+    pdf.text(`-${penalties.points}`, scoreColumn, y + 6, { baseline: 'top' });
+    pdf.rect(margin, y, width, rowHeight);
+    pdf.line(scoreColumn - 10, y, scoreColumn - 10, y + rowHeight);
+    y += rowHeight;
+  }
   for (const criterion of [...CRITERIA.map(item => ({ label: item.label, score: feedback.grade.scores[item.key] })), null]) {
     room(rowHeight);
     const scored = CRITERIA.flatMap(item => feedback.grade.scores[item.key] ?? []);
