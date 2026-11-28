@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
 import { examAffect } from '../../shared/patient-affect.js';
-import { TrustSession } from '../../shared/trust.js';
+import { TrustSession, penalizeRoughExam } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
 import { CaseRequestError, caseRequest, sessionPath, type Session, type EncounterTurn, type EncounterContext } from './api';
 
@@ -109,6 +109,10 @@ export function useCasePatient(): PatientVoice {
     setMode: mode => { if (mode === 'voice') setError('Choose Live voice in Settings to use the microphone. Case text accepts typed questions.'); },
     sendText, sendSystemEvent: text => setLog(items => [...items, { speaker: 'system', text, turn: 0, t: Date.now() }]),
     sendExamReaction: (id, reply, sequence) => { if (id === session.current?.session_id) line('patient', reply.text, sequence ?? 0, { caseSequence: sequence }); },
+    noteExamTurn: (id, turn) => {
+      if (id !== session.current?.session_id || !ledger.current || !turn.rough || !turn.event_id) return;
+      penalizeRoughExam(ledger.current, { ...turn, event_id: turn.event_id, side: turn.side ?? '', region: turn.region ?? '' });
+    },
     updateInstructions: () => {},
   };
 }

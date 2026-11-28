@@ -1,3 +1,4 @@
+import type { LogEvent } from '../voice/types';
 export interface Reply { text: string; expression: 'neutral' | 'concerned' | 'wince'; pain_score: number | null }
 export interface CaseSummary { id: string; version: number; title: string; patient_name: string; asset: { id: string; version: number } }
 export type ExamRegion = 'head' | 'chest' | 'abdomen' | 'arms' | 'legs';
@@ -9,7 +10,12 @@ export interface EncounterTurn {
   student_text?: string; trust_at_disclosure?: number; unconfirmed_topics?: string[]; interpreter?: string;
   event_id?: string; action?: string; region?: string; region_id?: string | null; side?: string; maneuver?: string;
   finding?: string | null; vital?: ExamVital | null; sound?: ExamSound | null;
+  /** How hard a palpation pressed. "excessive" continued a painful firm press (`after`) and is rough technique. */
+  pressure?: ExamPressure | null; after?: string | null; rough?: boolean;
+  /** The live voice server's trust deduction for a rough exam, when it applied one. */
+  trust?: LogEvent;
 }
+export type ExamPressure = 'light' | 'firm' | 'excessive';
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[];
@@ -20,7 +26,8 @@ export interface ResultsReport { test: string; finding: string; teaching: string
 /** Versioned writes carry the encounter revision and a request ID so a retry cannot apply twice. */
 type EncounterWrite = { revision?: number; request_id?: string };
 export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (
-  | { action: 'palpation' | 'movement'; point: number[]; node: string; maneuver?: string; protocol?: 1 | 2 }
+  | { action: 'palpation' | 'movement'; point: number[]; node: string; maneuver?: string; protocol?: 1 | 2;
+      pressure?: ExamPressure; after?: string }
   | { action: 'regional'; option_id: string }
 );
 export interface Asset { id: string; version: number; url: string; cameras: Record<'face' | 'body', { position: number[]; target: number[]; fov_degrees: number }> }

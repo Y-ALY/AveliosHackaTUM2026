@@ -277,7 +277,8 @@ export function trustTimeline(log = [], threshold = SIGNIFICANT_TRUST_DROP, hist
     if (event.speaker === "student" && event.exchangeId) studentByExchange.set(event.exchangeId, event);
     if (event.speaker === "patient" && event.exchangeId && typeof event.trustAtDisclosure === "number") setOnce(disclosureByExchange, event.exchangeId, event.trustAtDisclosure);
   }
-  const studentFor = event => event.speaker === "student" ? event
+  // A deduction for something the student did in the exam (speaker "system") quotes no student words.
+  const studentFor = event => event.speaker === "student" ? event : event.speaker === "system" ? null
     : (event.exchangeId && studentByExchange.get(event.exchangeId))
       || sorted.filter(other => other.speaker === "student" && other.turn === event.turn && other.t <= event.t).at(-1);
   const points = [];
@@ -297,6 +298,7 @@ export function trustTimeline(log = [], threshold = SIGNIFICANT_TRUST_DROP, hist
       after: event.trustAfter,
       delta,
       quote: student?.text?.trim() || null,
+      action: event.speaker === "system" && event.text?.trim() ? event.text.trim() : null,
       reason: typeof event.trustReason === "string" && event.trustReason.trim() ? event.trustReason.trim() : null,
       source: event.trustSource ?? null,
       // Frozen at the start of this exchange: the score that governed what the patient disclosed.
@@ -311,6 +313,7 @@ export function trustTimeline(log = [], threshold = SIGNIFICANT_TRUST_DROP, hist
       feedbackExchangeId: flag ? (event.feedbackExchangeId ?? event.exchangeId ?? null) : null,
       feedbackTurn: origin ? origin.turn : flag ? event.turn : null,
       feedbackQuote: origin ? origin.text?.trim() || null : flag ? student?.text?.trim() || null : null,
+      feedbackAction: flag && event.speaker === "system" && event.text?.trim() ? event.text.trim() : null,
     });
   }
   return {

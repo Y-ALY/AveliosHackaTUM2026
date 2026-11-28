@@ -2,14 +2,19 @@ import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import numpy as np
 import trimesh
 from pydantic import BaseModel, Field
 
+from collections.abc import Mapping
+
 from .casebook import Case, Casebook, Finding
-from .models import AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Regional, Reply, Side
+from .conversation import line_options
+from .models import (
+    AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Palpation, Point, Regional, Reply, Side,
+)
 
 LEGACY_SURFACE_TOLERANCE_M = .002
 ANATOMICAL_SURFACE_TOLERANCE_M = .003
@@ -215,7 +220,51 @@ class ExamResolver:
             raise ExamInputError("Versioned contacts require the encounter revision and request ID")
         return spatial.contact(request.node, np.asarray(request.point))
 
-    def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
+    def resolve(self, case: Case, request: ExamRequest, sequence: int,
+                previous: Mapping[UUID, "ExamRecord"] | None = None, mood: str = "calm") -> ExamRecord:
+        """An exam outcome. A palpation's pressure decides how much of a tender spot's authored reaction it gets."""
+        record = self.resolve_contact(case, request, sequence)
+        if not isinstance(request, Palpation) or request.pressure == "firm":
+            if isinstance(request, Palpation) and request.after is not None:
+                raise ExamInputError("Only pressing too hard refers to an earlier press")
+            return record if not isinstance(request, Palpation) else self.with_pressure(record, "firm")
+        previous = previous or {}
+        tender = bool(record.turn.reply.pain_score)
+        if request.pressure == "light":
+            if request.after is not None:
+                raise ExamInputError("Only pressing too hard refers to an earlier press")
+            if not tender:
+                return self.with_pressure(record, "light")
+            # A light touch on a tender spot makes the patient wary. The authored reaction and its pain score
+            # belong to examination pressure, so this press records no finding.
+            said = sum(item.turn.pressure == "light" and item.turn.reply.expression == "concerned" for item in previous.values())
+            reply = Reply(text=pick(case, "light_tender", mood, said), expression="concerned")
+            return self.with_pressure(record, "light", reply=reply, finding=None)
+        # Pressing on after the patient's pain reaction to a firm press on the same spot.
+        earlier = previous.get(request.after) if request.after else None
+        if (earlier is None or earlier.turn.action != "palpation" or earlier.turn.pressure != "firm"
+                or not earlier.turn.reply.pain_score or earlier.turn.region_id != record.turn.region_id
+                or earlier.turn.side != record.turn.side):
+            raise ExamInputError("Pressing too hard follows a painful firm press on the same spot")
+        if any(item.turn.after == request.after for item in previous.values()):
+            raise ExamInputError("That press was already recorded as too hard")
+        rough = sum(item.turn.rough for item in previous.values())
+        reply = Reply(text=pick(case, "pressed_too_hard", mood, rough), expression="wince",
+                      pain_score=earlier.turn.reply.pain_score)
+        return self.with_pressure(record, "excessive", reply=reply, finding=None, after=request.after, rough=True)
+
+    @staticmethod
+    def with_pressure(record: "ExamRecord", pressure: str, *, reply: Reply | None = None, finding: Finding | None | bool = True,
+                      after: UUID | None = None, rough: bool = False) -> "ExamRecord":
+        keep = finding is True
+        update = {"pressure": pressure, "after": after, "rough": rough}
+        if reply is not None:
+            update["reply"] = reply
+        if not keep:
+            update["finding"] = None
+        return ExamRecord(record.turn.model_copy(update=update), record.request, record.finding if keep else None)
+
+    def resolve_contact(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
         if isinstance(request, Regional):
             if request.asset != case.asset:
                 raise ExamInputError("Asset ID or version does not match this session")
@@ -248,7 +297,7 @@ class ExamResolver:
                            if (item.action, item.side, item.site, item.maneuver)
                            == (request.action, side, region_label, maneuver)), None)
             if option:
-                return self.resolve(case, Regional(asset=request.asset, action="regional", option_id=option.id), sequence)
+                return self.resolve_contact(case, Regional(asset=request.asset, action="regional", option_id=option.id), sequence)
         matches = []
         for region, finding in self.landmarks.get((case.id, case.version), []):
             if (finding.action, finding.maneuver) != (request.action, maneuver) or side != finding.side:
@@ -279,3 +328,9 @@ class ExamResolver:
             finding=finding.finding if finding else None,
         )
         return ExamRecord(turn, request, finding)
+
+
+def pick(case: Case, key: str, mood: str, index: int) -> str:
+    """The patient's own wording for a line, varied by how often it has come up."""
+    options = line_options(case.id, key, mood)
+    return options[index % len(options)]

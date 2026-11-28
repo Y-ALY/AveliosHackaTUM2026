@@ -50,7 +50,9 @@
     "call_me": ["Sure, that's fine."],
     "pregnancy": ["Pregnant? Does that matter for this?", "I'd rather not get into that right now."],
     "other_side": ["No, the other one, actually.", "Other side, actually."],
-    "side_yes": ["Yes, that's the one.", "Yes."]
+    "side_yes": ["Yes, that's the one.", "Yes."],
+    "light_tender": ["Mm. Careful there.", "Hm, careful."],
+    "pressed_too_hard": ["Ow! Okay, okay, please stop.", "Ow, please, that really hurts!"]
   },
   "wrist-fall": {
     "wellbeing": ["Been better, honestly. Thanks for asking.", "Getting by, thanks."],
@@ -68,7 +70,9 @@
     "feedback": ["Ha, you're doing fine.", "You're fine, honestly."],
     "jargon": ["Sorry, {term}? You'll have to put that in normal words for me.", "{term}? What's that?"],
     "empathy": ["Yeah, it's not much fun.", "Yeah. Thanks."],
-    "call_me": ["Sure, Nora's fine."]
+    "call_me": ["Sure, Nora's fine."],
+    "light_tender": ["Mm. Careful there.", "Hm. Careful."],
+    "pressed_too_hard": ["Ow! Okay, okay, you can stop pressing now.", "Ow, please, that's enough!"]
   },
   "wrist-fall:irritated": {
     "opening": ["Finally."],
@@ -99,7 +103,9 @@
     "bear_with": ["Mm.", "Fine."],
     "student_nervous": ["It's fine."],
     "other_side": ["No. The other one."],
-    "side_yes": ["Yes."]
+    "side_yes": ["Yes."],
+    "light_tender": ["Careful."],
+    "pressed_too_hard": ["Ow! Stop. That hurts."]
   },
   "ankle-twist": {
     "greeting": ["Hello.", "Hi!"],
@@ -139,7 +145,9 @@
     "call_me": ["Sure, Lena's fine!"],
     "pregnancy": ["Pregnant? Whoa, why, does that matter for this?", "Um, I'd rather not get into that right now."],
     "other_side": ["Ha, no, the other one!", "Other one!"],
-    "side_yes": ["Yep, that one!", "Yep."]
+    "side_yes": ["Yep, that one!", "Yep."],
+    "light_tender": ["Ooh, careful, careful.", "Ooh, gently!"],
+    "pressed_too_hard": ["Ow, ow, ow! Okay, stop, stop!", "Ow! Seriously, that hurts!"]
   },
   "ankle-twist:irritated": {
     "opening": ["Oh, finally!"],
@@ -169,7 +177,9 @@
     "bear_with": ["Okay...", "Sure."],
     "student_nervous": ["It's okay."],
     "other_side": ["No, the other one!"],
-    "side_yes": ["Yeah."]
+    "side_yes": ["Yeah."],
+    "light_tender": ["Careful!"],
+    "pressed_too_hard": ["Ow! Stop it!"]
   },
   "shoulder-overhead": {
     "introduction": ["Hello. Nice to meet you."],
@@ -204,7 +214,9 @@
     "student_nervous": ["That's quite all right. You're doing fine.", "No need to apologise."],
     "call_me": ["Sam is fine, thank you."],
     "other_side": ["No, the other one, I'm afraid.", "The other side, actually."],
-    "side_yes": ["Yes, that's right.", "Yes."]
+    "side_yes": ["Yes, that's right.", "Yes."],
+    "light_tender": ["Hm. Gently, please.", "Gently, please."],
+    "pressed_too_hard": ["Ah! Could you ease off, please? That's quite sore.", "Please stop. That really hurts."]
   },
   "shoulder-overhead:irritated": {
     "opening": ["Hello. I've been waiting quite some time."],
@@ -235,6 +247,8 @@
     "bear_with": ["Mm.", "Very well."],
     "student_nervous": ["That's all right."],
     "other_side": ["The other one."],
-    "side_yes": ["Yes."]
+    "side_yes": ["Yes."],
+    "light_tender": ["Gently."],
+    "pressed_too_hard": ["Stop. That hurts."]
   }
 }
