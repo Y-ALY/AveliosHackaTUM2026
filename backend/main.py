@@ -121,6 +121,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
                 turn = DialogueTurn(
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
+                    trust_at_disclosure=request.trust_score if result.facts_revealed else None,
                     facts_revealed=list(result.facts_revealed), unconfirmed_topics=list(result.unconfirmed_topics),
                 )
                 session.history.append(turn)
