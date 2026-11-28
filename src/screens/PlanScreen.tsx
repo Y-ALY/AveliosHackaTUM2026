@@ -8,6 +8,13 @@ import '../plan/planExtras.css';
 
 export interface Plan { summary: string; differential: string; investigations: string; management: string }
 export const emptyPlan: Plan = { summary: '', differential: '', investigations: '', management: '' };
+interface Explanation {
+  plan: Plan;
+  caseId?: string;
+  sessionId?: string;
+  lines: string[];
+  delivery: 'text' | 'pending' | 'unconfirmed' | 'played';
+}
 
 export interface PlanScreenProps {
   plan: Plan;
@@ -16,7 +23,7 @@ export interface PlanScreenProps {
   /** Case id of the consultation (backend case id), used for scripted reactions. */
   caseId?: string;
   patientName?: string;
-  /** Live sessions can also play the authored reaction. */
+  /** The student selected live voice, including when the transport is unavailable. */
   voice?: PatientVoice;
   live?: boolean;
 }
@@ -27,7 +34,9 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId, patientN
   const [specialty, setSpecialty] = useState(options.referral[0].label);
   const [timing, setTiming] = useState(TIMINGS[1]);
   const medications = medicationsIn(plan.management);
-  const [explained, setExplained] = useState<string[] | null>(null);
+  const [reaction, setReaction] = useState<Explanation | null>(null);
+  const sessionId = voice?.patientSessionId;
+  const explained = reaction?.plan === plan && reaction.caseId === caseId && reaction.sessionId === sessionId ? reaction : null;
   const bookings = bookingsIn(plan.management);
   const hasPlan = Object.values(plan).some(value => value.trim());
   const firstName = patientName.split(' ')[0];
@@ -35,12 +44,18 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId, patientN
   const book = () => onChange({ ...plan, management: addBooking(plan.management, specialty, timing) });
   const prescribe = () => onChange({ ...plan, management: appendLine(plan.management, medicationLine(medication)) });
 
-  const explain = () => {
+  const explain = async () => {
+    if (explained?.delivery === 'pending') return;
     const revealedFacts = voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text'))
       .flatMap(event => event.factsRevealed ?? []) ?? [];
     const lines = planReactions(caseId ?? '', plan, 3, revealedFacts);
-    setExplained(lines);
-    if (live && voice?.patientSessionId) void voice.sendPlanReaction?.(voice.patientSessionId, lines.join(' '));
+    const request: Explanation = { plan, caseId, sessionId, lines, delivery: live ? 'pending' : 'text' };
+    setReaction(request);
+    if (!live) return;
+    const played = sessionId && voice?.status === 'live' && voice.sendPlanReaction
+      ? await voice.sendPlanReaction(sessionId, lines.join(' ')).catch(() => false)
+      : false;
+    setReaction(current => current === request ? { ...request, delivery: played ? 'played' : 'unconfirmed' } : current);
   };
 
   return <section className="workflow-screen"><span className="eyebrow">03 / PLAN</span><h1>Assessment & plan</h1><p>Record your reasoning and proposed next steps.</p><div className="plan-grid">{([
@@ -71,10 +86,13 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId, patientN
 
       <section className="panel plan-extra plan-extra-wide">
         <h2>Explain the plan to {firstName}</h2>
-        <p>{live ? `${firstName} hears your plan and answers by voice.` : `${firstName} reacts to your plan. In live voice mode the reply is spoken.`}</p>
-        <button className="secondary" type="button" disabled={!hasPlan} onClick={explain}>{explained ? 'Explain again' : 'Explain the plan'}</button>
+        <p>{firstName} reacts to your plan.</p>
+        <button className="secondary" type="button" disabled={!hasPlan || explained?.delivery === 'pending'} onClick={explain}>{explained ? 'Explain again' : 'Explain the plan'}</button>
         {explained && <div className="plan-reactions" aria-live="polite">
-          {explained.map((line, i) => <blockquote key={`${i}-${line}`}><span className="eyebrow">{patientName.toUpperCase()}</span>“{line}”</blockquote>)}
+          {explained.delivery === 'pending' && <p>Waiting for {firstName}’s spoken reaction…</p>}
+          {explained.delivery === 'unconfirmed' && <p>Voice playback could not be confirmed. Showing the scripted reaction.</p>}
+          {explained.delivery === 'played' && <p>Played in the live consultation.</p>}
+          {explained.delivery !== 'pending' && explained.lines.map((line, i) => <blockquote key={`${i}-${line}`}><span className="eyebrow">{patientName.toUpperCase()}</span>“{line}”</blockquote>)}
         </div>}
       </section>
     </div>
