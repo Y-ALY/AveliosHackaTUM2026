@@ -75,11 +75,11 @@ A window over the blurred room, with the patient listening in the dialogue box b
 
 - Window title: "Patient chart". Tabs: Chart entries, Diagnosis, E-prescription, Referral, Appointment.
 - Patient header: name, age, sex, insurer ("Simulated insurer"), case title, visit.
-- Chart entries are dated rows typed History, Exam, Diagnosis, Medication, Referral or Treatment. A diagnosis row shows its ICD-10-GM code plus certainty and side badges.
+- Chart entries: read-only dated Exam rows (from the recorded exam turns) and Medication rows (from signed lines), above the editable History, Diagnosis, Referral and Treatment rows. A diagnosis row shows its ICD-10-GM code plus certainty and side badges.
 - Right column forms:
   - Diagnosis: code, certainty (Confirmed / Suspected / Excluded / History of), side (Right / Left / Both).
   - E-prescription: medication and dose, with "Sign prescription".
-  - Referral and follow-up: refer to, priority, follow-up clinic and interval, with "Book appointment" in the form header.
+  - Referral and follow-up: "Refer to" (the case's service list) and "When", with "Book appointment" in the form header. This keeps the existing booking line that export and plan scoring read. A separate priority control is deferred.
 - Dialogue box actions: "Explain the plan" and "Finish and view debrief". Plan export and scoring keep the existing free-text plan contract.
 
 ### 04 Debrief: case review
