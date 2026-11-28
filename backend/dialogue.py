@@ -7,7 +7,7 @@ from uuid import UUID
 
 from .casebook import Case
 from .exam import ExamRecord
-from .models import DialogueTurn, ExamTurn, Reply, Utterance
+from .models import DialogueTurn, ExamTurn, FactDecision, Reply, Utterance
 
 FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
 
@@ -244,6 +244,14 @@ def matching_topics(clause: str) -> list[str]:
     return [key for _, key in sorted(found)]
 
 
+def decide_fact(case: Case, fact_id: str, trust_score: int | None) -> FactDecision:
+    if fact_id not in case.history:
+        return FactDecision(text="Could you ask that another way?")
+    if trust_score is not None and trust_score < FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0):
+        return FactDecision(text="I'd rather leave that for later.")
+    return FactDecision(text=case.history[fact_id], id=fact_id)
+
+
 class LocalDialogueAdapter:
     def reply(self, utterance: Utterance, context: DialogueContext) -> DialogueResult:
         text = utterance.text.lower().replace("’", "'")
@@ -251,23 +259,18 @@ class LocalDialogueAdapter:
         text = re.sub(r"\b(?:please|um|uh)\b[, ]*", "", text)
         text = re.sub(r"[^\S\n]+", " ", text).strip()
         clauses = [clause.strip(" ,:") for clause in CLAUSE.split(text) if clause.strip(" ,:")]
-        facts = context.case.history
         replies: list[str] = []
         revealed: list[str] = []
         unconfirmed: list[str] = []
-        thresholds = FACT_THRESHOLDS.get(context.case.id, {})
 
         def reveal(topics: list[str]) -> None:
             for key in topics:
-                if key not in facts:
+                decision = decide_fact(context.case, key, utterance.trust_score)
+                replies.append(decision.text)
+                if decision.id is None:
                     unconfirmed.append(key)
-                    replies.append("Could you ask that another way?")
-                elif utterance.trust_score is not None and utterance.trust_score < thresholds.get(key, 0):
-                    unconfirmed.append(key)
-                    replies.append("I'd rather leave that for later.")
                 else:
-                    revealed.append(key)
-                    replies.append(facts[key])
+                    revealed.append(decision.id)
 
         scores: list[int] = []
         referenced: set[UUID] = set()
@@ -300,7 +303,7 @@ class LocalDialogueAdapter:
                     replies.append("I don't know what it is. I just know it hurts.")
                 elif topics:
                     reveal(topics)
-                    if "rest" in topics:
+                    if "rest" in topics and "rest" in revealed:
                         scores.append(context.case.resting_pain)
                 else:
                     if "?" in utterance.text:

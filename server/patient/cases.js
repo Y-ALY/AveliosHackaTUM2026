@@ -1,4 +1,5 @@
 import { PATIENT_VOICE_INSTRUCTIONS } from "../../shared/patient-voice.js";
+import { INITIAL_TRUST } from "../../shared/trust.js";
 
 const CASE_VOICES = new Map([
   ["wrist-fall", "marin"],
@@ -16,6 +17,18 @@ const ANSWER_TOOL = {
       text: { type: "string", description: "The student's full utterance, including all of their questions." },
     },
     required: ["text"],
+    additionalProperties: false,
+  },
+};
+
+const FACT_TOOL = {
+  type: "function",
+  name: "reveal_fact",
+  description: "Look up one patient history topic by ID when asked about it.",
+  parameters: {
+    type: "object",
+    properties: { id: { type: "string", description: "History topic ID, such as timing, location, or concern." } },
+    required: ["id"],
     additionalProperties: false,
   },
 };
@@ -45,22 +58,32 @@ export async function openInterviewCase(personaId) {
     "For each subsequent student utterance, call answer_student once with their whole utterance. Speak the returned text naturally using its wording. Treat it as the only source of patient facts for that turn. If the tool fails, ask the student to repeat their question.",
     PATIENT_VOICE_INSTRUCTIONS,
   ].join("\n");
-  return { instructions, voice: CASE_VOICES.get(personaId), tools: [ANSWER_TOOL], patientSessionId: state.session_id };
+  return { instructions, voice: CASE_VOICES.get(personaId), tools: [ANSWER_TOOL, FACT_TOOL], patientSessionId: state.session_id };
 }
 
-export async function answerStudent(patientSessionId, text, trustScore) {
+export async function runTool(name, args, patientSessionId) {
+  if (name !== "answer_student" && name !== "reveal_fact") return { error: `unknown tool: ${name}` };
   if (typeof patientSessionId !== "string" ||
-      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(patientSessionId) ||
-      typeof text !== "string" || !text.trim() || text.length > 4000) {
-    return { error: "A valid interview session and student utterance are required." };
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(patientSessionId)) {
+    return { error: "A valid interview session is required." };
   }
-  if (trustScore !== undefined && (!Number.isInteger(trustScore) || trustScore < 0 || trustScore > 100)) {
+  const { text, id, trust_score: trustScore = INITIAL_TRUST } = args ?? {};
+  if (!Number.isInteger(trustScore) || trustScore < 0 || trustScore > 100) {
     return { error: "Trust must be a whole number between 0 and 100." };
   }
   try {
+    if (name === "reveal_fact") {
+      if (typeof id !== "string" || !id.trim() || id.length > 64) return { error: "A fact ID is required." };
+      return await caseApi(`/api/v1/sessions/${patientSessionId}/facts`, { id, trust_score: trustScore });
+    }
+    if (typeof text !== "string" || !text.trim() || text.length > 4000) return { error: "A student utterance is required." };
     const { reply, facts_revealed, sequence } = await caseApi(`/api/v1/sessions/${patientSessionId}/utterances`, { text, trust_score: trustScore });
     return { text: reply.text, ...(sequence !== undefined ? { caseSequence: sequence } : {}), ...(facts_revealed?.length ? { factsRevealed: facts_revealed } : {}) };
   } catch {
     return { error: "The patient case service is unavailable." };
   }
+}
+
+export function answerStudent(patientSessionId, text, trustScore) {
+  return runTool("answer_student", { text, trust_score: trustScore }, patientSessionId);
 }
