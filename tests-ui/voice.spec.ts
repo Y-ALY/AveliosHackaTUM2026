@@ -117,7 +117,7 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.instructions)).toContain('steady, conversational pace');
   expect(await page.evaluate(() => (window as any).__voiceTest.sent)).toEqual([]);
 
-  await page.getByLabel('Push to talk').check();
+  await page.getByRole('checkbox', { name: 'Push to talk' }).check();
   await page.locator('.ptt-button:visible').press('Space');
   await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.sent.filter((event: { type: string }) =>
     event.type === 'input_audio_buffer.commit').length)).toBe(1);

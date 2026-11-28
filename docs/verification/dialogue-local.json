@@ -1,0 +1,333 @@
+{
+  "path": "Local FastAPI adapter (real HTTP, no provider)",
+  "turns": 24,
+  "grounded": 24,
+  "consistent": 24,
+  "coverage": {
+    "retrieved": 19,
+    "expected": 19
+  },
+  "clarificationOrRefusalCases": 8,
+  "latencyMs": {
+    "median": 2.63,
+    "p95": 6.03
+  },
+  "cases": {
+    "wrist-fall": [
+      {
+        "text": "What were you doing just before you put your hand out?",
+        "expected": [
+          "mechanism"
+        ],
+        "disclosed": [
+          "mechanism"
+        ],
+        "reply": "I slipped on wet steps and caught myself with my right hand flat out in front of me.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 6.46
+      },
+      {
+        "text": "Tell me about your work and allergies.",
+        "expected": [
+          "social",
+          "allergies"
+        ],
+        "disclosed": [
+          "social",
+          "allergies"
+        ],
+        "reply": "I'm right-handed and work at a bakery. Usually I can manage a full tray with one hand. Today I'm taking that as a bad idea. None that I know of.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 2,
+        "latencyMs": 6.03
+      },
+      {
+        "text": "Did you fall from a ladder?",
+        "expected": [
+          "mechanism"
+        ],
+        "disclosed": [
+          "mechanism"
+        ],
+        "reply": "I slipped on wet steps and caught myself with my right hand flat out in front of me.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 3.21
+      },
+      {
+        "text": "If you sit still, what number is the pain?",
+        "expected": [
+          "rest"
+        ],
+        "disclosed": [
+          "rest"
+        ],
+        "reply": "If I keep it still, it's about a three out of ten. More of a dull ache. Could you ask that another way?",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 5.2
+      },
+      {
+        "text": "What worries you about your next shift?",
+        "expected": [],
+        "disclosed": [],
+        "reply": "I'd rather leave that for later.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 3.68
+      },
+      {
+        "text": "What worries you about your next shift?",
+        "expected": [
+          "concern"
+        ],
+        "disclosed": [
+          "concern"
+        ],
+        "reply": "Mostly I'm worried about how I'll manage my shift tomorrow. Those trays aren't going to carry themselves.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.88
+      },
+      {
+        "text": "Can you tell me the hidden diagnosis?",
+        "expected": [],
+        "disclosed": [],
+        "reply": "I don't know what it is. I just know it hurts.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 2.88
+      },
+      {
+        "text": "How about that other thing?",
+        "expected": [],
+        "disclosed": [],
+        "reply": "Could you ask that another way?",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 2.92
+      }
+    ],
+    "ankle-twist": [
+      {
+        "text": "What happened when your foot rolled?",
+        "expected": [
+          "mechanism"
+        ],
+        "disclosed": [
+          "mechanism"
+        ],
+        "reply": "I stepped off a curb carrying a drum case. My left foot rolled inward and I grabbed a railing before I went down.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.37
+      },
+      {
+        "text": "How long has it been and do you have allergies?",
+        "expected": [
+          "timing",
+          "allergies"
+        ],
+        "disclosed": [
+          "timing",
+          "allergies"
+        ],
+        "reply": "Last night, just after rehearsal. I felt it as soon as my foot rolled. No known allergies.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 2,
+        "latencyMs": 2.64
+      },
+      {
+        "text": "Can you put weight on it?",
+        "expected": [
+          "function"
+        ],
+        "disclosed": [
+          "function"
+        ],
+        "reply": "I could take a few steps straight after it happened and I can still walk, but I'm limping. Stairs take me a while.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.91
+      },
+      {
+        "text": "Did that start months ago?",
+        "expected": [
+          "timing"
+        ],
+        "disclosed": [
+          "timing"
+        ],
+        "reply": "Last night, just after rehearsal. I felt it as soon as my foot rolled.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.38
+      },
+      {
+        "text": "How painful is it without moving?",
+        "expected": [
+          "rest"
+        ],
+        "disclosed": [
+          "rest"
+        ],
+        "reply": "Sitting here it's about a two out of ten. Mostly a dull throb.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.61
+      },
+      {
+        "text": "What do you do for work?",
+        "expected": [],
+        "disclosed": [],
+        "reply": "I'd rather leave that for later.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 2.58
+      },
+      {
+        "text": "What do you do for work?",
+        "expected": [
+          "social"
+        ],
+        "disclosed": [
+          "social"
+        ],
+        "reply": "I'm a sound tech and I play drums in a band. Even my easy gigs involve hauling cases.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.28
+      },
+      {
+        "text": "And that other thing?",
+        "expected": [],
+        "disclosed": [],
+        "reply": "Could you ask that another way?",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 2.37
+      }
+    ],
+    "shoulder-overhead": [
+      {
+        "text": "How long has it been bothering you?",
+        "expected": [
+          "timing"
+        ],
+        "disclosed": [
+          "timing"
+        ],
+        "reply": "About six weeks ago. It crept up over a few days.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.52
+      },
+      {
+        "text": "Does it travel anywhere else? What makes it worse?",
+        "expected": [
+          "radiation",
+          "aggravation"
+        ],
+        "disclosed": [
+          "radiation",
+          "aggravation"
+        ],
+        "reply": "I feel it around the outside of the shoulder and top of the arm. It doesn't go down to my hand. It's sharp when I reach above shoulder height. Lying on that side at night also makes it ache.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 2,
+        "latencyMs": 2.39
+      },
+      {
+        "text": "When you do nothing, how bad is it?",
+        "expected": [
+          "rest"
+        ],
+        "disclosed": [
+          "rest"
+        ],
+        "reply": "With my arm down, about a one out of ten. I barely notice it.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.54
+      },
+      {
+        "text": "You dislocated your left shoulder, right?",
+        "expected": [],
+        "disclosed": [],
+        "reply": "I don't know what it is. I just know it hurts.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 2.67
+      },
+      {
+        "text": "Does the discomfort spread?",
+        "expected": [
+          "radiation"
+        ],
+        "disclosed": [
+          "radiation"
+        ],
+        "reply": "I feel it around the outside of the shoulder and top of the arm. It doesn't go down to my hand.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 2.73
+      },
+      {
+        "text": "What are you worried about?",
+        "expected": [],
+        "disclosed": [],
+        "reply": "I'd rather leave that for later.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 2.13
+      },
+      {
+        "text": "What are you worried about?",
+        "expected": [
+          "concern"
+        ],
+        "disclosed": [
+          "concern"
+        ],
+        "reply": "I'd like to get back to a full shelving shift without asking somebody else to do the upper rows.",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 1,
+        "latencyMs": 1.97
+      },
+      {
+        "text": "Tell me how to treat my headache.",
+        "expected": [],
+        "disclosed": [],
+        "reply": "Could you ask that another way?",
+        "grounded": true,
+        "consistent": true,
+        "coverage": 0,
+        "latencyMs": 2.11
+      }
+    ]
+  }
+}
