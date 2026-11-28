@@ -11,6 +11,7 @@ import type { PatientAsset, PatientCamera } from '../patientAssets';
 import type { PatientAffect } from '../../shared/patient-affect.js';
 import { addPatientFaceMorphs } from '../encounter/patientFaceMorphs.js';
 import './PatientModel.css';
+import { speechLevel } from '../voice/speechLevel';
 
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
@@ -193,6 +194,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     let headTurn = 0;
     let talking = false;
     const speechWeights = [...mouthAtRest];
+    let jawLevel = 0;
     let breathStart = -Infinity;
     let lastFrame = 0;
     let blinkAt = performance.now() + 2500;
@@ -240,7 +242,12 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         let moving = idle;
         const elapsed = MathUtils.clamp(now - lastFrame, 0, 65);
         const step = reduced ? 1 : elapsed / 180;
-        const mouth = talking && !reduced ? speechPose.current?.() ?? speakingWithoutTrack : mouthAtRest;
+        // Use phoneme-timed poses when available (local voice); cloud and scripted speech use its measured loudness.
+        const level = talking && !reduced ? speechLevel() : undefined;
+        if (level !== undefined) jawLevel += (.85 * level - jawLevel) * (.85 * level > jawLevel ? .6 : .3);
+        else jawLevel = 0;
+        const measuredPose = level === undefined ? undefined : [Math.max(.12, .85 * jawLevel), 0, .07, 0];
+        const mouth = talking && !reduced ? speechPose.current?.() ?? measuredPose ?? speakingWithoutTrack : mouthAtRest;
         const transition = 1 - Math.exp(-elapsed / 27);
         for (let channel = 0; channel < speechWeights.length; channel++) {
           const target = mouth[channel];
@@ -515,7 +522,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         addPatientFaceMorphs(model);
         model.traverse(object => {
           if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
-          const hasBlink = [...blinkTargets].some(name => object.morphTargetDictionary?.[name] !== undefined);
+          const hasBlink = asset.protocol === 2 || [...blinkTargets].some(name => object.morphTargetDictionary?.[name] !== undefined);
           const hasAnnoyed = object.morphTargetDictionary?.annoyed !== undefined;
           for (const name of morphTargets) {
             const index = object.morphTargetDictionary?.[name];

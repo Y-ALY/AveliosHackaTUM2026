@@ -6,6 +6,31 @@ import ankle from '../backend/landmarks/ankle-twist-v2.json' with { type: 'json'
 import { patientExpression } from '../src/encounter/patientExpression';
 import type { LogEvent } from '../src/voice/types';
 
+test('an older case session keeps the current interview portrait and uses its calibrated exam model', async ({ page }) => {
+  await page.route('**/api/v1/sessions', route => route.continue({
+    postData: { ...route.request().postDataJSON(), case_version: 1 },
+  }));
+  const models: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.resourceType() === 'fetch' && url.pathname.endsWith('.glb')) models.push(url.pathname);
+  });
+  await page.goto('/?engine=local&patient=ankle-twist');
+  const sessionLoaded = page.waitForResponse(response => /\/api\/v1\/sessions\/[\w-]+$/.test(response.url()));
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  expect((await (await sessionLoaded).json()).case.asset.version).toBe(1);
+  const face = page.getByRole('img', { name: /face view of Lena/ });
+  await expect(face).toHaveAttribute('aria-busy', 'false');
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
+  await expect(face).toHaveAttribute('aria-busy', 'false');
+  expect(new Set(models)).toEqual(new Set(['/assets/lena-exam-v2.glb']));
+
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await expect(page.getByRole('group', { name: /full body view of Lena/ })).toHaveAttribute('aria-busy', 'false');
+  expect(models.at(-1)).toBe('/assets/lena-exam-v1.glb');
+});
+
 test('portrait follows confirmed trust, reluctance and case-authored exam reactions', () => {
   const base: LogEvent = { turn: 1, t: 0, speaker: 'system', text: '' };
   const guarded = { ...base, trustAfter: 45 };
@@ -102,4 +127,21 @@ test('severe pain is visible in the exam close-up without leaving the body view'
   await expect(closeup).toHaveAccessibleDescription(/distressed/);
   await expect(body).toHaveAccessibleDescription(/neutral/);
   await expect(closeup).toBeHidden();
+});
+
+test('Talk loads a v2 skin with all five facial targets', async ({ page }) => {
+  await page.goto('/?engine=local');
+  const model = page.waitForRequest(request => new URL(request.url()).pathname === '/assets/adult-exam-v2.glb'
+    && request.resourceType() === 'fetch');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const response = await page.request.get((await model).url());
+  expect(response.ok()).toBe(true);
+  const bytes = await response.body();
+  const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+  const skin = gltf.nodes.find((node: { name: string }) => node.name === 'Skin');
+  expect(gltf.meshes[skin.mesh].extras.targetNames).toEqual(expect.arrayContaining([
+    'blink_left', 'blink_right', 'guarded', 'open', 'distressed', 'wince', 'jawOpen',
+  ]));
+  await expect(page.getByRole('img', { name: /face view of Nora/ })).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.patient-model--face .patient-model-message')).toHaveCount(0);
 });

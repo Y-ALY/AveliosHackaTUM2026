@@ -13,6 +13,8 @@ export interface TranscriptLine {
   text: string;
   final: boolean;
   delivery?: "pending" | "spoken" | "interrupted" | "text-only";
+  /** Display only: characters of `text` voiced so far. Undefined means show all of it. `text` always stays complete. */
+  revealed?: number;
   t: number;
 }
 
