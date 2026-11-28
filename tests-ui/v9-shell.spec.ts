@@ -11,7 +11,7 @@ for (const phase of ['Talk', 'Examine', 'Plan', 'Debrief']) {
 
     test('every phase uses the five sizes and keeps text inside its box', async ({ page }) => {
       await page.goto('/?engine=local');
-      await page.getByRole('button', { name: 'Start interview' }).click();
+      await page.getByRole('button', { name: 'Begin consultation' }).click();
       await expect(page.locator('.scene-line')).toContainText('my right wrist');
       const tab = page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: phase, exact: true });
       await tab.click();

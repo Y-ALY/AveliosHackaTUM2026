@@ -64,9 +64,6 @@
 }
 .scene-line .current-utterance:hover { box-shadow: none; color: var(--accent); }
 .scene-line p { font-size: var(--t-body); }
-.scene-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.scene-start label { flex-basis: 100%; font-size: var(--t-label); }
-.scene-start select { padding: 10px; font: inherit; color: var(--ink); border: 1px solid var(--border); border-radius: 10px; background: var(--paper); }
 .talk-scene .interview-controls {
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -105,7 +102,7 @@
 .talk-scene .controls-hint { flex: 1 0 100%; margin: 0; }
 .talk-scene :is(button, textarea, input, select, .ptt-toggle) { font-size: var(--t-body); }
 .talk-scene .scene-line .current-utterance { font-size: var(--t-dialog); }
-.talk-scene :is(.mic-status small, .controls-hint, .composer-hint, .scene-start label, .scene-quote-status) {
+.talk-scene :is(.mic-status small, .controls-hint, .composer-hint, .scene-quote-status) {
   font-size: var(--t-label); font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: normal;
 }
 .talk-scene .controls-hint kbd { font-size: inherit; }

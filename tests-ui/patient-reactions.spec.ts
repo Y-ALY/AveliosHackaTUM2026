@@ -23,7 +23,7 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   } }));
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.getByText('My wrist hurts.', { exact: true })).toBeVisible();
   const planTab = page.getByRole('button', { name: 'Plan', exact: true });
   const explain = page.getByRole('button', { name: 'Explain the plan' });
@@ -83,7 +83,10 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
 });
 
 test('live mode without a connection shows the text fallback', async ({ page }) => {
+  await mockRealtimeConnection(page);
   await page.goto('/?engine=live');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'End interview' }).click();
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint');
   await page.getByRole('button', { name: 'Explain the plan' }).click();
@@ -186,10 +189,13 @@ test('the closing card distinguishes queued, interrupted, played and unavailable
     opening: { text: 'My wrist hurts.' }, history: [],
   } }));
   await page.goto('/?engine=live');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   const interviewTab = page.getByRole('button', { name: 'Talk', exact: true });
   const planTab = page.getByRole('button', { name: 'Plan', exact: true });
   await expect(page.getByRole('button', { name: 'End interview' })).toBeVisible();
+  // The live hook requests a microphone only after Begin and uses text when the simulated device denies access.
+  await expect(page.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('textbox', { name: 'Your question to the patient' })).toBeEnabled();
   await planTab.click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await management.fill('Splint the wrist.');

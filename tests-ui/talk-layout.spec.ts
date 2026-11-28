@@ -5,7 +5,7 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
   const notes = page.getByRole('button', { name: 'Notes', exact: true });
   const log = page.getByRole('button', { name: 'Log', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('my right wrist');
   await expect(page.getByRole('heading', { name: 'Nora Weber' })).toHaveCSS('font-size', '20px');
   await expect(page.locator('.current-utterance')).toHaveCSS('font-size', '24px');

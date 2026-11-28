@@ -1,9 +1,10 @@
+import { choosePatient } from './helpers/entry';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('the measured exam, patient response, notes and booked plan reach the review and download', async ({ page }, testInfo) => {
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('right wrist');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const vitals = page.locator('.exam-vitals');
@@ -66,11 +67,11 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await expect(page.locator('.plan-reactions blockquote')).toBeVisible();
 });
 
-for (const [caseId, pulse] of [['ankle-twist', '82 bpm'], ['shoulder-overhead', '72 bpm']]) {
+for (const [caseId, name, pulse] of [['ankle-twist', 'Lena Ortiz · 24', '82 bpm'], ['shoulder-overhead', 'Sam Idris · 42', '72 bpm']]) {
   test(`${caseId} shows its own radial pulse only after measurement`, async ({ page }) => {
     await page.goto('/?engine=local');
-    await page.getByLabel('Choose a patient').selectOption(caseId);
-    await page.getByRole('button', { name: 'Start interview' }).click();
+    await choosePatient(page, name);
+    await page.getByRole('button', { name: 'Begin consultation' }).click();
     await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
     await page.getByRole('button', { name: 'Examine', exact: true }).click();
     const vitals = page.locator('.exam-vitals');

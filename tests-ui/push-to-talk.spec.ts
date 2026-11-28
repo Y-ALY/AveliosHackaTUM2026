@@ -13,7 +13,7 @@ test('Space talks on the visible station and activates focused controls normally
     `,
   }));
   await page.goto('/?engine=live');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.getByRole('button', { name: 'Hold to talk' })).toBeVisible();
   const holds = await page.evaluateHandle(() => {
     const calls: boolean[] = [];

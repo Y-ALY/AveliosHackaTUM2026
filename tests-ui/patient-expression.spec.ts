@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { choosePatient } from './helpers/entry';
 import { PerspectiveCamera, Vector3 } from 'three';
 import manifest from '../assets/manifest.json' with { type: 'json' };
 import ankle from '../backend/landmarks/ankle-twist-v1.json' with { type: 'json' };
@@ -21,8 +22,8 @@ test('portrait follows confirmed trust, reluctance and case-authored exam reacti
 test('palpating the injured ankle shows a wince, then returns to rest', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?engine=local');
-  await page.getByLabel('Choose a patient').selectOption(ankle.case.id);
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await choosePatient(page, 'Lena Ortiz · 24');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view of Lena/ });
@@ -47,7 +48,7 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   // Exercise the same local trust fallback used during an offline demonstration.
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?engine=local');
-  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   const face = page.getByRole('img', { name: /face view of Nora/ });
   await expect(face).toHaveAccessibleDescription(/neutral/);

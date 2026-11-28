@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
 import type { LogEvent, Phase, TranscriptLine } from './voice/types';
+import EntryScreen from './screens/EntryScreen';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
@@ -21,7 +22,8 @@ import { getPatientAsset } from './patientAssets';
 import { personas, type Persona } from './personas';
 import './workflow.css';
 
-const selectedEngine = new URLSearchParams(location.search).get('engine') ?? import.meta.env.VITE_PATIENT_VOICE ?? 'local';
+const query = new URLSearchParams(location.search);
+const selectedEngine = query.get('engine') ?? import.meta.env.VITE_PATIENT_VOICE ?? 'local';
 const useMock = selectedEngine === 'mock';
 const useRealtimePatient = useMock ? useMockPatient : selectedEngine === 'live' ? useLivePatient : useCasePatient;
 
@@ -31,7 +33,9 @@ export default function App() {
   const [drawer, setDrawer] = useState<string | null>(null);
   const [quoted, setQuoted] = useState('');
   const voice = useRealtimePatient();
-  const [persona, setPersona] = useState<Persona>(personas[0]);
+  const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
+  const [newConsultation, setNewConsultation] = useState(false);
+  const [connectError, setConnectError] = useState('');
   const asset = getPatientAsset(persona.id);
   const [consultationPersonaId, setConsultationPersonaId] = useState<string>(persona.id);
   const [session, setSession] = useState<Session | null>(null);
@@ -71,7 +75,12 @@ export default function App() {
     onNotesChange(`${notes}${notes ? '\n\n' : ''}${item.speaker === 'patient' ? 'Patient' : 'Student'}: “${item.text}”`);
     setQuoted(item.id);
   };
-  const onStart = () => {
+  const showEntry = voice.status !== 'live' && (startedAt === null || newConsultation);
+  const onStart = async () => {
+    setConnectError('');
+    setNewConsultation(false);
+    setDrawer(null);
+    setPhase('interview');
     setQuoted('');
     if (startedAt !== null) setNotes('');
     setConsultationPersonaId(persona.id);
@@ -82,6 +91,8 @@ export default function App() {
     setChartEvents([]);
     setStartedAt(null);
     setEndedAt(null);
+    try { await voice.connect(persona.id); }
+    catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); }
   };
   const exportSession = () => {
     const log = [...voice.log, ...chartEvents].sort((a, b) => a.t - b.t);
@@ -110,7 +121,7 @@ export default function App() {
     <p className="t-label">Changing mode starts a new session. Export first to keep your plan.</p>
     <ThemeToggle />
     <button className="secondary" onClick={exportSession}>Export session ↗</button>
-    {phase === 'interview' && asset && <>
+    {!showEntry && phase === 'interview' && asset && <>
       <button type="button" className="secondary" onClick={() => changePhase('exam')}>View full body</button>
       <FullscreenButton target={scene} label="patient" />
     </>}
@@ -124,6 +135,10 @@ export default function App() {
     ] : [{ id: 'Settings', label: 'Settings', panel: settings }]}
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
 
+  if (showEntry) return <EntryScreen persona={persona} personas={personas} onPersona={setPersona}
+    engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} settings={settings}
+    busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)} onBegin={onStart} />;
+
   return <div ref={scene}>
     <SceneShell phase={phase} onPhase={changePhase} tools={tools} drawer={panel}
       backdrop={phase === 'plan' || phase === 'debrief' ? 'blurred' : 'clear'}>
@@ -132,7 +147,7 @@ export default function App() {
         <>
           <div className="scene-talk-wrap" hidden={phase !== 'interview'}>
             <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
-              settingsOpen={drawer === 'Settings'} quoted={quoted} onQuote={quote} onPersonaChange={setPersona} onStart={onStart} />
+              settingsOpen={drawer === 'Settings'} quoted={quoted} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
           </div>
           <div hidden={phase !== 'exam'}>
             <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}`}
