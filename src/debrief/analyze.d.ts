@@ -83,7 +83,7 @@ export interface NotesAnalysis { empty: boolean; rows: NoteRow[]; notedRevealed:
 export function analyzeNotes(notes: string, factItems: FactItem[] | undefined): NotesAnalysis | null;
 
 export interface ComparisonRow {
-  topic: string; expected: boolean; status: FactStatus; spec: string | null; said: string | null;
+  topic: string; expected: boolean; status: FactStatus; spec: string | null; question?: string; said: string | null;
   delivery: Delivery | null; notes: string[]; discrepancy: "not-in-notes" | "noted-not-heard" | null;
 }
 export function compareFacts(facts: FactAnalysis | null, notes: NotesAnalysis | null): ComparisonRow[];
