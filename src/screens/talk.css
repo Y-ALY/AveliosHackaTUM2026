@@ -190,7 +190,7 @@
 .scene-drawer [role=tabpanel]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .scene-drawer .panel { flex: 1; min-height: 0; height: auto; }
 .scene-drawer .panel:fullscreen { width: 100vw; height: 100dvh; }
-.scene-drawer :is(h2, h3) { font: 500 20px/1.2 Georgia, serif; margin: 0; }
+.talk-scene .scene-drawer :is(h2, h3) { font: 500 20px/1.2 Georgia, serif; margin: 0; }
 .scene-drawer .conversation-mark { display: none; }
 .talk-scene :is(button, textarea, input, select, .ptt-toggle, .engine-picker a),
 .talk-scene .scene-drawer :is(.utterance, .empty-transcript p, textarea) { font-size: 16px; }

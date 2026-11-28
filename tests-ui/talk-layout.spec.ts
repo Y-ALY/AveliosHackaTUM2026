@@ -18,6 +18,7 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
   await expect(history.getByRole('status')).toContainText('Quote added to notes');
   await history.getByRole('tab', { name: 'Log' }).press('ArrowLeft');
   await expect(page.getByRole('tab', { name: 'Notes' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Clinical notes' })).toHaveCSS('font-size', '20px');
   await expect(page.getByRole('tabpanel', { name: 'Notes' }).getByRole('textbox')).toHaveValue(/I fell yesterday/);
   await question.fill('Where does it hurt?');
   await page.getByRole('tab', { name: 'Notes' }).press('End');
