@@ -19,7 +19,7 @@ export default function FactTable({ rows, hasFacts, notesEmpty }: { rows: FactRo
           <tr>
             <th scope="row">{row.label}{row.caseText && <span className="debrief-meta">Case: {row.caseText}</span>}</th>
             <td>{row.question ? `“${row.question}”` : '—'}</td>
-            <td>{row.said ? `“${row.said}”` : '—'}{row.playback && <span className="debrief-meta">{row.playback}</span>}</td>
+            <td>{row.sameAs ? <span className="debrief-meta">Same answer as {row.sameAs}</span> : row.said ? `“${row.said}”` : '—'}{row.playback && <span className="debrief-meta">{row.playback}</span>}</td>
             <td>{row.notes.length ? row.notes.map((line, i) => <div key={i}>{line}</div>) : '—'}
               {!notesEmpty && row.status === 'Heard' && !row.notes.length && <span className="debrief-meta">Heard but not in notes</span>}
               {row.flag && <Tag tone="warn">{row.flag === 'not-said' ? 'Not said by the patient' : 'Not confirmed heard'}</Tag>}

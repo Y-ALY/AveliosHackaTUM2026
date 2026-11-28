@@ -3,6 +3,8 @@ import type { ComparisonRow } from './analyze.js';
 export interface FactRowView {
   topic: string;
   label: string;
+  /** Label of the earlier row that already quotes this same reply, or null. */
+  sameAs: string | null;
   caseText: string | null;
   question: string | null;
   said: string | null;

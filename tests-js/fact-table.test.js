@@ -12,7 +12,7 @@ test('unconfirmed history keeps the question, words, note and a suggested follow
   assert.deepEqual(factRows([row], 'wrist-fall'), [{
     topic: 'function', label: 'Function', caseText: 'Gripping hurts.', question: 'Can you grip?',
     said: 'I am not sure.', playback: 'Turn 2 · Shown as text', notes: ['Gripping hurts.'],
-    flag: 'not-said', status: 'Asked, not confirmed', suggestion: 'What is it stopping you from doing day to day?',
+    flag: 'not-said', status: 'Asked, not confirmed', suggestion: 'What is it stopping you from doing day to day?', sameAs: null,
   }]);
 });
 
@@ -35,4 +35,17 @@ test('confirmed and interrupted audio keep their own evidence and note flags', (
 
 test('an empty comparison produces no fact rows', () => {
   assert.deepEqual(factRows([]), []);
+});
+
+test('a reply that covers several topics is quoted once and referenced afterwards', () => {
+  const said = 'I slipped yesterday evening and it hurts by my thumb.';
+  const [first, second, other] = factRows([
+    { ...row, topic: 'mechanism', said, status: 'heard', discrepancy: null, sequence: 1 },
+    { ...row, topic: 'timing', said, status: 'heard', discrepancy: null, sequence: 1 },
+    { ...row, topic: 'location', said: 'Here.', status: 'heard', discrepancy: null, sequence: 2 },
+  ]);
+  assert.equal(first.sameAs, null);
+  assert.equal(first.said, said);
+  assert.equal(second.sameAs, 'Mechanism');
+  assert.equal(other.sameAs, null);
 });

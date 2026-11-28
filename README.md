@@ -10,20 +10,35 @@ python -m venv .venv
 npm.cmd run dev
 ```
 
-Open the URL Vite prints (normally http://localhost:5173). The default **Case text**
-mode needs no API credentials: start Nora's wrist case, type questions, switch to
-Exam and click the 3D patient, fill in Plan, then review Debrief and export the session.
-All phases share the case session. Notes are saved on this device; the plan stays in
-memory until exported. Changing demo mode reloads the app and starts a new session.
+Open the URL Vite prints (normally http://localhost:5173). The app opens on a **case handoff**:
+"Next patient · Nora Weber, 29". Choose **Voice** or **Text** and press **Begin consultation**
+(**Choose another patient** switches to Lena or Sam). The default **Text** mode (case text engine)
+needs no API credentials. The consultation then runs through four phases from the pill at the top left:
 
-To try the exam and plan together, start Nora in **Case text**. Under **Exam**, choose
-**Arms → Measure blood pressure**, add the result to your notes, then choose
-**Chest → Listen to the lungs**. Enable exam sounds to hear the synthesized illustration.
-Under **Plan**, add a prescription draft, book the fracture clinic, and explain the plan.
-**Debrief → Export complete session** downloads the observations, patient quotes, notes,
-submitted plan and closing-reaction status. Bookings are simulated. The optional
-prescription check uses the server's OpenAI key. You can still submit a draft when the
-check is unavailable.
+- **Talk**: the patient sits in the consultation room and her latest line appears in the dialogue
+  box. **Notes** and **Transcript** open one shared drawer on the right; click a transcript line
+  to quote it into your notes. Notes are saved on this device.
+- **Examine**: pick a body area (or click the 3D body) and choose an exam from the popover, for
+  example **Arms → Measure blood pressure** or **Chest → Listen to the lungs**. Vitals show
+  "No reading" until measured. **Exam findings** holds the exam record, sound replays and
+  **Add to notes**.
+- **Plan**: write the four chart entries (History, Diagnosis, Referral, Treatment), optionally
+  add an ICD-10-GM coded diagnosis, sign an e-prescription or check a free-text one, book a
+  follow-up, then **Explain the plan** to hear the patient's reaction.
+- **Debrief**: the case diagnosis, your diagnosis as entered, and a table that puts your question,
+  the patient's words (with playback evidence) and your note side by side. Notes that state
+  something the patient never confirmed are flagged. **Print or save as PDF** expands every
+  section; **Export session (JSON)** downloads the full session.
+
+**Settings** (top right) holds the demo engine (Case text, Live voice, Mock fallback), the theme
+and **Preview sample session**. Changing the engine reloads the app and starts a new session.
+Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
+add a draft when the check is unavailable.
+
+The interface follows `docs/superpowers/specs/2026-11-28-fe-redesign-design.md` (board:
+`design/board/index.html`). It uses exactly five text sizes (36 display, 24 patient speech, 20
+titles, 16 body and controls, 13 labels), and `tests-ui/v9-shell.spec.ts` audits sizes and
+containment at 1100, 1300 and 1700 px.
 
 `npm run dev` starts Vite, the Node voice service, and the Python case service together.
 The Node service's missing-key message is expected when using Case text without credentials.
@@ -36,7 +51,8 @@ was verified during UI integration because this checkout had no credentials.
 requires only `npm run dev:web`. Mock mode does not create a real examination session.
 
 Checks: `npm run build`, `npm test`, `.venv/Scripts/python.exe -m pytest -q`, and
-`npm run test:ui`. Browser tests use installed Microsoft Edge; on another platform,
+`npm run test:ui`. Without Microsoft Edge, set `PW_EXECUTABLE` to another Chromium browser; set
+`PW_WEB_PORT` and `PW_CASE_PORT` to run several worktrees' UI suites at once. Browser tests use installed Microsoft Edge; on another platform,
 change the Playwright channel or install the corresponding browser. Tests cover the
 complete Case text flow, 3D exam submission, notes, plan export, themes and fullscreen.
 
