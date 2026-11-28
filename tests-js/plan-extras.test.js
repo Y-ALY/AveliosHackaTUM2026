@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBooking, bookingsIn, planEvent, planReactions, planToText, PLAN_REACTIONS } from "../src/plan/planExtras.js";
+import { addBooking, appendLine, bookingsIn, medicationLine, medicationsIn, pickList, planChoices, planEvent, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
 import { CASE_KEYS } from "../src/debrief/caseKeys.js";
 import { scorePlan } from "../src/debrief/analyze.js";
 
@@ -64,4 +64,55 @@ test("planEvent is a doctor action with the filled sections only", () => {
   assert.match(event, /^\[Doctor action: /);
   assert.match(event, /Working diagnosis: Ankle sprain \| Management: RICE physio/);
   assert.doesNotMatch(event, /Summary:/);
+});
+
+test("every backend case has judged medication and referral pick-lists with reasons", () => {
+  for (const id of Object.keys(CASE_KEYS).filter(id => CASE_KEYS[id].kind === "backend")) {
+    const list = PICK_LISTS[id];
+    assert.ok(list, `missing pick-list for ${id}`);
+    for (const option of [...list.medication, ...list.referral]) {
+      assert.ok(["good", "okay", "wrong"].includes(option.verdict), `${id}/${option.id} verdict`);
+      assert.ok(option.reason.length > 10, `${id}/${option.id} needs a reason`);
+    }
+    assert.ok(list.medication.some(o => o.verdict === "wrong"), `${id} needs a wrong medication`);
+    assert.ok(list.referral.some(o => o.verdict === "wrong"), `${id} needs a wrong referral`);
+  }
+});
+
+test("prescribing adds one line and never duplicates it", () => {
+  const once = appendLine("Splint.", medicationLine("Paracetamol"));
+  assert.equal(appendLine(once, medicationLine("Paracetamol")), once);
+  assert.deepEqual(medicationsIn(once), ["Medication: Paracetamol."]);
+});
+
+test("planChoices judges picks, wrong first, and explains them", () => {
+  let management = appendLine("", medicationLine("Paracetamol"));
+  management = appendLine(management, medicationLine("Antibiotics"));
+  management = addBooking(management, "Fracture clinic", "within 1 week");
+  management = addBooking(management, "No follow-up needed", "routine");
+  const choices = planChoices("wrist-fall", planToText({ ...empty, management }));
+  assert.deepEqual(choices.map(c => [c.verdict, c.label]), [
+    ["wrong", "Antibiotics"], ["wrong", "No follow-up needed"], ["good", "Paracetamol"], ["good", "Fracture clinic"],
+  ]);
+  assert.match(choices[0].reason, /infection/);
+  assert.equal(choices.find(c => c.label === "Fracture clinic").timing, "within 1 week");
+});
+
+test("free text that only mentions a drug is not judged as a pick", () => {
+  const plan = { ...empty, management: "Avoid antibiotics. Consider a strong opioid only if severe." };
+  assert.deepEqual(planChoices("wrist-fall", planToText(plan)), []);
+});
+
+test("unknown cases get generic, unjudged options and no verdicts", () => {
+  const list = pickList("nope");
+  assert.ok(list.medication.length && list.referral.length);
+  assert.ok(list.medication.every(o => o.verdict === null));
+  assert.deepEqual(planChoices("nope", "Medication: Paracetamol."), []);
+});
+
+test("picked lines still feed the debrief rubric", () => {
+  const management = addBooking(appendLine("", medicationLine("Paracetamol")), "Radiology (wrist X-ray)", "today");
+  const met = scorePlan(planToText({ ...empty, management }), CASE_KEYS["wrist-fall"].planRubric).items.filter(i => i.met).map(i => i.id);
+  assert.ok(met.includes("analgesia"));
+  assert.ok(met.includes("imaging"));
 });

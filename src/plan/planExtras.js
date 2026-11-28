@@ -45,6 +45,120 @@ export function planToText(plan) {
     .join("\n\n");
 }
 
+// ---------------------------------------------------------------------------
+// Pick-lists. PROVISIONAL teaching content (not instructor-reviewed), like the
+// debrief planRubric. verdict: "good" | "okay" | "wrong"; reason is shown in the
+// debrief so a wrong pick is explained. Picks are written into the plan text as
+// "Medication: <label>." or "Referral booked: <label>, <timing>." lines.
+
+const STRONG_OPIOID = { id: "strong-opioid", label: "Strong opioid (e.g. oxycodone)", verdict: "wrong", reason: "Not needed for this level of pain, and it brings sedation and dependence risk. Start with paracetamol or an NSAID." };
+const ANTIBIOTICS = { id: "antibiotics", label: "Antibiotics", verdict: "wrong", reason: "There is no wound or sign of infection, so antibiotics would not help." };
+const PARACETAMOL = { id: "paracetamol", label: "Paracetamol", verdict: "good", reason: "Safe first-line pain relief." };
+const NEUROLOGY = { id: "neurology", label: "Neurology", verdict: "wrong", reason: "There is no numbness, weakness or other nerve sign. The problem is musculoskeletal." };
+
+export const PICK_LISTS = {
+  "wrist-fall": {
+    medication: [
+      PARACETAMOL,
+      { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: "okay", reason: "Helps pain, but check stomach, kidney and asthma history first. Some clinicians avoid NSAIDs while a fracture heals." },
+      { id: "topical-nsaid", label: "Topical NSAID gel", verdict: "okay", reason: "Fine for mild pain, but it does not replace immobilising a suspected fracture." },
+      STRONG_OPIOID,
+      ANTIBIOTICS,
+    ],
+    referral: [
+      { id: "fracture-clinic", label: "Fracture clinic", verdict: "good", reason: "A suspected scaphoid fracture needs immobilising and follow-up, even if the first X-ray looks normal." },
+      { id: "hand-clinic", label: "Hand clinic", verdict: "good", reason: "Appropriate specialist follow-up for a suspected scaphoid fracture." },
+      { id: "radiology", label: "Radiology (wrist X-ray)", verdict: "good", reason: "Scaphoid views are the first imaging step." },
+      { id: "physio", label: "Physiotherapy", verdict: "okay", reason: "Useful later for stiffness, but not the first step while a fracture is suspected." },
+      NEUROLOGY,
+      { id: "no-follow-up", label: "No follow-up needed", verdict: "wrong", reason: "Scaphoid fractures are often missed on the first X-ray and can fail to heal. Always arrange follow-up." },
+    ],
+  },
+  "ankle-twist": {
+    medication: [
+      PARACETAMOL,
+      { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: "good", reason: "A short course helps pain and swelling if there are no contraindications." },
+      { id: "topical-nsaid", label: "Topical NSAID gel", verdict: "good", reason: "Reasonable for a sprain with fewer side effects than tablets." },
+      { id: "steroid-injection", label: "Steroid injection into the ankle", verdict: "wrong", reason: "Not used for an acute sprain. It can weaken healing ligaments." },
+      STRONG_OPIOID,
+      ANTIBIOTICS,
+    ],
+    referral: [
+      { id: "physio", label: "Physiotherapy", verdict: "good", reason: "Balance and strengthening exercises speed recovery and reduce re-injury." },
+      { id: "gp-review", label: "GP review", verdict: "good", reason: "A check if pain or swelling are not settling." },
+      { id: "radiology", label: "Radiology (ankle X-ray)", verdict: "okay", reason: "Only needed if the Ottawa ankle rules are positive (bone tenderness or unable to bear weight)." },
+      { id: "orthopaedics", label: "Orthopaedics", verdict: "okay", reason: "Not needed for a simple sprain, only if it stays unstable or does not improve." },
+      { id: "emergency", label: "Emergency department today", verdict: "wrong", reason: "She can walk and there is no deformity, so this is not an emergency." },
+      NEUROLOGY,
+    ],
+  },
+  "shoulder-overhead": {
+    medication: [
+      PARACETAMOL,
+      { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: "okay", reason: "A short course can help, after checking for contraindications." },
+      { id: "steroid-injection", label: "Steroid injection (subacromial)", verdict: "okay", reason: "An option if exercise has not helped after some weeks, not the first step." },
+      STRONG_OPIOID,
+      ANTIBIOTICS,
+    ],
+    referral: [
+      { id: "physio", label: "Physiotherapy", verdict: "good", reason: "Exercise-based rehab is the first-line treatment for rotator cuff-related pain." },
+      { id: "gp-review", label: "GP review", verdict: "good", reason: "Review in a few weeks to check progress and escalate if needed." },
+      { id: "ultrasound", label: "Radiology (ultrasound)", verdict: "okay", reason: "Only if it is not improving with rehab or a tear is suspected." },
+      { id: "orthopaedic-surgeon", label: "Orthopaedic surgeon", verdict: "wrong", reason: "Too early. Surgery is considered after rehab has failed or for a traumatic full tear." },
+      NEUROLOGY,
+    ],
+  },
+};
+
+const GENERIC = {
+  medication: [PARACETAMOL, { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: null, reason: "" }, STRONG_OPIOID, ANTIBIOTICS].map(o => ({ ...o, verdict: null, reason: "" })),
+  referral: SPECIALTIES.map(label => ({ id: label, label, verdict: null, reason: "" })),
+};
+
+/** Pick-list options for a case (generic, unjudged options for unknown cases). */
+export function pickList(caseId) {
+  return PICK_LISTS[caseId] ?? GENERIC;
+}
+
+export function medicationLine(label) {
+  return `Medication: ${label}.`;
+}
+
+/** Appends a line to a plan field unless it is already there. */
+export function appendLine(text, line) {
+  const current = String(text ?? "").trimEnd();
+  if (current.split("\n").some(l => l.trim() === line)) return current;
+  return current ? `${current}\n${line}` : line;
+}
+
+/** The medications currently picked in the management text. */
+export function medicationsIn(management) {
+  return String(management ?? "")
+    .split("\n")
+    .map(line => line.trim())
+    .filter(line => line.startsWith("Medication: "));
+}
+
+/**
+ * Every pick-list choice found in the plan text, with its verdict and reason.
+ * Only lines written by the pick-lists are judged, so free text is never misread.
+ */
+export function planChoices(caseId, planText) {
+  const list = PICK_LISTS[caseId];
+  if (!list) return [];
+  const lines = String(planText ?? "").split("\n").map(line => line.trim());
+  const choices = [];
+  for (const option of list.medication) {
+    if (lines.some(line => line.endsWith(medicationLine(option.label)))) choices.push({ kind: "medication", ...option });
+  }
+  for (const option of list.referral) {
+    const timing = lines.map(line => line.match(new RegExp(`Referral booked: ${option.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, (.+)\\.$`))).find(Boolean);
+    if (timing) choices.push({ kind: "referral", timing: timing[1], ...option });
+  }
+  const order = { wrong: 0, okay: 1, good: 2 };
+  return choices.sort((a, b) => order[a.verdict] - order[b.verdict]);
+}
+
 const re = source => new RegExp(source, "i");
 
 /**

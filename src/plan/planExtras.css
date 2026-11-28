@@ -10,4 +10,8 @@
 .plan-reactions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .plan-reactions blockquote { margin: 0; padding: 12px 16px; border-radius: 3px 13px 13px; background: var(--surface-soft); color: var(--text); font-size: 17px; line-height: 1.5; }
 .plan-reactions .eyebrow { display: block; margin-bottom: 6px; }
+
+.plan-extra-wide { grid-column: 1 / -1; }
+.plan-choices { margin: 14px 0 10px; }
+.plan-choices h3 { font-size: 15px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
 @media (max-width: 1000px) { .plan-extras { grid-template-columns: 1fr; } }

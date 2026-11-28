@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ExamAnalysis, FactAnalysis, FactItem, NotesAnalysis, PlanScore, TrustTimeline } from './analyze.js';
 import type { CaseKey } from './caseKeys.js';
+import PlanChoices from '../plan/PlanChoices';
 
 const topicLabel = (topic: string) => topic.replaceAll('_', ' ').replace(/^\w/, c => c.toUpperCase());
 const maneuverLabel = (maneuver: string | null) => maneuver ? maneuver.replaceAll('_', ' ') : 'palpation';
@@ -87,6 +88,7 @@ export function PlanSection({ plan, score, caseKey }: { plan: string; score: Pla
       <ul className="debrief-list compact">{score.items.map(item => <li key={item.id} className={item.met ? 'found' : 'missed'}>
         <div className="debrief-row-head"><strong>{item.label}</strong><Tag tone={item.met ? 'good' : 'bad'}>{item.met ? `+${item.weight}` : `0/${item.weight}`}</Tag></div>
         {item.met && <span className="debrief-meta">matched “{item.matched}”</span>}</li>)}</ul>
+      <PlanChoices caseId={caseKey?.caseId} plan={plan} />
       <details className="debrief-details"><summary>Your plan</summary><pre>{plan}</pre></details>
     </>}
   </Section>;
