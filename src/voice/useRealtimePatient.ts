@@ -38,6 +38,8 @@ export function useRealtimePatient(): PatientVoice {
   const [patientSessionId, setPatientSessionId] = useState<string>();
   const [mode, setModeState] = useState<InputMode>("voice");
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
+  // Set when a denied microphone forced text mode, so a later working microphone can restore Voice.
+  const forcedTextRef = useRef(false);
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const [latencies, setLatencies] = useState<TurnLatency[]>([]);
   const [patientSpeaking, setPatientSpeaking] = useState(false);
@@ -519,6 +521,8 @@ export function useRealtimePatient(): PatientVoice {
           micRef.current = mic;
           const track = mic.getAudioTracks()[0];
           pc.addTrack(track, mic);
+          if (forcedTextRef.current) { forcedTextRef.current = false; modeRef.current = "voice"; setModeState("voice"); }
+          setVoiceUnavailable(false);
           syncMic();
         } catch (micErr) {
           console.warn("[voice] mic unavailable, falling back to text mode", micErr);
@@ -526,6 +530,7 @@ export function useRealtimePatient(): PatientVoice {
           modeRef.current = "text";
           setModeState("text");
           setVoiceUnavailable(true);
+          forcedTextRef.current = true;
         }
 
         // 4. data channel

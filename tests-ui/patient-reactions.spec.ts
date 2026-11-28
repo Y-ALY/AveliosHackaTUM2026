@@ -263,3 +263,43 @@ test('a denied microphone keeps typing available when Voice is pressed', async (
   await expect(page.getByText(/Microphone unavailable/)).toBeVisible();
   await expect(page.getByText('Listening', { exact: true })).toHaveCount(0);
 });
+
+test('a granted microphone in the next consultation clears the unavailable notice', async ({ page }) => {
+  await page.route('**/api/session?*', route => route.fulfill({ json: { value: 'test', patient_session_id: 'session-a', instructions: 'Test patient' } }));
+  await page.route('**/api/log', route => route.fulfill({ json: {} }));
+  await page.route('https://api.openai.com/v1/realtime/calls', route => route.fulfill({ body: 'test-sdp' }));
+  await page.addInitScript(() => {
+    window.sent = [];
+    (window as unknown as { micAllowed: boolean }).micAllowed = false;
+    Object.defineProperty(HTMLMediaElement.prototype, 'paused', { get: () => false });
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => {
+      if (!(window as unknown as { micAllowed: boolean }).micAllowed) throw new Error('No microphone');
+      const track = { enabled: true, stop() {} };
+      return { getAudioTracks: () => [track], getTracks: () => [track] };
+    } } });
+    Object.defineProperty(window, 'RTCPeerConnection', { value: class {
+      addTransceiver() {}
+      addTrack() {}
+      createDataChannel() {
+        return window.channel = Object.assign({} as Window['channel'], {
+          readyState: 'open', send: (data: string) => window.sent.push(JSON.parse(data)), close() {},
+        });
+      }
+      async createOffer() { return { sdp: 'test-offer' }; }
+      async setLocalDescription() {}
+      async setRemoteDescription() { window.channel.onopen(); }
+      getSenders() { return []; }
+      close() {}
+    } });
+  });
+  await page.goto('/?engine=live');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Voice', exact: true }).click();
+  await expect(page.getByText(/Microphone unavailable/)).toBeVisible();
+  await page.getByRole('button', { name: 'End interview' }).click();
+  await page.evaluate(() => { (window as unknown as { micAllowed: boolean }).micAllowed = true; });
+  await page.getByRole('button', { name: 'New consultation' }).click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.getByRole('button', { name: 'Voice', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/Microphone unavailable/)).toHaveCount(0);
+});
