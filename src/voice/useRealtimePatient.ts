@@ -646,6 +646,10 @@ export function useRealtimePatient(): PatientVoice {
         generation: state.channelGeneration - 1 } : undefined;
       patientLine(state, reply.text, speechPath(session, sequence), { caseSequence: sequence, affect: examAffect(reply) }, snapshot);
     },
+    noteExamTurn: (id, turn) => {
+      // The voice server applied the deduction to its own ledger; log it so the debrief shows it.
+      if (runtime.current.session?.session_id === id && turn.trust) appendLog(turn.trust);
+    },
     sendSystemEvent: systemEvent,
     sendPlanReaction: (id: string, line: string) => new Promise<boolean>(resolve => {
       const state = runtime.current;

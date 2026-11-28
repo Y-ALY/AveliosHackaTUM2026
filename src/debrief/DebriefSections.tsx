@@ -124,16 +124,18 @@ export function TrustSection({ timeline }: { timeline: TrustTimeline }) {
     {!points.length ? <Empty title="No trust scores were recorded for this session.">Nothing in this session's log carries a trust score, so nothing is shown.</Empty> : <>
       {flags.length > 0 && <div><h3>Feedback ({flags.length})</h3><ol className="debrief-list">{flags.map(point => <li key={`flag:${point.t}`} className="warn">
         <div className="debrief-row-head"><strong>{point.feedbackFlag}</strong><span className="debrief-meta">about turn {point.feedbackTurn ?? point.turn}{point.feedbackTurn != null && point.feedbackTurn !== point.turn ? ` · noted at turn ${point.turn}` : ''}</span></div>
-        {point.feedbackQuote && <p className="debrief-quote">You said: “{point.feedbackQuote}”</p>}</li>)}</ol></div>}
+        {point.feedbackQuote && <p className="debrief-quote">You said: “{point.feedbackQuote}”</p>}
+        {point.feedbackAction && <p className="debrief-quote">During the exam: {point.feedbackAction}</p>}</li>)}</ol></div>}
       <div><h3>Drops ({drops.length})</h3>{drops.length ? <ol className="debrief-list">{drops.map(point => <li key={point.t} className="missed">
         <div className="debrief-row-head"><Tag tone="bad">{point.delta}</Tag>{point.significant && <Tag tone="bad">significant</Tag>}<span className="debrief-meta">turn {point.turn}{point.source ? ` · scored by ${point.source}` : ''}</span></div>
-        <p className="debrief-quote">You said: “{point.quote ?? 'No student words were logged for this turn.'}”</p>
+        {point.action ? <p className="debrief-quote">During the exam: {point.action}</p>
+          : <p className="debrief-quote">You said: “{point.quote ?? 'No student words were logged for this turn.'}”</p>}
         <p><strong>Reason:</strong> {point.reason ?? 'No reason was recorded for this change.'}</p><Snapshot point={point} /></li>)}</ol>
         : <p className="debrief-meta">No turn lowered trust.</p>}</div>
       <details className="debrief-details"><summary>Full timeline ({points.length} scored turns)</summary>
         <TrustChart timeline={timeline} />
         <ol className="debrief-list compact">{points.map(point => <li key={point.t}>
-          <div className="debrief-row-head"><Tag tone={point.delta > 0 ? 'good' : point.delta < 0 ? 'bad' : 'neutral'}>{point.delta > 0 ? '+' : ''}{point.delta}</Tag><span className="debrief-meta">turn {point.turn}</span><span className="debrief-quote">“{point.quote ?? '—'}”</span></div>
+          <div className="debrief-row-head"><Tag tone={point.delta > 0 ? 'good' : point.delta < 0 ? 'bad' : 'neutral'}>{point.delta > 0 ? '+' : ''}{point.delta}</Tag><span className="debrief-meta">turn {point.turn}</span><span className="debrief-quote">{point.action ?? `“${point.quote ?? '—'}”`}</span></div>
           {point.reason && <span className="debrief-meta">{point.reason}</span>}<Snapshot point={point} /></li>)}</ol>
       </details>
     </>}

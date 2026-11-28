@@ -106,10 +106,13 @@ export function scorePlan(plan: string, rubric?: RubricItem[], caseId?: string):
 export interface TrustPoint {
   t: number; turn: number; exchangeId: string | null; before: number; after: number; delta: number;
   quote: string | null; reason: string | null; source: string | null;
+  /** What the student did, for a deduction from the exam rather than from their words. */
+  action: string | null;
   /** Frozen score that governed this exchange's disclosure (trustAtDisclosure), distinct from the running before/after. */
   disclosureTrust: number | null;
   significant: boolean; large: boolean;
   feedbackFlag: string | null; feedbackExchangeId: string | null; feedbackTurn: number | null; feedbackQuote: string | null;
+  feedbackAction: string | null;
 }
 export interface TrustTimeline {
   points: TrustPoint[]; start: number | null; end: number | null; threshold: number | null;

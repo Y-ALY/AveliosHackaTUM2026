@@ -4,7 +4,7 @@ import { localVoiceStatus, speakKokoro, transcribeWhisper } from './localVoice.j
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { scoreTrust } from '../trust/index.js';
-import { TrustSession } from '../../shared/trust.js';
+import { TrustSession, penalizeRoughExam } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
 import { affectDelivery, dialogueAffect, examAffect } from '../../shared/patient-affect.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
@@ -217,7 +217,12 @@ export function installLiveRoutes(app) {
   app.post('/api/voice/:id/case/:operation', async (req, res) => {
     const { id, operation } = req.params;
     if (!uuid.test(id) || !['selections', 'exams'].includes(operation)) return res.sendStatus(404);
-    res.json(await caseApi(`${casePath(id)}/${operation}`, req.body));
+    const result = await caseApi(`${casePath(id)}/${operation}`, req.body);
+    // Pressing on after the patient's pain costs trust in this encounter's ledger, which gates what they say next.
+    const session = sessions.get(id);
+    const trust = operation === 'exams' && session ? penalizeRoughExam(session.ledger, result) : null;
+    if (trust) session.ratings.delete(trust.exchangeId);
+    res.json(trust ? { ...result, trust } : result);
   });
 
   app.post('/api/voice/:id/transcription', async (req, res) => {

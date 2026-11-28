@@ -5,6 +5,22 @@ export const TRUST_FLAGS = [
   "explained_jargon", "possible_blame", "overlap", "backchannel", "cut_off_thought",
   "reluctance_after_blame", "reluctance_after_interruption",
 ];
+// Not in TRUST_FLAGS: the trust model scores what the student said and never assigns this one.
+export const ROUGH_EXAM_FLAG = "rough_exam";
+/** The deduction for something the student did rather than said, such as pressing on after the patient's pain. */
+export const ROUGH_EXAM_DELTA = -5;
+
+/** What the debrief says about a press that went on after the patient's pain reaction. */
+export function roughExamReason(spot, protest) {
+  return `Kept pressing the ${spot} after it hurt. The patient said: “${protest}”`;
+}
+
+/** Deduct for a rough exam turn from the case service, once per exam event. */
+export function penalizeRoughExam(ledger, turn) {
+  if (!turn?.rough) return null;
+  const spot = [turn.side === "midline" ? "" : turn.side, turn.region].filter(Boolean).join(" ");
+  return ledger.penalize(`exam:${turn.event_id}`, turn.sequence, `Pressed the ${spot} too hard`, roughExamReason(spot, turn.reply.text));
+}
 
 const clean = text => text.toLowerCase().replaceAll("’", "'");
 const concern = /\b(worr\w*|scar(?:ed|es)|afraid|fear\w*|nervous|anxious|concern\w*|frighten\w*|dread\w*|stress\w*)\b/i;
@@ -202,6 +218,23 @@ export class TrustSession {
         this.#apply(entry, result);
       }
     } finally { this.#working = false; }
+  }
+
+  /**
+   * Deduct for rough exam technique, outside the scoring of what the student said. Each exam event counts once.
+   * Returns the logged event, or null if the session is closed or the event was already scored.
+   */
+  penalize(exchangeId, turn, text, reason) {
+    if (this.#closed || this.#seen.has(exchangeId)) return null;
+    this.#seen.add(exchangeId);
+    const trustAtDisclosure = this.score;
+    const change = trustChange(this.score, { exchangeId, delta: ROUGH_EXAM_DELTA, reason, source: "rule",
+      feedbackFlag: ROUGH_EXAM_FLAG, feedbackExchangeId: exchangeId });
+    this.score = change.trustAfter;
+    // Not added to the dialogue history the scorer reads, so it is never quoted as something the student said.
+    const event = { turn, t: Date.now(), speaker: "system", text, trustAtDisclosure, ...change };
+    this.#record(event);
+    return event;
   }
 
   close() {
