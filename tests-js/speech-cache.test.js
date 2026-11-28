@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -103,4 +103,29 @@ test("the authored inventory covers every case reply, exam reaction and plan lin
     "wrist-fall|1|About a seven.", "ankle-twist|1|I felt you pressing on my left ankle.",
   ]) assert.ok(texts.has(expected), expected);
   assert.ok(inventory.filter(line => line.caseId === "wrist-fall").length > 100);
+});
+
+test("the voice server records in a separate process and learns each finished line", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "speech-"));
+  const worker = join(directory, "fake-worker.mjs");
+  // A stand-in worker with the real recording loop and the fake synthesizer used above.
+  writeFileSync(worker, `
+    import { recordLines } from ${JSON.stringify(new URL("../server/patient/speechCache.js", import.meta.url).href)};
+    import { monoPcmWav } from ${JSON.stringify(new URL("../server/patient/wav.js", import.meta.url).href)};
+    let paused = false;
+    process.on("message", async message => {
+      if ("pause" in message) paused = message.pause;
+      if (!message.entries) return;
+      const finished = await recordLines({ directory: message.directory, queue: [...message.entries], paused: () => paused,
+        synthesize: async text => monoPcmWav(Buffer.from(Int16Array.from({ length: 2400 }, () => 3000).buffer), ${RATE}),
+        onRecorded: recorded => process.send({ recorded }) });
+      process.send({ finished }, () => process.exit(0));
+    });
+  `);
+  const cache = createSpeechCache({ directory, log: quiet });
+  cache.prepareInWorker(lines(["Hello.", "Mm-hm."]), worker);
+  assert.equal(cache.status().preparing, true);
+  for (let i = 0; i < 100 && cache.status().preparing; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.deepEqual(cache.status(), { recorded: 2, known: 2, preparing: false });
+  assert.ok(cache.compose("af_heart", 1, "Hello. Mm-hm."));
 });

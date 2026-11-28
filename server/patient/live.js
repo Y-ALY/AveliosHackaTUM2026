@@ -171,8 +171,7 @@ export const speech = createSpeechCache();
 export function prepareLocalSpeech() {
   if (activeVoiceProvider() !== 'local' || process.env.PREPARE_SPEECH === '0') return;
   authoredSpeech()
-    .then(lines => speech.prepare(lines.map(line => ({ ...line, voice: voices[line.caseId].kokoro })),
-      (text, voice, speed) => speakKokoro(text, voice, undefined, speed)))
+    .then(lines => speech.prepareInWorker(lines.map(line => ({ ...line, voice: voices[line.caseId].kokoro }))))
     .catch(error => console.warn(`[voice] could not list the patient lines to prepare: ${error.message}`));
 }
 
@@ -240,7 +239,7 @@ export function installLiveRoutes(app) {
     res.once('close', () => abort.abort());
     try {
       const text = session.provider === 'local'
-        ? await transcribeWhisper(audio, abort.signal, whisperPrompt(session))
+        ? await speech.live(() => transcribeWhisper(audio, abort.signal, whisperPrompt(session)))
         : await transcribeGemini(audio, abort.signal);
       res.set('Cache-Control', 'no-store').json({ text });
     } catch (error) {

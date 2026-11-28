@@ -1,6 +1,7 @@
-import { execFile } from 'node:child_process';
+import { execFile, fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { setPriority } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -12,6 +13,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const kokoroSpeed = pain => (pain ?? 0) >= 7 ? 1.08 : 1;
 // Kokoro pads each line with about 0.35 s of silence before and 0.45 s after. Replies trim that and use
 // pauses of a natural length between lines instead.
+const WORKER = fileURLToPath(new URL('./speechWorker.js', import.meta.url));
 const PAUSE_SECONDS = { sentence: 0.26, comma: 0.1 };
 const KEEP_SECONDS = { before: 0.03, after: 0.06 };
 
@@ -75,6 +77,37 @@ export async function authoredSpeech() {
   return lines;
 }
 
+/** Where a recording of one line lives. */
+export const speechFile = (directory, voice, speed, text) =>
+  join(directory, voice, `${String(speed).replace('.', '_')}-${createHash('sha1').update(text).digest('hex').slice(0, 16)}.wav`);
+
+/**
+ * Record queued lines one at a time. The queue may be reordered while this runs, and recording waits while
+ * paused() is true. Used in the background worker and, with a stand-in synthesizer, in tests.
+ */
+export async function recordLines({ directory, queue, synthesize, paused = () => false, onRecorded = () => {}, log = console }) {
+  let done = 0;
+  let failed = 0;
+  while (queue.length) {
+    while (paused()) await new Promise(resolve => setTimeout(resolve, 50));
+    const { voice, speed, text } = queue.shift();
+    const file = speechFile(directory, voice, speed, text);
+    try {
+      const wav = await synthesize(text, voice, speed);
+      readMonoPcm(wav);
+      mkdirSync(join(directory, voice), { recursive: true });
+      writeFileSync(`${file}.tmp`, wav);
+      renameSync(`${file}.tmp`, file);
+      done++;
+      onRecorded({ voice, speed, text });
+    } catch (error) {
+      failed++;
+      log.warn?.(`[voice] could not prepare "${text}": ${error.message}`);
+    }
+  }
+  return { done, failed };
+}
+
 /**
  * Pre-rendered Kokoro speech. A reply joins authored lines with single spaces, so its audio is their
  * recordings joined with short pauses. A reply with any unrecorded part is synthesized live instead.
@@ -83,8 +116,7 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
   const recorded = new Map(); // `${voice}|${speed}` -> Map(text -> file)
   const known = new Map(); // `${voice}|${speed}` -> Set(text), every line worth recording
   const group = (voice, speed) => `${voice}|${speed}`;
-  const fileFor = (voice, speed, text) =>
-    join(directory, voice, `${String(speed).replace('.', '_')}-${createHash('sha1').update(text).digest('hex').slice(0, 16)}.wav`);
+  const fileFor = (voice, speed, text) => speechFile(directory, voice, speed, text);
   const files = new Map();
   const pcm = file => {
     if (!files.has(file)) files.set(file, readMonoPcm(readFileSync(file)));
@@ -92,6 +124,7 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
   };
   let active = 0;
   let warming;
+  let worker;
   let queue = [];
 
   function remember(voice, speed, text) {
@@ -146,60 +179,69 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     return monoPcmWav(Buffer.concat(chunks), sampleRate);
   }
 
-  /** Live synthesis goes first: preparation waits while a reply is being synthesized. */
+  /**
+   * Work the student is waiting for (transcription, live synthesis) goes first: preparation pauses while it
+   * runs, so the student never waits behind a background recording.
+   */
   async function live(task) {
-    active++;
-    try { return await task(); } finally { active--; }
+    if (active++ === 0) worker?.send({ pause: true });
+    try { return await task(); } finally {
+      if (--active === 0) worker?.send({ pause: false });
+    }
   }
 
-  async function idle() {
-    while (active > 0) await new Promise(resolve => setTimeout(resolve, 100));
+  function pending(entries) {
+    queue = entries.filter(({ voice, speed, text }) => !remember(voice, speed, text));
+    return queue.length;
   }
 
   /**
-   * Record every line that is not on disk yet, one at a time, in the background.
-   * entries: [{ voice, speed, text, caseId }]
+   * Record every line that is not on disk yet, in this process. entries: [{ voice, speed, text }].
+   * Tests use this with a stand-in synthesizer. The voice server uses prepareInWorker.
    */
   function prepare(entries, synthesize) {
-    queue = entries.filter(({ voice, speed, text }) => !remember(voice, speed, text));
-    const total = queue.length;
-    if (!total || warming) return warming;
-    log.info?.(`[voice] preparing ${total} patient lines in the background`);
-    warming = (async () => {
-      let done = 0;
-      let failed = 0;
-      while (queue.length) {
-        await idle();
-        const { voice, speed, text } = queue.shift();
-        const file = fileFor(voice, speed, text);
-        try {
-          const wav = await synthesize(text, voice, speed);
-          readMonoPcm(wav);
-          mkdirSync(join(directory, voice), { recursive: true });
-          writeFileSync(`${file}.tmp`, wav);
-          renameSync(`${file}.tmp`, file);
-          remember(voice, speed, text);
-          done++;
-        } catch (error) {
-          failed++;
-          log.warn?.(`[voice] could not prepare "${text}": ${error.message}`);
-        }
-      }
-      log.info?.(`[voice] prepared ${done} patient lines${failed ? `, ${failed} failed` : ''}`);
-    })().finally(() => { warming = undefined; });
+    if (!pending(entries) || warming) return warming;
+    log.info?.(`[voice] preparing ${queue.length} patient lines in the background`);
+    warming = recordLines({ directory, queue, synthesize, paused: () => active > 0, log,
+      onRecorded: ({ voice, speed, text }) => remember(voice, speed, text) })
+      .then(({ done, failed }) => log.info?.(`[voice] prepared ${done} patient lines${failed ? `, ${failed} failed` : ''}`))
+      .finally(() => { warming = undefined; });
     return warming;
+  }
+
+  /**
+   * Record in a separate low-priority process. Kokoro keeps a process busy while it speaks, and in the voice
+   * server that would hold up every request, including the student's transcription.
+   */
+  function prepareInWorker(entries, workerPath = WORKER) {
+    if (!pending(entries) || worker) return;
+    log.info?.(`[voice] preparing ${queue.length} patient lines in the background`);
+    worker = fork(workerPath, [], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+    try { setPriority(worker.pid, 19); } catch { /* Lower priority is a nicety where the OS allows it. */ }
+    worker.on('message', message => {
+      if (message.recorded) remember(message.recorded.voice, message.recorded.speed, message.recorded.text);
+      if (message.finished) log.info?.(`[voice] prepared ${message.finished.done} patient lines`
+        + `${message.finished.failed ? `, ${message.finished.failed} failed` : ''}`);
+    });
+    worker.on('exit', () => { worker = undefined; });
+    worker.on('error', error => log.warn?.(`[voice] speech preparation stopped: ${error.message}`));
+    worker.send({ directory, entries: queue, pause: active > 0 });
   }
 
   /** Move one patient's lines to the front, for the encounter that just started. */
   function prioritize(voice) {
-    queue = [...queue.filter(entry => entry.voice === voice), ...queue.filter(entry => entry.voice !== voice)];
+    // In place, because the recording loop holds this array.
+    queue.splice(0, queue.length, ...queue.filter(entry => entry.voice === voice), ...queue.filter(entry => entry.voice !== voice));
+    worker?.send({ prioritize: voice });
   }
+
+  const stop = () => worker?.kill();
 
   const status = () => ({
     recorded: [...recorded.values()].reduce((sum, lines) => sum + lines.size, 0),
     known: [...known.values()].reduce((sum, lines) => sum + lines.size, 0),
-    preparing: Boolean(warming),
+    preparing: Boolean(warming || worker),
   });
 
-  return { compose, split, prepare, prioritize, live, remember, status };
+  return { compose, split, prepare, prepareInWorker, prioritize, live, remember, status, stop };
 }
