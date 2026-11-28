@@ -1,0 +1,195 @@
+/* Shared color tokens keep every panel and native form control in the same theme. */
+:root {
+  color-scheme: light;
+  --page: #f3f5f4;
+  --surface: #ffffff;
+  --surface-soft: #edf2ef;
+  --text: #203d35;
+  --muted: #52685e;
+  --border: #d6e1da;
+  --rule: #e1e8e3;
+  --accent: #285b48;
+  --accent-hover: #1d4537;
+  --on-accent: #ffffff;
+  --selected: #e2eee5;
+  --patient-stage: #e6ece3;
+  --halo: #d1dfca;
+  --patient-bubble: #eaf2e9;
+  --student-bubble: #f0f2f2;
+  --success: #28613f;
+  --warning: #865308;
+  --danger: #a9382c;
+  --error-surface: #fbe9e5;
+  --shadow: 0 4px 20px #1c392407;
+  color: var(--text);
+  background: var(--page);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #111917;
+  --surface: #1a2521;
+  --surface-soft: #24322b;
+  --text: #e5eee7;
+  --muted: #a8bdb0;
+  --border: #3a4e42;
+  --rule: #304339;
+  --accent: #a8d8b6;
+  --accent-hover: #c2e8cb;
+  --on-accent: #142d20;
+  --selected: #304b39;
+  --patient-stage: #202f27;
+  --halo: #354d39;
+  --patient-bubble: #2a3e2f;
+  --student-bubble: #293633;
+  --success: #a5dfb3;
+  --warning: #edc47d;
+  --danger: #ffafa1;
+  --error-surface: #432a26;
+  --shadow: 0 4px 20px #00000014;
+}
+
+body { background: var(--page); color: var(--text); }
+p, .eyebrow, .small-tag, .timer span, .panel-footer,
+.portrait-idle span, .start-card label, .mic-status small,
+.app-footer { color: var(--muted); }
+.topbar, .panel, .interview-controls {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.panel, .interview-controls { box-shadow: var(--shadow); }
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.theme-toggle svg { flex-shrink: 0; }
+.topbar nav button { color: var(--muted); }
+.topbar nav button.selected { color: var(--text); background: var(--selected); }
+.secondary { color: var(--text); background: var(--surface); border-color: var(--border); }
+.secondary:hover { background: var(--surface-soft); }
+.primary { color: var(--on-accent); background: var(--accent); }
+.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.demo-banner, .mode-toggle, .latency-badge { background: var(--surface-soft); }
+.timer, .panel-footer, .latency-badge { border-color: var(--border); }
+.patient-panel { background: var(--patient-stage); border-color: var(--border); }
+.portrait-halo { background: var(--halo); }
+.expression-portrait { border-color: var(--surface); background: var(--surface-soft); }
+.patient-state { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.is-speaking .patient-state, .good { color: var(--success); }
+.amber { color: var(--warning); }
+.slow { color: var(--danger); }
+.start-card select, .text-entry input {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+.text-entry input::placeholder { color: var(--muted); opacity: 1; }
+.transcript-line { background: var(--patient-bubble); color: var(--text); }
+.transcript-line.student { background: var(--student-bubble); color: var(--text); }
+.transcript-line.streaming { opacity: .7; }
+.transcript-line:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.conversation-mark { color: var(--muted); }
+.text-button { color: var(--accent); }
+.mic-dot { background: var(--muted); }
+.mic-dot.active { background: var(--success); box-shadow: 0 0 0 6px var(--surface-soft); }
+.mode-toggle button { color: var(--muted); }
+.mode-toggle button[aria-pressed=true] { background: var(--surface); color: var(--text); }
+.error-banner { background: var(--error-surface); color: var(--danger); border-color: var(--danger); }
+.error-banner button { background: var(--surface); color: var(--danger); }
+
+/* One exact row height for text, placeholder, and rules. The background moves
+   with the textarea content when scrolling, so long notes stay on the lines. */
+.notes-panel textarea {
+  --note-row: 36px;
+  padding: 0 4px;
+  font-size: 18px;
+  line-height: var(--note-row);
+  color: var(--text);
+  caret-color: var(--accent);
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--note-row) - 1px),
+    var(--rule) calc(var(--note-row) - 1px),
+    var(--rule) var(--note-row)
+  );
+  background-attachment: local;
+  background-origin: content-box;
+  background-clip: content-box;
+  scrollbar-color: var(--border) var(--surface);
+}
+.notes-panel textarea::placeholder {
+  font-size: inherit;
+  line-height: inherit;
+  color: var(--muted);
+  opacity: 1;
+}
+.transcript { scrollbar-color: var(--border) var(--surface); }
+::selection { background: var(--selected); color: var(--text); }
+
+@media (min-width: 1101px) {
+  .interview-grid {
+    grid-template-columns: minmax(240px, .9fr) minmax(310px, 1.25fr) minmax(320px, 1.05fr);
+  }
+}
+.dialogue-footer, .section-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+.fullscreen-control { margin-left: auto; text-align: right; }
+.patient-footer { width: 100%; justify-content: flex-end; }
+.fullscreen-button { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 9px 10px; font-size: 12px; }
+.fullscreen-error { display: block; color: var(--danger); margin-top: 6px; }
+.dialogue-panel:fullscreen, .notes-panel:fullscreen, .patient-panel:fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 16px clamp(0px, 8vw, 160px);
+  background: var(--surface);
+  color: var(--text);
+}
+.dialogue-panel:fullscreen .transcript { padding-top: 24px; }
+.dialogue-panel:fullscreen .utterance { font-size: clamp(22px, 2vw, 36px); }
+.dialogue-panel::backdrop, .notes-panel::backdrop, .patient-panel::backdrop { background: var(--page); }
+.patient-panel:fullscreen { background: var(--patient-stage); }
+.patient-panel:fullscreen .portrait-stage { width: min(100%, 720px); }
+.patient-panel:fullscreen .start-card { max-width: 480px; }
+.patient-panel:fullscreen .portrait-halo { width: min(85%, 480px); }
+.notes-panel:fullscreen textarea { --note-row: 44px; font-size: 22px; }
+
+@media (min-width: 1700px) {
+  .notes-panel textarea { --note-row: 40px; font-size: 20px; }
+}
+@media (min-width: 1101px) and (max-width: 1350px) {
+  .topbar { gap: 14px; }
+  .topbar nav { gap: 2px; }
+  .topbar nav button { padding: 12px; }
+  .topbar-actions .secondary { padding: 10px 12px; font-size: 13px; }
+}
+@media (max-width: 650px) {
+  .topbar-actions { gap: 6px; }
+  .theme-toggle { padding: 10px; font-size: 12px; }
+  .export-button { padding: 10px; }
+}
+
+/* Compact reading sizes in both themes and at every viewport width. */
+h1 { font-size: clamp(26px, 1.8vw, 34px); }
+.panel-heading h2 { font-size: 18px; }
+.patient-heading h2 { font-size: 25px; }
+.station-heading p { font-size: 14px; }
+.utterance { font-size: clamp(17px, 1.05vw, 21px); line-height: 1.55; }
+.notes-panel textarea { --note-row: 32px; font-size: 16px; }
+.notes-panel:fullscreen textarea { --note-row: 36px; font-size: 18px; }
+.dialogue-panel:fullscreen .utterance { font-size: clamp(18px, 1.4vw, 25px); }
+.empty-transcript h3 { font-size: 19px; }
+.empty-transcript p { font-size: 14px; }
+.portrait-idle { font-size: 17px; }
+.mic-status strong { font-size: 14px; }
+.topbar nav button { font-size: 15px; }
+
+.text-composer { flex: 1; min-width: 0; }
+.composer-hint { font-size: 12px; margin-top: 6px; line-height: 1.4; }
+@media (max-width: 1100px) {
+  .text-composer { flex-basis: 50%; }
+}
+@media (max-width: 650px) {
+  .text-composer { flex-basis: 100%; }
+}

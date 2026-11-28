@@ -7,6 +7,7 @@ import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
 import { readSavedNotes } from './components/NotesPanel';
+import ThemeToggle from './components/ThemeToggle';
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('interview');
@@ -34,7 +35,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#" onClick={e => { e.preventDefault(); setPhase('interview'); }}><span className="brand-symbol">a</span><span>avelios<span className="brand-sub">VIRTUAL PATIENT</span></span></a>
       <nav aria-label="Consultation phases">{(['interview', 'exam', 'plan', 'debrief'] as const).map((item, i) => <button key={item} className={phase === item ? 'selected' : ''} aria-current={phase === item ? 'step' : undefined} onClick={() => setPhase(item)}><span className="step-number">0{i + 1}</span>{item[0].toUpperCase() + item.slice(1)}</button>)}</nav>
-      <button className="secondary export-button" onClick={exportSession}>Export session ↗</button>
+      <div className="topbar-actions"><ThemeToggle /><button className="secondary export-button" onClick={exportSession}>Export session ↗</button></div>
     </header>
     <div className="demo-banner">TRAINING SIMULATION <span>{'isMock' in useRealtimePatient ? 'Scripted mock · no microphone or audio · use Text to try additional turns' : 'Virtual patient · practise your clinical interview'}</span></div>
     <main>

@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import FullscreenButton from './FullscreenButton';
 import type { TranscriptLine } from '../voice/types';
 export default function DialoguePanel({ lines, onQuote }: { lines: TranscriptLine[]; onQuote: (line: TranscriptLine) => void }) {
+  const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [paused, setPaused] = useState(false);
   const jump = () => { following.current = true; setPaused(false); if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; };
   useLayoutEffect(() => { if (following.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [lines]);
-  return <section className="panel dialogue-panel" aria-label="Live transcript">
+  return <section ref={panel} className="panel dialogue-panel" aria-label="Live transcript">
     <div className="panel-heading"><h2>Conversation</h2><span className="small-tag">LIVE TRANSCRIPT</span></div>
     <div ref={scroll} className="transcript" onScroll={() => { const el = scroll.current!; following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; setPaused(!following.current); }}>
       {lines.length === 0 && <div className="empty-transcript"><span className="conversation-mark">“</span><h3>A conversation starts here.</h3><p>Introduce yourself, listen closely, and give your patient room to speak.</p></div>}
@@ -15,6 +17,9 @@ export default function DialoguePanel({ lines, onQuote }: { lines: TranscriptLin
         <span className="utterance">{line.text || '…'}</span>
       </button>)}
     </div>
-    <div className="panel-footer">{paused ? <button className="text-button" onClick={jump}>↓ Return to live conversation</button> : 'Following conversation · click any line to quote'}</div>
+    <div className="panel-footer dialogue-footer">
+      <span>{paused ? <button className="text-button" onClick={jump}>↓ Return to live conversation</button> : 'Click a line to quote'}</span>
+      <FullscreenButton target={panel} label="conversation" />
+    </div>
   </section>;
 }
