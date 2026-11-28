@@ -43,6 +43,7 @@ type Runtime = {
   lastHeardSequence?: number;
   pending: number;
   queue: Promise<void>;
+  playback?: Promise<boolean>;
   mic?: Mic;
   playing?: Playback;
   retry?: Playback;
@@ -51,11 +52,12 @@ const freshRuntime = (): Runtime => ({
   abort: new AbortController(), context: {}, channelGeneration: 0, pending: 0, queue: Promise.resolve(),
 });
 
-function releasePlayback(playback: Playback) {
+function releasePlayback(playback: Playback, played = false) {
   playback.audio.onplaying = playback.audio.onended = playback.audio.onerror = null;
   playback.audio.pause();
   playback.audio.removeAttribute('src');
   playback.audio.load();
+  playback.done?.(played);
 }
 
 function closeMic(mic?: Mic) {
@@ -106,19 +108,18 @@ export function useRealtimePatient(): PatientVoice {
     if (!current) return false;
     state.playing = undefined;
     releasePlayback(current);
-    current.done?.(false);
     mark(current.lineId, 'interrupted');
     updateDelivery(current.exchangeId, current.started ? 'cut_off' : 'unconfirmed');
     setPatientSpeaking(false);
     return current.started;
   }, [mark, updateDelivery]);
 
-  const play = (state: Runtime, url: string, lineId: string, exchangeId: string, sequence?: number, ended?: number, origin?: TurnLatency['inputOrigin'], done?: Playback['done']) => {
+  const play = (state: Runtime, url: string, lineId: string, exchangeId: string, sequence?: number, ended?: number, origin?: TurnLatency['inputOrigin']) => {
     stopPlayback(state);
     state.retry = undefined;
     setAudioError(undefined);
     const audio = new Audio();
-    const playing: Playback = { audio, url, lineId, exchangeId, sequence, started: false, done };
+    const playing: Playback = { audio, url, lineId, exchangeId, sequence, started: false };
     state.playing = playing;
     mark(lineId, 'pending');
     const active = () => isCurrent(state) && state.playing === playing;
@@ -127,7 +128,6 @@ export function useRealtimePatient(): PatientVoice {
       state.playing = undefined;
       state.retry = { ...playing, done: undefined };
       releasePlayback(playing);
-      playing.done?.(false);
       mark(lineId, playing.started ? 'interrupted' : 'text-only');
       updateDelivery(exchangeId, playing.started ? 'cut_off' : 'unconfirmed');
       setPatientSpeaking(false);
@@ -144,19 +144,22 @@ export function useRealtimePatient(): PatientVoice {
     audio.onended = () => {
       if (!active()) return;
       state.playing = undefined;
-      releasePlayback(playing);
-      mark(lineId, 'spoken');
+      releasePlayback(playing, playing.started);
+      mark(lineId, playing.started ? 'spoken' : 'text-only');
       updateDelivery(exchangeId, playing.started ? 'played' : 'unconfirmed');
       if (playing.started && sequence !== undefined) state.lastHeardSequence = sequence;
-      playing.done?.(playing.started);
       setPatientSpeaking(false);
     };
     audio.onerror = failed;
-    audio.src = url;
-    void audio.play().catch(failed);
+    state.playback = new Promise<boolean>(done => {
+      playing.done = done;
+      audio.src = url;
+      void audio.play().catch(failed);
+    });
+    return state.playback;
   };
 
-  const patientLine = (state: Runtime, text: string, url: string, event: Partial<LogEvent> = {}, snapshot?: Snapshot, done?: Playback['done']) => {
+  const patientLine = (state: Runtime, text: string, url: string, event: Partial<LogEvent> = {}, snapshot?: Snapshot) => {
     const id = crypto.randomUUID();
     const t = Date.now();
     const exchangeId = event.exchangeId ?? id;
@@ -165,8 +168,7 @@ export function useRealtimePatient(): PatientVoice {
       delivery: interrupted ? 'interrupted' : 'pending' }]);
     appendLog({ speaker: 'patient', text, t, turn: event.caseSequence ?? 0, ...event, exchangeId,
       delivery: 'unconfirmed', factsRevealed: [] });
-    if (!interrupted) play(state, url, id, exchangeId, event.caseSequence, snapshot?.ended, snapshot?.origin, done);
-    else done?.(false);
+    return interrupted ? false : play(state, url, id, exchangeId, event.caseSequence, snapshot?.ended, snapshot?.origin);
   };
 
   const capture = useCallback((state: Runtime, origin: 'voice' | 'typed' = 'voice'): Snapshot => ({
@@ -224,11 +226,11 @@ export function useRealtimePatient(): PatientVoice {
 
   const setMode = (next: InputMode) => {
     const state = runtime.current;
-    if (next === 'voice' && state.session && !state.mic) {
+    preferences.current.mode = next;
+    if (next === 'voice' && state.session && state.mic?.channel?.readyState !== 'open') {
       void connectMic(state);
       return;
     }
-    preferences.current.mode = next;
     const mic = state.mic;
     if (next === 'text' && mic && mic.channel?.readyState !== 'open') {
       state.mic = undefined;
@@ -248,7 +250,9 @@ export function useRealtimePatient(): PatientVoice {
     if (!isCurrent(state) || state.mic !== mic) return;
     state.mic = undefined;
     closeMic(mic);
-    setMode('text');
+    // A device failure changes the current input, while the next visit honors the user's preference.
+    setModeState('text');
+    setMicrophoneReady(false);
     setStudentSpeaking(false);
     setTranscript(items => items.filter(line => line.final));
     setMicrophoneError(message);
@@ -457,19 +461,24 @@ export function useRealtimePatient(): PatientVoice {
       patientLine(state, reply.text, speechPath(session, sequence), { caseSequence: sequence }, snapshot);
     },
     sendSystemEvent: systemEvent,
-    sendPlanReaction: (id: string, line: string) => new Promise<boolean>(resolve => {
+    sendPlanReaction: (id: string, line: string) => {
       const state = runtime.current;
       const session = state.session;
-      if (session?.session_id !== id || !line.trim()) { resolve(false); return; }
+      if (session?.session_id !== id || !line.trim()) return Promise.resolve(false);
       systemEvent(`Plan reaction requested: ${line}`);
-      const snapshot = capture(state);
-      void post<{ text: string; speech: string }>(`${voicePath(session.session_id)}/plan`, { line }, state.abort.signal)
-        .then(result => {
-          if (!isCurrent(state)) { resolve(false); return; }
-          patientLine(state, result.text, result.speech, {}, snapshot, played => resolve(played && result.text === line));
-        })
-        .catch(failure => { if (isCurrent(state)) setError(failure.message); resolve(false); });
-    }),
+      const generation = state.channelGeneration;
+      const current = () => isCurrent(state) && generation === state.channelGeneration;
+      const reaction = state.queue.then(async () => {
+        await state.settling;
+        await state.playback;
+        if (!current() || state.mic?.turns?.active || state.mic?.held || state.mic?.manual) return false;
+        const result = await post<{ text: string; speech: string }>(`${voicePath(id)}/plan`, { line }, state.abort.signal);
+        if (!current() || result.text !== line) return false;
+        return patientLine(state, line, result.speech);
+      }).catch(failure => { if (isCurrent(state)) setError(failure.message); return false; });
+      state.queue = reaction.then(() => {});
+      return reaction;
+    },
     updateInstructions: () => {},
   };
 }

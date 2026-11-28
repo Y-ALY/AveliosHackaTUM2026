@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { PatientVoice } from '../src/voice/types';
+import { voiceBrowser } from './helpers/voiceBrowser';
+
+test.use(voiceBrowser);
 
 declare global {
   interface Window {
-    patient: PatientVoice;
     finishPlan: ((played: boolean) => void)[];
   }
 }
@@ -86,20 +87,21 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
  */
 async function mockLiveBrowser(page: Page, microphone: 'denied' | 'granted' = 'denied') {
   await page.addInitScript(allowed => {
-    const state = { allowed: allowed === 'granted', output: [] as { input: string }[], audio: [] as TestAudio[] };
+    const state = { allowed: allowed === 'granted', startAudio: true, output: [] as { input: string }[], audio: [] as TestAudio[] };
     class TestAudio {
       src = '';
       onplaying?: () => void;
       onended?: () => void;
       onerror?: () => void;
+      paused = false;
       async play() {
         const response = await fetch(this.src);
         if (!response.ok) throw new Error('Speech not served');
         state.output.push(await response.json());
         state.audio.push(this);
-        this.onplaying?.();
+        if (state.startAudio) this.onplaying?.();
       }
-      pause() {}
+      pause() { this.paused = true; }
       removeAttribute() {}
       load() {}
     }
@@ -151,7 +153,6 @@ test('live mode without a connection shows the text fallback', async ({ page }) 
 test('the closing card speaks one authored line and confirms only completed playback', async ({ page }) => {
   await mockLiveBrowser(page);
   const sessionId = await beginLive(page);
-  await finishAudio(page);
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   await management.fill('Splint the wrist.');
@@ -160,6 +161,9 @@ test('the closing card speaks one authored line and confirms only completed play
   const result = page.locator('.plan-reactions');
   await expect(result).toContainText('Waiting for Nora');
   await expect(review).toBeDisabled();
+  // Explaining the plan queues its authored reaction behind the greeting.
+  expect(await page.evaluate(() => (window as any).__live.audio[0].paused)).toBe(false);
+  await finishAudio(page);
   await expect.poll(() => spoken(page)).toBe('How long would I wear that?');
 
   // Playback that fails is not confirmed; the retried line plays to the end.
@@ -186,16 +190,30 @@ test('the closing card speaks one authored line and confirms only completed play
   await expect(review).toBeEnabled();
 });
 
+test('an audio end without a playback start leaves the authored line text-only', async ({ page }) => {
+  await mockLiveBrowser(page);
+  await beginLive(page);
+  await finishAudio(page);
+  await page.evaluate(() => { (window as any).__live.startAudio = false; });
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint');
+  await page.getByRole('button', { name: 'Explain the plan' }).click();
+  await expect.poll(() => spoken(page)).toBe('How long would I wear that?');
+  await finishAudio(page);
+  await expect(page.locator('.plan-reactions')).toContainText('Voice playback could not be confirmed');
+  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Transcript' }).getByRole('button', { name: /How long would I wear that/ })).toContainText('text only');
+});
+
 test('exam actions wait for the patient to finish speaking', async ({ page }) => {
   await mockLiveBrowser(page);
   await beginLive(page);
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
-  await page.getByRole('button', { name: 'Arms', exact: true }).click();
-  const action = page.getByRole('button', { name: 'Measure blood pressure' });
-  // The greeting is still playing.
-  await expect(action).toBeDisabled();
+  const arms = page.getByRole('button', { name: 'Arms', exact: true });
+  await expect(arms).toBeDisabled();
   await finishAudio(page);
-  await expect(action).toBeEnabled();
+  await arms.click();
+  await expect(page.getByRole('button', { name: 'Measure blood pressure' })).toBeEnabled();
 });
 
 test('a denied microphone keeps typing available when Voice is pressed', async ({ page }) => {

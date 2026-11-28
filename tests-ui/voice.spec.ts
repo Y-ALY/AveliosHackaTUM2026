@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import type { LogEvent } from '../src/voice/types';
+import { voiceBrowser } from './helpers/voiceBrowser';
+
+test.use(voiceBrowser);
 
 test('mocked WebRTC reaches the real voice bridge, case session and speech route', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     const state = {
       denied: true,
@@ -77,6 +81,7 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   await expect(page.getByRole('button', { name: 'Voice', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.evaluate(() => (window as any).__voiceTest.currentAudio.finish());
   await page.getByRole('group', { name: 'Body areas' }).getByRole('button', { name: 'Arms' }).click();
   await page.getByLabel('Spot').selectOption('right-wrist');
   await page.getByRole('button', { name: 'Ask about this spot' }).click();
@@ -109,7 +114,10 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   await page.evaluate(() => (window as any).__voiceTest.currentAudio.finish());
   await page.getByRole('button', { name: 'Extend the wrist here' }).click();
   await expect(findingsButton).toContainText('1');
-  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.instructions)).toContain('Tighten your voice');
+  const examLine = 'Oof, it gets sharp when I bend it back like that.';
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1))).toMatchObject({
+    input: examLine, instructions: expect.stringContaining('Tighten your voice'),
+  });
   await utter('exam-utterance', 'How much did that hurt?');
   await expect(latest).toContainText('About a six.');
   expect(requests).toHaveLength(2);
@@ -130,11 +138,12 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   });
   await expect(latest).toContainText('wet steps');
   expect(requests).toHaveLength(3);
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('wet steps');
 
   // The Transcript keeps the delivery state of every line, including the reply cut off by a new question.
   await page.getByRole('button', { name: 'Transcript', exact: true }).click();
   const transcript = page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient');
-  await expect(transcript.filter({ hasText: 'wet steps' }).first()).toContainText('interrupted');
+  await expect(transcript.filter({ hasText: examLine })).toContainText('interrupted');
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'End interview' }).click();
@@ -142,4 +151,14 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
     type: 'conversation.item.input_audio_transcription.completed', item_id: 'stale', transcript: 'This must be dropped.',
   }));
   expect(requests).toHaveLength(3);
+
+  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
+  const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  const mechanisms = (saved.log as LogEvent[]).filter(e => e.speaker === 'patient' && e.text.includes('wet steps'));
+  expect(mechanisms).toMatchObject([
+    { delivery: 'played', factsRevealed: ['mechanism'] },
+    { delivery: 'cut_off', factsRevealed: [] },
+  ]);
 });
