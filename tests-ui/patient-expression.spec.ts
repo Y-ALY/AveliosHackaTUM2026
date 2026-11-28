@@ -48,6 +48,7 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
+  await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   const face = page.getByRole('img', { name: /face view of Nora/ });
   await expect(face).toHaveAccessibleDescription(/neutral/);
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
