@@ -42,7 +42,7 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
   await expect(exams).toHaveCount(1);
   await expect(exams).toContainText('Today, 09:14');
   await expect(exams).toContainText('Blood pressure: 118/76 mmHg');
-  await expect(exams).toContainText('left arms');
+  await expect(exams).toContainText('left arm');
 
   const form = page.getByRole('form', { name: 'E-prescription' });
   const sign = form.getByRole('button', { name: 'Sign prescription' });
