@@ -105,8 +105,14 @@ export default function App() {
     if (phase === 'debrief' && next !== phase) setSampleReview(false);
     setPhase(next);
   };
+  const examSession = session?.session_id === voice.patientSessionId && persona.id === consultationPersonaId ? session : null;
+  const transcriptLabel = 'Transcript';
   const tools = <>
-    {phase === 'interview' && asset && ['Notes', 'Transcript'].map(name =>
+    {phase === 'exam' && asset && <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Exam findings')}>
+      <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12Z" /><circle cx="12" cy="9" r="2" /></svg>
+      Exam findings <span className="exam-count">{examSession?.history.filter(turn => turn.kind === 'exam').length ?? 0}</span>
+    </button>}
+    {(phase === 'interview' || phase === 'exam') && asset && ['Notes', transcriptLabel].map(name =>
       <button type="button" key={name} aria-haspopup="dialog" onClick={() => { setQuoted(''); setDrawer(name); }}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">{name === 'Notes'
           ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
@@ -133,16 +139,17 @@ export default function App() {
       {sampleReview ? 'Back to my session' : 'Preview sample session'}
     </button>}
     <button className="secondary" onClick={exportSession}>Export session ↗</button>
+    {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && phase === 'interview' && asset && <>
       <button type="button" className="secondary" onClick={() => changePhase('exam')}>View full body</button>
       <FullscreenButton target={scene} label="patient" />
     </>}
   </div>;
-  const records = drawer === 'Notes' || drawer === 'Transcript';
-  const panel = <SceneDrawer open={drawer !== null} title={records ? 'Interview records' : 'Settings'} active={drawer ?? 'Settings'}
+  const records = drawer === 'Notes' || drawer === transcriptLabel;
+  const panel = drawer !== 'Exam findings' && <SceneDrawer open={drawer !== null} title={records ? 'Interview records' : 'Settings'} active={drawer ?? 'Settings'}
     tabs={records ? [
       { id: 'Notes', label: 'Notes', panel: <NotesPanel notes={notes} onNotesChange={onNotesChange} /> },
-      { id: 'Transcript', label: 'Transcript', panel: <><DialoguePanel lines={voice.transcript} onQuote={quote} />
+      { id: transcriptLabel, label: transcriptLabel, panel: <><DialoguePanel lines={voice.transcript} onQuote={quote} />
         {quoted && <small role="status">Quote added to notes</small>}</> },
     ] : [{ id: 'Settings', label: 'Settings', panel: settings }]}
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
@@ -163,10 +170,12 @@ export default function App() {
           </div>
           <div hidden={phase !== 'exam'}>
             <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}`}
-              session={session?.session_id === voice.patientSessionId && persona.id === consultationPersonaId ? session : null} voice={voice} persona={persona}
-              asset={asset} active={phase === 'exam'} mock={useMock} notes={notes} onNotesChange={onNotesChange}
-              onRefresh={refreshSession} onBack={() => changePhase('interview')} />
-            {phase === 'exam' && voice.status === 'live' && <InterviewControls voice={voice} visible={drawer !== 'Settings'} />}
+              session={examSession} voice={voice} persona={persona}
+              asset={asset} active={phase === 'exam'} mock={useMock} notes={notes}
+              onNotesChange={value => { onNotesChange(value); setDrawer('Notes'); }} onRefresh={refreshSession}
+              findingsOpen={drawer === 'Exam findings'} onFindingsOpenChange={open => setDrawer(open ? 'Exam findings' : null)}>
+              {phase === 'exam' && voice.status === 'live' && <InterviewControls voice={voice} visible={drawer !== 'Settings'} />}
+            </ExamScreen>
           </div>
         </>
       ) : (phase === 'interview' || phase === 'exam') && (

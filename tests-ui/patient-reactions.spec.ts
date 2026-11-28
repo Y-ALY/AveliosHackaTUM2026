@@ -230,3 +230,24 @@ test('the closing card distinguishes queued, interrupted, played and unavailable
   await expect(result).toContainText('Live voice is unavailable');
   await expect(review).toBeEnabled();
 });
+
+test('exam actions wait for the patient to finish speaking', async ({ page }) => {
+  await mockRealtimeConnection(page);
+  await page.route('**/case-api/api/v1/sessions/session-a', route => route.fulfill({ json: {
+    session_id: 'session-a', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } },
+    opening: { text: 'My wrist hurts.' }, history: [],
+  } }));
+  await page.route('**/exam-options', route => route.fulfill({ json: { options: [
+    { region: 'arms', id: 'blood-pressure', label: 'Measure blood pressure' },
+  ] } }));
+  await page.goto('/?engine=live');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  const action = page.getByRole('button', { name: 'Measure blood pressure' });
+  await expect(action).toBeEnabled();
+  await page.evaluate(() => window.channel.onmessage({ data: JSON.stringify({ type: 'output_audio_buffer.started', response_id: 'greeting' }) }));
+  await expect(action).toBeDisabled();
+  await page.evaluate(() => window.channel.onmessage({ data: JSON.stringify({ type: 'output_audio_buffer.stopped', response_id: 'greeting' }) }));
+  await expect(action).toBeEnabled();
+});

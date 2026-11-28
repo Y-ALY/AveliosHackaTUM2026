@@ -8,22 +8,34 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await expect(page.locator('.transcript-line.patient').first()).toContainText('right wrist');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const vitals = page.locator('.exam-vitals');
-  await expect(vitals.locator('dd')).toHaveCount(4);
+  await expect(vitals.locator('dd')).toHaveText(Array(4).fill('No reading'));
   await expect(vitals).not.toContainText(/\d/);
   const arms = page.getByRole('button', { name: 'Arms', exact: true });
   await expect(arms).toBeEnabled();
   await arms.press('Enter');
   await page.getByRole('button', { name: 'Measure blood pressure' }).press('Enter');
   await expect(vitals).toContainText('118/76 mmHg');
+  await expect(page.getByRole('img', { name: /^Finding / })).toHaveCount(0);
   await expect(vitals).not.toContainText(/bpm|%|°C/);
   const record = page.getByRole('log', { name: 'Exam record' });
+  const findings = page.getByRole('button', { name: /^Exam findings/ });
+  await findings.click();
   await record.getByRole('button', { name: 'Add to notes' }).click();
+  const closeFindings = page.getByRole('button', { name: 'Close Exam findings' });
+  await page.getByRole('button', { name: 'Close Notes' }).click();
   await page.getByRole('button', { name: 'Palpate the right wrist' }).click();
+  await findings.click();
   await expect(record).toContainText('Focal tenderness to palpation');
   await expect(record).toContainText('Ow, right there.');
+  await closeFindings.click();
   await page.getByRole('button', { name: 'Chest', exact: true }).click();
   await page.getByRole('button', { name: 'Listen to the lungs' }).click();
+  await findings.click();
   await expect(record).toContainText('Breath sounds are clear');
+  await expect(page.getByLabel('Mute illustrations')).toBeChecked();
+  await page.getByLabel('Mute illustrations').uncheck();
+  await page.getByRole('button', { name: 'Replay breath sounds' }).click();
+  await closeFindings.click();
 
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill('Suspected scaphoid fracture.');
@@ -99,3 +111,24 @@ for (const [caseId, name, pulse] of [['ankle-twist', 'Lena Ortiz · 24', '82 bpm
     await expect(vitals).not.toContainText(/mmHg|%|°C/);
   });
 }
+
+test('exam tiles are disabled while a request is pending', async ({ page }) => {
+  let submissions = 0;
+  await page.route('**/exams', async route => {
+    submissions++;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  const actions = page.getByRole('group', { name: 'arms exam actions' });
+  const measure = actions.getByRole('button', { name: 'Measure blood pressure' });
+  await measure.dblclick();
+  await expect(measure).toBeDisabled();
+  await expect(actions.getByRole('button', { name: 'Count the radial pulse' })).toBeDisabled();
+  await expect(measure).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Exam findings/ })).toContainText('1');
+  expect(submissions).toBe(1);
+});
