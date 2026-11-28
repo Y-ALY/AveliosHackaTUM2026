@@ -5,7 +5,7 @@ test('the regional wrist exam shows the case-authored reaction in the clinic roo
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('right wrist');
   await expect(page.getByRole('img', { name: /face view of Nora/ })).toBeVisible();
-  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
 
   const body = page.getByRole('group', { name: /full body view of Nora/ });
   await expect(body).toHaveAttribute('aria-busy', 'false');

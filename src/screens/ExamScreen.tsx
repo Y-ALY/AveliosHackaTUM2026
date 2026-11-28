@@ -96,7 +96,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
 
   return <div className="workflow-screen exam-workspace" ref={panel}>
     <div className="station-heading">
-      <div><span className="eyebrow">02 / EXAM</span><h1>Examine {session?.case.patient_name ?? persona.name}.</h1>
+      <div><h1>Examine {session?.case.patient_name ?? persona.name}.</h1>
         <p>{persona.detail}. Use the region buttons to choose an exam. Clicking the model applies the selected examination action.</p></div>
       <button className="secondary" type="button" onClick={onBack}>Back to interview</button>
     </div>

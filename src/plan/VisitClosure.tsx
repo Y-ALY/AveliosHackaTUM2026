@@ -64,7 +64,7 @@ export default function VisitClosure({ bookings, line, patientName, live, onSpea
       {reaction && <>
         <h3>Patient reaction</h3>
         {reaction.delivery === 'pending' ? <p>Waiting for {firstName}’s spoken reaction…</p> : <>
-          <blockquote><span className="eyebrow">{patientName}</span>“{reaction.line}”</blockquote>
+          <blockquote><span className="t-label">{patientName}</span>“{reaction.line}”</blockquote>
           <p>{deliveryText[reaction.delivery]}</p>
         </>}
       </>}

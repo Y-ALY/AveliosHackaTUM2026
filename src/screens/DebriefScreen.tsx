@@ -101,7 +101,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
 
   return <section className="debrief">
     <div className="station-heading">
-      <div><span className="eyebrow">04 / DEBRIEF</span><h1>Reflect on your consultation</h1>
+      <div><h1>Reflect on your consultation</h1>
         <p>{patientName ? <>{patientName}{title ? ` · ${title}` : ''}</> : 'No patient selected yet.'}</p>
         <p className="debrief-print-meta">Avelios Virtual Patient · consultation debrief · {printedOn}{preview ? ' · SAMPLE DATA' : ''}</p></div>
       <div className="debrief-actions">

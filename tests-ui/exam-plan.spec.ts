@@ -5,7 +5,7 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('right wrist');
-  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const vitals = page.locator('.exam-vitals');
   await expect(vitals.locator('dd')).toHaveCount(4);
   await expect(vitals).not.toContainText(/\d/);
@@ -24,7 +24,7 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await page.getByRole('button', { name: 'Listen to the lungs' }).click();
   await expect(record).toContainText('Breath sounds are clear');
 
-  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill('Suspected scaphoid fracture.');
   const proposal = 'Paracetamol, dose to review with supervisor';
   await page.getByRole('textbox', { name: 'Free-text prescription' }).fill(proposal);
@@ -62,7 +62,7 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   expect(saved.log.filter((event: { text: string }) => event.text.startsWith('Plan explained (scripted):'))).toHaveLength(1);
   await testInfo.attach('Exported case-text encounter', { path, contentType: 'application/json' });
 
-  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await expect(page.locator('.plan-reactions blockquote')).toBeVisible();
 });
 
@@ -72,7 +72,7 @@ for (const [caseId, pulse] of [['ankle-twist', '82 bpm'], ['shoulder-overhead', 
     await page.getByLabel('Choose a patient').selectOption(caseId);
     await page.getByRole('button', { name: 'Start interview' }).click();
     await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
-    await page.getByRole('button', { name: /02.*Exam/ }).click();
+    await page.getByRole('button', { name: 'Examine', exact: true }).click();
     const vitals = page.locator('.exam-vitals');
     await expect(vitals).not.toContainText(/\d/);
     await page.getByRole('button', { name: 'Arms', exact: true }).click();

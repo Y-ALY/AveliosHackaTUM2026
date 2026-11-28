@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
-import type { LogEvent, Phase } from './voice/types';
+import type { LogEvent, Phase, TranscriptLine } from './voice/types';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
-import { readSavedNotes } from './components/NotesPanel';
+import NotesPanel, { readSavedNotes } from './components/NotesPanel';
+import DialoguePanel from './components/DialoguePanel';
+import FullscreenButton from './components/FullscreenButton';
+import InterviewTimer from './components/InterviewTimer';
+import { SceneDrawer, SceneShell } from './v9/SceneShell';
 import ThemeToggle from './components/ThemeToggle';
 import { useCasePatient } from './encounter/useCasePatient';
 import { caseRequest, sessionPath, type Session } from './encounter/api';
@@ -23,6 +27,9 @@ const useRealtimePatient = useMock ? useMockPatient : selectedEngine === 'live' 
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('interview');
+  const scene = useRef<HTMLDivElement>(null);
+  const [drawer, setDrawer] = useState<string | null>(null);
+  const [quoted, setQuoted] = useState('');
   const voice = useRealtimePatient();
   const [persona, setPersona] = useState<Persona>(personas[0]);
   const asset = getPatientAsset(persona.id);
@@ -60,7 +67,12 @@ export default function App() {
     setNotes(value);
     setChartEvents(events => [...events, { turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system', text: `Clinical notes updated:\n${value}`, t: Date.now() }]);
   }, [voice.latencies]);
+  const quote = (item: TranscriptLine) => {
+    onNotesChange(`${notes}${notes ? '\n\n' : ''}${item.speaker === 'patient' ? 'Patient' : 'Student'}: “${item.text}”`);
+    setQuoted(item.id);
+  };
   const onStart = () => {
+    setQuoted('');
     if (startedAt !== null) setNotes('');
     setConsultationPersonaId(persona.id);
     setPatientSessionId(undefined);
@@ -76,48 +88,64 @@ export default function App() {
     const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const inTalk = phase === 'interview' && Boolean(asset);
-  const navigation = <nav aria-label="Consultation phases">
-    {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Plan'], ['debrief', 'Debrief']] as const).map(([item, label], i) =>
-      <button key={item} aria-label={`0${i + 1} ${label}${item === 'interview' ? ' (Interview)' : ''}`}
-        className={phase === item ? 'selected' : ''} aria-current={phase === item ? 'step' : undefined} onClick={() => setPhase(item)}>
-        <span className="step-number">0{i + 1}</span>{label}
+  const changePhase = (next: Phase) => {
+    setDrawer(null);
+    setPhase(next);
+  };
+  const tools = <>
+    {phase === 'interview' && asset && ['Notes', 'Log'].map(name =>
+      <button type="button" key={name} aria-haspopup="dialog" onClick={() => { setQuoted(''); setDrawer(name); }}>
+        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">{name === 'Notes'
+          ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
+          : <path d="M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7" />}</svg>{name}
       </button>)}
-  </nav>;
-  const sessionActions = <div className="topbar-actions"><ThemeToggle /><button className="secondary export-button" onClick={exportSession}>Export session ↗</button></div>;
-  const engineChoices = <>
-    <div className="demo-banner">Training simulation <span>{useMock ? 'Scripted mock · no audio' : selectedEngine === 'live' ? 'Live voice' : 'Case text · no microphone required'}</span></div>
-    <div className="engine-picker">{[['local', 'Case text'], ['live', 'Live voice'], ['mock', 'Mock fallback']].map(([value, label]) => <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={`?engine=${value}`}>{label}</a>)}<small>Changing mode starts a new session. Export first to keep your plan.</small></div>
+    <InterviewTimer startedAt={startedAt} endedAt={endedAt} />
+    <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Settings</button>
   </>;
-  return <div className={`app-shell${inTalk ? ' talk-layout' : ''}`}>
-    {!inTalk && <>
-      <header className="topbar"><a className="brand" href="#" onClick={e => { e.preventDefault(); setPhase('interview'); }}><span className="brand-symbol">a</span><span>avelios<span className="brand-sub">VIRTUAL PATIENT</span></span></a>
-        {navigation}{sessionActions}
-      </header>
-      {engineChoices}
+  const settings = <div className="scene-settings">
+    <nav className="settings-engines" aria-label="Session engine">
+      {[['local', 'Case text'], ['live', 'Live voice'], ['mock', 'Mock fallback']].map(([value, label]) =>
+        <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={`?engine=${value}`}>{label}</a>)}
+    </nav>
+    <p className="t-label">Changing mode starts a new session. Export first to keep your plan.</p>
+    <ThemeToggle />
+    <button className="secondary" onClick={exportSession}>Export session ↗</button>
+    {phase === 'interview' && asset && <>
+      <button type="button" className="secondary" onClick={() => changePhase('exam')}>View full body</button>
+      <FullscreenButton target={scene} label="patient" />
     </>}
-    <main>
+  </div>;
+  const records = drawer === 'Notes' || drawer === 'Log';
+  const panel = <SceneDrawer open={drawer !== null} title={records ? 'Interview records' : 'Settings'} active={drawer ?? 'Settings'}
+    tabs={records ? [
+      { id: 'Notes', label: 'Notes', panel: <NotesPanel notes={notes} onNotesChange={onNotesChange} /> },
+      { id: 'Log', label: 'Log', panel: <><DialoguePanel lines={voice.transcript} onQuote={quote} />
+        {quoted && <small role="status">Quote added to notes</small>}</> },
+    ] : [{ id: 'Settings', label: 'Settings', panel: settings }]}
+    onActive={setDrawer} onClose={() => setDrawer(null)} />;
+
+  return <div ref={scene}>
+    <SceneShell phase={phase} onPhase={changePhase} tools={tools} drawer={panel}
+      backdrop={phase === 'plan' || phase === 'debrief' ? 'blurred' : 'clear'}>
       {sessionError && <div className="error-banner" role="alert">{sessionError}<button onClick={refreshSession}>Refresh session</button></div>}
       {asset ? (
         <>
-          <div hidden={phase !== 'interview'}>
+          <div className="scene-talk-wrap" hidden={phase !== 'interview'}>
             <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
-              navigation={inTalk && navigation} sessionOptions={inTalk && <>{engineChoices}{sessionActions}</>}
-              onPersonaChange={setPersona} onStart={onStart} onShowBody={() => setPhase('exam')} notes={notes}
-              onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} />
+              settingsOpen={drawer === 'Settings'} quoted={quoted} onQuote={quote} onPersonaChange={setPersona} onStart={onStart} />
           </div>
           <div hidden={phase !== 'exam'}>
             <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}`}
               session={session?.session_id === voice.patientSessionId && persona.id === consultationPersonaId ? session : null} voice={voice} persona={persona}
               asset={asset} active={phase === 'exam'} mock={useMock} notes={notes} onNotesChange={onNotesChange}
-              onRefresh={refreshSession} onBack={() => setPhase('interview')} />
-            {phase === 'exam' && voice.status === 'live' && <InterviewControls voice={voice} />}
+              onRefresh={refreshSession} onBack={() => changePhase('interview')} />
+            {phase === 'exam' && voice.status === 'live' && <InterviewControls voice={voice} visible={drawer !== 'Settings'} />}
           </div>
         </>
       ) : (phase === 'interview' || phase === 'exam') && (
         <p role="alert">There is no 3D model assigned to this patient.</p>
       )}
-      <div hidden={phase !== 'plan'}><PlanScreen key={encounterId ?? startedAt ?? 'preview'} plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')}
+      <div hidden={phase !== 'plan'}><PlanScreen key={encounterId ?? startedAt ?? 'preview'} plan={plan} onChange={setPlan} onDebrief={() => changePhase('debrief')}
         caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? personas.find(p => p.id === consultationPersonaId)?.name}
         revealedFacts={voice.log.filter(e => e.speaker === 'patient' && (e.delivery === 'played' || e.delivery === 'text')).flatMap(e => e.factsRevealed ?? [])}
         onSpeakPlan={voice.status === 'live' && voice.patientSessionId
@@ -129,7 +157,6 @@ export default function App() {
         voice={voice} live={selectedEngine === 'live'} /></div>
       {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
         patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} onExport={exportSession} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
-    </main>
-    {!inTalk && <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>}
+    </SceneShell>
   </div>;
 }

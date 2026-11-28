@@ -1,7 +1,3 @@
-.engine-picker { display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:12px 20px;font-size:13px;border-bottom:1px solid var(--border); }
-.engine-picker a { color:var(--text);padding:7px 12px;border-radius:6px;text-decoration:none; }
-.engine-picker a[aria-current] { background:var(--selected);font-weight:700; }
-.engine-picker small { color:var(--muted); }
 .model-container { position:relative;width:100%;flex:1;min-height:200px;overflow:hidden; }
 .model-container canvas { display:block;touch-action:none; }
 .model-message { position:absolute;top:35%;left:12%;right:12%;text-align:center;z-index:1;color:var(--text); }
@@ -23,7 +19,7 @@
 .debrief-stats strong { font-size:32px; }
 @media(max-width:1000px) { .exam-grid { grid-template-columns:1fr;height:auto; }.exam-grid>.panel { min-height:300px; }.exam-grid>.exam-model-panel { height:600px; }.plan-grid { grid-template-columns:1fr; } }
 
-.portrait-stage, .exam-model-panel > .patient-model {
+.exam-model-panel > .patient-model {
   background: center / cover no-repeat url('../assets/daylight-room.webp');
 }
 .portrait-stage .portrait-halo {

@@ -14,7 +14,7 @@ test('one case remains shared through interview, examination, plan and export', 
   await question.fill('When did it start?');
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText('yesterday');
-  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Examine Nora Weber.' })).toBeVisible();
   await expect(page.getByText('Loading patient…')).toHaveCount(0);
   const canvas = page.locator('.exam-model-panel canvas');
@@ -25,12 +25,12 @@ test('one case remains shared through interview, examination, plan and export', 
   await expect(page.locator('.findings-list article')).toContainText('torso');
   await page.getByRole('button', { name: 'Add to notes' }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue(/torso/);
-  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical summary' }).fill('Right wrist pain following a fall.');
   await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill('Student differential for review.');
   await page.getByRole('textbox', { name: 'Proposed investigations' }).fill('Discuss appropriate imaging with supervisor.');
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Explain next steps and arrange review.');
-  await page.getByRole('button', { name: /04.*Debrief/ }).click();
+  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await expect(page.locator('.debrief-stats')).toContainText('4/4');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export complete session' }).click();
@@ -47,9 +47,9 @@ test('one case remains shared through interview, examination, plan and export', 
 
 test('mock fallback, themes, notes, and fullscreen controls remain available', async ({ page }) => {
   await page.goto('/?engine=mock');
-  await page.getByRole('button', { name: 'Session settings' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Dark mode', exact: true }).click();
-  await page.getByRole('button', { name: 'Close Session' }).click();
+  await page.getByRole('button', { name: 'Close Settings' }).click();
   const theme = await page.locator('html').getAttribute('data-theme');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill('Saved fallback notes');
@@ -74,10 +74,10 @@ test('Talk opens at the face camera and shares the clinic room with Exam', async
   const stage = page.locator('.portrait-stage');
   await expect(stage.locator('.patient-model')).toHaveCSS('animation-name', 'patient-arrive');
   await expect(page.getByRole('img', { name: /face view of Nora Weber/ })).toBeVisible();
-  await expect(stage).toHaveCSS('background-image', /daylight-room/);
+  await expect(page.locator('.scene-shell')).toHaveCSS('background-image', /daylight-room/, { pseudo: 'before' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(stage.locator('.patient-model')).toHaveCSS('animation-name', 'none');
-  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await expect(page.getByRole('group', { name: /full body view of Nora Weber/ })).toBeVisible();
   await expect(page.locator('.exam-model-panel .patient-model')).toHaveCSS('background-image', /daylight-room/);
 });
@@ -96,7 +96,7 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
     await expect(log.locator('.transcript-line').last()).toHaveClass(/patient/);
     await page.keyboard.press('Escape');
   }
-  await page.getByRole('button', { name: /04.*Debrief/ }).click();
+  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await page.getByRole('button', { name: 'View review' }).click();
   const comm = page.locator('section[aria-labelledby="debrief-communication-title"]');
   await expect(comm.getByRole('heading', { name: 'How you asked' })).toBeVisible();
@@ -109,7 +109,7 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
   await page.getByRole('button', { name: 'Hide review' }).click();
   await expect(diagnosis).toBeHidden();
   await page.emulateMedia({ media: 'print' });
-  await expect(page.locator('.topbar')).toBeHidden();
+  await expect(page.locator('.scene-bar')).toBeHidden();
   await expect(diagnosis).toBeVisible();
   await expect(comm).toBeVisible();
   await expect(page.locator('.debrief-print-meta')).toBeVisible();
@@ -120,7 +120,7 @@ test('exam camera zooms to the clicked spot and eases back', async ({ page }) =>
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
-  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const canvas = page.locator('.exam-model-panel canvas');
   await expect(canvas).toBeVisible();
   await expect(page.locator('.exam-model-panel .patient-model-message')).toHaveCount(0);
@@ -148,10 +148,10 @@ test('case-text review keeps the unanswered question and student diagnosis with 
   await expect(page.locator('.transcript-line.patient').last()).toContainText('ask that another way');
   await expect(page.getByText(/internal simulator metric/i)).not.toBeVisible();
 
-  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   const submitted = 'Uncertain wrist injury — I would discuss imaging.';
   await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill(submitted);
-  await page.getByRole('button', { name: /04.*Debrief/ }).click();
+  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await expect(page.getByText(/Suspected scaphoid fracture following acute trauma/).first()).toBeVisible();
   await page.getByRole('button', { name: /view review/i }).click();
   await expect(page.locator('.debrief-diagnosis-compare').getByText(submitted, { exact: true })).toBeVisible();

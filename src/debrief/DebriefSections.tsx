@@ -12,9 +12,9 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   return <div className="debrief-empty" role="status"><strong>{title}</strong>{children && <p>{children}</p>}</div>;
 }
 
-function Section({ id, eyebrow, title, badge, wide, children }: { id: string; eyebrow: string; title: string; badge?: ReactNode; wide?: boolean; children: ReactNode }) {
+function Section({ id, title, badge, wide, children }: { id: string; title: string; badge?: ReactNode; wide?: boolean; children: ReactNode }) {
   return <section className={`panel debrief-section${wide ? ' wide' : ''}`} aria-labelledby={`${id}-title`}>
-    <div className="debrief-section-head"><div><span className="eyebrow">{eyebrow}</span><h2 id={`${id}-title`}>{title}</h2></div>{badge}</div>
+    <div className="debrief-section-head"><h2 id={`${id}-title`}>{title}</h2>{badge}</div>
     <div className="debrief-section-body">{children}</div>
   </section>;
 }
@@ -27,7 +27,7 @@ export function DiagnosisLead({ caseDiagnosis, submitted, open, onToggle, unavai
   caseDiagnosis: string | null; submitted: string; open: boolean; onToggle: () => void; unavailable?: ReactNode;
 }) {
   return <section className="panel debrief-lead" aria-labelledby="debrief-diagnosis-title">
-    <span className="eyebrow">CASE DIAGNOSIS</span>
+    <span className="t-label">Case diagnosis</span>
     <h2 id="debrief-diagnosis-title" className="debrief-diagnosis">{caseDiagnosis ?? 'The case diagnosis is not available.'}</h2>
     {!caseDiagnosis && unavailable && <p className="debrief-meta">{unavailable}</p>}
     <button className="primary" aria-expanded={open} aria-controls="debrief-review" onClick={onToggle}>{open ? 'Hide review' : 'View review'}</button>
@@ -63,7 +63,7 @@ function FactGroup({ title, hint, items, empty, caseId }: { caseId?: string; tit
 }
 
 export function FindingsSection({ facts, unavailable, caseId }: { caseId?: string; facts: FactAnalysis | null; unavailable?: ReactNode }) {
-  return <Section wide id="debrief-findings" eyebrow="FINDINGS" title="What the patient told you"
+  return <Section wide id="debrief-findings" title="What the patient told you"
     badge={facts && <Tag tone={facts.missed.length ? 'warn' : 'good'}>{facts.expected.heard}/{facts.expected.total} expected facts heard</Tag>}>
     {!facts ? <Empty title="No fact list for this session">{unavailable}</Empty> : <>
       <div className="debrief-columns">
@@ -81,7 +81,7 @@ export function FindingsSection({ facts, unavailable, caseId }: { caseId?: strin
 const statusText: Record<ComparisonRow['status'], string> = { heard: 'heard', 'not-heard': 'not heard', asked: 'not confirmed', missed: 'missed', 'not-asked': 'not asked' };
 
 export function ComparisonSection({ rows, notesEmpty, hasFacts }: { rows: ComparisonRow[]; notesEmpty: boolean; hasFacts: boolean }) {
-  return <Section wide id="debrief-compare" eyebrow="DOCUMENTATION" title="Case spec, what was said, and your notes" badge={<Tag>notes matched by keywords</Tag>}>
+  return <Section wide id="debrief-compare" title="Case spec, what was said, and your notes" badge={<Tag>notes matched by keywords</Tag>}>
     <p className="debrief-meta">Note discrepancies are documentation feedback only. They do not affect the communication score.</p>
     {!hasFacts ? <Empty title="Nothing to compare yet">No fact list is available for this session.</Empty> : !rows.length ? <Empty title="No facts to compare." /> :
       <div className="debrief-table-wrap"><table className="debrief-table">
@@ -101,7 +101,7 @@ export function ComparisonSection({ rows, notesEmpty, hasFacts }: { rows: Compar
 export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null; caseKey?: CaseKey; unavailable?: ReactNode }) {
   const expected = exams?.expected ?? [];
   const done = expected.filter(item => item.done).length;
-  return <Section id="debrief-exams" eyebrow="EXAMINATION" title="Exam actions"
+  return <Section id="debrief-exams" title="Exam actions"
     badge={expected.length > 0 && <Tag tone={done === expected.length ? 'good' : 'warn'}>{done}/{expected.length} key exams</Tag>}>
     {!exams ? <Empty title="No backend exam history">{unavailable}</Empty> : <>
       <div><h3>Completed ({exams.performed.length})</h3>{exams.performed.length ? <ol className="debrief-list">{exams.performed.map(({ turn, key }) => <li key={turn.event_id} className={key ? 'found' : ''}>
@@ -116,7 +116,7 @@ export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null
 }
 
 export function PlanSection({ plan, score, caseKey }: { plan: string; score: PlanScore | null; caseKey: CaseKey | undefined }) {
-  return <Section id="debrief-plan" eyebrow="PLAN" title="Plan score"
+  return <Section id="debrief-plan" title="Plan score"
     badge={score && !score.empty && <Tag tone={score.percent >= 70 ? 'good' : score.percent >= 40 ? 'warn' : 'bad'}>{score.score}/{score.max} · {score.percent}%</Tag>}>
     <p className="debrief-provisional"><strong>Provisional teaching rubric.</strong> Case keywords earn the points below. Each distinct medication or referral marked wrong deducts one point. The minimum score is zero. Instructor review is pending.</p>
     {!score ? <Empty title="No rubric available." /> : score.empty ? <Empty title="No plan was written.">Write your assessment and next steps on the Plan screen to have it scored.</Empty> : <>
@@ -151,7 +151,7 @@ function Snapshot({ point }: { point: TrustPoint }) {
 
 export function TrustSection({ timeline }: { timeline: TrustTimeline }) {
   const { points, drops, flags } = timeline;
-  return <Section wide id="debrief-trust" eyebrow="INTERNAL SIMULATOR METRIC" title="Trust timeline"
+  return <Section wide id="debrief-trust" title="Trust timeline"
     badge={points.length > 0 && <Tag>{timeline.start} → {timeline.end}</Tag>}>
     <p className="debrief-provisional"><strong>Internal simulator metric.</strong> Trust steers how openly the virtual patient talks. It is not a grade and was hidden during the encounter.
       {timeline.threshold == null
@@ -183,10 +183,10 @@ function Quotes({ items }: { items: string[] }) {
 }
 
 export function CommunicationSection({ analysis }: { analysis: CommunicationAnalysis | null }) {
-  if (!analysis) return <Section wide id="debrief-communication" eyebrow="COMMUNICATION" title="How you asked"><Empty title="No student questions were recorded.">Ask the patient something during the interview to get communication scores.</Empty></Section>;
+  if (!analysis) return <Section wide id="debrief-communication" title="How you asked"><Empty title="No student questions were recorded.">Ask the patient something during the interview to get communication scores.</Empty></Section>;
   const { questions, empathy, jargon, judging, stacked, tips } = analysis;
   const openTone = questions.openRatio == null ? 'neutral' : questions.openRatio >= .4 ? 'good' : questions.openRatio >= .2 ? 'warn' : 'bad';
-  return <Section wide id="debrief-communication" eyebrow="COMMUNICATION" title="How you asked" badge={<Tag>rule-based · {analysis.turns} turns</Tag>}>
+  return <Section wide id="debrief-communication" title="How you asked" badge={<Tag>rule-based · {analysis.turns} turns</Tag>}>
     <div className="debrief-comm-stats">
       <div><span>Open questions</span><strong>{questions.open}<small>/{questions.total}</small></strong><Tag tone={openTone}>{pct(questions.openRatio)} open</Tag></div>
       <div><span>Specific concerns acknowledged</span><strong>{empathy.count}</strong><Tag tone="neutral">recorded by the scorer</Tag></div>

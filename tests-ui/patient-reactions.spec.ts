@@ -25,7 +25,7 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.getByText('My wrist hurts.', { exact: true })).toBeVisible();
-  const planTab = page.getByRole('button', { name: /03.*Plan/ });
+  const planTab = page.getByRole('button', { name: 'Plan', exact: true });
   const explain = page.getByRole('button', { name: 'Explain the plan' });
   await planTab.click();
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint. Repeat: carry trays at the bakery tomorrow.');
@@ -33,7 +33,7 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   const reply = page.locator('.plan-reactions');
   await expect(reply).toContainText('How long would I wear that?');
   await expect(reply).not.toContainText(/trays|bakery|tomorrow|playback|spoken reaction|played in the live consultation/i);
-  await page.getByRole('button', { name: /01.*Interview/ }).click();
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('Where do you work?');
   await question.press('Enter');
@@ -57,7 +57,7 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
     session_id: 'nora', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } }, history: [],
   } }));
   await page.goto('/?engine=live');
-  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   const explain = page.getByRole('button', { name: /Explain the plan|Retry patient reaction/i });
   const reaction = page.locator('.plan-reactions');
@@ -84,7 +84,7 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
 
 test('live mode without a connection shows the text fallback', async ({ page }) => {
   await page.goto('/?engine=live');
-  await page.getByRole('button', { name: /03.*Plan/ }).click();
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Splint');
   await page.getByRole('button', { name: 'Explain the plan' }).click();
   await expect(page.locator('.plan-reactions')).toContainText(/live voice is unavailable/i);
@@ -187,8 +187,8 @@ test('the closing card distinguishes queued, interrupted, played and unavailable
   } }));
   await page.goto('/?engine=live');
   await page.getByRole('button', { name: 'Start interview' }).click();
-  const interviewTab = page.getByRole('button', { name: /01.*Interview/ });
-  const planTab = page.getByRole('button', { name: /03.*Plan/ });
+  const interviewTab = page.getByRole('button', { name: 'Talk', exact: true });
+  const planTab = page.getByRole('button', { name: 'Plan', exact: true });
   await expect(page.getByRole('button', { name: 'End interview' })).toBeVisible();
   await planTab.click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });

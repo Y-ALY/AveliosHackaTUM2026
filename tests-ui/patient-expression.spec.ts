@@ -24,7 +24,7 @@ test('palpating the injured ankle shows a wince, then returns to rest', async ({
   await page.getByLabel('Choose a patient').selectOption(ankle.case.id);
   await page.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
-  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view of Lena/ });
   await expect(body).toHaveAttribute('aria-busy', 'false');
   const canvas = body.locator('canvas');

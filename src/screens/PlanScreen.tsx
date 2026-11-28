@@ -41,7 +41,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId = '', pat
   };
   const prescribe = () => onChange({ ...plan, management: appendLine(plan.management, medicationLine(medication)) });
 
-  return <section className="workflow-screen"><span className="eyebrow">03 / PLAN</span><h1>Assessment & plan</h1><p>Record your reasoning and proposed next steps.</p><div className="plan-grid">{([
+  return <section className="workflow-screen"><h1>Assessment & plan</h1><p>Record your reasoning and proposed next steps.</p><div className="plan-grid">{([
     ['summary', 'Clinical summary'], ['differential', 'Working diagnosis & alternatives'], ['investigations', 'Proposed investigations'], ['management', 'Management & safety-netting'],
   ] as const).map(([key, label]) => <label className="panel plan-field" key={key}><h2>{label}</h2><textarea value={plan[key]} onChange={e => onChange({ ...plan, [key]: e.target.value })} placeholder="Type here…" /></label>)}</div>
 

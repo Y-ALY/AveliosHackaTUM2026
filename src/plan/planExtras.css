@@ -9,7 +9,7 @@
 .plan-bookings { margin: 4px 0 0; padding-left: 18px; color: var(--text); line-height: 1.8; }
 .plan-reactions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .plan-reactions blockquote { margin: 0; padding: 12px 16px; border-radius: 3px 13px 13px; background: var(--surface-soft); color: var(--text); font-size: 17px; line-height: 1.5; }
-.plan-reactions .eyebrow { display: block; margin-bottom: 6px; }
+.plan-reactions .t-label { display: block; margin-bottom: 6px; }
 
 .plan-extra-wide { grid-column: 1 / -1; }
 .plan-prescription { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
