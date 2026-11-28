@@ -8,7 +8,7 @@ import { TrustSession } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
 import { affectDelivery, dialogueAffect, examAffect } from '../../shared/patient-affect.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
-import { caseApi, isInterviewCase } from './cases.js';
+import { caseApi } from './cases.js';
 import { authoredSpeech, createSpeechCache, withoutLeadingSilence } from './speechCache.js';
 
 const voices = {
@@ -19,6 +19,8 @@ const voices = {
   'shoulder-overhead': { openai: 'cedar', gemini: 'Charon', kokoro: 'am_michael',
     style: 'A middle-aged adult. Reserved, measured, and down-to-earth.' },
 };
+const defaultVoice = { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart', style: 'Speak in plain, conversational English.' };
+const voiceFor = caseId => Object.hasOwn(voices, caseId) ? voices[caseId] : defaultVoice;
 const topics = [
   'overview', 'identity', 'mechanism', 'timing', 'location', 'rest', 'aggravation', 'relief',
   'swelling', 'function', 'negatives', 'medications', 'regular-medications', 'allergies', 'background', 'social',
@@ -162,8 +164,9 @@ const REGIONS = { 'wrist-fall': 'wrist', 'ankle-twist': 'ankle', 'shoulder-overh
 /** Vocabulary of a history interview, so Whisper spells names and clinical words as the case engine expects. */
 export function whisperPrompt({ caseId, patientName } = {}) {
   const first = patientName?.split(' ')[0];
+  const region = REGIONS[caseId];
   // Topics and spellings, not whole questions, so a quiet recording is not transcribed as a prompt sentence.
-  return `A medical student is talking with ${first ?? 'a patient'} about ${REGIONS[caseId] ?? 'their'} pain: `
+  return `A medical student is talking with ${first ?? 'a patient'}${region ? ` about ${region} pain` : ''}: `
     + 'when it started, where it hurts, pain from 0 to 10, numbness, tingling, swelling, bruising, '
     + 'medications such as paracetamol or ibuprofen, allergies, work, smoking and alcohol.';
 }
@@ -182,8 +185,8 @@ export function prepareLocalSpeech() {
 // speech request for the same line joins this job (speakGemini shares in-flight work) instead of starting later.
 // The style must match the speech route below exactly, or the request will not find the job.
 function prefetchSpeech(provider, caseId, text, pain = null) {
-  if (provider !== 'gemini' || !text || !voices[caseId]) return;
-  const { gemini, style } = voices[caseId];
+  if (provider !== 'gemini' || !text) return;
+  const { gemini, style } = voiceFor(caseId);
   speakGemini(text, gemini, `${style} ${speechDelivery(pain)}`).catch(() => {});
 }
 
@@ -193,7 +196,9 @@ export function installLiveRoutes(app) {
   app.post('/api/voice/encounters', async (req, res) => {
     const provider = activeVoiceProvider();
     if (!provider) return res.status(503).json({ error: 'Set up local voice with npm run setup:voice, or choose Case text.' });
-    if (!isInterviewCase(req.body?.case_id)) return res.status(400).json({ error: 'Choose an available interview case.' });
+    if (typeof req.body?.case_id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(req.body.case_id)) {
+      return res.status(400).json({ error: 'Choose an available interview case.' });
+    }
     const mood = req.body?.mood ?? 'calm';
     if (!['calm', 'irritated'].includes(mood)) return res.status(400).json({ error: 'Choose a calm or irritated patient.' });
     const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id, mood });
@@ -202,7 +207,7 @@ export function installLiveRoutes(app) {
     sessions.set(state.session_id, { revision: state.revision, startedAt: now, caseId: state.case.id,
       patientName: state.case.patient_name,
       ...createTurnState(input => scoreTrust(input, provider)), provider, plan: new Map() });
-    if (provider === 'local') speech.prioritize(voices[req.body.case_id].kokoro);
+    if (provider === 'local') speech.prioritize(voiceFor(state.case.id).kokoro);
     prefetchSpeech(provider, state.case.id, state.opening.text);
     res.json({ ...state, voice_provider: provider });
   });
@@ -326,7 +331,7 @@ export function installLiveRoutes(app) {
     const turn = state.history.find(entry => String(entry.sequence) === item);
     const text = item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item);
     if (!text) return res.sendStatus(404);
-    const { openai, gemini, kokoro, style } = voices[state.case.id];
+    const { openai, gemini, kokoro, style } = voiceFor(state.case.id);
     const pain = turn?.kind === 'exam' ? turn.reply.pain_score : null;
     const affect = turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence);
     const prosody = affectDelivery(affect);

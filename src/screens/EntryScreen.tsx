@@ -64,9 +64,9 @@ export default function EntryScreen({ persona, personas, onPersona, engine, inpu
         {error && <p className="entry-error" role="alert">{error}</p>}
         <div className="entry-actions">
           <nav className="entry-modes" aria-label="Consultation mode">
-            {!persona.asset && <a href={engineHref('live', 'voice')} aria-current={engine === 'live' && inputMode === 'voice' ? 'page' : undefined}>
+            <a href={engineHref('live', 'voice')} aria-current={engine === 'live' && inputMode === 'voice' ? 'page' : undefined}>
               <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" /></svg>Voice
-            </a>}
+            </a>
             <a href={engine === 'live' ? engineHref('live', 'text') : engineHref('local')}
               aria-current={engine === 'local' || (engine === 'live' && inputMode === 'text') ? 'page' : undefined}>
               <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h1m3 0h1m3 0h1m3 0h1M7 14h10" /></svg>Text

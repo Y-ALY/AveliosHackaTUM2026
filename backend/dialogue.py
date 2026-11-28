@@ -193,6 +193,7 @@ class DialogueContext:
     exams: Mapping[UUID, ExamRecord]
     selection: SelectionView | None = None
     mood: str = "calm"
+    persona: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -358,7 +359,7 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None, refusal: str 
     """gate_bonus raises every trust gate, for a patient who is guarded today."""
     if fact_id not in case.history:
         return FactDecision(text=UNKNOWN_HISTORY.get(fact_id, UNKNOWN_FACT))
-    gate = FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0)
+    gate = case.disclosure_thresholds.get(fact_id, FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0))
     if trust_score is not None and gate and trust_score < gate + gate_bonus:
         return FactDecision(text=refusal, withheld_id=fact_id)
     return FactDecision(text=case.history[fact_id], id=fact_id)

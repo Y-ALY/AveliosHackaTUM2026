@@ -13,11 +13,11 @@ from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
-from .dialogue_provider import ChatProvider
-from .generated_dialogue import CASE_VERSION, DialogueRejected, DialogueUnavailable, GeneratedDialogue
+from .dialogue_provider import ChatProvider, TextProvider
+from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
-from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
+from .models import (CaseSummary, DebriefView, DialogueSource, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
                      FactRequest, SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
 from .sessions import Session, SessionStore, UnknownSessionError
 from .teaching import TeachingStore, teaching_router
@@ -48,7 +48,8 @@ def record_write(session: Session, operation: str, request: EncounterWrite, resu
     return result
 
 
-def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: Path | None = None) -> FastAPI:
+def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: Path | None = None,
+               *, text_provider: TextProvider | None = None) -> FastAPI:
     app = FastAPI(title="Avelios Virtual Interview Patient", version="1.0.0")
     cases = Casebook(ROOT / "backend" / "cases")
     sessions = SessionStore()
@@ -56,9 +57,10 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
     app.include_router(teaching_router(teaching, cases, sessions))
     app.include_router(review_router(teaching, cases))
     authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
-    provider = ChatProvider.from_env()
-    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "90")))
+    provider = text_provider or ChatProvider.from_env()
+    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "145")))
                  if dialogue_adapter is None and provider.kind != "authored" else None)
+    dialogue = DialogueSource(mode="generated", provider=provider.kind, model=provider.model) if generated else DialogueSource()
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
 
@@ -96,8 +98,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
 
     @app.get("/api/v1/dialogue-health")
     def dialogue_health():
-        return {"case_id": CASE_VERSION[0], "case_version": CASE_VERSION[1],
-                "provider": provider.kind, "model": provider.model if generated else None,
+        return {**dialogue.model_dump(),
                 "status": ("ready" if provider.ready() else "unavailable") if generated else "authored"}
 
     @app.post("/api/v1/sessions", status_code=201)
@@ -105,8 +106,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
         case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
-        session = sessions.start(case, request.mood, generated_dialogue=generated is not None and
-                                 (case.id, case.version) == CASE_VERSION)
+        session = sessions.start(case, request.mood, dialogue)
         with session.lock:
             return session.view()
 
@@ -212,9 +212,9 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
                 if request.revision is not None and request.exam_event_id and request.exam_event_id not in session.exams:
                     raise HTTPException(422, "Exam event is unavailable in this encounter")
                 context = DialogueContext(
-                    session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood,
+                    session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood, session.persona,
                 )
-                adapter = generated if session.generated_dialogue else authored
+                adapter = generated if generated is not None and session.dialogue.mode == "generated" else authored
                 utterance = request
                 if request.trust_score is None and (request.revision is not None or adapter is generated):
                     utterance = request.model_copy(update={"trust_score": 50})
