@@ -160,7 +160,7 @@ export default function App() {
       ) : (phase === 'interview' || phase === 'exam') && (
         <p role="alert">There is no 3D model assigned to this patient.</p>
       )}
-      <div hidden={phase !== 'plan'}><PlanScreen key={encounterId ?? startedAt ?? 'preview'} plan={plan} onChange={setPlan} onDebrief={() => changePhase('debrief')}
+      <div hidden={phase !== 'plan'}><PlanScreen key={encounterId ?? startedAt ?? 'preview'} session={session} plan={plan} onChange={setPlan} onDebrief={() => changePhase('debrief')}
         caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? personas.find(p => p.id === consultationPersonaId)?.name}
         revealedFacts={voice.log.filter(e => e.speaker === 'patient' && (e.delivery === 'played' || e.delivery === 'text')).flatMap(e => e.factsRevealed ?? [])}
         onSpeakPlan={voice.status === 'live' && voice.patientSessionId
