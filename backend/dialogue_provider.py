@@ -31,7 +31,13 @@ class ChatProvider:
 
     @classmethod
     def from_env(cls) -> "ChatProvider":
-        kind = os.getenv("PATIENT_DIALOGUE_PROVIDER", "ollama")
+        if not any(os.getenv(name) for name in (
+            "PATIENT_DIALOGUE_PROVIDER", "PATIENT_DIALOGUE_URL", "PATIENT_DIALOGUE_MODEL",
+        )):
+            local = cls("openai-compatible", "http://127.0.0.1:8080/v1", "qwen3-4b-instruct")
+            if local.ready():
+                return local
+        kind = os.getenv("PATIENT_DIALOGUE_PROVIDER") or "ollama"
         if kind not in {"ollama", "openai-compatible", "authored"}:
             raise ValueError("Unsupported PATIENT_DIALOGUE_PROVIDER")
         return cls(

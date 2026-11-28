@@ -76,6 +76,8 @@ cp -n .env.example .env
 npm run dev
 ```
 
+With the settings above unset, the case service detects a running `qwen3-4b-instruct` server on loopback port 8080 at startup. Otherwise it uses the Ollama defaults. Reload the app and start a fresh consultation after changing providers. **Authored dialogue enabled** indicates the legacy evaluation mode.
+
 Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"ready"`. The model and status also appear on Nora’s consultation screen. Choose **Case text** for keyboard-only use. For local audio, run `npm run setup:voice` after installing `whisper-cli`. Once models are downloaded, both modes can run using loopback services and empty hosted credentials.
 
 Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. See [the evaluation runbook](docs/EVALUATION.md#noras-generated-dialogue) for the measured local configuration and comparison commands.

@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.dialogue_provider import ChatProvider, ProviderUnavailable
+from backend.dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable
 from backend.generated_dialogue import Draft, Verdict
 from backend.main import create_app
 
@@ -28,7 +28,10 @@ class StubProvider:
         self.inputs.append((kind, data))
         if not self.available:
             raise ProviderUnavailable
-        output = (self.drafts if kind == Draft.__name__ else self.verdicts).pop(0)
+        outputs = self.drafts if kind == Draft.__name__ else self.verdicts
+        if not outputs:
+            raise InvalidOutput("no remaining stub output")
+        output = outputs.pop(0)
         if kind == Verdict.__name__ and isinstance(output, dict) and "fact_ids" not in output:
             output = {**output, "fact_ids": list(data["cited_facts"])}
         return json.dumps(output) if isinstance(output, dict) else output
@@ -187,3 +190,31 @@ def test_exam_context_uses_the_record_and_honors_explicit_reference(encounter):
     provider.drafts.append(draft("It was a seven when I press there.", exam=event_id))
     result = client.post(path + "/utterances", json=request("How much did it hurt?", exam_event_id=event_id))
     assert result.status_code == 502
+
+
+def test_rewrites_a_rejected_draft_without_saving_it(encounter):
+    client, provider, path = encounter
+    provider.drafts.extend([
+        draft("I landed on my left hand.", ["mechanism"]),
+        draft("I slipped and caught myself with my right hand.", ["mechanism"]),
+    ])
+    provider.verdicts.append(audit())
+    body = request("Why does your wrist hurt?")
+    response = client.post(path + "/utterances", json=body)
+    assert response.status_code == 200
+    assert response.json()["reply"]["text"] == "I slipped and caught myself with my right hand."
+    assert len(client.get(path).json()["history"]) == 1
+    assert provider.inputs[1][1]["revision_hint"]
+    assert "left hand" not in json.dumps(provider.inputs[1][1])
+    assert client.post(path + "/utterances", json=body).json() == response.json()
+
+
+def test_auto_detects_local_qwen_without_overriding_explicit_provider(monkeypatch):
+    for key in ("PROVIDER", "URL", "MODEL", "API_KEY"):
+        monkeypatch.delenv(f"PATIENT_DIALOGUE_{key}", raising=False)
+    monkeypatch.setattr(ChatProvider, "ready", lambda provider: provider.model == "qwen3-4b-instruct")
+    assert ChatProvider.from_env() == ChatProvider(
+        "openai-compatible", "http://127.0.0.1:8080/v1", "qwen3-4b-instruct",
+    )
+    monkeypatch.setenv("PATIENT_DIALOGUE_PROVIDER", "authored")
+    assert ChatProvider.from_env().kind == "authored"

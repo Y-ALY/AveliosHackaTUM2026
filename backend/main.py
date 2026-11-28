@@ -57,7 +57,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
     app.include_router(review_router(teaching, cases))
     authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
     provider = ChatProvider.from_env()
-    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "90")))
+    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "105")))
                  if dialogue_adapter is None and provider.kind != "authored" else None)
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")

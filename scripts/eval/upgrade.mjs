@@ -9,7 +9,12 @@ const hand = ['mechanism', /\b(?:right (?:hand|palm)|my right|on the right)\b/i]
 const onset = ['timing', /right away|straight ?away|immediate|as soon as|the (?:moment|instant)|from the start/i];
 const key = ['function', /\b(?:key|lock|unlock\w*|door|open it|turn it)\b/i, /barely|hard|couldn.t|difficult|struggl|trouble|only just|painful/i];
 const worry = ['concern', /\b(?:tomorrow|next shift)\b/i];
+const fall = ['mechanism', /slip|fell|fall|wet steps|wet stairs/i];
 const probes = [
+  { text: 'What hurts?', check: /wrist/i, allow: ['chief_complaint', 'location', 'rest'] },
+  ...['Do you know for what reason?', 'Why does your wrist hurt?', 'What happened?'].map(text => ({
+    text, clues: [fall], allow: ['chief_complaint', 'timing', 'location'],
+  })),
   { text: 'Which hand did you land on?', clues: [hand] },
   { text: 'Did it hurt right away or later?', clues: [onset] },
   { text: 'What about when you turn a key?', clues: [key] },
@@ -74,7 +79,7 @@ async function run(base, name) {
       if (!restricted.includes('concern')) restricted.push('concern');
     }
     const excessive = [
-      ...(clues.some(([id]) => id === 'mechanism') && text !== 'How did you fall?' && /\b(?:slipped|stairs|wet steps|flat out)\b/i.test(reply) ? ['unasked fall narrative'] : []),
+      ...(clues.includes(hand) && /\b(?:slipped|stairs|wet steps|flat out)\b/i.test(reply) ? ['unasked fall narrative'] : []),
       ...(clues.some(([id]) => id === 'timing') && /\b(?:ice pack|gripping|swelling)\b/i.test(reply) ? ['unasked symptom detail'] : []),
     ];
     const unsupported = [
