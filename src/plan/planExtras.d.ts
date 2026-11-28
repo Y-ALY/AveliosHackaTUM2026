@@ -2,8 +2,10 @@ import type { Plan } from '../screens/PlanScreen';
 
 export declare const SPECIALTIES: string[];
 export declare const TIMINGS: string[];
+export declare const NO_FOLLOW_UP: string;
+export declare function appointmentsIn(management: string, caseId?: string): { service: string; timing: string }[];
 export declare function bookingLine(specialty: string, timing: string): string;
-export declare function addBooking(management: string, specialty: string, timing: string): string;
+export declare function addBooking(management: string, specialty: string, timing: string, caseId?: string): string;
 export declare function bookingsIn(management: string): string[];
 export declare function planToText(plan: Partial<Plan>): string;
 export interface ReactionRule { patterns: string[]; line: string }

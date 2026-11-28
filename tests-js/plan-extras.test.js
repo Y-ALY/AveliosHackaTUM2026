@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBooking, appendLine, bookingsIn, medicationLine, medicationsIn, pickList, planChoices, planEvent, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
+import { addBooking, appendLine, appointmentsIn, bookingsIn, medicationLine, medicationsIn, pickList, planChoices, planEvent, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
 import { CASE_KEYS } from "../src/debrief/caseKeys.js";
 import { scorePlan } from "../src/debrief/analyze.js";
 
@@ -89,7 +89,7 @@ test("planChoices judges picks, wrong first, and explains them", () => {
   let management = appendLine("", medicationLine("Paracetamol"));
   management = appendLine(management, medicationLine("Antibiotics"));
   management = addBooking(management, "Fracture clinic", "within 1 week");
-  management = addBooking(management, "No follow-up needed", "routine");
+  management += "\nReferral booked: No follow-up needed, routine."; // previously exported format
   const choices = planChoices("wrist-fall", planToText({ ...empty, management }));
   assert.deepEqual(choices.map(c => [c.verdict, c.label]), [
     ["wrong", "Antibiotics"], ["wrong", "No follow-up needed"], ["good", "Paracetamol"], ["good", "Fracture clinic"],
@@ -101,6 +101,28 @@ test("planChoices judges picks, wrong first, and explains them", () => {
 test("free text that only mentions a drug is not judged as a pick", () => {
   const plan = { ...empty, management: "Avoid antibiotics. Consider a strong opioid only if severe." };
   assert.deepEqual(planChoices("wrist-fall", planToText(plan)), []);
+  assert.deepEqual(planChoices("wrist-fall", "Avoid Medication: Antibiotics.\nDo not use Referral booked: Fracture clinic, today."), []);
+});
+
+test("the appointment summary rejects duplicate, incompatible and invented bookings", () => {
+  const management = addBooking("Splint.", "Fracture clinic", "today", "wrist-fall");
+  for (const [service, timing] of [["Fracture clinic", "today"], ["Fracture clinic", "routine"], ["No follow-up needed", "today"], ["Fictional clinic", "today"], ["Hand clinic", "never"]]) {
+    assert.equal(addBooking(management, service, timing, "wrist-fall"), management);
+  }
+  const edited = [management, management, "Referral booked: No follow-up needed, routine.", "Referral booked: GP review, today.", "Referral booked: Fracture clinic, never."].join("\n");
+  assert.deepEqual(appointmentsIn(edited, "wrist-fall"), [{ service: "Fracture clinic", timing: "today" }]);
+});
+
+test("no follow-up is recorded as a decision with a debrief reason and no appointment", () => {
+  const text = addBooking("", "No follow-up needed", "routine", "wrist-fall");
+  assert.equal(text, "Follow-up decision: No follow-up needed.");
+  assert.deepEqual(appointmentsIn(text, "wrist-fall"), []);
+  assert.equal(addBooking(text, "Hand clinic", "routine", "wrist-fall"), text);
+  assert.equal(addBooking(text, "No follow-up needed", "today", "wrist-fall"), text);
+  const [choice] = planChoices("wrist-fall", `management: ${text}`);
+  assert.equal(choice.verdict, "wrong");
+  assert.match(choice.reason, /follow-up/);
+  assert.equal(choice.timing, undefined);
 });
 
 test("unknown cases get generic, unjudged options and no verdicts", () => {

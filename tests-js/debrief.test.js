@@ -187,6 +187,19 @@ test("plan is scored against the provisional rubric", () => {
   assert.ok(fixture.plan.includes(`differential: ${fixture.diagnosis}`), "submitted diagnosis is the plan's differential field");
 });
 
+test("a wrong selected referral earns no keyword credit and deducts once", () => {
+  const id = "shoulder-overhead";
+  const rubric = caseKeyFor(id).planRubric;
+  const wrong = "Referral booked: Orthopaedic surgeon, today.";
+  const plan = `differential: Rotator cuff-related pain\n\nmanagement: ${wrong}\n${wrong}`;
+  const result = scorePlan(plan, rubric, id);
+  assert.deepEqual(result.items.filter(item => item.met).map(item => item.id), ["impression"]);
+  assert.deepEqual([result.coverage, result.wrongChoices, result.score], [2, 1, 1]);
+  assert.equal(scorePlan(wrong, rubric, id).score, 0);
+  assert.equal(scorePlan(wrong, rubric, id).empty, false);
+  assert.equal(scorePlan("I discussed alternatives to surgery.", rubric, id).wrongChoices, 0);
+});
+
 test("trust timeline: uncalibrated threshold, exact quotes, recorded reasons, linked feedback, frozen snapshots", () => {
   assert.equal(SIGNIFICANT_TRUST_DROP, null);
   const { trust } = analyzeFixture();

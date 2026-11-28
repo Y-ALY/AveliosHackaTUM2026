@@ -12,6 +12,14 @@
 .plan-reactions .eyebrow { display: block; margin-bottom: 6px; }
 
 .plan-extra-wide { grid-column: 1 / -1; }
+.plan-prescription { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.plan-prescription label, .plan-review dt { font-weight: 650; }
+.plan-prescription textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface-soft); font: inherit; }
+.plan-review dl { display: grid; gap: 4px; }
+.plan-review dd { margin: 0 0 8px; }
+.plan-appointment:not(:empty) { padding: 14px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
+.plan-appointment ul { padding: 0; margin: 8px 0 0; list-style: none; }
+.plan-appointment li { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
 .plan-choices { margin: 14px 0 10px; }
 .plan-choices h3 { font-size: 15px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
 @media (max-width: 1000px) { .plan-extras { grid-template-columns: 1fr; } }

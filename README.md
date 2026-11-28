@@ -16,6 +16,15 @@ Exam and click the 3D patient, fill in Plan, then review Debrief and export the 
 All phases share the case session. Notes are saved on this device; the plan stays in
 memory until exported. Changing demo mode reloads the app and starts a new session.
 
+To try the exam and plan together, start Nora in **Case text**. Under **Exam**, choose
+**Arms → Measure blood pressure**, add the result to your notes, then choose
+**Chest → Listen to the lungs**. Enable exam sounds to hear the synthesized illustration.
+Under **Plan**, add a prescription draft, book the fracture clinic, and explain the plan.
+**Debrief → Export complete session** downloads the observations, patient quotes, notes,
+submitted plan and closing-reaction status. Bookings are simulated. The optional
+prescription check uses the server's OpenAI key. You can still submit a draft when the
+check is unavailable.
+
 `npm run dev` starts Vite, the Node voice service, and the Python case service together.
 The Node service's missing-key message is expected when using Case text without credentials.
 For **Live voice**, copy `.env.example` to `.env`, set your `OPENAI_API_KEY`, restart the

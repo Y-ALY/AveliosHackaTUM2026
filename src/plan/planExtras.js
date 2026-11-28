@@ -16,25 +16,43 @@ export const SPECIALTIES = [
 ];
 
 export const TIMINGS = ["today", "within 1 week", "within 2 weeks", "within 6 weeks", "routine"];
+export const NO_FOLLOW_UP = "No follow-up needed";
+const noFollowUpDecision = "Follow-up decision: No follow-up needed.";
 
 /** The line a booking adds to the Management section. */
 export function bookingLine(specialty, timing) {
+  if (specialty === NO_FOLLOW_UP) return noFollowUpDecision;
   return `Referral booked: ${specialty}, ${timing}.`;
 }
 
 /** Returns the management text with the booking appended on its own line. */
-export function addBooking(management, specialty, timing) {
-  const line = bookingLine(specialty, timing);
-  const text = String(management ?? "").trimEnd();
-  return text ? `${text}\n${line}` : line;
+export function addBooking(management, specialty, timing, caseId) {
+  const services = caseId ? pickList(caseId).referral.map(option => option.label) : allServices;
+  if (!services.includes(specialty) || !TIMINGS.includes(timing)) return management;
+  const lines = String(management ?? "").split("\n").map(line => line.trim());
+  if (lines.includes(noFollowUpDecision) || TIMINGS.some(t => lines.includes(`Referral booked: ${NO_FOLLOW_UP}, ${t}.`))) return management;
+  const appointments = appointmentsIn(management, caseId);
+  if (specialty === NO_FOLLOW_UP ? appointments.length : appointments.some(a => a.service === specialty)) return management;
+  if (specialty === "Emergency department today" && timing !== "today") return management;
+  return appendLine(management, bookingLine(specialty, timing));
 }
 
-/** All booking lines currently in the management text. */
+/** Only an authored service and timing form a simulated appointment. */
+export function appointmentsIn(management, caseId) {
+  const services = caseId ? pickList(caseId).referral.map(option => option.label) : allServices;
+  const appointments = [];
+  for (const line of new Set(String(management ?? "").split("\n").map(line => line.trim()))) {
+    const parts = /^Referral booked: (.+), ([^,]+)\.$/.exec(line);
+    if (parts && parts[1] !== NO_FOLLOW_UP && services.includes(parts[1]) && TIMINGS.includes(parts[2])
+      && (parts[1] !== "Emergency department today" || parts[2] === "today") && !appointments.some(a => a.service === parts[1])) {
+      appointments.push({ service: parts[1], timing: parts[2] });
+    }
+  }
+  return appointments;
+}
+
 export function bookingsIn(management) {
-  return String(management ?? "")
-    .split("\n")
-    .map(line => line.trim())
-    .filter(line => line.startsWith("Referral booked: "));
+  return appointmentsIn(management).map(({ service, timing }) => bookingLine(service, timing));
 }
 
 /** Flattens the plan the same way App does for the debrief. */
@@ -51,9 +69,9 @@ export function planToText(plan) {
 // debrief so a wrong pick is explained. Picks are written into the plan text as
 // "Medication: <label>." or "Referral booked: <label>, <timing>." lines.
 
-const STRONG_OPIOID = { id: "strong-opioid", label: "Strong opioid (e.g. oxycodone)", verdict: "wrong", reason: "Not needed for this level of pain, and it brings sedation and dependence risk. Start with paracetamol or an NSAID." };
+const STRONG_OPIOID = { id: "strong-opioid", label: "Strong opioid (e.g. oxycodone)", verdict: "wrong", reason: "The case gives no indication for a strong opioid. Explain the expected benefit in light of sedation and dependence risk." };
 const ANTIBIOTICS = { id: "antibiotics", label: "Antibiotics", verdict: "wrong", reason: "There is no wound or sign of infection, so antibiotics would not help." };
-const PARACETAMOL = { id: "paracetamol", label: "Paracetamol", verdict: "good", reason: "Safe first-line pain relief." };
+const PARACETAMOL = { id: "paracetamol", label: "Paracetamol", verdict: "good", reason: "The case gives credit for considering simple analgesia. Check prior use and individual suitability." };
 const NEUROLOGY = { id: "neurology", label: "Neurology", verdict: "wrong", reason: "There is no numbness, weakness or other nerve sign. The problem is musculoskeletal." };
 
 export const PICK_LISTS = {
@@ -114,6 +132,7 @@ const GENERIC = {
   medication: [PARACETAMOL, { id: "ibuprofen", label: "Ibuprofen (NSAID)", verdict: null, reason: "" }, STRONG_OPIOID, ANTIBIOTICS].map(o => ({ ...o, verdict: null, reason: "" })),
   referral: SPECIALTIES.map(label => ({ id: label, label, verdict: null, reason: "" })),
 };
+const allServices = [...new Set([...SPECIALTIES, ...Object.values(PICK_LISTS).flatMap(list => list.referral.map(option => option.label))])];
 
 /** Pick-list options for a case (generic, unjudged options for unknown cases). */
 export function pickList(caseId) {
@@ -127,7 +146,7 @@ export function medicationLine(label) {
 /** Appends a line to a plan field unless it is already there. */
 export function appendLine(text, line) {
   const current = String(text ?? "").trimEnd();
-  if (current.split("\n").some(l => l.trim() === line)) return current;
+  if (current.split("\n").some(l => l.trim() === line)) return text;
   return current ? `${current}\n${line}` : line;
 }
 
@@ -146,14 +165,17 @@ export function medicationsIn(management) {
 export function planChoices(caseId, planText) {
   const list = PICK_LISTS[caseId];
   if (!list) return [];
-  const lines = String(planText ?? "").split("\n").map(line => line.trim());
+  const lines = String(planText ?? "").split("\n").map(line => line.trim().replace(/^management: /, ""));
   const choices = [];
   for (const option of list.medication) {
-    if (lines.some(line => line.endsWith(medicationLine(option.label)))) choices.push({ kind: "medication", ...option });
+    if (lines.includes(medicationLine(option.label))) choices.push({ kind: "medication", ...option });
   }
   for (const option of list.referral) {
-    const timing = lines.map(line => line.match(new RegExp(`Referral booked: ${option.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, (.+)\\.$`))).find(Boolean);
-    if (timing) choices.push({ kind: "referral", timing: timing[1], ...option });
+    // Older exported plans recorded the no-follow-up decision as a booking.
+    const timing = TIMINGS.find(t => lines.includes(`Referral booked: ${option.label}, ${t}.`));
+    if (option.label === NO_FOLLOW_UP && (timing || lines.includes(noFollowUpDecision))) {
+      choices.push({ kind: "referral", ...option });
+    } else if (timing) choices.push({ kind: "referral", timing, ...option });
   }
   const order = { wrong: 0, okay: 1, good: 2 };
   return choices.sort((a, b) => order[a.verdict] - order[b.verdict]);
