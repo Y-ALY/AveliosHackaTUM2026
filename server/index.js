@@ -63,7 +63,8 @@ app.get("/api/session", async (req, res) => {
         type: "realtime",
         model: REALTIME_MODEL,
         instructions: trustInstructions(instructions, INITIAL_TRUST),
-        output_modalities: ["audio"],
+        // Automatic VAD and manual student turns look up the case before any audio is generated.
+        output_modalities: ["text"],
         audio: {
           input: {
             transcription,
@@ -73,7 +74,7 @@ app.get("/api/session", async (req, res) => {
           output: { voice: voice ?? "marin" },
         },
         tools: tools ?? [],
-        tool_choice: "auto",
+        tool_choice: { type: "function", name: "answer_student" },
       },
     };
 

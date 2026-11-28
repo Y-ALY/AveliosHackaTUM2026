@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { setImmediate } from "node:timers/promises";
+import { test } from "node:test";
+import express from "express";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { createServer } from "vite";
+
+test("student turns require the case lookup before success or failure can produce speech", async t => {
+  const listen = express.application.listen;
+  let server;
+  t.mock.method(express.application, "listen", function () { server = listen.call(this, 0, "127.0.0.1"); });
+  process.env.OPENAI_API_KEY = "test-only";
+  await import("../server/index.js");
+  if (!server.listening) await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const sessionId = "f7d1f554-6e6f-4af4-8c42-670d52f2405f";
+  const question = "Where does it hurt?";
+  const answer = "It's my right wrist.";
+  const retry = "Could you repeat the question?";
+  const sessionFetch = globalThis.fetch;
+  let mint, toolResult;
+  const log = [], lookups = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).startsWith("/api/session?")) return sessionFetch(new URL(url, base));
+    if (String(url).endsWith("/api/v1/sessions")) return Response.json({
+      session_id: sessionId, case: { patient_name: "Nora Weber" }, opening: { text: "I fell yesterday." },
+    });
+    if (String(url).endsWith("/client_secrets")) {
+      mint = JSON.parse(init.body).session;
+      return Response.json({ value: "test" });
+    }
+    if (String(url).endsWith("/realtime/calls")) return new Response("sdp-answer");
+    if (url === "/api/tools/answer_student") {
+      lookups.push(JSON.parse(init.body));
+      assert.equal(init.headers["X-Patient-Session-Id"], sessionId);
+      return Response.json(toolResult);
+    }
+    if (url === "/api/log") log.push(JSON.parse(init.body).event);
+    return Response.json({});
+  });
+
+  const sent = [];
+  const channel = { readyState: "open", send(data) { sent.push(JSON.parse(data)); } };
+  globalThis.document = { createElement: () => ({ paused: false, volume: 1 }) };
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+    mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [{}] }) },
+  } });
+  globalThis.RTCPeerConnection = class {
+    addTrack() {}
+    createDataChannel() { return channel; }
+    async createOffer() { return { sdp: "offer" }; }
+    async setLocalDescription() {}
+    async setRemoteDescription() { channel.onopen(); }
+  };
+  const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true } });
+  t.after(() => vite.close());
+  const { useRealtimePatient } = await vite.ssrLoadModule("/src/voice/useRealtimePatient.ts");
+  let voice;
+  renderToString(createElement(function Interview() { voice = useRealtimePatient(); return null; }));
+  await voice.connect("wrist-fall");
+  const emit = (type, fields) => channel.onmessage({ data: JSON.stringify({ type, ...fields }) });
+  const response = () => sent.filter(e => e.type === "response.create").at(-1).response;
+  const effective = () => ({ ...mint, ...response() });
+  const required = { type: "function", name: "answer_student" };
+  assert.deepEqual(mint.tool_choice, required);
+  assert.deepEqual(mint.output_modalities, ["text"]);
+  assert.ok(mint.audio.input.turn_detection.create_response);
+  assert.ok(mint.instructions.includes('"I fell yesterday."'));
+  assert.equal(response().tool_choice, "none");
+  assert.deepEqual(response().output_modalities, ["audio"]);
+  emit("response.done", { response: { id: "greeting", status: "completed" } });
+
+  for (const mode of ["typed", "vad", "ptt"]) {
+    if (mode === "typed") voice.sendText(question);
+    if (mode === "vad") emit("input_audio_buffer.speech_started", { item_id: mode });
+    if (mode === "ptt") {
+      voice.setPushToTalk(true);
+      emit("input_audio_buffer.committed", { item_id: mode });
+    }
+    const lookup = mode === "vad" ? mint : effective();
+    assert.deepEqual(lookup.tool_choice, required);
+    assert.deepEqual(lookup.output_modalities, ["text"]);
+    const metadata = mode === "vad" ? undefined : response().metadata;
+    const failed = mode === "vad";
+    toolResult = failed ? { error: "private service diagnostic" } : { text: answer, caseSequence: 7, factsRevealed: ["location"] };
+    emit("response.created", { response: { id: mode, metadata } });
+    emit("response.function_call_arguments.done", { response_id: mode, call_id: mode, name: "answer_student", arguments: JSON.stringify({ text: question, trust_score: 99 }) });
+    emit("response.done", { response: { id: mode, status: "completed" } });
+    await setImmediate();
+    const spoken = response();
+    const line = failed ? retry : answer;
+    assert.deepEqual(lookups.at(-1), { text: question, trust_score: 50 });
+    assert.equal(sent.at(-2).item.output, line);
+    assert.equal(spoken.tool_choice, "none");
+    assert.deepEqual(spoken.output_modalities, ["audio"]);
+    assert.deepEqual(spoken.input, []);
+    assert.ok(spoken.instructions.endsWith(JSON.stringify(line)));
+    const id = mode + "-audio";
+    emit("response.created", { response: { id, metadata: spoken.metadata } });
+    emit("output_audio_buffer.started", { response_id: id });
+    emit("response.output_audio_transcript.done", { response_id: id, item_id: id, transcript: line });
+    emit("response.done", { response: { id, status: "completed", output: [{ content: [{ type: "audio" }] }] } });
+    emit("output_audio_buffer.stopped", { response_id: id });
+    const patient = log.findLast(e => e.speaker === "patient");
+    assert.deepEqual(patient.factsApproved, failed ? [] : ["location"]);
+    assert.deepEqual(patient.factsRevealed, patient.factsApproved);
+    assert.equal(patient.caseSequence, failed ? undefined : 7);
+    assert.equal(patient.trustAtDisclosure, 50);
+  }
+});
