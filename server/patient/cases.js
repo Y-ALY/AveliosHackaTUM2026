@@ -27,15 +27,19 @@ const FACT_TOOL = {
   },
 };
 
-async function caseApi(path, body) {
+export async function caseApi(path, body) {
   const base = process.env.AVELIOS_CASE_API_URL || "http://127.0.0.1:8000";
   const response = await fetch(new URL(path, base), {
-    method: "POST",
+    method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(5000),
   });
-  if (!response.ok) throw new Error(`Case API returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const detail = typeof payload?.detail === "string" ? payload.detail : `Case API returned HTTP ${response.status}`;
+    throw Object.assign(new Error(detail), { status: response.status < 500 ? response.status : 502 });
+  }
   return response.json();
 }
 
@@ -73,8 +77,8 @@ export async function runTool(name, args, patientSessionId) {
       return await caseApi(`/api/v1/sessions/${patientSessionId}/facts`, { id, trust_score: trustScore });
     }
     if (typeof text !== "string" || !text.trim() || text.length > 4000) return { error: "A student utterance is required." };
-    const { reply, facts_revealed, sequence } = await caseApi(`/api/v1/sessions/${patientSessionId}/utterances`, { text, trust_score: trustScore });
-    return { text: reply.text, ...(sequence !== undefined ? { caseSequence: sequence } : {}), ...(facts_revealed?.length ? { factsRevealed: facts_revealed } : {}) };
+    const { reply, facts_revealed, sequence, unconfirmed_topics } = await caseApi(`/api/v1/sessions/${patientSessionId}/utterances`, { text, trust_score: trustScore });
+    return { text: reply.text, ...(unconfirmed_topics?.length ? { unconfirmedTopics: unconfirmed_topics } : {}), ...(sequence !== undefined ? { caseSequence: sequence } : {}), ...(facts_revealed?.length ? { factsRevealed: facts_revealed } : {}) };
   } catch {
     return { error: "The patient case service is unavailable." };
   }

@@ -61,3 +61,8 @@ node scripts/eval/report.mjs docs/eval/contextual/interviews.jsonl.gz --voice-ex
 ## Archived baseline
 
 The earlier isolated-turn mock rubric produced median final trust of 50 for each style across 100 sessions. It covered the same three API cases plus the former Maria and Thomas previews. The 240 API round trips had a median of 1.85 ms. Changes in case mix, prompts and rubric limit comparisons. The original [trace](eval/interviews.jsonl.gz), [report](eval/report.json) and [14 controlled gate checks](eval/gate-boundaries.jsonl) remain available.
+
+
+## Virtual patient upgrade checks
+
+Run `node scripts/eval/upgrade.mjs` with the FastAPI service running. This small suite uses 24 authored-case prompts and controlled pre-turn trust values. It compares sanctioned fact IDs and exact authored wording, checks selected leading or off-topic prompts, checks numeric rest ratings and repeated-topic consistency, and times real HTTP requests. The [upgrade verification](verification/README.md) links the observed rows and explains which paths used provider stubs.

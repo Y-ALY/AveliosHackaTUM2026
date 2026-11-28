@@ -7,10 +7,10 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
   const hintId = useId();
   const talkButton = useRef<HTMLButtonElement>(null);
   const active = voice.status === 'live';
-  const waiting = voice.transcript.at(-1)?.speaker === 'student';
+  const waiting = voice.waitingForReply ?? voice.transcript.at(-1)?.speaker === 'student';
   const blockedReason = !active
     ? voice.status === 'connecting' ? 'Connecting… You can write your question now.' : 'Start the interview to send. You can write your question now.'
-    : voice.patientSpeaking ? 'Patient speaking. You can write your next question now.'
+    : voice.patientSpeaking && !voice.retryMicrophone ? 'Patient speaking. You can write your next question now.'
       : voice.studentSpeaking ? 'Student speaking. Your draft will stay here.'
         : waiting ? 'Waiting for the patient to reply. Your draft will stay here.' : '';
   const canSend = !blockedReason && Boolean(text.trim());
@@ -35,7 +35,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
   }, [pttActive, hold]);
-  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : voice.mode === 'voice' ? 'Listening' : 'Ready for your question';
+  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Ready for your question';
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
     <div className="mode-toggle" aria-label="Input mode">{(['text', 'voice'] as const).map(mode =>
@@ -46,7 +46,6 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
           : <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8" /></>}</svg>
         <span>{mode === 'voice' ? 'Voice' : 'Text'}</span>
       </button>)}</div>
-    {voice.voiceUnavailable && <p className="controls-hint" role="status">Microphone unavailable. Allow microphone access in your browser and start a new consultation to use voice. You can keep typing.</p>}
     {voice.mode === 'text' ? <div className="text-composer">
       <form className="text-entry" onSubmit={e => {
         e.preventDefault();
@@ -66,7 +65,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
       </form>
       <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || 'Press Enter or click Send.'}</p>
     </div> : pttActive ? <div className="ptt-row">
-      <button ref={talkButton} type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking}
+      <button ref={talkButton} type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking} disabled={!voice.microphoneReady}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hold?.(true); }}
         onPointerUp={() => hold?.(false)} onPointerCancel={() => hold?.(false)}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) hold?.(true); } }}
@@ -74,7 +73,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
         {voice.studentSpeaking ? '● Talking… release to send' : 'Hold to talk'}
       </button>
       <p className="controls-hint">Or hold <kbd>Space</kbd>. Pressing while the patient speaks interrupts them.</p>
-    </div> : <p className="controls-hint">Give the patient time to finish before your next question.</p>}
+    </div> : <p className="controls-hint">Speak when you’re ready. You can interrupt a reply.</p>}
     {pttAvailable && voice.mode === 'voice' && <label className="ptt-toggle"><input type="checkbox" checked={Boolean(voice.pushToTalk)} onChange={e => voice.setPushToTalk?.(e.target.checked)} /> Push to talk</label>}
     {active && <button type="button" className="secondary end-interview" aria-label="End interview" title="End interview" onClick={voice.disconnect}>
       <svg className="scene-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c4-4 14-4 18 0l1 3c0 1-1 2-2 2l-4-1v-3c-2-1-6-1-8 0v3l-4 1c-1 0-2-1-2-2z" /></svg>

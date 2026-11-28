@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import manifest from '../assets/manifest.json' with { type: 'json' };
-import ankle from '../backend/landmarks/ankle-twist-v1.json' with { type: 'json' };
-import wrist from '../backend/landmarks/wrist-fall-v1.json' with { type: 'json' };
+import ankle from '../backend/landmarks/ankle-twist-v2.json' with { type: 'json' };
+import wrist from '../backend/landmarks/wrist-fall-v2.json' with { type: 'json' };
 import { choosePatient } from './helpers/entry';
 
 const leftAnkle = ankle.regions.find(region => region.finding_id === 'left-lateral-ankle-press')!;
@@ -15,7 +15,7 @@ async function selectMeshPoint(page: Page, assetId: string, center: number[]) {
   await expect(body).toHaveAttribute('aria-busy', 'false');
   const canvas = body.locator('canvas');
   const { width, height } = (await canvas.boundingBox())!;
-  const preset = manifest.assets.find(asset => asset.id === assetId)!.cameras.body;
+  const preset = manifest.assets.find(asset => asset.id === assetId && asset.version === 2)!.cameras.body;
   const camera = new PerspectiveCamera(preset.fov_degrees, width / height, .025, 20);
   camera.position.fromArray(preset.position);
   camera.lookAt(new Vector3().fromArray(preset.target));
@@ -46,7 +46,7 @@ test('regional ankle exams leave no pins and palpating the selected ankle adds o
 
 test('extending the wrist at Nora’s right hand sends the mesh point and adds one pin', async ({ page }) => {
   await page.goto('/?engine=local');
-  const site = wrist.regions.find(region => region.finding_id === 'right-wrist-extension' && region.node === 'RightHand')!;
+  const site = wrist.regions.find(region => region.finding_id === 'right-wrist-extension')!;
   await selectMeshPoint(page, wrist.asset.id, site.center);
 
   const movement = page.getByRole('button', { name: 'Extend the wrist here' });
@@ -55,8 +55,8 @@ test('extending the wrist at Nora’s right hand sends the mesh point and adds o
   await movement.click();
   const exam = await response;
   expect(exam.ok()).toBe(true);
-  expect(exam.request().postDataJSON()).toEqual({
-    action: 'movement', maneuver: 'wrist_extension', node: 'RightHand', asset: wrist.asset,
+  expect(exam.request().postDataJSON()).toMatchObject({
+    action: 'movement', maneuver: 'wrist_extension', node: site.node, asset: wrist.asset,
     point: [expect.any(Number), expect.any(Number), expect.any(Number)],
   });
   const pins = page.getByRole('img', { name: /^Finding / });

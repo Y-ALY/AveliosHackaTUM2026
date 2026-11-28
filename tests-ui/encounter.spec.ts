@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('one case remains shared through interview, examination, plan and export', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?engine=local');

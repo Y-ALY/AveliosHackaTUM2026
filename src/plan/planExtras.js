@@ -324,6 +324,14 @@ const FALLBACK = "Okay. Could you go through that once more, in simpler words?";
 const UNKNOWN_CASE = "Okay, thank you. What should I do first?";
 
 /** Up to `max` matching rule lines, followed by a concern only if the student heard it. */
+/** Every authored plan reaction for a case: the only lines the live voice may speak for a plan. */
+export function authoredPlanLines(caseId) {
+  const reactions = PLAN_REACTIONS[caseId];
+  if (!reactions) return [UNKNOWN_CASE];
+  return [...reactions.rules.flatMap(rule => [rule.line, ...(rule.socialLine ? [rule.socialLine] : [])]),
+    reactions.concern.addressed, reactions.concern.missing, FALLBACK];
+}
+
 export function planReactions(caseId, plan, max = 3, revealedFacts = []) {
   const reactions = PLAN_REACTIONS[caseId];
   const text = planToText(plan);

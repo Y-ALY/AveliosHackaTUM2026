@@ -13,6 +13,7 @@ export declare function planToText(plan: Partial<Plan>): string;
 export interface ReactionRule { patterns: string[]; line: string; socialLine?: string }
 export interface CaseReactions { rules: ReactionRule[]; concern: { patterns: string[]; addressed: string; missing: string } }
 export declare const PLAN_REACTIONS: Record<string, CaseReactions>;
+export declare function authoredPlanLines(caseId: string): string[];
 export declare function planReactions(caseId: string, plan: Partial<Plan>, max?: number, revealedFacts?: readonly string[]): string[];
 export type Verdict = 'good' | 'okay' | 'wrong';
 export interface PickOption { id: string; label: string; verdict: Verdict | null; reason: string }

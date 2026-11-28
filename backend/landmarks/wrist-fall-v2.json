@@ -1,0 +1,43 @@
+{
+  "case": {
+    "id": "wrist-fall",
+    "version": 2
+  },
+  "asset": {
+    "id": "adult-exam",
+    "version": 2
+  },
+  "mentor_review": "Neutral-pose mesh calibration. Review focal placement with Avelios faculty.",
+  "regions": [
+    {
+      "finding_id": "right-snuffbox-press",
+      "node": "Skin",
+      "center": [
+        -0.2881441,
+        0.8706013,
+        0.0193611
+      ],
+      "radius_m": 0.023
+    },
+    {
+      "finding_id": "left-radial-wrist-press",
+      "node": "Skin",
+      "center": [
+        0.288144,
+        0.8706013,
+        0.0193613
+      ],
+      "radius_m": 0.023
+    },
+    {
+      "finding_id": "right-wrist-extension",
+      "node": "Skin",
+      "center": [
+        -0.2881441,
+        0.8706013,
+        0.0193611
+      ],
+      "radius_m": 0.07
+    }
+  ]
+}

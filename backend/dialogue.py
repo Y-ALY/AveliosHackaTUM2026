@@ -7,7 +7,7 @@ from uuid import UUID
 
 from .casebook import Case
 from .exam import ExamRecord
-from .models import DialogueTurn, ExamTurn, FactDecision, Reply, Utterance
+from .models import DialogueTurn, ExamTurn, FactDecision, Reply, SelectionView, Utterance
 
 FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
 
@@ -62,24 +62,24 @@ EXAM_REFERENCE = re.compile(
 MEASUREMENT_OR_SOUND = re.compile(r"\b(pulse|blood pressure|temperature|oxygen|heart|lungs)\b")
 RATING = re.compile(r"\b(?:how (?:much|bad|strong|severe|painful)|rate|scale|score|number|out of ten|out of 10)\b")
 REST_CONTEXT = re.compile(
-    r"\b(?:at rest|resting|sitting (?:still|here)|without mov\w*|right now|doing nothing|"
-    r"arm down|keep(?:ing)? it still)\b"
+    r"\b(?:at rest|resting|sitting (?:still|here)|without mov\w*|right now|"
+    r"arm down|do(?:ing)? nothing|keep(?:ing)? it still)\b"
 )
 EXAM_LOCATION = re.compile(r"\b(?:what|where|which spot)\b.*\b(?:press|touch|feel|test|move|push)")
 UNCERTAIN_DIAGNOSIS = re.compile(
-    r"\b(?:diagnos\w*|fractur\w*|broken|sprain\w*|torn|dislocat\w*|what(?:'s| is) wrong with it)\b"
+    r"\b(?:diagnos\w*|fractur\w*|broken|sprain\w*|tear|torn|dislocat\w*|what(?:'s| is) wrong with it)\b"
 )
 ANATOMICAL_ALIAS = re.compile(r"\b(?:thumb side|snuffbox|thumb base|outer ankle|ankle bone|outer shoulder)\b")
 RATING_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
 TOPICS = {
     "identity": r"\b(?:who are you|your name|how old|age|date of birth)\b",
-    "mechanism": r"\b(?:fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
+    "mechanism": r"\b(?:what were you doing (?:just )?before|fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
                  r"how (?:did (?:it|this) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
     "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|part of your (?:wrist|ankle|shoulder))|"
                 r"location|point to|show me where|radiat\w*|spread)\b",
-    "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|doing nothing|"
+    "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|do(?:ing)? nothing|"
             r"keeping it still|if you (?:sit|keep it) still|when (?:you(?:'re| are) )?still|without mov\w*|"
             r"how (?:bad|painful|severe|much) (?:is (?:it|the pain)|does it (?:hurt|ache))|"
             r"pain (?:rating|score|scale|level)|rate (?:the|your|it)|out of (?:ten|10)|scale of (?:one|zero|1|0)|"
@@ -98,7 +98,7 @@ TOPICS = {
                 r"function|limitations?|daily (?:life|activities)|hinder\w*|difficult\w*|trouble|"
                 r"what can(?:not|'t) you do|what (?:have you had|are you having) trouble with|affect(?:ing|s)? your|"
                 r"(?:put|bear|take) weight|weight.?bearing|climb stairs)\b",
-    "negatives": r"\b(?:numb\w*|tingl\w*|pins and needles|weakness|fever|hit your head|"
+    "negatives": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|weakness|fever|hit your head|"
                  r"can you (?:feel|move) your (?:fingers|toes)|black(?:ed)? out|lose consciousness|"
                  r"loss of consciousness|other (?:injuries|symptoms)|anything else hurt|"
                  r"anything else (?:bothering|wrong))\b",
@@ -127,7 +127,7 @@ SPECIFIC = {
     "substances": r"\b(?:alcohol|smok\w*|drink\w*|recreational drug\w*)\b",
     "household": r"\b(?:live with|live alone|who.+home)\b",
     "head_injury": r"\b(?:hit your head|head injury|black(?:ed)? out|consciousness)\b",
-    "sensation": r"\b(?:numb\w*|tingl\w*|pins and needles|can you feel)\b",
+    "sensation": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|can you feel)\b",
     "fever": r"\b(?:fever|chills)\b",
     "dominance": r"\b(?:dominant|handed|which hand do you (?:write|use))\b",
     "hobbies": r"\b(?:hobb\w*|sports?|exercise)\b",
@@ -143,6 +143,7 @@ class DialogueContext:
     case: Case
     history: tuple[DialogueTurn | ExamTurn, ...]
     exams: Mapping[UUID, ExamRecord]
+    selection: SelectionView | None = None
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,7 @@ class DialogueResult:
     reply: Reply
     exam_event_id: UUID | None = None
     facts_revealed: tuple[str, ...] = ()
+    interpreter: str = "local"
     unconfirmed_topics: tuple[str, ...] = ()
 
 
@@ -260,6 +262,11 @@ def matching_topics(clause: str) -> list[str]:
         matched.pop("location", None)
     if matched.get("relief") and "when" in clause and not clause.startswith("when"):
         matched.pop("timing", None)
+    timing = matched.get("timing")
+    if timing and timing.group() == "when" and (
+        (matched.get("mechanism") and timing.start() > 0) or (matched.get("rest") and REST_CONTEXT.search(clause))
+    ):
+        matched.pop("timing", None)
     if matched.get("aggravation") and re.search(r"when (?:does it hurt|you (?:move|bend|grip|walk|reach|lift|raise))", clause):
         matched.pop("timing", None)
     found = [(match.start(), key) for key, match in (specific | matched).items() if match]
@@ -276,6 +283,32 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None) -> FactDecisi
 
 def patient_declined(turn: DialogueTurn | ExamTurn) -> bool:
     return isinstance(turn, DialogueTurn) and REFUSAL in turn.reply.text
+
+
+SPOT_REFERENCE = re.compile(r"\b(?:there|here|this spot|that spot|where (?:you|i)(?:'m| am) pointing)\b")
+EXAM_INTENTS = {"exam-feeling": "", "exam-rating": "how much", "exam-location": "where did you press"}
+CONTROL_INTENTS = {"overview", "selected-spot", "uncertain", "acknowledge", *EXAM_INTENTS}
+AFFECTED_REGION = {
+    "wrist-fall": ("right", "wrist"),
+    "ankle-twist": ("left", "ankle"),
+    "shoulder-overhead": ("right", "shoulder"),
+}
+NO_SPOT_EXAM = "I can't tell you how that spot feels when pressed until you examine it."
+
+
+def applicable_spot_history(context: DialogueContext) -> bool:
+    selection = context.selection
+    return bool(selection and (selection.side, selection.region) == AFFECTED_REGION.get(context.case.id))
+
+
+def valid_intents(utterance: Utterance, context: DialogueContext) -> bool:
+    return all(
+        (intent.topic.replace("-", "_") in {*TOPICS, *SPECIFIC} or intent.topic in CONTROL_INTENTS)
+        and (intent.exam_event_id is None or (
+            intent.topic in EXAM_INTENTS and intent.exam_event_id in context.exams
+        ))
+        for intent in utterance.intents or []
+    )
 
 
 class LocalDialogueAdapter:
@@ -298,9 +331,43 @@ class LocalDialogueAdapter:
                 else:
                     revealed.append(decision.id)
 
+        def spot() -> None:
+            if applicable_spot_history(context):
+                reveal(["location"])
+            replies.append(NO_SPOT_EXAM if context.selection else "Which spot do you mean?")
+
         scores: list[int] = []
         referenced: set[UUID] = set()
-        for clause in clauses:
+
+        def recall(clause: str, event_id: UUID | None) -> None:
+            reference = exam_reference(clause, event_id, context)
+            if isinstance(reference, str):
+                replies.append(reference)
+            else:
+                reply, score = describe_exam(clause, reference)
+                replies.append(reply)
+                if score is not None:
+                    scores.append(score)
+                referenced.add(reference.turn.event_id)
+
+        semantic = bool(utterance.intents and valid_intents(utterance, context))
+        if semantic:
+            for intent in utterance.intents or []:
+                topic = intent.topic
+                key = topic.replace("-", "_")
+                if topic == "selected-spot" or (context.selection and topic in EXAM_INTENTS):
+                    spot()
+                elif topic in EXAM_INTENTS:
+                    recall(EXAM_INTENTS[topic], utterance.exam_event_id or intent.exam_event_id)
+                elif topic == "overview":
+                    reveal(context.case.overview)
+                elif key in TOPICS or key in SPECIFIC:
+                    reveal([key])
+                    if key == "rest" and key in revealed:
+                        scores.append(context.case.resting_pain)
+                elif topic != "acknowledge":
+                    replies.append("Could you ask that another way?")
+        for clause in ([] if semantic else clauses):
             clause = QUESTION_PREFACE.sub("", clause)
             if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause):
                 continue
@@ -309,24 +376,18 @@ class LocalDialogueAdapter:
             if ACCEPTED_REFUSAL.fullmatch(clause) and context.history and patient_declined(context.history[-1]):
                 continue
             explicit_reference = utterance.exam_event_id and (
-                len(clauses) == 1 or RATING.search(clause) or EXAM_REFERENCE.search(clause)
+                RATING.search(clause) or EXAM_REFERENCE.search(clause) or SPOT_REFERENCE.search(clause)
             )
             ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"}
-            if OVERVIEW.fullmatch(clause):
+            if context.selection and (SPOT_REFERENCE.search(clause) or EXAM_REFERENCE.search(clause) or ambiguous_shorthand):
+                spot()
+            elif OVERVIEW.fullmatch(clause):
                 reveal(context.case.overview)
             elif (
                 explicit_reference or EXAM_REFERENCE.search(clause)
                 or (ambiguous_shorthand and context.exams)
             ) and not REST_CONTEXT.search(clause):
-                reference = exam_reference(clause, utterance.exam_event_id, context)
-                if isinstance(reference, str):
-                    replies.append(reference)
-                else:
-                    reply, score = describe_exam(clause, reference)
-                    replies.append(reply)
-                    if score is not None:
-                        scores.append(score)
-                    referenced.add(reference.turn.event_id)
+                recall(clause, utterance.exam_event_id)
             else:
                 topics = ["rest"] if clause in {"pain", "painful"} else matching_topics(clause)
                 if UNCERTAIN_DIAGNOSIS.search(clause):
@@ -347,5 +408,6 @@ class LocalDialogueAdapter:
             Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),
             next(iter(referenced)) if len(referenced) == 1 else None,
             tuple(dict.fromkeys(revealed)),
+            "semantic" if semantic else "local",
             tuple(dict.fromkeys(unconfirmed)),
         )
