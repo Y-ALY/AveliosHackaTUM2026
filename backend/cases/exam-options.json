@@ -1,0 +1,117 @@
+[
+  {
+    "id": "check-pupils", "region": "head", "label": "Check the pupils",
+    "action": "pupil_check", "side": "bilateral",
+    "finding": "Pupils are equal and both constrict to light.", "reply": {"text": "I can see the light."}
+  },
+  {
+    "id": "temperature", "region": "head", "label": "Measure forehead temperature",
+    "action": "measure_temperature", "side": "midline", "vital": "temperature",
+    "reply": {"text": "Sure, I'll hold still."}
+  },
+  {
+    "id": "heart-sounds", "region": "chest", "label": "Listen to the heart",
+    "action": "heart_auscultation", "side": "left", "sound": "heart",
+    "finding": "Two heart sounds with a regular rhythm. No murmur heard.", "reply": {"text": "I'll sit quietly."}
+  },
+  {
+    "id": "lung-sounds", "region": "chest", "label": "Listen to the lungs",
+    "action": "lung_auscultation", "side": "bilateral", "sound": "lungs",
+    "finding": "Breath sounds are clear and equal on both sides.", "reply": {"text": "I can take a deep breath for you."}
+  },
+  {
+    "id": "inspect-abdomen", "region": "abdomen", "label": "Inspect the abdomen",
+    "action": "inspection", "side": "midline",
+    "finding": "Abdomen appears nondistended.", "reply": {"text": "Okay, I'm ready."}
+  },
+  {
+    "id": "palpate-abdomen", "region": "abdomen", "label": "Gently palpate the abdomen",
+    "action": "palpation", "side": "midline",
+    "finding": "Abdomen is soft without guarding.", "reply": {"text": "I can feel your hand there."}
+  },
+  {
+    "id": "pulse", "region": "arms", "label": "Count the radial pulse",
+    "action": "measure_pulse", "side": "left", "vital": "pulse",
+    "reply": {"text": "Okay, I'll keep my hand still."}
+  },
+  {
+    "id": "blood-pressure", "region": "arms", "label": "Measure blood pressure",
+    "action": "measure_blood_pressure", "side": "left", "vital": "blood_pressure",
+    "reply": {"text": "I can feel the cuff tightening."}
+  },
+  {
+    "id": "oxygen", "region": "arms", "label": "Measure oxygen saturation",
+    "action": "measure_oxygen_saturation", "side": "left", "vital": "oxygen",
+    "reply": {"text": "Sure, the clip can go on my finger."}
+  },
+  {
+    "id": "check-toe-refill", "region": "legs", "label": "Check capillary refill at the toes",
+    "action": "capillary_refill", "side": "bilateral",
+    "finding": "Colour returns to the toe nail beds within two seconds on both feet.", "reply": {"text": "I can feel you pressing my toes."}
+  },
+  {
+    "id": "check-toe-sensation", "region": "legs", "label": "Compare light touch at the toes",
+    "action": "sensation_test", "side": "bilateral",
+    "finding": "Patient detects light touch on both feet.", "reply": {"text": "Yes, I can feel that on both sides."}
+  },
+  {
+    "id": "palpate-left-wrist", "region": "arms", "label": "Palpate the left wrist",
+    "action": "palpation", "side": "left", "site": "wrist",
+    "finding": "No focal wrist tenderness.", "reply": {"text": "I just feel the pressure.", "pain_score": 0}
+  },
+  {
+    "id": "palpate-right-wrist", "region": "arms", "label": "Palpate the right wrist",
+    "action": "palpation", "side": "right", "site": "wrist",
+    "finding": "No focal wrist tenderness.", "reply": {"text": "I just feel the pressure.", "pain_score": 0}
+  },
+  {
+    "id": "extend-left-wrist", "region": "arms", "label": "Ask the patient to extend the left wrist",
+    "action": "movement", "side": "left", "site": "wrist", "maneuver": "wrist_extension",
+    "finding": "Active wrist extension without reported pain.", "reply": {"text": "I can bend it back like that.", "pain_score": 0}
+  },
+  {
+    "id": "extend-right-wrist", "region": "arms", "label": "Ask the patient to extend the right wrist",
+    "action": "movement", "side": "right", "site": "wrist", "maneuver": "wrist_extension",
+    "finding": "Active wrist extension without reported pain.", "reply": {"text": "I can bend it back like that.", "pain_score": 0}
+  },
+  {
+    "id": "palpate-left-shoulder", "region": "arms", "label": "Palpate the left shoulder",
+    "action": "palpation", "side": "left", "site": "shoulder",
+    "finding": "No focal shoulder tenderness.", "reply": {"text": "I just feel the pressure.", "pain_score": 0}
+  },
+  {
+    "id": "palpate-right-shoulder", "region": "arms", "label": "Palpate the right shoulder",
+    "action": "palpation", "side": "right", "site": "shoulder",
+    "finding": "No focal shoulder tenderness.", "reply": {"text": "I just feel the pressure.", "pain_score": 0}
+  },
+  {
+    "id": "raise-left-arm", "region": "arms", "label": "Ask the patient to raise the left arm overhead",
+    "action": "movement", "side": "left", "site": "shoulder", "maneuver": "overhead_raise",
+    "finding": "Active overhead raise without reported shoulder pain.", "reply": {"text": "I can lift it over my head.", "pain_score": 0}
+  },
+  {
+    "id": "raise-right-arm", "region": "arms", "label": "Ask the patient to raise the right arm overhead",
+    "action": "movement", "side": "right", "site": "shoulder", "maneuver": "overhead_raise",
+    "finding": "Active overhead raise without reported shoulder pain.", "reply": {"text": "I can lift it over my head.", "pain_score": 0}
+  },
+  {
+    "id": "palpate-left-ankle", "region": "legs", "label": "Palpate the left ankle",
+    "action": "palpation", "side": "left", "site": "ankle",
+    "finding": "No focal ankle tenderness.", "reply": {"text": "I just feel the pressure.", "pain_score": 0}
+  },
+  {
+    "id": "palpate-right-ankle", "region": "legs", "label": "Palpate the right ankle",
+    "action": "palpation", "side": "right", "site": "ankle",
+    "finding": "No focal ankle tenderness.", "reply": {"text": "I just feel the pressure.", "pain_score": 0}
+  },
+  {
+    "id": "invert-left-ankle", "region": "legs", "label": "Ask the patient to turn the left sole inward",
+    "action": "movement", "side": "left", "site": "ankle", "maneuver": "ankle_inversion",
+    "finding": "Active ankle inversion without reported pain.", "reply": {"text": "I can turn my foot in.", "pain_score": 0}
+  },
+  {
+    "id": "invert-right-ankle", "region": "legs", "label": "Ask the patient to turn the right sole inward",
+    "action": "movement", "side": "right", "site": "ankle", "maneuver": "ankle_inversion",
+    "finding": "Active ankle inversion without reported pain.", "reply": {"text": "I can turn my foot in.", "pain_score": 0}
+  }
+]

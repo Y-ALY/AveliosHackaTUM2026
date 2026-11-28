@@ -9,6 +9,10 @@ Point = tuple[FiniteFloat, FiniteFloat, FiniteFloat]
 Action = Literal["palpation", "movement"]
 Maneuver = Literal["wrist_extension", "ankle_inversion", "overhead_raise"]
 Side = Literal["left", "right", "midline"]
+ExamSide = Side | Literal["bilateral"]
+MenuRegion = Literal["head", "chest", "abdomen", "arms", "legs"]
+Vital = Literal["pulse", "blood_pressure", "oxygen", "temperature"]
+Sound = Literal["heart", "lungs"]
 Expression = Literal["neutral", "concerned", "wince"]
 PainScore = Annotated[int, Field(ge=0, le=10)]
 
@@ -56,7 +60,23 @@ class Movement(Input):
     maneuver: Maneuver
 
 
-ExamRequest = Annotated[Palpation | Movement, Field(discriminator="action")]
+class Regional(Input):
+    asset: AssetRef
+    action: Literal["regional"]
+    option_id: Identifier
+
+
+ExamRequest = Annotated[Palpation | Movement | Regional, Field(discriminator="action")]
+
+
+class ExamOption(BaseModel):
+    id: Identifier
+    region: MenuRegion
+    label: str
+
+
+class ExamOptions(BaseModel):
+    options: list[ExamOption]
 
 
 class Reply(BaseModel):
@@ -82,10 +102,14 @@ class DialogueTurn(TurnBase):
 class ExamTurn(TurnBase):
     kind: Literal["exam"] = "exam"
     event_id: UUID
-    action: Action
+    action: str
+    option_id: Identifier | None = None
     maneuver: Maneuver | None = None
-    side: Side
+    side: ExamSide
     region: str
+    finding: str | None = None
+    vital: Vital | None = None
+    sound: Sound | None = None
 
 
 class SessionView(BaseModel):
