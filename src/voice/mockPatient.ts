@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PatientVoice, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
 import { personas } from '../personas';
 import { INITIAL_TRUST, mockTrustScore, TrustSession } from '../../shared/trust.js';
+import { trustAffect } from '../../shared/patient-affect.js';
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
 export function useRealtimePatient(): PatientVoice {
@@ -11,6 +12,7 @@ export function useRealtimePatient(): PatientVoice {
   const [log, setLog] = useState<LogEvent[]>([]);
   const [patientSpeaking, setPatientSpeaking] = useState(false);
   const [studentSpeaking, setStudentSpeaking] = useState(false);
+  const [waitingForReply, setWaitingForReply] = useState(false);
   const generation = useRef(0);
   const timers = useRef(new Map<ReturnType<typeof setTimeout>, (ok: boolean) => void>());
   const live = useRef(false);
@@ -18,6 +20,7 @@ export function useRealtimePatient(): PatientVoice {
   const turn = useRef(0);
   const ledger = useRef<TrustSession | null>(null);
   const lastPatient = useRef('');
+  const revealed = useRef(new Set<string>());
   const exchange = useRef<{ id: string; trust: number }>({ id: '', trust: INITIAL_TRUST });
   const persona = useRef<(typeof personas)[number]>(personas[0]);
   const cancel = useCallback(() => {
@@ -56,6 +59,7 @@ export function useRealtimePatient(): PatientVoice {
     else {
       const { id: exchangeId, trust: trustAtDisclosure } = exchange.current;
       lastPatient.current = text;
+      for (const fact of factsRevealed) revealed.current.add(fact);
       setLog(events => [...events, { turn: currentTurn, speaker, text, t, delivery: 'text', exchangeId: exchangeId || undefined, trustAtDisclosure, factsRevealed, factsApproved: factsRevealed }]);
       if (exchangeId) void ledger.current?.patient(exchangeId, text);
     }
@@ -71,9 +75,17 @@ export function useRealtimePatient(): PatientVoice {
     const askedOnset = /^(?:when|how long)\b.*(?:hurt|start|begin|happen)|^when\??$/.test(prompt);
     const askedComplaint = /\bwhat (?:brings you in|can i do for you)|\bwhy are you here/.test(prompt);
     const fact = askedOnset ? 'timing' : askedComplaint ? 'chief_complaint' : undefined;
-    const reply = askedOnset ? patient.answer : askedComplaint ? patient.complaint
+    let reply = askedOnset ? patient.answer : askedComplaint ? patient.complaint
       : /^(?:hi|hello|hey)\b/.test(prompt) ? patient.greeting : "I'm listening.";
-    await stream('patient', reply, token, currentTurn, fact ? [fact] : []);
+    const facts = fact ? [fact] : [];
+    const affect = trustAffect(exchange.current.trust);
+    if (fact && affect === 'withdrawn') reply = "I'll keep it brief. " + reply;
+    if (askedComplaint && !askedOnset && affect === 'relaxed' && !revealed.current.has('timing')) {
+      reply += ` ${patient.answer}`;
+      facts.push('timing');
+    }
+    setWaitingForReply(false);
+    await stream('patient', reply, token, currentTurn, facts);
     if (token === generation.current) busy.current = false;
   };
   const connect = async (personaId: string) => {
@@ -82,6 +94,7 @@ export function useRealtimePatient(): PatientVoice {
     persona.current = personas.find(p => p.id === personaId) ?? personas[0];
     setStatus('connecting'); setTranscript([]); setLog([]); setLatencies([]);
     setPatientSpeaking(false); setStudentSpeaking(false); turn.current = 0; lastPatient.current = '';
+    setWaitingForReply(false); revealed.current.clear();
     exchange.current = { id: '', trust: INITIAL_TRUST };
     ledger.current = new TrustSession(mockTrustScore, event => setLog(events => [...events, event]));
     if (!(await wait(450)) || token !== generation.current) return;
@@ -90,11 +103,12 @@ export function useRealtimePatient(): PatientVoice {
       if (token === generation.current) busy.current = false;
     });
   };
-  const disconnect = () => { cancel(); setStatus('idle'); setPatientSpeaking(false); setStudentSpeaking(false); };
+  const disconnect = () => { cancel(); setStatus('idle'); setPatientSpeaking(false); setStudentSpeaking(false); setWaitingForReply(false); };
   const sendText = (text: string) => {
     text = text.trim();
     if (!text || !live.current || busy.current) throw new Error('Wait for the scripted reply to finish.');
     busy.current = true;
+    setWaitingForReply(true);
     const currentTurn = startTurn();
     const t = Date.now();
     setTranscript(lines => [...lines, { id: crypto.randomUUID(), speaker: 'student', text, final: true, t }]);
@@ -102,7 +116,7 @@ export function useRealtimePatient(): PatientVoice {
     void answer(text, generation.current, currentTurn);
   };
   const system = (text: string) => setLog(events => [...events, { turn: turn.current, speaker: 'system', text, t: Date.now() }]);
-  return { status, isPreview: true, mode: 'text', transcript, latencies, log, patientSpeaking, studentSpeaking,
+  return { status, isPreview: true, mode: 'text', transcript, latencies, log, patientSpeaking, studentSpeaking, waitingForReply,
     connect, disconnect, sendText,
     setMode: () => {},
     sendSystemEvent: system, sendExamReaction: (_sessionId, reply) => system(reply.text), updateInstructions: instructions => system(`Mock instructions: ${instructions}`),

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { personas } from '../../src/personas.ts';
+import { factTrustThreshold } from '../../shared/trust.js';
 
 export async function loadPatients(scope) {
   if (!['all', 'case'].includes(scope)) throw new Error('Choose --personas all or case. All current selections use the case API.');
@@ -7,8 +8,11 @@ export async function loadPatients(scope) {
   const patients = [];
   for (const { id, name, age } of personas) {
     const data = JSON.parse(await readFile(new URL(`../../backend/cases/${id}/v1.json`, import.meta.url)));
+    const topics = new Set([...Object.keys(data.history), ...Object.keys(thresholds[id] ?? {})]);
+    const gates = Object.fromEntries([...topics].map(topic => [topic, factTrustThreshold(id, topic)])
+      .filter(([, threshold]) => threshold > 0));
     patients.push({ id, name, age, adapter: 'case-api', version: data.version, opening: data.opening,
-      facts: data.history, restingPain: data.resting_pain, gates: thresholds[id] || {} });
+      facts: data.history, restingPain: data.resting_pain, gates });
   }
   for (const persona of patients) {
     for (const key of Object.keys(persona.gates)) {

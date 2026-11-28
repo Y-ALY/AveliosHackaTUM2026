@@ -157,13 +157,15 @@ function validatedQuestion(body) {
   return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted };
 }
 
-// Gemini: start the patient's speech as soon as the line is known, in parallel with trust scoring. The browser's
-// speech request for the same line joins this job (speakGemini shares in-flight work) instead of starting later.
-// The style must match the speech route below exactly, or the request will not find the job.
-function prefetchSpeech(provider, caseId, text, pain = null) {
+function speechDirection(pain, affect) {
+  return pain >= 4 ? speechDelivery(pain) : affectDelivery(affect).direction || speechDelivery(pain);
+}
+
+// The browser's speech request joins the same job once the line and delivery are known.
+function prefetchSpeech(provider, caseId, text, affect) {
   if (provider !== 'gemini' || !text || !voices[caseId]) return;
   const { gemini, style } = voices[caseId];
-  speakGemini(text, gemini, `${style} ${speechDelivery(pain)}`).catch(() => {});
+  speakGemini(text, gemini, `${style} ${speechDirection(null, affect)}`).catch(() => {});
 }
 
 export function installLiveRoutes(app) {
@@ -175,7 +177,7 @@ export function installLiveRoutes(app) {
     const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id });
     const now = Date.now();
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
-    sessions.set(state.session_id, { revision: state.revision, startedAt: now,
+    sessions.set(state.session_id, { revision: state.revision, startedAt: now, caseId: state.case.id,
       ...createTurnState(input => scoreTrust(input, provider)), provider, plan: new Map() });
     prefetchSpeech(provider, state.case.id, state.opening.text);
     res.json({ ...state, voice_provider: provider });
@@ -257,13 +259,14 @@ export function installLiveRoutes(app) {
       const { interrupted, previous_case_sequence, ...utterance } = request;
       const intents = session.provider === 'local' ? undefined : await interpret(request.text, state, request, session.provider);
       const result = await caseApi(`${casePath(req.params.id)}/utterances`, { ...utterance, trust_score: trustScore, intents });
-      prefetchSpeech(session.provider, state.case.id, result.reply?.text, result.kind === 'exam' ? result.reply.pain_score : null);
       const previousPatientText = previous_case_sequence === 0 ? state.opening.text
         : state.history.find(turn => turn.sequence === previous_case_sequence)?.reply.text ?? '';
       return { result, previousPatientText };
     });
     if (!task) return res.status(409).json({ error: 'This turn ID was already used with a different question.' });
-    res.json(await task);
+    const result = await task;
+    prefetchSpeech(session.provider, session.caseId, result.reply.text, result.affect);
+    res.json(result);
   });
 
   app.post('/api/voice/:id/plan', async (req, res) => {
@@ -302,7 +305,7 @@ export function installLiveRoutes(app) {
     const pain = turn?.kind === 'exam' ? turn.reply.pain_score : null;
     const affect = turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence);
     const prosody = affectDelivery(affect);
-    const delivery = pain >= 4 ? speechDelivery(pain) : prosody.direction || speechDelivery(pain);
+    const delivery = speechDirection(pain, affect);
     const abort = new AbortController();
     res.once('close', () => abort.abort());
     try {

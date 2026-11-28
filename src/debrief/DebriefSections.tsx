@@ -117,7 +117,7 @@ export function TrustSection({ timeline }: { timeline: TrustTimeline }) {
   const { points, drops, flags } = timeline;
   return <Section wide id="debrief-trust" title="Trust timeline"
     badge={points.length > 0 && <Tag>{timeline.start} → {timeline.end}</Tag>}>
-    <p className="debrief-provisional"><strong>Internal simulator metric.</strong> Trust steers how openly the virtual patient talks. It is not a grade and was hidden during the encounter.
+    <p className="debrief-provisional"><strong>Simulator metric.</strong> Trust shapes the patient's replies and reactions. The meter is optional during the consultation.
       {timeline.threshold == null
         ? ' No drop is labelled significant: the pilot run found no evidence for a cutoff (docs/eval/contextual/pilot-report.json), so every drop is listed with its recorded reason.'
         : ` Drops of ${timeline.threshold} or more are labelled significant (provisional threshold).`}</p>
@@ -126,7 +126,7 @@ export function TrustSection({ timeline }: { timeline: TrustTimeline }) {
         <div className="debrief-row-head"><strong>{point.feedbackFlag}</strong><span className="debrief-meta">about turn {point.feedbackTurn ?? point.turn}{point.feedbackTurn != null && point.feedbackTurn !== point.turn ? ` · noted at turn ${point.turn}` : ''}</span></div>
         {point.feedbackQuote && <p className="debrief-quote">You said: “{point.feedbackQuote}”</p>}</li>)}</ol></div>}
       <div><h3>Drops ({drops.length})</h3>{drops.length ? <ol className="debrief-list">{drops.map(point => <li key={point.t} className="missed">
-        <div className="debrief-row-head"><Tag tone="bad">{point.delta}</Tag>{point.significant && <Tag tone="bad">significant</Tag>}<span className="debrief-meta">turn {point.turn}{point.source ? ` · scored by ${point.source}` : ''}</span></div>
+        <div className="debrief-row-head"><Tag tone="bad">{point.delta}</Tag>{point.significant && <Tag tone="bad">significant</Tag>}<span className="debrief-meta">turn {point.turn}{point.source ? ` · scored by ${point.source === 'mock' ? 'communication rules' : point.source}` : ''}</span></div>
         <p className="debrief-quote">You said: “{point.quote ?? 'No student words were logged for this turn.'}”</p>
         <p><strong>Reason:</strong> {point.reason ?? 'No reason was recorded for this change.'}</p><Snapshot point={point} /></li>)}</ol>
         : <p className="debrief-meta">No turn lowered trust.</p>}</div>

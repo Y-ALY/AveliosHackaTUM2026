@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
 import type { InputMode, LogEvent, Phase, TranscriptLine } from './voice/types';
@@ -22,6 +22,9 @@ import { getPatientAsset } from './patientAssets';
 import { personas, type Persona } from './personas';
 import TeacherDashboard from './teaching/TeacherDashboard';
 import TeachingSubmission from './teaching/TeachingSubmission';
+import { latestTrustTurn } from './encounter/patientExpression';
+import { INITIAL_TRUST } from '../shared/trust.js';
+import { trustAffect } from '../shared/patient-affect.js';
 import './workflow.css';
 
 const query = new URLSearchParams(location.search);
@@ -71,6 +74,10 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const [drawer, setDrawer] = useState<string | null>(null);
   const [quoted, setQuoted] = useState('');
   const voice = useVoice();
+  const [showTrust, setShowTrust] = useState(false);
+  const trustMeterId = useId();
+  const trust = latestTrustTurn(voice.log)?.trustAfter ?? INITIAL_TRUST;
+  const trustLevel = trustAffect(trust);
   const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
   const [teacher, setTeacher] = useState(false);
   const [customPatients, setCustomPatients] = useState<Persona[]>([]);
@@ -210,6 +217,14 @@ function Consultation({ selectedEngine, useVoice, notice }: {
           ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
           : <path d="M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7" />}</svg>{name}
       </button>)}
+    {(phase === 'interview' || phase === 'exam') && voice.status === 'live' && <>
+      <button type="button" className="trust-toggle" aria-pressed={showTrust} aria-controls={trustMeterId}
+        onClick={() => setShowTrust(shown => !shown)}>Trust meter</button>
+      <div id={trustMeterId} className="trust-meter" data-level={trustLevel} hidden={!showTrust}>
+        <span aria-hidden="true">{trustLevel} · {trust}/100</span>
+        <meter min={0} max={100} value={trust} aria-label="Patient trust" aria-valuetext={`${trustLevel}, ${trust} out of 100`} />
+      </div>
+    </>}
     {phase === 'debrief' ? <>
       <button type="button" onClick={() => window.print()}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z" /></svg>Print or save as PDF
