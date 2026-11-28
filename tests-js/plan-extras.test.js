@@ -31,22 +31,22 @@ test("empty plan gets no reaction", () => {
   assert.deepEqual(planReactions("wrist-fall", empty), []);
 });
 
-test("wrist: reacts to imaging and splint, then asks about the shift if work is not addressed", () => {
+test("wrist: responds to imaging and the splint without revealing work concerns", () => {
   const lines = planReactions("wrist-fall", { ...empty, investigations: "Wrist X-ray", management: "Thumb spica splint" });
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 2);
   assert.match(lines[0], /X-ray/);
-  assert.match(lines[1], /trays/);
-  assert.equal(lines[2], PLAN_REACTIONS["wrist-fall"].concern.missing);
+  assert.match(lines[1], /how long/i);
+  assert.doesNotMatch(lines.join(" "), /trays|shift|bakery/i);
 });
 
-test("concern line flips once the plan addresses it", () => {
+test("ankle: responds to the instructions in the plan", () => {
   const lines = planReactions("ankle-twist", { ...empty, management: "Ice, elevate. Fine to play the show Saturday if pain allows." });
-  assert.equal(lines.at(-1), PLAN_REACTIONS["ankle-twist"].concern.addressed);
+  assert.deepEqual(lines, ["All right. How often should I ice it?"]);
 });
 
-test("at most three rule lines plus the concern", () => {
+test("at most three rule lines", () => {
   const plan = { ...empty, management: "Physiotherapy exercises, avoid overhead work, injection later, ultrasound, ibuprofen" };
-  assert.equal(planReactions("shoulder-overhead", plan).length, 4);
+  assert.equal(planReactions("shoulder-overhead", plan).length, 3);
 });
 
 test("every backend case has authored reactions", () => {

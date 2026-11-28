@@ -417,7 +417,7 @@ export function useRealtimePatient(): PatientVoice {
       }
       setSessionId(session.session_id);
       setStatus('live');
-      patientLine(state, session.opening.text, speechPath(session, 0), { caseSequence: 0, factsApproved: ['chief_complaint'] });
+      patientLine(state, session.opening.text, speechPath(session, 0), { caseSequence: 0 });
       if (preferences.current.mode === 'voice') void connectMic(state);
     } catch (failure) {
       if (!isCurrent(state)) return;

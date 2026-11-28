@@ -1,5 +1,5 @@
 {
-  "wrist-fall": { "concern": 55, "household": 60, "substances": 65 },
+  "wrist-fall": { "concern": 55, "household": 60, "substances": 65, "smoking": 65, "alcohol": 65, "recreational_drugs": 65 },
   "ankle-twist": { "concern": 55, "social": 60 },
   "shoulder-overhead": { "concern": 55, "social": 60 }
 }

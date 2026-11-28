@@ -36,7 +36,7 @@ export default function InterviewScreen({
     <div className="interview-grid">
       <NotesPanel notes={notes} onNotesChange={onNotesChange} />
       <section ref={patientPanel} className="patient-panel" aria-label="Virtual patient">
-        <div className="patient-heading"><span className="eyebrow">YOUR PATIENT</span><h2>{persona.name}</h2><p>{persona.age} years · {persona.detail}</p></div>
+        <div className="patient-heading"><span className="eyebrow">YOUR PATIENT</span><h2>{persona.name}</h2></div>
         {active && (
           <PatientPortrait asset={asset} name={persona.name} connected={voice.status === 'live'} speaking={voice.patientSpeaking} listening={voice.mode === 'voice' && Boolean(voice.microphoneReady)} />
         )}
@@ -48,7 +48,7 @@ export default function InterviewScreen({
               const selected = personas.find(item => item.id === event.target.value);
               if (selected) onPersonaChange(selected);
             }}>
-              {personas.map(item => <option key={item.id} value={item.id}>{item.name} · {item.age} years</option>)}
+              {personas.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
             <button className="primary" disabled={voice.status === 'connecting'} onClick={() => void connect()}>
               {voice.status === 'connecting' ? 'Connecting…' : 'Start interview →'}

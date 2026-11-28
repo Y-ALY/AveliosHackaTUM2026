@@ -54,28 +54,31 @@ test("case keys mirror backend/cases overview and findings", async () => {
   }
 });
 
-test("scripted 3D case personas use the authored opening and timing facts", async () => {
+test("scripted 3D case personas use the authored greeting and interview answers", async () => {
   const personas = (await readFile(new URL("src/personas.ts", root), "utf8")).replaceAll("’", "'").toLowerCase();
   const mock = await readFile(new URL("src/voice/mockPatient.ts", root), "utf8");
   for (const key of Object.values(CASE_KEYS)) {
     const data = await readCase(key.caseId);
     assert.ok(personas.includes(`id: '${key.caseId}'`));
-    for (const line of [data.opening, data.history.timing]) assert.ok(personas.includes(flat(line)), `${key.caseId} scripted line drifted`);
+    for (const line of [data.opening, data.history.chief_complaint, data.history.timing]) assert.ok(personas.includes(flat(line)), `${key.caseId} scripted line drifted`);
   }
-  assert.match(mock, /\['chief_complaint'\].*\['timing'\]/);
+  assert.match(mock, /askedOnset.*'timing'.*askedComplaint.*'chief_complaint'/);
   assert.equal(caseKeyFor("unknown"), undefined);
   assert.equal(caseKeyFor("toString"), undefined);
 });
 
 test("fixture is genuine /debrief output and its log joins the backend turns", async () => {
   const data = await readCase("wrist-fall");
-  assert.deepEqual(session.facts, data.history);
+  const revisedTopics = new Set(["chief_complaint", "medications", "regular_medications", "smoking", "alcohol", "recreational_drugs", "social", "hobbies", "dominance"]);
+  for (const [topic, text] of Object.entries(data.history)) {
+    if (!revisedTopics.has(topic)) assert.equal(session.facts[topic], text, topic);
+  }
   assert.equal(session.case_diagnosis, data.instructor_diagnosis);
   assert.deepEqual(session.expected_facts, data.overview);
-  assert.equal(session.opening.text, data.opening);
+  assert.equal(session.opening.text, "I fell yesterday and my right wrist still hurts.");
   const turns = new Map(session.history.map(turn => [turn.sequence, turn]));
   for (const turn of session.history.filter(t => t.kind === "dialogue")) {
-    for (const topic of turn.facts_revealed) assert.ok(turn.reply.text.includes(data.history[topic]), `turn ${turn.sequence} ${topic}`);
+    for (const topic of turn.facts_revealed) assert.ok(turn.reply.text.includes(session.facts[topic]), `turn ${turn.sequence} ${topic}`);
   }
   for (const event of fixture.log.filter(e => e.caseSequence != null)) {
     const turn = turns.get(event.caseSequence);

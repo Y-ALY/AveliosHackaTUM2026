@@ -6,10 +6,17 @@ test('one case remains shared through interview, examination, plan and export', 
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
-  await expect(page.getByText('I fell yesterday and my right wrist still hurts.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hello.', { exact: true })).toBeVisible();
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
   await notes.fill('Wrist pain after a fall.');
+  await expect(page.getByText('Wrist pain after a fall', { exact: true })).toHaveCount(0);
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await question.fill('How are you doing today?');
+  await question.press('Enter');
+  await expect(page.locator('.transcript-line.patient').last()).toContainText("I'm doing all right, thanks.");
+  await question.fill('What brings you in today?');
+  await question.press('Enter');
+  await expect(page.locator('.transcript-line.patient').last()).toContainText('My wrist hurts.');
   await question.fill('When did it start?');
   await question.press('Enter');
   await expect(page.locator('.transcript-line.patient').last()).toContainText('yesterday');
@@ -50,7 +57,7 @@ test('one case remains shared through interview, examination, plan and export', 
   let text = ''; for await (const chunk of stream) text += chunk;
   const saved = JSON.parse(text);
   expect(saved.session.case.id).toBe('wrist-fall');
-  expect(saved.session.history.map((turn: { kind: string }) => turn.kind)).toEqual(['dialogue', 'exam']);
+  expect(saved.session.history.map((turn: { kind: string }) => turn.kind)).toEqual(['dialogue', 'dialogue', 'dialogue', 'exam']);
   expect(saved.notes).toContain('torso');
   expect(saved.plan.summary).toContain('Right wrist');
   expect(errors).toEqual([]);
@@ -68,7 +75,7 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
   await expect(page.getByRole('button', { name: 'Exit clinical notes fullscreen' })).toBeVisible();
   await page.getByRole('button', { name: 'Exit clinical notes fullscreen' }).click();
   await page.getByRole('button', { name: 'Start interview' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
 });
 
 test('patient walks in with a full-body view, then settles on the face', async ({ page }) => {
@@ -88,7 +95,7 @@ test('patient walks in with a full-body view, then settles on the face', async (
 test('debrief scores communication, suggests missed questions and prints to PDF', async ({ page }) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   for (const text of ['Any paraesthesia distal to the injury?', 'Why didn\'t you come in yesterday?', 'What happened?']) {
     await question.fill(text);
@@ -119,7 +126,7 @@ test('debrief scores communication, suggests missed questions and prints to PDF'
 test('exam camera zooms to the clicked spot and eases back', async ({ page }) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
   await page.getByRole('button', { name: /02.*Exam/ }).click();
   const canvas = page.locator('.exam-model-panel canvas');
   await expect(canvas).toBeVisible();
@@ -140,13 +147,13 @@ test('exam camera zooms to the clicked spot and eases back', async ({ page }) =>
 test('case-text review keeps the unanswered question and student diagnosis with the encounter', async ({ page }) => {
   await page.goto('/?engine=local');
   await page.getByRole('button', { name: 'Start interview' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   const req = page.waitForRequest(request => request.url().endsWith('/utterances'));
   await question.fill('Blood type?');
   await question.press('Enter');
   expect((await req).postDataJSON()).toMatchObject({ text: 'Blood type?', trust_score: 50 });
-  await expect(page.locator('.transcript-line.patient').last()).toContainText('ask that another way');
+  await expect(page.locator('.transcript-line.patient').last()).toContainText('couldn\'t tell you off the top of my head');
   await expect(page.getByText(/internal simulator metric/i)).not.toBeVisible();
 
   await page.getByRole('button', { name: /03.*Plan/ }).click();

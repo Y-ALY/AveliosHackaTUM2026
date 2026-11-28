@@ -65,7 +65,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
   const analysis = useMemo(() => {
     const history: HistoryTurn[] = session.status === 'ready' ? session.view.history : [];
     // The text preview supplies dialogue but has no author-designated expected findings.
-    const facts = mockPersona ? { chief_complaint: mockPersona.greeting, timing: mockPersona.answer } : session.status === 'ready' ? session.facts : null;
+    const facts = mockPersona ? { chief_complaint: mockPersona.complaint, timing: mockPersona.answer } : session.status === 'ready' ? session.facts : null;
     const expectedFacts = mockPersona ? [] : session.status === 'ready' ? session.view.expected_facts ?? caseKey?.coreTopics ?? [] : [];
     const factAnalysis = analyzeFacts({ facts, expectedFacts, history, log: source.log, voice: source.voice });
     const notesAnalysis = analyzeNotes(source.notes, factAnalysis?.items);

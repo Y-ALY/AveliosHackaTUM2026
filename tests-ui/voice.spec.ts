@@ -98,10 +98,10 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
 
   await utter('spot-utterance', 'Does it hurt there?');
   const replies = page.locator('.transcript-line.patient:visible');
-  await expect(replies.last()).toContainText('until you examine');
+  await expect(replies.last()).toContainText('Yes, it hurts there.');
   expect(requests).toHaveLength(1);
   expect(requests[0]).toHaveProperty('selection_id');
-  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('until you examine');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toContain('Yes, it hurts there.');
   await expect(replies.filter({ hasText: 'wet steps' })).toContainText('interrupted');
   await expect(page.locator('.findings-list article')).toHaveCount(0);
 

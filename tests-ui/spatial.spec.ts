@@ -77,7 +77,7 @@ for (const item of cases) {
     await contact(anchor.point);
     await expect(page.getByText(`Selected spot: ${item.side} ${item.region}`)).toBeVisible();
     await expect(page.locator('.findings-list article')).toHaveCount(0);
-    await question(page, 'Does it hurt there?', 'until you examine');
+    await question(page, 'Does it hurt there?', 'Yes, it hurts there.');
 
     await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('palpation');
     await viewer.click({ position: { x: 10, y: 10 } });
