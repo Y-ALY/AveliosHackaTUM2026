@@ -6,6 +6,7 @@ import express from "express";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { createServer } from "vite";
+import { analyzeFacts } from "../src/debrief/analyze.js";
 
 test("student turns require the case lookup before success or failure can produce speech", async t => {
   const listen = express.application.listen;
@@ -38,6 +39,7 @@ test("student turns require the case lookup before success or failure can produc
       assert.equal(init.headers["X-Patient-Session-Id"], sessionId);
       return Response.json(await toolResult);
     }
+    if (url === "/api/tools/reveal_fact") return Response.json(toolResult);
     if (url === "/api/log") log.push(JSON.parse(init.body).event);
     return Response.json({});
   });
@@ -179,4 +181,30 @@ test("student turns require the case lookup before success or failure can produc
   assert.equal(response().metadata.purpose, "system");
   assert.ok(response().instructions.includes('"Ow, there."'));
   assert.deepEqual(log.findLast(e => e.speaker === "patient" && e.exchangeId === "next").factsRevealed, ["location"]);
+
+  // A direct tool client can request a single ID even though ordinary interviews use the whole question.
+  const facts = { concern: "My shift tomorrow.", location: answer };
+  for (const [topic, result, expectedTopic, status] of [
+    ["concern", { text: "I'd rather leave that for later.", withheld_id: "concern" }, "concern", "asked"],
+    ["pain_location", { text: "Could you ask that another way?" }, "location", "missed"],
+  ]) {
+    voice.sendText(topic === "concern" ? "What worries you?" : question);
+    const metadata = response().metadata;
+    toolResult = result;
+    emit("response.created", { response: { id: topic, metadata } });
+    emit("response.function_call_arguments.done", { response_id: topic, name: "reveal_fact", call_id: topic, arguments: JSON.stringify({ id: topic }) });
+    emit("response.done", { response: { id: topic, status: "completed" } });
+    await setImmediate();
+    const audio = topic + "-audio";
+    emit("response.created", { response: { id: audio, metadata } });
+    emit("output_audio_buffer.started", { response_id: audio });
+    emit("response.output_audio_transcript.done", { response_id: audio, item_id: audio, transcript: result.text });
+    emit("response.done", { response: { id: audio, status: "completed", output: [{ content: [{ type: "audio" }] }] } });
+    emit("output_audio_buffer.stopped", { response_id: audio });
+    const events = log.filter(event => event.exchangeId === metadata.exchangeId);
+    const finding = analyzeFacts({ facts, expectedFacts: Object.keys(facts), log: events, voice: true });
+    assert.equal(finding.items.find(item => item.topic === expectedTopic).status, status);
+    assert.deepEqual(finding.heard, []);
+    assert.deepEqual(finding.notHeard, []);
+  }
 });

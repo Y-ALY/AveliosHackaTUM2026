@@ -78,7 +78,11 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
   const approved = new Map();
   const asked = new Map();
   const patientBySequence = new Map();
-  for (const event of log) if (event.speaker === "patient" && event.caseSequence != null) patientBySequence.set(event.caseSequence, event);
+  const questions = new Map();
+  for (const event of log) {
+    if (event.speaker === "student" && event.exchangeId) questions.set(event.exchangeId, event.text);
+    if (event.speaker === "patient" && event.caseSequence != null) patientBySequence.set(event.caseSequence, event);
+  }
 
   for (const turn of history.filter(isDialogueTurn)) {
     const topics = Array.isArray(turn.facts_revealed)
@@ -105,6 +109,11 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
     if (event.speaker !== "patient") continue;
     const delivery = event.delivery ?? (voice ? "unconfirmed" : "text");
     const evidence = { sequence: event.caseSequence ?? null, exchangeId: event.exchangeId ?? null, question: undefined, said: event.text, delivery, trustAtDisclosure: event.trustAtDisclosure ?? null };
+    if (event.exchangeId) {
+      for (const topic of event.unconfirmedTopics ?? []) {
+        if (Object.hasOwn(facts, topic)) setOnce(asked, topic, { ...evidence, question: questions.get(event.exchangeId) });
+      }
+    }
     for (const topic of event.factsApproved ?? []) if (topic in facts) setOnce(approved, topic, evidence);
     if (!CONFIRMED_DELIVERY.has(delivery)) {
       for (const topic of event.factsRevealed ?? []) if (topic in facts) setOnce(approved, topic, evidence);
