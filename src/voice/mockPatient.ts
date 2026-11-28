@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PatientVoice, InputMode, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
-import { personas } from '../personas';
+import { personas, type Persona } from '../personas';
 import { INITIAL_TRUST, mockTrustScore, trustChange } from '../../shared/trust.js';
-
-const answerFacts: Record<string, string[]> = {
-  maria: ['timing', 'location', 'aggravation', 'concern'],
-  thomas: ['timing', 'aggravation', 'function', 'concern'],
-};
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
 export function useRealtimePatient(): PatientVoice {
@@ -24,7 +19,7 @@ export function useRealtimePatient(): PatientVoice {
   const modeRef = useRef<InputMode>('voice');
   const turn = useRef(0);
   const trust = useRef<number>(INITIAL_TRUST);
-  const persona = useRef(personas[0]);
+  const persona = useRef<Persona>(personas[0]);
   const cancel = useCallback(() => {
     generation.current++;
     timers.current.forEach((resolve, timer) => { clearTimeout(timer); resolve(false); });
@@ -57,7 +52,7 @@ export function useRealtimePatient(): PatientVoice {
     speaking(false);
     if (speaker === 'student') logStudent(currentTurn, text, t);
     else {
-      const factsRevealed = currentTurn === 0 ? ['chief_complaint'] : answerFacts[persona.current.id];
+      const factsRevealed = currentTurn === 0 ? ['chief_complaint'] : ['timing'];
       setLog(events => [...events, { turn: currentTurn, speaker, text, t, factsRevealed }]);
     }
     return true;

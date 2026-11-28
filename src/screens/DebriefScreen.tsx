@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { personas } from '../personas';
 import type { LogEvent } from '../voice/types';
 import { analyzeExams, analyzeFacts, analyzeNotes, scorePlan, trustTimeline, type DebriefLogEvent, type HistoryTurn } from '../debrief/analyze.js';
 import type { CaseKey } from '../debrief/caseKeys.js';
@@ -16,6 +17,7 @@ export interface DebriefScreenProps {
   patientSessionId?: string;
   onExport?: () => void;
   completedPlanSections?: number;
+  mock?: boolean;
 }
 
 const previewRequested = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debrief') === 'fixture';
@@ -31,7 +33,7 @@ function liveExplanation(live: LiveSession, caseKey: CaseKey | undefined): React
   }
 }
 
-export default function DebriefScreen({ log, notes, plan, personaId, patientSessionId, onExport, completedPlanSections }: DebriefScreenProps) {
+export default function DebriefScreen({ log, notes, plan, personaId, patientSessionId, onExport, completedPlanSections, mock = false }: DebriefScreenProps) {
   const [preview, setPreview] = useState(previewRequested);
   const [fixture, setFixture] = useState<DebriefFixture | null>(null);
   const [fixtureError, setFixtureError] = useState(false);
@@ -53,11 +55,12 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
   const liveSession = useDebriefSession(patientSessionId, !preview);
   const session: LiveSession = showingFixture ? { status: 'ready', view: fixture.session, facts: fixture.session.facts } : liveSession;
   const caseKey = keys?.caseKeyFor(source.personaId);
+  const mockPersona = mock && !preview ? personas.find(persona => persona.id === source.personaId) : undefined;
 
   const analysis = useMemo(() => {
     const history: HistoryTurn[] = session.status === 'ready' ? session.view.history : [];
-    const facts = caseKey?.kind === 'demo' ? caseKey.facts : session.status === 'ready' ? session.facts : null;
-    const factAnalysis = analyzeFacts({ facts, coreTopics: caseKey?.coreTopics, history, log: source.log });
+    const facts = mockPersona ? { chief_complaint: mockPersona.greeting, timing: mockPersona.answer } : caseKey?.kind === 'demo' ? caseKey.facts : session.status === 'ready' ? session.facts : null;
+    const factAnalysis = analyzeFacts({ facts, coreTopics: mockPersona ? Object.keys(facts ?? {}) : caseKey?.coreTopics, history, log: source.log });
     return {
       facts: factAnalysis,
       notes: analyzeNotes(source.notes, factAnalysis?.items),
@@ -65,11 +68,11 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
       plan: caseKey ? scorePlan(source.plan, caseKey.planRubric) : null,
       trust: trustTimeline(source.log),
     };
-  }, [session, caseKey, source.log, source.notes, source.plan]);
+  }, [session, caseKey, mockPersona, source.log, source.notes, source.plan]);
 
   const patientName = session.status === 'ready' ? session.view.case.patient_name : caseKey?.patientName;
   const title = session.status === 'ready' ? session.view.case.title : caseKey?.title;
-  const why = liveExplanation(session, caseKey);
+  const why = mockPersona ? 'Scripted mock interviews have no backend case session.' : liveExplanation(session, caseKey);
   const factsUnavailable = session.status === 'ready' && !session.facts
     ? 'The case service returned history without a fact list. The /debrief endpoint is needed for facts.'
     : why;
@@ -90,8 +93,8 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
       ? <span>{fixture.provenance} None of this is your consultation.</span> : <span>Loading sample session…</span>}</div>}
 
     {!preview && <div className="debrief-sources" aria-label="Data sources">
-      <Tag tone={session.status === 'ready' ? 'good' : caseKey?.kind === 'demo' ? 'neutral' : 'warn'}>
-        {session.status === 'ready' ? `case session ${session.view.session_id.slice(0, 8)}` : caseKey?.kind === 'demo' ? 'scripted mock' : session.status === 'loading' ? 'loading case session' : 'no case history'}</Tag>
+      <Tag tone={session.status === 'ready' ? 'good' : (mockPersona || caseKey?.kind === 'demo') ? 'neutral' : 'warn'}>
+        {session.status === 'ready' ? `case session ${session.view.session_id.slice(0, 8)}` : (mockPersona || caseKey?.kind === 'demo') ? 'scripted mock' : session.status === 'loading' ? 'loading case session' : 'no case history'}</Tag>
       <Tag tone={log.length ? 'good' : 'warn'}>{log.length} log events</Tag>
       <Tag tone={notes.trim() ? 'good' : 'warn'}>{notes.trim() ? 'notes' : 'no notes'}</Tag>
       <Tag tone={plan.trim() ? 'good' : 'warn'}>{plan.trim() ? 'plan' : 'no plan'}</Tag>

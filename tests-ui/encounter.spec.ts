@@ -55,5 +55,5 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
   await expect(page.getByRole('button', { name: 'Exit clinical notes fullscreen' })).toBeVisible();
   await page.getByRole('button', { name: 'Exit clinical notes fullscreen' }).click();
   await page.getByRole('button', { name: 'Start interview' }).click();
-  await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello');
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
 });

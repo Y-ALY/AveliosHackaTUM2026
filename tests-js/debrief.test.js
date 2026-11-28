@@ -36,18 +36,17 @@ test("backend case keys mirror backend/cases overview and findings", async () =>
   }
 });
 
-test("demo personas use the exact mock lines and the topics the mock logs", async () => {
-  const personas = (await readFile(new URL("src/personas.ts", root), "utf8")).toLowerCase();
+test("scripted 3D case personas use the authored opening and timing facts", async () => {
+  const personas = (await readFile(new URL("src/personas.ts", root), "utf8")).replaceAll("’", "'").toLowerCase();
   const mock = await readFile(new URL("src/voice/mockPatient.ts", root), "utf8");
-  for (const id of ["maria", "thomas"]) {
-    const key = caseKeyFor(id);
-    assert.equal(key.kind, "demo");
-    assert.equal(key.planRubric, STRUCTURE_RUBRIC);
-    for (const [topic, text] of Object.entries(key.facts)) assert.ok(personas.includes(flat(text)), `${id}.${topic} is not a mock line`);
-    for (const topic of key.coreTopics) assert.ok(topic in key.facts);
+  for (const key of Object.values(CASE_KEYS).filter(k => k.kind === "backend")) {
+    const data = await readCase(key.caseId);
+    assert.ok(personas.includes(`id: '${key.caseId}'`));
+    for (const line of [data.opening, data.history.timing]) {
+      assert.ok(personas.includes(flat(line)), `${key.caseId} scripted line drifted`);
+    }
   }
-  const logged = new Set([...mock.matchAll(/'([a-z_]+)'/g)].map(m => m[1]).filter(t => /^(chief_complaint|timing|location|aggravation|concern|function)$/.test(t)));
-  for (const topic of logged) assert.ok(topic in caseKeyFor("thomas").facts || topic in caseKeyFor("maria").facts, `mock topic ${topic} has no fact`);
+  assert.match(mock, /\['chief_complaint'\].*\['timing'\]/);
   assert.equal(caseKeyFor("unknown"), undefined);
   assert.equal(caseKeyFor("toString"), undefined);
 });

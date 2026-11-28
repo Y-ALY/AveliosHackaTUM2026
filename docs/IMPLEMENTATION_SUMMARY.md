@@ -33,6 +33,6 @@ A manual stand-in line was drafted for each scenario, then the student prompt or
 
 ## Spoken interview follow-up
 
-The browser now defaults to microphone input and Realtime speech output. Spoken questions for all three cases are answered by the same FastAPI session used for exams. A verified exam reply selects neutral, strained, severe, or extreme spoken delivery. The exam frontend can pass the accepted reply to the existing voice session using the handoff contract.
+The browser now defaults to microphone input and Realtime speech output. Spoken questions for all three cases are answered by the same FastAPI session used for exams. A verified exam reply selects neutral, strained, severe, or extreme spoken delivery. The exam frontend passes the accepted palpation reply to the existing voice session using the handoff contract.
 
 The production browser build, 20 Python tests, and two Node tests passed. A live FastAPI smoke check exercised all three voice-to-case routes and confirmed different audio requests for painless and painful wrist contacts. Auditioning the generated voice requires a configured Realtime key.
