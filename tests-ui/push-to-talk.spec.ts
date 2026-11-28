@@ -42,6 +42,11 @@ test('Space talks on the visible station and activates focused controls normally
 
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+  await expect.poll(() => page.getByRole('button', { name: 'Hold to talk' }).evaluate(talk => {
+    const card = talk.closest('.scene-card')!.getBoundingClientRect();
+    const drawer = document.querySelector('.scene-drawer[open]')!.getBoundingClientRect();
+    return talk.getBoundingClientRect().right <= card.right && card.right <= drawer.left + 1;
+  })).toBe(true);
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
   await notes.press('Space');
   await expect(notes).toHaveValue(' ');

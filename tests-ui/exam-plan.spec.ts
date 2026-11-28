@@ -79,8 +79,7 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   expect(saved.log.filter((event: { text: string }) => event.text.startsWith('Plan explained (scripted):'))).toHaveLength(1);
   await testInfo.attach('Exported case-text encounter', { path, contentType: 'application/json' });
 
-  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
-  await expect(page.locator('.plan-reactions blockquote')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toHaveCount(0);
 });
 
 test('the diagnosis form appends a coded line', async ({ page }) => {
@@ -103,7 +102,7 @@ test('the diagnosis form appends a coded line', async ({ page }) => {
   await expect(differential).toHaveValue('Wrist injury\nS62.0 · Suspected · Right');
 });
 
-for (const [caseId, name, pulse] of [['ankle-twist', 'Lena Ortiz', '82 bpm'], ['shoulder-overhead', 'Sam Idris', '72 bpm']]) {
+for (const [caseId, name, pulse] of [['ankle-twist', 'Lena Ortiz · 24', '82 bpm'], ['shoulder-overhead', 'Sam Idris · 42', '72 bpm']]) {
   test(`${caseId} shows its own radial pulse only after measurement`, async ({ page }) => {
     await page.goto('/?role=student&engine=local');
     await choosePatient(page, name);

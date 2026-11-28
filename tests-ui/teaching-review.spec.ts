@@ -70,16 +70,14 @@ test('a teacher reviews a consultation with marks, written feedback and a drawin
   await expect(page.getByRole('button', { name: 'Undo stroke' })).toBeEnabled();
 });
 
-async function expectCenteredZoom(page: Page, viewer: Locator) {
+async function expectCenteredZoom(viewer: Locator) {
   await expect(viewer).toHaveAttribute('aria-busy', 'false');
   const canvas = viewer.locator('canvas');
   const before = await canvas.screenshot();
   const box = (await canvas.boundingBox())!;
-  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
-  await page.mouse.wheel(0, -160);
+  await canvas.dispatchEvent('wheel', { deltaY: -160, clientX: box.x + box.width * 0.3, clientY: box.y + box.height * 0.3 });
   await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
-  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.7);
-  await page.mouse.wheel(0, 160);
+  await canvas.dispatchEvent('wheel', { deltaY: 160, clientX: box.x + box.width * 0.7, clientY: box.y + box.height * 0.7 });
   await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(true);
 }
 
@@ -87,9 +85,9 @@ test('wheel zoom stays centered in teacher and student views', async ({ page }) 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=teacher&engine=local');
   await page.getByRole('button', { name: 'Patient case builder' }).click();
-  await expectCenteredZoom(page, page.getByRole('group', { name: '3D full body view of the draft patient' }));
+  await expectCenteredZoom(page.getByRole('group', { name: '3D full body view of the draft patient' }));
   await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
-  await expectCenteredZoom(page, page.getByRole('group', { name: '3D full body view of Nora Weber' }));
+  await expectCenteredZoom(page.getByRole('group', { name: '3D full body view of Nora Weber' }));
 });

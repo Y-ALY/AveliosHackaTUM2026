@@ -190,8 +190,10 @@ test('a case service with history only leaves the fact comparison empty', async 
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
+  const card = page.getByRole('region', { name: 'Summary' });
+  await expect(card.getByText(/returned history without a fact list/)).toBeVisible();
+  await expect(card.getByText('No practice suggestion from the available evidence.')).toBeVisible();
   await page.getByText('View review', { exact: true }).click();
-  await expect(page.getByText(/returned history without a fact list/)).toBeVisible();
   await expect(page.getByText('Nothing to compare yet')).toBeVisible();
   await expect(page.getByText('Not said by the patient')).toHaveCount(0);
 });

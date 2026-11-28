@@ -75,6 +75,7 @@ function Progress() {
   const students = new Map<string, string>();
   for (const item of submissions ?? []) students.set(item.student.toLowerCase(), item.student);
   const visible = submissions?.filter(item => !student || item.student.toLowerCase() === student) ?? [];
+  const caseCount = new Set(visible.map(item => item.session.case.id)).size;
   const selected = visible.find(item => item.session.session_id === attempt) ?? visible[0];
   const open = submissions?.find(item => item.session.session_id === reviewing);
   if (open) return <AttemptReview key={reviewing} item={open} onBack={() => setReviewing('')}
@@ -95,7 +96,7 @@ function Progress() {
           {[...students].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       </label>
-      <p>{visible.length} {visible.length === 1 ? 'consultation' : 'consultations'} · {new Set(visible.map(item => item.session.case.id)).size} cases</p>
+      <p>{visible.length} {visible.length === 1 ? 'consultation' : 'consultations'} · {caseCount} {caseCount === 1 ? 'case' : 'cases'}</p>
       <div className="teacher-progress">
         <ul className="teacher-list">{visible.map(item => <li key={item.session.session_id}>
           <button type="button" aria-pressed={selected?.session.session_id === item.session.session_id} onClick={() => setAttempt(item.session.session_id)}>
