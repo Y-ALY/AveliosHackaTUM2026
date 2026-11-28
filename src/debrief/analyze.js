@@ -1,6 +1,8 @@
 // Pure debrief analysis. No I/O and no JSON imports, so Node tests and the React screen share it.
 // Inputs are the backend DebriefView history, the case facts, a CaseKey and the LogEvent stream.
 
+import { planChoices } from "../plan/planExtras.js";
+
 /**
  * UNCALIBRATED: the contextual pilot (docs/eval/contextual/pilot-report.json: 12 sessions, 48 scored
  * exchanges, 0 drops) supports no significant-drop cutoff, so no drop is labelled significant.
@@ -219,8 +221,13 @@ export function analyzeExams({ exams = [], history = [] }) {
 }
 
 /** Keyword rubric score for the student's plan. Patterns are case-insensitive regex sources. */
-export function scorePlan(plan, rubric = []) {
-  const text = String(plan ?? "");
+export function scorePlan(plan, rubric = [], caseId) {
+  const submitted = String(plan ?? "");
+  const text = submitted.split("\n").filter(line => {
+    const choice = line.trim().replace(/^management:\s*/i, "");
+    if (!/^(Medication|Referral booked): /.test(choice)) return true;
+    return planChoices(caseId, choice)[0]?.verdict !== "wrong";
+  }).join("\n");
   const items = rubric.map(item => {
     let matched = null;
     for (const source of item.patterns) {
@@ -231,7 +238,7 @@ export function scorePlan(plan, rubric = []) {
   });
   const max = items.reduce((sum, item) => sum + item.weight, 0);
   const score = items.reduce((sum, item) => sum + (item.met ? item.weight : 0), 0);
-  return { empty: !text.trim(), items, score, max, percent: max ? Math.round((score / max) * 100) : 0 };
+  return { empty: !submitted.trim(), items, score, max, percent: max ? Math.round((score / max) * 100) : 0 };
 }
 
 /**
