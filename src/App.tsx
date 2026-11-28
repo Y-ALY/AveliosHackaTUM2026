@@ -100,7 +100,9 @@ export default function App() {
       ) : (phase === 'interview' || phase === 'exam') && (
         <p role="alert">There is no 3D model assigned to this patient.</p>
       )}
-      {phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')} />}
+      {phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')}
+        caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? persona.name}
+        voice={voice} live={selectedEngine === 'live' && voice.status === 'live'} />}
       {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={planText} personaId={consultationPersonaId}
         patientSessionId={patientSessionId} onExport={exportSession} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
     </main>

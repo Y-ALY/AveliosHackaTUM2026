@@ -1,0 +1,13 @@
+/* Plan extras (Ou). Uses the theme variables from src/theme.css so light and dark mode both work. */
+.plan-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 22px 0 24px; align-items: start; }
+.plan-extra { padding: 24px; gap: 12px; }
+.plan-extra p { font-size: 14px; }
+.plan-extra > .secondary { align-self: flex-start; }
+.plan-booking { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.plan-booking label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted, inherit); }
+.plan-booking select { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface-soft); min-width: 170px; }
+.plan-bookings { margin: 4px 0 0; padding-left: 18px; color: var(--text); line-height: 1.8; }
+.plan-reactions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.plan-reactions blockquote { margin: 0; padding: 12px 16px; border-radius: 3px 13px 13px; background: var(--surface-soft); color: var(--text); font-size: 17px; line-height: 1.5; }
+.plan-reactions .eyebrow { display: block; margin-bottom: 6px; }
+@media (max-width: 1000px) { .plan-extras { grid-template-columns: 1fr; } }
