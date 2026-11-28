@@ -1,12 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
-import { audit, summarize } from './metrics.mjs';
+import { audit, realVoiceLatency, summarize } from './metrics.mjs';
 import { openStudent } from './students.mjs';
 import { reviewSentence } from './review.mjs';
 
-const { positionals: [path], values: { judge } } = parseArgs({ allowPositionals: true, options: { judge: { type: 'string' } } });
-if (!path) throw new Error('Usage: node scripts/eval/report.mjs interviews.jsonl[.gz]');
+const { positionals: [path], values: { judge, 'voice-export': voiceExports } } = parseArgs({
+  allowPositionals: true,
+  options: { judge: { type: 'string' }, 'voice-export': { type: 'string', multiple: true, default: [] } },
+});
+if (!path) throw new Error('Usage: node scripts/eval/report.mjs interviews.jsonl[.gz] [--voice-export session.json]');
 if (judge && judge !== 'openai') throw new Error('Select --judge openai or omit for deterministic replay.');
 const bytes = await readFile(path);
 const [run, ...interviews] = (path.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString()
@@ -48,6 +51,11 @@ for (const p of patients.values()) {
     byPersonaAndStyle[`${p.id}/${style}`] = summarize(rows);
   }
 }
+const overall = summarize(interviews);
+if (voiceExports.length) {
+  const sessions = await Promise.all(voiceExports.map(async file => JSON.parse(await readFile(file, 'utf8'))));
+  overall.realVoiceTurnLatency = realVoiceLatency(sessions);
+}
 console.log(JSON.stringify({ student: run.student, model: run.model, trust: run.trust, initialTrust: run.initialTrust,
-  overall: summarize(interviews), byPersonaAndStyle,
+  overall, byPersonaAndStyle,
   evidence: interviews.filter(r => r.findings.length).map(({ id, findings }) => ({ id, findings })) }, null, 2));

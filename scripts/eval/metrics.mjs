@@ -110,6 +110,23 @@ export function median(numbers) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+export function realVoiceLatency(exports) {
+  const turns = new Map();
+  for (const session of exports) {
+    if (!Array.isArray(session.latencies) || !['live', 'local', 'mock'].includes(session.engine)) {
+      throw new Error('Expected a complete session JSON from the encounter export.');
+    }
+    if (session.engine !== 'live') continue;
+    for (const sample of session.latencies) {
+      if (sample.inputOrigin !== 'voice') continue;
+      if (!session.patientSessionId || !Number.isInteger(sample.turn) || sample.turn < 1 ||
+          !Number.isFinite(sample.ms) || sample.ms < 0) throw new Error('Invalid recorded voice turn.');
+      turns.set(`${session.patientSessionId}/${sample.turn}`, sample.ms);
+    }
+  }
+  return { n: turns.size, medianMs: median([...turns.values()]), status: turns.size ? 'measured' : 'unmeasured' };
+}
+
 export function summarize(audited) {
   const turns = audited.flatMap(item => item.turns);
   const timings = turns.map(turn => turn.latencyMs).filter(Number.isFinite);
