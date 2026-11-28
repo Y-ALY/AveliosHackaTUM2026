@@ -32,13 +32,13 @@ export default function InterviewScreen({
   const quote = (line: TranscriptLine) => onNotesChange(`${notes}${notes ? '\n\n' : ''}${line.speaker === 'patient' ? 'Patient' : 'Student'}: “${line.text}”`);
   return <div className="interview-screen">
     <div className="station-heading"><div><span className="eyebrow">CONSULTATION ROOM / 01</span><h1>Meet your patient.</h1><p>Listen with curiosity. Build a picture of the person behind the symptoms.</p></div><InterviewTimer startedAt={startedAt} endedAt={endedAt} /></div>
-    {(voice.error || connectError || voice.status === 'error') && <div className="error-banner" role="alert"><span>{voice.error || connectError || 'The connection was interrupted.'}</span><button onClick={() => void connect()} disabled={voice.status === 'connecting'}>Retry</button></div>}
+    {(voice.status !== 'live' && (voice.error || connectError || voice.status === 'error')) && <div className="error-banner" role="alert"><span>{voice.error || connectError || 'The connection was interrupted.'}</span><button onClick={() => void connect()} disabled={voice.status === 'connecting'}>Retry</button>{voice.retryMicrophone && <a href="?engine=local">Use Case text</a>}</div>}
     <div className="interview-grid">
       <NotesPanel notes={notes} onNotesChange={onNotesChange} />
       <section ref={patientPanel} className="patient-panel" aria-label="Virtual patient">
         <div className="patient-heading"><span className="eyebrow">YOUR PATIENT</span><h2>{persona.name}</h2><p>{persona.age} years · {persona.detail}</p></div>
         {active && (
-          <PatientPortrait asset={asset} name={persona.name} connected={voice.status === 'live'} speaking={voice.patientSpeaking} />
+          <PatientPortrait asset={asset} name={persona.name} connected={voice.status === 'live'} speaking={voice.patientSpeaking} listening={voice.mode === 'voice' && Boolean(voice.microphoneReady)} />
         )}
         <button className="secondary show-body" type="button" onClick={onShowBody}>View full body</button>
         {voice.status !== 'live' && (
@@ -55,11 +55,11 @@ export default function InterviewScreen({
             </button>
           </div>
         )}
-        <LatencyBadge latencies={voice.latencies} />
+        {!voice.isPreview && voice.latencies.length > 0 && <LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} />}
         <div className="panel-footer section-footer patient-footer"><FullscreenButton target={patientPanel} label="patient" /></div>
       </section>
       <DialoguePanel lines={voice.transcript} onQuote={quote} />
     </div>
-    <InterviewControls voice={voice} />
+    {active && <InterviewControls voice={voice} />}
   </div>;
 }

@@ -1,4 +1,5 @@
-﻿import type { SpokenExamReply } from "../../shared/patient-voice.js";
+import type { EncounterContext } from "../encounter/api";
+import type { SpokenExamReply } from "../../shared/patient-voice.js";
 
 export type Phase = "interview" | "exam" | "plan" | "debrief";
 export type Speaker = "student" | "patient";
@@ -10,6 +11,7 @@ export interface TranscriptLine {
   speaker: Speaker;
   text: string;
   final: boolean;
+  delivery?: "pending" | "spoken" | "interrupted" | "text-only";
   t: number;
 }
 
@@ -27,13 +29,23 @@ export interface LogEvent {
   trustReason?: string;
   trustSource?: "model" | "mock";
   factsRevealed?: string[];
+  interpreter?: string;
   latencyMs?: number;
   t: number;
 }
 
 export interface PatientVoice {
   status: ConnectionStatus;
+  isPreview?: boolean;
   error?: string;
+  microphoneError?: string;
+  microphoneReady?: boolean;
+  audioError?: string;
+  waitingForReply?: boolean;
+  retryMicrophone?(): void;
+  retryAudio?(): void;
+  setTurnContext?(context: EncounterContext): void;
+  waitForContact?(contact: Promise<EncounterContext | undefined>): void;
   patientSessionId?: string;
   mode: InputMode;
   transcript: TranscriptLine[];
@@ -46,8 +58,9 @@ export interface PatientVoice {
   setMode(mode: InputMode): void;
   sendText(text: string): void;
   sendSystemEvent(text: string): void;
-  sendExamReaction(sessionId: string, reply: SpokenExamReply): void;
+  sendExamReaction(sessionId: string, reply: SpokenExamReply, sequence?: number): void;
   updateInstructions(instructions: string): void;
+  explainPlan?(plan: { summary: string; differential: string; investigations: string; management: string }): void;
   /** Push-to-talk (live voice only): the mic is open only while `holdToTalk(true)`. Optional so other engines can omit it. */
   pushToTalk?: boolean;
   setPushToTalk?(on: boolean): void;

@@ -1,641 +1,446 @@
-import { examVoiceResponse, PATIENT_VOICE_INSTRUCTIONS, type SpokenExamReply } from "../../shared/patient-voice.js";
-import { INITIAL_TRUST, TrustSession, trustInstructions, validTrustRating, type TrustRating } from "../../shared/trust.js";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  ConnectionStatus,
-  InputMode,
-  LogEvent,
-  PatientVoice,
-  Speaker,
-  TranscriptLine,
-  TurnLatency,
-} from "./types";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SpokenExamReply } from '../../shared/patient-voice.js';
+import type { EncounterContext, EncounterTurn, Session } from '../encounter/api';
+import { planEvent } from '../plan/planExtras.js';
+import type { Plan } from '../screens/PlanScreen';
+import type { ConnectionStatus, InputMode, LogEvent, PatientVoice, TranscriptLine, TurnLatency } from './types';
+import { TranscriptionTurns } from './transcription';
 
-const REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
+const calls = 'https://api.openai.com/v1/realtime/calls';
+const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
+const speechPath = (session: Session, sequence: number) => `${voicePath(session.session_id)}/speech/${session.revision}/${sequence}`;
+const detached = 'Microphone transcription disconnected. Retry the microphone or keep using the keyboard.';
 
-const GREETING_CUE = "[Interview cue: greet the student now.]";
-/** Keep the mic open briefly after release so the last syllable reaches the server before commit. */
-const PTT_TAIL_MS = 250;
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type ServerEvent = { type: string; [k: string]: any };
-
-type PendingTool = Promise<{ call_id: string; output: string }>;
-type StudentTurn = { turn: number; trust: number };
-
-async function requestTrustScore(text: string, interrupted: boolean): Promise<TrustRating> {
-  const response = await fetch("/api/trust", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, interrupted }), priority: "low", signal: AbortSignal.timeout(6000),
-  });
-  if (!response.ok) throw new Error("Trust scorer unavailable");
-  const result = await response.json();
-  const source = result?.source;
-  if (!validTrustRating(result) || (source !== "model" && source !== "mock")) {
-    throw new Error("Invalid trust rating");
+async function post<T>(path: string, body: unknown, signal: AbortSignal, timeout = 15000): Promise<T> {
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.error ?? `Voice service returned HTTP ${response.status}.`);
   }
-  return { ...result, source };
+  return response.json();
 }
 
-/** Item ids may be client-chosen (max 32 chars). */
-function newItemId(prefix: string): string {
-  return (prefix + crypto.randomUUID().replace(/-/g, "")).slice(0, 32);
+type Snapshot = { context: EncounterContext; settling?: Promise<EncounterContext | undefined>; interrupted: boolean; generation: number; ended?: number };
+type Playback = { audio: HTMLAudioElement; url: string; lineId: string; started: boolean };
+type Mic = {
+  stream?: MediaStream;
+  peer?: RTCPeerConnection;
+  channel?: RTCDataChannel;
+  turns?: TranscriptionTurns;
+  vad?: object;
+  held?: Snapshot;
+  commitTimer?: ReturnType<typeof setTimeout>;
+  manual?: Snapshot;
+};
+type Runtime = {
+  abort: AbortController;
+  session?: Session;
+  context: EncounterContext;
+  settling?: Promise<EncounterContext | undefined>;
+  channelGeneration: number;
+  pending: number;
+  queue: Promise<void>;
+  mic?: Mic;
+  playing?: Playback;
+  retry?: Playback;
+};
+const freshRuntime = (): Runtime => ({
+  abort: new AbortController(), context: {}, channelGeneration: 0, pending: 0, queue: Promise.resolve(),
+});
+
+function releasePlayback(playback: Playback) {
+  playback.audio.onplaying = playback.audio.onended = playback.audio.onerror = null;
+  playback.audio.pause();
+  playback.audio.removeAttribute('src');
+  playback.audio.load();
+}
+
+function closeMic(mic?: Mic) {
+  if (!mic) return;
+  clearTimeout(mic.commitTimer);
+  mic.turns?.clear();
+  mic.channel?.close();
+  mic.peer?.close();
+  mic.stream?.getTracks().forEach(track => track.stop());
+}
+
+function send(mic: Mic, event: object) {
+  if (mic.channel?.readyState === 'open') mic.channel.send(JSON.stringify(event));
 }
 
 export function useRealtimePatient(): PatientVoice {
-  // ---- UI state ------------------------------------------------------------
-  const [status, setStatus] = useState<ConnectionStatus>("idle");
-  const [error, setError] = useState<string | undefined>();
-  const [patientSessionId, setPatientSessionId] = useState<string>();
-  const [mode, setModeState] = useState<InputMode>("voice");
-  const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
-  const [latencies, setLatencies] = useState<TurnLatency[]>([]);
+  const [status, setStatus] = useState<ConnectionStatus>('idle');
+  const [mode, setModeState] = useState<InputMode>('voice');
+  const [error, setError] = useState<string>();
+  const [microphoneError, setMicrophoneError] = useState<string>();
+  const [microphoneReady, setMicrophoneReady] = useState(false);
+  const [audioError, setAudioError] = useState<string>();
+  const [patientSessionId, setSessionId] = useState<string>();
   const [patientSpeaking, setPatientSpeaking] = useState(false);
   const [studentSpeaking, setStudentSpeaking] = useState(false);
+  const [waitingForReply, setWaiting] = useState(false);
+  const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
+  const [latencies, setLatencies] = useState<TurnLatency[]>([]);
   const [log, setLog] = useState<LogEvent[]>([]);
   const [pushToTalk, setPushToTalkState] = useState(false);
+  const preferences = useRef({ mode: 'voice' as InputMode, pushToTalk: false });
+  const runtime = useRef<Runtime>(freshRuntime());
 
-  // ---- mutable engine state (refs so event handlers never go stale) ---------
-  const pcRef = useRef<RTCPeerConnection | null>(null);
-  const dcRef = useRef<RTCDataChannel | null>(null);
-  const micRef = useRef<MediaStream | null>(null);
-  const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const patientSessionIdRef = useRef<string | undefined>(undefined);
-  const sessionIdRef = useRef<string>("");
-  const modeRef = useRef<InputMode>("voice");
-  const closingRef = useRef(false);
+  const isCurrent = (state: Runtime) => runtime.current === state && !state.abort.signal.aborted;
+  const appendLog = (event: LogEvent) => setLog(items => [...items, event]);
+  const mark = useCallback((id: string, delivery: TranscriptLine['delivery']) => {
+    setTranscript(items => items.map(line => line.id === id ? { ...line, delivery } : line));
+  }, []);
 
-  const linesRef = useRef<TranscriptLine[]>([]);
-  const turnRef = useRef<StudentTurn>({ turn: 0, trust: INITIAL_TRUST });
-  const responseTurnsRef = useRef(new Map<string, StudentTurn>());
-  const trustRef = useRef<TrustSession | null>(null);
-  const baseInstructionsRef = useRef("");
-  const playingRef = useRef(false);
-  const speechStoppedAtRef = useRef<number | null>(null);
-  const lastLatencyRef = useRef<number | undefined>(undefined);
-  const activeResponseRef = useRef(false);
-  const manualResponseRef = useRef(0);
-  const examReactionsRef = useRef<SpokenExamReply[]>([]);
-  const waitingForToolsRef = useRef(false);
-  const pendingToolsRef = useRef<PendingTool[]>([]);
-  const pendingFactsRef = useRef(new Map<number, Set<string>>());
-  const hiddenItemsRef = useRef(new Set<string>()); // system-event items, not shown in transcript
-  // push-to-talk
-  const pttRef = useRef(false);
-  const heldRef = useRef(false);
-  const pttInterruptedRef = useRef(false);
-  const pttTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const serverTurnDetectionRef = useRef<Record<string, unknown> | null>(null);
-
-  // ---- helpers ---------------------------------------------------------------
-  const send = (event: Record<string, unknown>) => {
-    const dc = dcRef.current;
-    if (!dc || dc.readyState !== "open") {
-      console.warn("[voice] data channel not open, dropping", event.type);
-      return false;
-    }
-    dc.send(JSON.stringify(event));
-    return true;
-  };
-
-  const flushTranscript = () => setTranscript([...linesRef.current]);
-
-  const ensureLine = (id: string, speaker: Speaker, previousId?: string | null) => {
-    if (hiddenItemsRef.current.has(id)) return;
-    if (linesRef.current.some((l) => l.id === id)) return;
-    const line: TranscriptLine = { id, speaker, text: "", final: false, t: Date.now() };
-    const prevIdx = previousId ? linesRef.current.findIndex((l) => l.id === previousId) : -1;
-    if (prevIdx >= 0) linesRef.current.splice(prevIdx + 1, 0, line);
-    else linesRef.current.push(line);
-    flushTranscript();
-  };
-
-  const patchLine = (id: string, speaker: Speaker, patch: (l: TranscriptLine) => Partial<TranscriptLine>) => {
-    if (hiddenItemsRef.current.has(id)) return;
-    ensureLine(id, speaker);
-    linesRef.current = linesRef.current.map((l) => (l.id === id ? { ...l, ...patch(l) } : l));
-    flushTranscript();
-  };
-
-  const pushLog = (ev: LogEvent) => {
-    setLog((prev) => [...prev, ev]);
-    fetch("/api/log", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: sessionIdRef.current, event: ev }),
-      keepalive: true,
-    }).catch((e) => console.warn("[voice] log POST failed", e));
-  };
-
-  const startStudentTurn = (id: string, interrupted = playingRef.current) => {
-    const turn = turnRef.current.turn + 1;
-    turnRef.current = { turn, trust: trustRef.current?.score ?? INITIAL_TRUST };
-    trustRef.current?.start(id, turn, interrupted);
-  };
-
-  const micTrack = () => micRef.current?.getAudioTracks()[0];
-  /** The mic is live in voice mode, unless push-to-talk is on and the key is not held. */
-  const syncMic = () => {
-    const track = micTrack();
-    if (track) track.enabled = modeRef.current === "voice" && (!pttRef.current || heldRef.current || pttTimerRef.current !== null);
-  };
-  const applyTurnDetection = () => {
-    // null = manual turns: the client commits the audio buffer and requests the reply itself.
-    send({ type: "session.update", session: { type: "realtime", audio: { input: {
-      turn_detection: pttRef.current ? null : serverTurnDetectionRef.current,
-    } } } });
-  };
-  const clearPttTimer = () => {
-    if (pttTimerRef.current) clearTimeout(pttTimerRef.current);
-    pttTimerRef.current = null;
-  };
-
-  const sendTrustInstructions = (score: number) => {
-    if (dcRef.current?.readyState === "open" && baseInstructionsRef.current) {
-      send({ type: "session.update", session: { type: "realtime", instructions: trustInstructions(baseInstructionsRef.current, score) } });
-    }
-  };
-
-  /** Ask the model to respond. Cancels an in-flight response first (e.g. typed text while patient talks). */
-  const requestResponse = () => {
-    manualResponseRef.current += 1;
-    if (activeResponseRef.current) {
-      send({ type: "response.cancel" });
-      send({ type: "output_audio_buffer.clear" }); // WebRTC only: stop audio already queued
-    }
-    activeResponseRef.current = send({ type: "response.create" });
-  };
-
-  const speakNextExam = () => {
-    if (activeResponseRef.current || waitingForToolsRef.current || dcRef.current?.readyState !== "open") return false;
-    const reply = examReactionsRef.current.shift();
-    if (!reply) return false;
-    activeResponseRef.current = send({ type: "response.create", response: examVoiceResponse(reply) });
-    return activeResponseRef.current;
-  };
-
-  const runToolCall = (name: string, call_id: string, rawArgs: string, context: StudentTurn): PendingTool => {
-    let args: any = {};
-    try {
-      args = rawArgs ? JSON.parse(rawArgs) : {};
-    } catch {
-      console.warn("[voice] bad tool args", rawArgs);
-    }
-    const channel = dcRef.current;
-    return fetch(`/api/tools/${encodeURIComponent(name)}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json", "X-Session-Id": sessionIdRef.current,
-        ...(patientSessionIdRef.current ? { "X-Patient-Session-Id": patientSessionIdRef.current } : {}),
-      },
-      body: JSON.stringify(name === "answer_student" ? { ...args, trust_score: context.trust } : args),
-    })
-      .then((r) => r.json())
-      .catch((e) => ({ error: String(e) }))
-      .then((result) => {
-        if (!result?.error && dcRef.current === channel) {
-          const ids = name === "reveal_fact" && result.id ? [result.id] : result.factsRevealed;
-          if (Array.isArray(ids) && ids.length) {
-            const facts = pendingFactsRef.current.get(context.turn) ?? new Set<string>();
-            for (const id of ids) if (typeof id === "string") facts.add(id);
-            pendingFactsRef.current.set(context.turn, facts);
-          }
-        }
-        return { call_id, output: JSON.stringify(result) };
-      });
-  };
-
-  // ---- server event router ----------------------------------------------------
-  const handleEvent = (ev: ServerEvent) => {
-    switch (ev.type) {
-      // conversation order: items arrive here in order with previous_item_id
-      case "conversation.item.added":
-      case "conversation.item.created": {
-        const item = ev.item;
-        if (item?.type === "message" && (item.role === "user" || item.role === "assistant")) {
-          ensureLine(item.id, item.role === "user" ? "student" : "patient", ev.previous_item_id);
-        }
-        break;
-      }
-
-      // ---- student (input transcription) ----
-      case "conversation.item.input_audio_transcription.delta":
-        patchLine(ev.item_id, "student", (l) => ({ text: l.text + (ev.delta ?? "") }));
-        break;
-      case "conversation.item.input_audio_transcription.completed": {
-        const text = String(ev.transcript ?? "").trim();
-        patchLine(ev.item_id, "student", () => ({ text, final: true }));
-        void trustRef.current?.complete(ev.item_id, text);
-        break;
-      }
-      case "conversation.item.input_audio_transcription.failed":
-        console.warn("[voice] transcription failed", ev);
-        patchLine(ev.item_id, "student", (l) => ({ text: l.text || "(inaudible)", final: true }));
-        void trustRef.current?.complete(ev.item_id, "");
-        break;
-
-      // ---- turn-taking ----
-      case "input_audio_buffer.speech_started":
-        startStudentTurn(ev.item_id);
-        playingRef.current = false;
-        setStudentSpeaking(true);
-        setPatientSpeaking(false); // server cancels + truncates the patient's response
-        break;
-      case "input_audio_buffer.committed":
-        if (pttRef.current && ev.item_id) {
-          startStudentTurn(ev.item_id, pttInterruptedRef.current);
-          pttInterruptedRef.current = false;
-          requestResponse();
-        }
-        break;
-      case "input_audio_buffer.speech_stopped": {
-        setStudentSpeaking(false);
-        speechStoppedAtRef.current = performance.now();
-        break;
-      }
-
-      // ---- patient audio playback (WebRTC-only events) ----
-      case "output_audio_buffer.started": {
-        playingRef.current = true;
-        setPatientSpeaking(true);
-        if (speechStoppedAtRef.current != null) {
-          const ms = Math.round(performance.now() - speechStoppedAtRef.current);
-          speechStoppedAtRef.current = null;
-          lastLatencyRef.current = ms;
-          const { turn } = turnRef.current;
-          setLatencies((prev) => [...prev, { turn, ms }]);
-        }
-        break;
-      }
-      case "output_audio_buffer.stopped":
-      case "output_audio_buffer.cleared":
-        playingRef.current = false;
-        setPatientSpeaking(false);
-        break;
-
-      // ---- patient transcript ----
-      case "response.output_audio_transcript.delta":
-        patchLine(ev.item_id, "patient", (l) => ({ text: l.text + (ev.delta ?? "") }));
-        break;
-      case "response.output_audio_transcript.done": {
-        const text = String(ev.transcript ?? "");
-        patchLine(ev.item_id, "patient", (l) => ({ text: text || l.text, final: true }));
-        const { turn } = responseTurnsRef.current.get(ev.response_id) ?? turnRef.current;
-        const facts = pendingFactsRef.current.get(turn);
-        pendingFactsRef.current.delete(turn);
-        pushLog({
-          turn,
-          speaker: "patient",
-          text,
-          factsRevealed: text && facts?.size ? [...facts] : undefined,
-          latencyMs: lastLatencyRef.current,
-          t: Date.now(),
-        });
-        lastLatencyRef.current = undefined;
-        break;
-      }
-
-      // ---- responses + tools ----
-      case "response.created":
-        activeResponseRef.current = true;
-        responseTurnsRef.current.set(ev.response.id, turnRef.current);
-        break;
-      case "response.function_call_arguments.done":
-        console.debug("[voice] tool call", ev.name, ev.arguments);
-        pendingToolsRef.current.push(runToolCall(ev.name, ev.call_id, ev.arguments, responseTurnsRef.current.get(ev.response_id) ?? turnRef.current));
-        break;
-      case "response.done": {
-        activeResponseRef.current = false;
-        const context = responseTurnsRef.current.get(ev.response?.id);
-        responseTurnsRef.current.delete(ev.response?.id);
-        const pending = pendingToolsRef.current.splice(0);
-        if (pending.length) {
-          // Send outputs only after the response finished, otherwise response.create collides.
-          waitingForToolsRef.current = true;
-          const request = manualResponseRef.current;
-          const channel = dcRef.current;
-          Promise.all(pending).then((outs) => {
-            if (dcRef.current !== channel || closingRef.current) return;
-            waitingForToolsRef.current = false;
-            for (const o of outs) {
-              send({
-                type: "conversation.item.create",
-                item: { type: "function_call_output", call_id: o.call_id, output: o.output },
-              });
-            }
-            if (request === manualResponseRef.current && (!context || context === turnRef.current) && !activeResponseRef.current) {
-              // This is the spoken continuation of the same tool turn, even if its score just arrived.
-              const instructions = trustInstructions(baseInstructionsRef.current, (context ?? turnRef.current).trust);
-              activeResponseRef.current = send({ type: "response.create", response: { instructions } });
-            } else {
-              speakNextExam();
-            }
-          });
-        } else {
-          speakNextExam();
-        }
-        if (ev.response?.status === "failed") console.warn("[voice] response failed", ev.response?.status_details);
-        break;
-      }
-
-      case "error": {
-        const code = ev.error?.code;
-        console.error("[voice] server error", ev.error);
-        if (code === "response_cancel_not_active") break; // harmless race
-        if (code === "input_audio_buffer_commit_empty") { speechStoppedAtRef.current = null; break; } // key tapped, no speech
-        if (!activeResponseRef.current) speakNextExam();
-        setError(ev.error?.message ?? "Realtime error");
-        break;
-      }
-
-      default:
-        console.debug("[voice] event", ev.type, ev);
-    }
-  };
-
-  // ---- public API --------------------------------------------------------------
-  const disconnect = useCallback(() => {
-    closingRef.current = true;
-    clearPttTimer();
-    heldRef.current = false;
-    trustRef.current?.close();
-    trustRef.current = null;
-    playingRef.current = false;
-    try {
-      dcRef.current?.close();
-    } catch { /* ignore */ }
-    try {
-      pcRef.current?.getSenders().forEach((s) => s.track?.stop());
-      pcRef.current?.close();
-    } catch { /* ignore */ }
-    micRef.current?.getTracks().forEach((t) => t.stop());
-    if (audioElRef.current) audioElRef.current.srcObject = null;
-    dcRef.current = null;
-    pcRef.current = null;
-    micRef.current = null;
-    activeResponseRef.current = false;
-    patientSessionIdRef.current = undefined;
-    setPatientSessionId(undefined);
-    pendingToolsRef.current = [];
-    examReactionsRef.current = [];
-    waitingForToolsRef.current = false;
+  const stopPlayback = useCallback((state: Runtime) => {
+    const current = state.playing;
+    if (!current) return false;
+    state.playing = undefined;
+    releasePlayback(current);
+    mark(current.lineId, 'interrupted');
     setPatientSpeaking(false);
-    setStudentSpeaking(false);
-    setStatus("idle");
-  }, []);
+    return current.started;
+  }, [mark]);
 
-  const connect = useCallback(
-    async (personaId: string) => {
-      if (pcRef.current) disconnect();
-      closingRef.current = false;
-
-      // reset
-      linesRef.current = [];
-      turnRef.current = { turn: 0, trust: INITIAL_TRUST };
-      responseTurnsRef.current.clear();
-      baseInstructionsRef.current = "";
-      trustRef.current = new TrustSession(requestTrustScore, (event) => {
-        pushLog(event);
-        if (!closingRef.current && event.trustAfter !== event.trustBefore) sendTrustInstructions(event.trustAfter);
-      });
-      hiddenItemsRef.current.clear();
-      speechStoppedAtRef.current = null;
-      lastLatencyRef.current = undefined;
-      pendingFactsRef.current.clear();
-      pendingToolsRef.current = [];
-      activeResponseRef.current = false;
-      setTranscript([]);
-      setLatencies([]);
-      setLog([]);
-      setError(undefined);
-      setStatus("connecting");
-      sessionIdRef.current = `${new Date().toISOString().replace(/[:.]/g, "-")}_${crypto.randomUUID().slice(0, 8)}`;
-
-      try {
-        // 1. ephemeral key
-        const r = await fetch(`/api/session?persona=${encodeURIComponent(personaId)}`);
-        const sess = await r.json();
-        if (!r.ok || !sess.value) throw new Error(sess.error ?? `session failed (${r.status})`);
-
-        baseInstructionsRef.current = sess.instructions;
-        serverTurnDetectionRef.current = sess.turn_detection ?? { type: "semantic_vad", create_response: true, interrupt_response: true };
-        patientSessionIdRef.current = sess.patient_session_id;
-        setPatientSessionId(sess.patient_session_id);
-
-        // 2. peer connection + remote audio
-        const pc = new RTCPeerConnection();
-        pcRef.current = pc;
-        if (!audioElRef.current) {
-          audioElRef.current = document.createElement("audio");
-          audioElRef.current.autoplay = true;
-        }
-        const audioEl = audioElRef.current;
-        pc.ontrack = (e) => {
-          audioEl.srcObject = e.streams[0];
-          audioEl.play().catch((err) => console.warn("[voice] autoplay blocked", err));
-        };
-        pc.onconnectionstatechange = () => {
-          console.debug("[voice] pc state", pc.connectionState);
-          if (pc.connectionState === "failed" && !closingRef.current) {
-            setError("WebRTC connection failed");
-            setStatus("error");
-          }
-        };
-
-        // 3. microphone (falls back to text mode if denied)
-        try {
-          const mic = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          });
-          micRef.current = mic;
-          const track = mic.getAudioTracks()[0];
-          pc.addTrack(track, mic);
-          syncMic();
-        } catch (micErr) {
-          console.warn("[voice] mic unavailable, falling back to text mode", micErr);
-          pc.addTransceiver("audio", { direction: "recvonly" });
-          modeRef.current = "text";
-          setModeState("text");
-        }
-
-        // 4. data channel
-        const dc = pc.createDataChannel("oai-events");
-        dcRef.current = dc;
-        dc.onopen = () => {
-          setStatus("live");
-          if (pttRef.current) applyTurnDetection();
-          const id = newItemId("sys_");
-          hiddenItemsRef.current.add(id);
-          send({
-            type: "conversation.item.create",
-            item: { id, type: "message", role: "user",
-              content: [{ type: "input_text", text: GREETING_CUE }] },
-          });
-          requestResponse();
-        };
-        dc.onmessage = (m) => {
-          if (dc !== dcRef.current || closingRef.current) return;
-          try {
-            handleEvent(JSON.parse(m.data));
-          } catch (e) {
-            console.error("[voice] bad event", e, m.data);
-          }
-        };
-        dc.onclose = () => {
-          if (dc === dcRef.current && !closingRef.current) {
-            console.warn("[voice] data channel closed unexpectedly");
-            trustRef.current?.close();
-            setStatus("idle");
-          }
-        };
-
-        // 5. SDP exchange
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        const sdpRes = await fetch(REALTIME_CALLS_URL, {
-          method: "POST",
-          body: offer.sdp,
-          headers: { Authorization: `Bearer ${sess.value}`, "Content-Type": "application/sdp" },
-        });
-        const answerSdp = await sdpRes.text();
-        if (!sdpRes.ok) throw new Error(`SDP exchange failed (${sdpRes.status}): ${answerSdp}`);
-        await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
-      } catch (err: any) {
-        console.error("[voice] connect failed", err);
-        disconnect();
-        setError(String(err?.message ?? err));
-        setStatus("error");
+  const play = (state: Runtime, url: string, lineId: string, sequence: number, ended?: number) => {
+    stopPlayback(state);
+    state.retry = undefined;
+    setAudioError(undefined);
+    const audio = new Audio();
+    const playing: Playback = { audio, url, lineId, started: false };
+    state.playing = playing;
+    mark(lineId, 'pending');
+    const active = () => isCurrent(state) && state.playing === playing;
+    const failed = () => {
+      if (!active()) return;
+      state.playing = undefined;
+      state.retry = playing;
+      releasePlayback(playing);
+      mark(lineId, playing.started ? 'interrupted' : 'text-only');
+      setPatientSpeaking(false);
+      setAudioError('Patient audio could not play. Read the transcript or retry audio.');
+    };
+    audio.onplaying = () => {
+      if (!active()) return;
+      if (!playing.started && ended !== undefined) {
+        setLatencies(items => [...items, { turn: sequence, ms: performance.now() - ended }]);
       }
-    },
-    // handleEvent/send only touch refs + stable setters, so empty deps are safe
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [disconnect],
-  );
+      playing.started = true;
+      setPatientSpeaking(true);
+    };
+    audio.onended = () => {
+      if (!active()) return;
+      state.playing = undefined;
+      releasePlayback(playing);
+      mark(lineId, 'spoken');
+      setPatientSpeaking(false);
+    };
+    audio.onerror = failed;
+    audio.src = url;
+    void audio.play().catch(failed);
+  };
 
-  const setMode = useCallback((m: InputMode) => {
-    modeRef.current = m;
-    setModeState(m);
-    if (m === "text") { heldRef.current = false; clearPttTimer(); setStudentSpeaking(false); }
-    syncMic();
-  }, []);
+  const patientLine = (state: Runtime, text: string, sequence: number, facts?: string[],
+    url?: string, ended?: number, interrupted = false, interpreter?: string) => {
+    const id = crypto.randomUUID();
+    const t = Date.now();
+    setTranscript(items => [...items, { id, speaker: 'patient', text, t, final: true,
+      delivery: interrupted ? 'interrupted' : url ? 'pending' : 'text-only' }]);
+    appendLog({ speaker: 'patient', text, t, turn: sequence, factsRevealed: facts, interpreter });
+    if (url && !interrupted) play(state, url, id, sequence, ended);
+  };
 
-  const sendText = useCallback((raw: string) => {
-    const text = raw.trim();
-    if (!text) return;
-    const id = newItemId("txt_");
-    // show immediately; conversation.item.added for this id is then a no-op
-    linesRef.current.push({ id, speaker: "student", text, final: true, t: Date.now() });
-    flushTranscript();
-    speechStoppedAtRef.current = performance.now(); // latency: send -> first audio
-    const ok = send({
-      type: "conversation.item.create",
-      item: { id, type: "message", role: "user", content: [{ type: "input_text", text }] },
+  const capture = useCallback((state: Runtime): Snapshot => ({
+    context: { ...state.context }, settling: state.settling, interrupted: stopPlayback(state), generation: ++state.channelGeneration,
+  }), [stopPlayback]);
+
+  const updateStudent = (id: string, text: string, final: boolean) => {
+    setTranscript(items => {
+      const existing = items.find(line => line.id === id);
+      if (existing) {
+        const next = final ? text : existing.text + text;
+        return items.flatMap(line => line.id !== id ? [line] : next ? [{ ...line, text: next, final }] : []);
+      }
+      return text ? [...items, { id, speaker: 'student', text, final, t: Date.now() }] : items;
     });
-    if (!ok) {
-      setError("Not connected");
+  };
+
+  const submit = (state: Runtime, id: string, requestId: string, text: string, snapshot: Snapshot) => {
+    const session = state.session;
+    if (!session || !isCurrent(state)) return;
+    updateStudent(id, text, true);
+    state.pending++;
+    setWaiting(true);
+    setError(undefined);
+    const task = state.queue.then(async () => {
+      const context = await snapshot.settling ?? snapshot.context;
+      if (!isCurrent(state)) return;
+      const body = { text, request_id: requestId, revision: session.revision, case_version: session.case.version,
+        interrupted: snapshot.interrupted, ...context };
+      const request = () => post<EncounterTurn & { trust: Partial<LogEvent> }>(
+        `${voicePath(session.session_id)}/answer_student`, body, state.abort.signal);
+      let result;
+      try {
+        result = await request();
+      } catch (failure) {
+        if (!isCurrent(state) || !(failure instanceof TypeError || (failure instanceof Error && failure.name === 'TimeoutError'))) throw failure;
+        result = await request();
+      }
+      if (!isCurrent(state)) return;
+      appendLog({ speaker: 'student', text, turn: result.sequence, t: Date.now(), ...result.trust });
+      patientLine(state, result.reply.text, result.sequence, result.facts_revealed, speechPath(session, result.sequence),
+        snapshot.ended, snapshot.generation !== state.channelGeneration, result.interpreter);
+    });
+    state.queue = task.catch(failure => {
+      if (isCurrent(state)) setError(failure instanceof Error ? failure.message : 'The patient could not reply. Ask again.');
+    }).finally(() => {
+      state.pending--;
+      if (isCurrent(state)) setWaiting(state.pending > 0);
+    });
+  };
+
+  const setMode = (next: InputMode) => {
+    const state = runtime.current;
+    if (next === 'voice' && state.session && !state.mic) {
+      void connectMic(state);
       return;
     }
-    startStudentTurn(id);
-    requestResponse();
-    void trustRef.current?.complete(id, text);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const sendSystemEvent = useCallback((raw: string) => {
-    const t = raw.trim();
-    if (!t) return;
-    const text = t.startsWith("[") ? t : `[Doctor action: ${t}]`;
-    const id = newItemId("sys_");
-    hiddenItemsRef.current.add(id);
-    const ok = send({
-      type: "conversation.item.create",
-      item: { id, type: "message", role: "user", content: [{ type: "input_text", text }] },
-    });
-    if (!ok) return;
-    pushLog({ turn: turnRef.current.turn, speaker: "system", text, t: Date.now() });
-    requestResponse();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const sendExamReaction = useCallback((sessionId: string, reply: SpokenExamReply) => {
-    const text = reply.text.trim();
-    if (!text || sessionId !== patientSessionIdRef.current || dcRef.current?.readyState !== "open") return;
-    // This is patient's dialogue from the deterministic exam API, not a student prompt.
-    examReactionsRef.current.push({ ...reply, text });
-    speakNextExam();
-  }, []);
-
-  const setPushToTalk = useCallback((on: boolean) => {
-    if (pttRef.current === on) return;
-    pttRef.current = on;
-    heldRef.current = false;
-    clearPttTimer();
-    setPushToTalkState(on);
-    setStudentSpeaking(false);
-    syncMic();
-    if (dcRef.current?.readyState === "open") {
-      if (on) send({ type: "input_audio_buffer.clear" }); // drop half-heard speech from automatic mode
-      applyTurnDetection();
+    preferences.current.mode = next;
+    const mic = state.mic;
+    if (next === 'text' && mic && mic.channel?.readyState !== 'open') {
+      state.mic = undefined;
+      closeMic(mic);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (next === 'text' && mic) {
+      mic.held = undefined;
+      setStudentSpeaking(false);
+      send(mic, { type: 'input_audio_buffer.clear' });
+    }
+    mic?.stream?.getAudioTracks().forEach(track => { track.enabled = next === 'voice' && !preferences.current.pushToTalk; });
+    setModeState(next);
+    setMicrophoneReady(next === 'voice' && mic?.channel?.readyState === 'open');
+  };
+
+  const micFailed = (state: Runtime, mic: Mic, message: string) => {
+    if (!isCurrent(state) || state.mic !== mic) return;
+    state.mic = undefined;
+    closeMic(mic);
+    setMode('text');
+    setStudentSpeaking(false);
+    setTranscript(items => items.filter(line => line.final));
+    setMicrophoneError(message);
+  };
+
+  async function connectMic(state: Runtime) {
+    if (!state.session || state.mic) return;
+    const mic: Mic = {};
+    state.mic = mic;
+    const alive = () => isCurrent(state) && state.mic === mic;
+    setMicrophoneError(undefined);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Use HTTPS or open the app on the interview machine to allow microphone input.');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!alive()) { stream.getTracks().forEach(track => track.stop()); return; }
+      mic.stream = stream;
+      const track = stream.getAudioTracks()[0];
+      if (!track) throw new Error('No microphone track is available.');
+      track.enabled = false;
+      track.onended = () => micFailed(state, mic, detached);
+      const secret = await post<{ value: string; turn_detection: object }>(
+        `${voicePath(state.session.session_id)}/transcription`, { push_to_talk: preferences.current.pushToTalk }, state.abort.signal);
+      if (!alive()) return;
+      mic.vad = secret.turn_detection;
+      const peer = new RTCPeerConnection();
+      mic.peer = peer;
+      peer.addTransceiver(track, { direction: 'sendonly', streams: [stream] });
+      const channel = peer.createDataChannel('oai-events');
+      mic.channel = channel;
+      const turns = new TranscriptionTurns(() => capture(state), turn => {
+        if (!alive()) return;
+        setStudentSpeaking(turns.active || Boolean(mic.held));
+        if (turn.text) submit(state, turn.id, turn.requestId, turn.text, turn);
+        else {
+          updateStudent(turn.id, '', true);
+          setError('No complete question was transcribed. Please repeat it.');
+        }
+      }, (id, delta) => updateStudent(id, delta, false));
+      mic.turns = turns;
+      channel.onmessage = event => {
+        if (!alive()) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        const id = message.item_id;
+        if (message.type === 'input_audio_buffer.committed' && typeof id === 'string') {
+          if (mic.manual) {
+            turns.start(id, mic.manual);
+            mic.manual = undefined;
+            clearTimeout(mic.commitTimer);
+          }
+          turns.stop(id);
+        } else if (message.type === 'error') {
+          if (message.error?.code === 'input_audio_buffer_commit_empty') {
+            mic.manual = undefined;
+            clearTimeout(mic.commitTimer);
+            setStudentSpeaking(false);
+            setError('No speech was captured. Hold to talk a little longer.');
+          } else micFailed(state, mic, 'Microphone transcription failed. Retry the microphone or use the keyboard.');
+        } else if (typeof id === 'string') {
+          if (message.type === 'input_audio_buffer.speech_started' && preferences.current.mode === 'voice') {
+            turns.start(id);
+            setStudentSpeaking(true);
+          } else if (message.type === 'input_audio_buffer.speech_stopped') turns.stop(id);
+          else if (message.type === 'conversation.item.input_audio_transcription.delta') turns.delta(id, message.delta ?? '');
+          else if (message.type === 'conversation.item.input_audio_transcription.completed') turns.complete(id, message.transcript ?? '');
+          else if (message.type === 'conversation.item.input_audio_transcription.failed') turns.complete(id, '');
+        }
+      };
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState === 'failed' || peer.connectionState === 'closed') micFailed(state, mic, detached);
+      };
+      channel.onclose = () => micFailed(state, mic, detached);
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      const response = await fetch(calls, { method: 'POST', body: offer.sdp,
+        headers: { Authorization: `Bearer ${secret.value}`, 'Content-Type': 'application/sdp' },
+        signal: AbortSignal.any([state.abort.signal, AbortSignal.timeout(10000)]) });
+      if (!response.ok) throw new Error('The provider rejected the microphone connection.');
+      await peer.setRemoteDescription({ type: 'answer', sdp: await response.text() });
+      if (!alive()) return;
+      if (channel.readyState !== 'open') await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('The microphone connection timed out.')), 8000);
+        channel.addEventListener('open', () => { clearTimeout(timeout); resolve(); }, { once: true });
+        channel.addEventListener('close', () => { clearTimeout(timeout); reject(new Error(detached)); }, { once: true });
+      });
+      if (!alive()) return;
+      setMode('voice');
+    } catch (failure) {
+      const message = failure instanceof Error && ['NotAllowedError', 'SecurityError'].includes(failure.name)
+        ? 'Microphone permission was denied. Allow it in your browser, or use the keyboard.'
+        : `${failure instanceof Error ? failure.message : 'Microphone unavailable.'} You can continue with the keyboard.`;
+      micFailed(state, mic, message);
+    }
+  }
+
+  const close = useCallback((update: boolean) => {
+    const state = runtime.current;
+    state.abort.abort();
+    closeMic(state.mic);
+    if (update) {
+      stopPlayback(state);
+      setStatus('idle');
+      setWaiting(false);
+      setStudentSpeaking(false);
+      setMicrophoneError(undefined);
+      setMicrophoneReady(false);
+      setAudioError(undefined);
+      setError(undefined);
+      setTranscript(items => items.filter(line => line.final));
+    } else if (state.playing) releasePlayback(state.playing);
+    runtime.current = freshRuntime();
+  }, [stopPlayback]);
+  useEffect(() => () => close(false), [close]);
+
+  const connect = async (id: string) => {
+    close(true);
+    const state = runtime.current;
+    setStatus('connecting');
+    setSessionId(undefined);
+    setTranscript([]); setLog([]); setLatencies([]);
+    try {
+      const session = await post<Session>('/api/voice/encounters', { case_id: id }, state.abort.signal);
+      if (!isCurrent(state)) return;
+      state.session = session;
+      setSessionId(session.session_id);
+      setStatus('live');
+      patientLine(state, session.opening.text, 0, ['chief_complaint'], speechPath(session, 0));
+      if (preferences.current.mode === 'voice') void connectMic(state);
+    } catch (failure) {
+      if (!isCurrent(state)) return;
+      setStatus('error');
+      setError(failure instanceof Error ? failure.message : 'The voice service is unavailable.');
+    }
+  };
 
   const holdToTalk = useCallback((held: boolean) => {
-    if (!pttRef.current || modeRef.current !== "voice" || dcRef.current?.readyState !== "open" || heldRef.current === held) return;
-    heldRef.current = held;
+    const state = runtime.current;
+    const mic = state.mic;
+    const track = mic?.stream?.getAudioTracks()[0];
+    if (!mic || !track || mic.channel?.readyState !== 'open' || !preferences.current.pushToTalk || preferences.current.mode !== 'voice') return;
     if (held) {
-      if (pttTimerRef.current) clearPttTimer(); // re-pressed during the tail: keep appending to the same turn
-      else send({ type: "input_audio_buffer.clear" });
-      // Manual mode has no server-side barge-in, so cut the patient off here.
-      pttInterruptedRef.current = playingRef.current || activeResponseRef.current;
-      if (activeResponseRef.current) send({ type: "response.cancel" });
-      if (playingRef.current) send({ type: "output_audio_buffer.clear" });
-      playingRef.current = false;
-      setPatientSpeaking(false);
+      if (mic.held || mic.manual) return;
+      send(mic, { type: 'input_audio_buffer.clear' });
+      mic.held = capture(state);
+      track.enabled = true;
       setStudentSpeaking(true);
-      syncMic();
-      return;
+    } else if (mic.held) {
+      track.enabled = false;
+      mic.manual = { ...mic.held, ended: performance.now() };
+      mic.held = undefined;
+      send(mic, { type: 'input_audio_buffer.commit' });
+      mic.commitTimer = setTimeout(() => {
+        mic.manual = undefined;
+        setStudentSpeaking(false);
+        setError('The microphone did not confirm that turn. Please try again.');
+      }, 5000);
     }
-    setStudentSpeaking(false);
-    speechStoppedAtRef.current = performance.now(); // latency: key release -> first patient audio
-    pttTimerRef.current = setTimeout(() => {
-      pttTimerRef.current = null;
-      syncMic();
-      send({ type: "input_audio_buffer.commit" });
-    }, PTT_TAIL_MS);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [capture]);
 
-  const updateInstructions = useCallback((instructions: string) => {
-    baseInstructionsRef.current = `${instructions}\n\n${PATIENT_VOICE_INSTRUCTIONS}`;
-    sendTrustInstructions(trustRef.current?.score ?? INITIAL_TRUST);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const setPushToTalk = (next: boolean) => {
+    const mic = runtime.current.mic;
+    if (mic?.held) holdToTalk(false);
+    preferences.current.pushToTalk = next;
+    setPushToTalkState(next);
+    mic?.stream?.getAudioTracks().forEach(track => { track.enabled = !next && preferences.current.mode === 'voice'; });
+    if (mic) send(mic, { type: 'session.update', session: { type: 'transcription',
+      audio: { input: { turn_detection: next ? null : mic.vad } } } });
+  };
 
-  // clean up on unmount
-  useEffect(() => () => disconnect(), [disconnect]);
+  const systemEvent = (text: string) => appendLog({ speaker: 'system', text, t: Date.now(), turn: 0 });
 
   return {
-    status,
-    error,
-    patientSessionId,
-    mode,
-    transcript,
-    latencies,
-    patientSpeaking,
-    studentSpeaking,
-    log,
-    connect,
-    disconnect,
-    setMode,
-    sendText,
-    sendSystemEvent,
-    sendExamReaction,
-    updateInstructions,
-    pushToTalk,
-    setPushToTalk,
-    holdToTalk,
+    status, error, microphoneError, microphoneReady, audioError, patientSessionId, mode, transcript, latencies, log,
+    patientSpeaking, studentSpeaking, waitingForReply, connect, disconnect: () => close(true), setMode,
+    pushToTalk, setPushToTalk, holdToTalk,
+    setTurnContext: context => { runtime.current.context = context; },
+    waitForContact: job => {
+      const state = runtime.current;
+      state.settling = job;
+      void job.then(() => { if (state.settling === job) state.settling = undefined; });
+    },
+    retryMicrophone: () => { const state = runtime.current; if (state.session) void connectMic(state); },
+    retryAudio: () => {
+      const state = runtime.current;
+      if (state.retry) play(state, state.retry.url, state.retry.lineId, 0);
+    },
+    sendText: raw => {
+      const state = runtime.current;
+      const text = raw.trim();
+      if (!state.session || !text || text.length > 4000 || state.pending || state.mic?.turns?.active || state.mic?.held) {
+        throw new Error('Finish the current question before sending another.');
+      }
+      const id = crypto.randomUUID();
+      submit(state, id, id, text, capture(state));
+    },
+    sendExamReaction: (id: string, reply: SpokenExamReply, sequence) => {
+      const state = runtime.current;
+      const session = state.session;
+      if (session?.session_id !== id || sequence === undefined) return;
+      patientLine(state, reply.text, sequence, undefined, speechPath(session, sequence), undefined,
+        Boolean(state.mic?.turns?.active || state.mic?.held));
+    },
+    sendSystemEvent: systemEvent,
+    explainPlan: (plan: Plan) => {
+      const state = runtime.current;
+      const session = state.session;
+      if (!session) return;
+      systemEvent(planEvent(plan));
+      const snapshot = capture(state);
+      void post<{ text: string; speech: string }>(`${voicePath(session.session_id)}/plan`, { plan }, state.abort.signal)
+        .then(result => { if (isCurrent(state)) patientLine(state, result.text, 0, undefined, result.speech, undefined,
+          snapshot.generation !== state.channelGeneration); })
+        .catch(failure => { if (isCurrent(state)) setError(failure.message); });
+    },
+    updateInstructions: () => {},
   };
 }
-
-export default useRealtimePatient;

@@ -35,3 +35,20 @@
 .ptt-button.held { background:#285b48;color:#fff;box-shadow:0 0 0 6px #518d6a33; }
 .ptt-toggle { display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;cursor:pointer; }
 .ptt-row kbd { font:inherit;font-size:12px;padding:2px 7px;border:1px solid var(--border, #cbd6c8);border-radius:5px;background:var(--surface, #fff); }
+
+.exam-actions { justify-content: flex-start; flex-wrap: wrap; }
+.exam-actions label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.exam-actions select { max-width: 100%; }
+.exam-actions .secondary { align-self: end; padding: 7px 12px; }
+.reference-actions { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 20px 14px; }
+.findings-list article .text-button { display: block; margin-top: 9px; text-decoration: underline; }
+.findings-list article button[aria-pressed=true] { font-weight: 700; }
+.exam-conversation .dialogue-panel { height: 300px; margin-top: 20px; }
+.exam-conversation .utterance { font-size: 16px; }
+@media(max-width:1000px) {
+  .exam-model-panel { grid-row: 1; }
+}
+@media(max-width:650px) {
+  .interview-grid .patient-panel { grid-row: 1; }
+  .interview-grid .dialogue-panel { grid-row: 2; }
+}

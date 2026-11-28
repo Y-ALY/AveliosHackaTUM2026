@@ -27,7 +27,8 @@ def assets(client):
         assert glb.content[:4] == b"glTF"
         assert hashlib.sha256(glb.content).hexdigest() == item["sha256"]
         scene = trimesh.load_scene(io.BytesIO(glb.content), file_type="glb", process=False)
-        result[item["id"]] = (item, scene)
+        if item["version"] == 1:
+            result[item["id"]] = (item, scene)
     return result
 
 
@@ -42,7 +43,7 @@ def wrist(client):
 
 
 def start(client, case_id):
-    response = client.post(f"{API}/sessions", json={"case_id": case_id})
+    response = client.post(f"{API}/sessions", json={"case_id": case_id, "case_version": 1})
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -233,7 +234,7 @@ def test_sessions_isolate_history_and_reset_event_context(client, wrist, asset):
     assert foreign["reply"] == nonexistent["reply"]
     assert foreign["exam_event_id"] is None
     reset = client.post(path(wrist) + "/reset")
-    assert reset.json() == wrist
+    assert reset.json() == {**wrist, "revision": wrist["revision"] + 1}
     stale = ask(client, wrist, "How much?", event["event_id"])
     assert stale["reply"] == foreign["reply"]
     assert stale["sequence"] == 1

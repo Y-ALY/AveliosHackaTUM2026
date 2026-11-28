@@ -9,10 +9,10 @@ export default function InterviewControls({ voice }: { voice: PatientVoice }) {
   const [sendError, setSendError] = useState('');
   const hintId = useId();
   const active = voice.status === 'live';
-  const waiting = voice.transcript.at(-1)?.speaker === 'student';
+  const waiting = voice.waitingForReply ?? voice.transcript.at(-1)?.speaker === 'student';
   const blockedReason = !active
     ? voice.status === 'connecting' ? 'Connecting… You can write your question now.' : 'Start the interview to send. You can write your question now.'
-    : voice.patientSpeaking ? 'Patient speaking. You can write your next question now.'
+    : voice.patientSpeaking && !voice.retryMicrophone ? 'Patient speaking. You can write your next question now.'
       : voice.studentSpeaking ? 'Student speaking. Your draft will stay here.'
         : waiting ? 'Waiting for the patient to reply. Your draft will stay here.' : '';
   const canSend = !blockedReason && Boolean(text.trim());
@@ -28,10 +28,10 @@ export default function InterviewControls({ voice }: { voice: PatientVoice }) {
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
   }, [pttActive, hold]);
-  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : 'Listening';
+  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Interview inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady ? 'Listening' : 'Connecting microphone…') : 'Keyboard ready';
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
-    <div className="mode-toggle" aria-label="Input mode">{(['voice', 'text'] as const).map(mode => <button key={mode} aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>{mode === 'voice' ? 'Voice' : 'Text'}</button>)}</div>
+    {voice.retryMicrophone && <div className="mode-toggle" aria-label="Input mode">{(['voice', 'text'] as const).map(mode => <button key={mode} aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>{mode === 'voice' ? 'Voice' : 'Text'}</button>)}</div>}
     {voice.mode === 'text' ? <div className="text-composer">
       <form className="text-entry" onSubmit={e => {
         e.preventDefault();
@@ -59,7 +59,7 @@ export default function InterviewControls({ voice }: { voice: PatientVoice }) {
         {voice.studentSpeaking ? '● Talking… release to send' : 'Hold to talk'}
       </button>
       <p className="controls-hint">Or hold <kbd>Space</kbd>. Pressing while the patient speaks interrupts them.</p>
-    </div> : <p className="controls-hint">Give the patient time to finish before your next question.</p>}
+    </div> : <p className="controls-hint">Speak when you’re ready. You can interrupt a reply.</p>}
     {pttAvailable && voice.mode === 'voice' && <label className="ptt-toggle"><input type="checkbox" checked={Boolean(voice.pushToTalk)} onChange={e => voice.setPushToTalk?.(e.target.checked)} /> Push to talk</label>}
     {active && <button className="secondary" onClick={voice.disconnect}>End interview</button>}
   </footer>;

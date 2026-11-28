@@ -1,0 +1,43 @@
+{
+  "case": {
+    "id": "ankle-twist",
+    "version": 2
+  },
+  "asset": {
+    "id": "lena-exam",
+    "version": 2
+  },
+  "mentor_review": "Neutral-pose mesh calibration. Review focal placement with Avelios faculty.",
+  "regions": [
+    {
+      "finding_id": "left-lateral-ankle-press",
+      "node": "Skin",
+      "center": [
+        0.1563153,
+        0.0590292,
+        0.0321638
+      ],
+      "radius_m": 0.028
+    },
+    {
+      "finding_id": "right-lateral-ankle-press",
+      "node": "Skin",
+      "center": [
+        -0.1563152,
+        0.0590294,
+        0.0321637
+      ],
+      "radius_m": 0.028
+    },
+    {
+      "finding_id": "left-active-inversion",
+      "node": "Skin",
+      "center": [
+        0.1563153,
+        0.0590292,
+        0.0321638
+      ],
+      "radius_m": 0.08
+    }
+  ]
+}

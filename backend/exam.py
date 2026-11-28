@@ -9,9 +9,11 @@ import trimesh
 from pydantic import BaseModel, Field
 
 from .casebook import Case, Casebook, Finding
-from .models import AssetRef, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Reply, Side
+from .models import AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Reply, Side
 
-SURFACE_TOLERANCE_M = .002
+LEGACY_SURFACE_TOLERANCE_M = .002
+ANATOMICAL_SURFACE_TOLERANCE_M = .003
+BODY_SURFACES = {"Skin", "Top", "Bottom", "Dress"}
 MANEUVERS: dict[str, Maneuver] = {
     "wrist": "wrist_extension",
     "ankle": "ankle_inversion",
@@ -70,8 +72,7 @@ class Surface:
             raise ValueError(f"Invalid surface for {node}")
         return cls(triangles, triangles.min(axis=1), triangles.max(axis=1))
 
-    def contains(self, point: np.ndarray) -> bool:
-        tolerance = SURFACE_TOLERANCE_M
+    def contains(self, point: np.ndarray, tolerance: float) -> bool:
         nearby = np.all(
             (self.minimums - tolerance <= point) & (point <= self.maximums + tolerance),
             axis=1,
@@ -100,10 +101,64 @@ def label(node: str, point: np.ndarray) -> tuple[Side, str]:
     return side, NODE_REGIONS[part]
 
 
+def stable_region_id(side: Side, region: str) -> str:
+    return "-".join([*([side] if side != "midline" else []), *region.split()])
+
+
+def distance_to_bone(point: np.ndarray, start: np.ndarray, end: np.ndarray) -> float:
+    direction = end - start
+    chord = np.clip(np.dot(point - start, direction) / np.dot(direction, direction), 0, 1)
+    return float(np.linalg.norm(point - start - direction * chord))
+
+
+@dataclass
+class SpatialAsset:
+    protocol: int
+    surfaces: dict[str, Surface]
+    joints: dict[str, dict[str, np.ndarray]]
+
+    def region(self, node: str, point: np.ndarray) -> tuple[Side, str]:
+        if self.protocol == 1:
+            return label(node, point)
+        side: Side = "left" if point[0] > 0 else "right"
+        joints = self.joints[side]
+        shoulder, elbow, wrist, knee, ankle = (joints[name] for name in ("shoulder", "elbow", "wrist", "knee", "ankle"))
+        x, height, _ = point
+        width = abs(shoulder[0])
+        if height > shoulder[1] + .12 and abs(x) < width * .9:
+            return "midline", "head" if height > shoulder[1] + .16 else "neck"
+        if node in ("Skin", "Top", "Dress") and abs(x) > width * .82:
+            if distance_to_bone(point, shoulder, elbow) < .116 and height >= shoulder[1] - .102:
+                return side, "shoulder"
+            if node != "Dress" and abs(x) > width * 1.06:
+                if node == "Skin" and np.linalg.norm(point - wrist) <= .078:
+                    return side, "wrist"
+                if node == "Skin" and height < wrist[1] - .035 and abs(x) > width * 1.36:
+                    return side, "hand"
+                if distance_to_bone(point, shoulder, elbow) < .087:
+                    return side, "upper arm"
+                if node == "Skin" and distance_to_bone(point, elbow, wrist) < .08:
+                    return side, "forearm"
+        if height < knee[1] + .20 or node == "Bottom":
+            if height >= knee[1] - .055:
+                return side, "upper leg"
+            if ankle[1] - .033 <= height <= ankle[1] + .074 and abs(point[2] - ankle[2]) < .086:
+                return side, "ankle"
+            return side, "foot" if height < ankle[1] else "lower leg"
+        return "midline", "torso"
+
+    def contact(self, node: str, point: np.ndarray) -> tuple[Side, str]:
+        surface = self.surfaces.get(node)
+        tolerance = ANATOMICAL_SURFACE_TOLERANCE_M if self.protocol == 2 else LEGACY_SURFACE_TOLERANCE_M
+        if surface is None or not surface.contains(point, tolerance):
+            raise ExamInputError("Hit is not on a known patient surface")
+        return self.region(node, point)
+
+
 class ExamResolver:
     def __init__(self, assets: Path, landmarks: Path, casebook: Casebook):
         manifest = json.loads((assets / "manifest.json").read_text(encoding="utf-8"))
-        self.surfaces: dict[tuple[str, int], dict[str, Surface]] = {}
+        self.assets: dict[tuple[str, int], SpatialAsset] = {}
         self.landmarks: dict[tuple[str, int], list[tuple[Landmark, Finding]]] = {}
         for asset in manifest["assets"]:
             key = (asset["id"], asset["version"])
@@ -111,22 +166,31 @@ class ExamResolver:
             if hashlib.sha256(file.read_bytes()).hexdigest() != asset["sha256"]:
                 raise ValueError(f"Asset checksum mismatch for {key}")
             scene = trimesh.load_scene(file, process=False)
-            self.surfaces[key] = {
-                node: Surface.from_node(scene, node) for node in scene.graph.nodes_geometry
-            }
+            protocol = asset.get("protocol", 1)
+            surfaces = {node: Surface.from_node(scene, node) for node in scene.graph.nodes_geometry
+                        if protocol == 1 or node in BODY_SURFACES}
+            joints = {side: {name: np.asarray(point) for name, point in values.items()}
+                      for side, values in asset.get("joints", {}).items()}
+            spatial = SpatialAsset(protocol, surfaces, joints)
+            for anchor in asset.get("regions", []):
+                side, region = spatial.contact(anchor["node"], np.asarray(anchor["point"]))
+                if stable_region_id(side, region) != anchor["id"]:
+                    raise ValueError(f"Region anchor mismatch for {key}: {anchor['id']} is {side} {region}")
+            self.assets[key] = spatial
         for file in sorted(landmarks.glob("*.json")):
             mapping = LandmarkMap.model_validate_json(file.read_text(encoding="utf-8"))
             key = (mapping.case.id, mapping.case.version)
             case = casebook.cases[key]
             if mapping.asset != case.asset or key in self.landmarks:
                 raise ValueError(f"Invalid or duplicate landmark map for {key}")
-            surfaces = self.surfaces[(case.asset.id, case.asset.version)]
+            spatial = self.assets[(case.asset.id, case.asset.version)]
             findings = {finding.id: finding for finding in case.findings}
             pairs = []
             for region in mapping.regions:
                 finding = findings[region.finding_id]
                 point = np.asarray(region.center)
-                if not surfaces[region.node].contains(point) or label(region.node, point)[0] != finding.side:
+                side, region_label = spatial.contact(region.node, point)
+                if side != finding.side or (finding.maneuver and MANEUVERS.get(region_label) != finding.maneuver):
                     raise ValueError(f"Landmark surface or side mismatch for {region.finding_id}")
                 pairs.append((region, finding))
             if {finding.id for _, finding in pairs} != findings.keys():
@@ -135,20 +199,32 @@ class ExamResolver:
         if self.landmarks.keys() != casebook.cases.keys():
             raise ValueError("Every published case version requires a landmark map")
 
-    def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
+    def contact(self, case: Case, request: Contact) -> tuple[Side, str]:
         if request.asset != case.asset:
             raise ExamInputError("Asset ID or version does not match this session")
-        surface = self.surfaces[(case.asset.id, case.asset.version)].get(request.node)
+        spatial = self.assets[(case.asset.id, case.asset.version)]
+        if request.protocol != spatial.protocol:
+            raise ExamInputError("Contact protocol does not match the patient asset")
+        if spatial.protocol == 2 and (request.revision is None or request.request_id is None):
+            raise ExamInputError("Versioned contacts require the encounter revision and request ID")
+        return spatial.contact(request.node, np.asarray(request.point))
+
+    def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
+        side, region_label = self.contact(case, request)
         point = np.asarray(request.point)
-        if surface is None or not surface.contains(point):
-            raise ExamInputError("Hit is not on a known patient surface")
-        side, region_label = label(request.node, point)
         maneuver = request.maneuver if isinstance(request, Movement) else None
         if maneuver and MANEUVERS.get(region_label) != maneuver:
             raise ExamInputError("Select the body region that matches the movement")
         matches = []
         for region, finding in self.landmarks[(case.id, case.version)]:
-            if region.node != request.node or (finding.action, finding.maneuver) != (request.action, maneuver):
+            if (finding.action, finding.maneuver) != (request.action, maneuver) or side != finding.side:
+                continue
+            if request.protocol == 1 and region.node != request.node:
+                continue
+            if request.protocol == 2 and maneuver and MANEUVERS.get(region_label) == maneuver:
+                matches.append((0, finding))
+                continue
+            if region.node != request.node:
                 continue
             distance = float(np.linalg.norm(point - region.center))
             if distance <= region.radius_m:
@@ -163,6 +239,6 @@ class ExamResolver:
             reply = Reply(text="I can feel you pressing, but that doesn't hurt.", pain_score=0)
         turn = ExamTurn(
             sequence=sequence, event_id=uuid4(), action=request.action, maneuver=maneuver,
-            side=side, region=region_label, reply=reply,
+            side=side, region=region_label, region_id=stable_region_id(side, region_label), reply=reply,
         )
         return ExamRecord(turn, request, finding)

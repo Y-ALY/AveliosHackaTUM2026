@@ -3,7 +3,7 @@
 // same free-text Plan, so export and the debrief's plan scoring are unchanged.
 import { useState } from 'react';
 import type { PatientVoice } from '../voice/types';
-import { SPECIALTIES, TIMINGS, addBooking, bookingsIn, planEvent, planReactions } from '../plan/planExtras.js';
+import { SPECIALTIES, TIMINGS, addBooking, bookingsIn, planReactions } from '../plan/planExtras.js';
 import '../plan/planExtras.css';
 
 export interface Plan { summary: string; differential: string; investigations: string; management: string }
@@ -33,7 +33,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId, patientN
 
   const explain = () => {
     const t = Date.now();
-    if (live && voice) voice.sendSystemEvent(planEvent(plan));
+    if (live && voice) voice.explainPlan?.(plan);
     setExplained({ t, lines: live ? [] : planReactions(caseId ?? '', plan) });
   };
 

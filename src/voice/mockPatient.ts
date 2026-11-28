@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PatientVoice, InputMode, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
+import type { PatientVoice, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
 import { personas, type Persona } from '../personas';
 import { INITIAL_TRUST, mockTrustScore, trustChange } from '../../shared/trust.js';
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
 export function useRealtimePatient(): PatientVoice {
   const [status, setStatus] = useState<ConnectionStatus>('idle');
-  const [mode, setModeState] = useState<InputMode>('voice');
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const [latencies, setLatencies] = useState<TurnLatency[]>([]);
   const [log, setLog] = useState<LogEvent[]>([]);
@@ -16,7 +15,6 @@ export function useRealtimePatient(): PatientVoice {
   const timers = useRef(new Map<ReturnType<typeof setTimeout>, (ok: boolean) => void>());
   const live = useRef(false);
   const busy = useRef(false);
-  const modeRef = useRef<InputMode>('voice');
   const turn = useRef(0);
   const trust = useRef<number>(INITIAL_TRUST);
   const persona = useRef<Persona>(personas[0]);
@@ -73,20 +71,14 @@ export function useRealtimePatient(): PatientVoice {
     setPatientSpeaking(false); setStudentSpeaking(false); turn.current = 0; trust.current = INITIAL_TRUST;
     if (!(await wait(450)) || token !== generation.current) return;
     live.current = true; busy.current = true; setStatus('live');
-    const runDemo = async () => {
-      if (!(await stream('patient', persona.current.greeting, token, 0))) return;
-      busy.current = false;
-      if (!(await wait(1300)) || token !== generation.current || modeRef.current !== 'voice' || busy.current) return;
-      busy.current = true;
-      const currentTurn = ++turn.current;
-      if (await stream('student', 'Could you tell me more about when it started?', token, currentTurn)) await answer(token, currentTurn);
-    };
-    void runDemo();
+    void stream('patient', persona.current.greeting, token, 0).then(() => {
+      if (token === generation.current) busy.current = false;
+    });
   };
   const disconnect = () => { cancel(); setStatus('idle'); setPatientSpeaking(false); setStudentSpeaking(false); };
   const sendText = (text: string) => {
     text = text.trim();
-    if (!text || !live.current || busy.current) return;
+    if (!text || !live.current || busy.current) throw new Error('Wait for the scripted reply to finish.');
     busy.current = true;
     const currentTurn = ++turn.current;
     const t = Date.now();
@@ -95,9 +87,9 @@ export function useRealtimePatient(): PatientVoice {
     void answer(generation.current, currentTurn);
   };
   const system = (text: string) => setLog(events => [...events, { turn: turn.current, speaker: 'system', text, t: Date.now() }]);
-  return { status, mode, transcript, latencies, log, patientSpeaking, studentSpeaking,
+  return { status, isPreview: true, mode: 'text', transcript, latencies, log, patientSpeaking, studentSpeaking,
     connect, disconnect, sendText,
-    setMode: value => { modeRef.current = value; setModeState(value); },
+    setMode: () => {},
     sendSystemEvent: system, sendExamReaction: (_sessionId, reply) => system(reply.text), updateInstructions: instructions => system(`Mock instructions: ${instructions}`),
   };
 }

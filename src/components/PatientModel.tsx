@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  DirectionalLight, HemisphereLight, MathUtils, Mesh, PerspectiveCamera,
-  Raycaster, Scene, Spherical, Vector2, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh, PerspectiveCamera, PlaneGeometry, PMREMGenerator,
+  Raycaster, Scene, Spherical, Vector2, Vector3, WebGLRenderer, SphereGeometry, MeshBasicMaterial, Texture,
   type Material, type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { PatientAsset, PatientCamera } from '../patientAssets';
 import './PatientModel.css';
@@ -18,9 +19,11 @@ export interface PatientModelHit {
 }
 
 interface PatientModelProps {
-  asset: Pick<PatientAsset, 'url' | 'cameras'>;
+  asset: Pick<PatientAsset, 'url' | 'cameras' | 'protocol'>;
   view: View;
   name: string;
+  speaking?: boolean;
+  marker?: [number, number, number];
   onHit?: (hit: PatientModelHit) => void;
 }
 
@@ -32,8 +35,30 @@ function disposeModel(model: Object3D) {
     const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of meshMaterials) materials.add(material);
   });
-  // These GLBs use base colors without textures.
-  for (const material of materials) material.dispose();
+  const textures = new Set<Texture>();
+  for (const material of materials) {
+    for (const value of Object.values(material)) if (value instanceof Texture) textures.add(value);
+    material.dispose();
+  }
+  for (const texture of textures) {
+    if (typeof ImageBitmap !== 'undefined' && texture.source.data instanceof ImageBitmap) texture.source.data.close();
+    texture.dispose();
+  }
+}
+
+const examSurfaces = new Set(['Skin', 'Dress', 'Top', 'Bottom']);
+
+function shadowMap() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d')!;
+  const shade = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  shade.addColorStop(0, 'rgba(36,43,38,.26)');
+  shade.addColorStop(.5, 'rgba(36,43,38,.13)');
+  shade.addColorStop(1, 'rgba(36,43,38,0)');
+  context.fillStyle = shade;
+  context.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(canvas);
 }
 
 function raycastable(object: Object3D, root: Object3D) {
@@ -45,10 +70,15 @@ function raycastable(object: Object3D, root: Object3D) {
   return false;
 }
 
-export default function PatientModel({ asset, view, name, onHit }: PatientModelProps) {
+export default function PatientModel({ asset, view, name, onHit, marker, speaking = false }: PatientModelProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const cameraControl = useRef<((view: View, preset: PatientCamera) => void) | null>(null);
+  const markerControl = useRef<((point: PatientModelHit['point'] | undefined) => void) | null>(null);
+  const currentMarker = useRef(marker);
+  currentMarker.current = marker;
   const hitHandler = useRef(onHit);
+  const speakingRef = useRef(speaking);
+  speakingRef.current = speaking;
   const [status, setStatus] = useState<LoadStatus>('loading');
 
   useEffect(() => { hitHandler.current = onHit; }, [onHit]);
@@ -66,18 +96,41 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const context = renderer.getContext();
+    const info = context.getExtension('WEBGL_debug_renderer_info');
+    const rendererName = info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+    const software = /swiftshader|llvmpipe|software/i.test(rendererName);
+    renderer.transmissionResolutionScale = .4;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    renderer.toneMapping = ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     const canvas = renderer.domElement;
     canvas.setAttribute('aria-hidden', 'true');
     container.append(canvas);
 
     const scene = new Scene();
+    const room = new RoomEnvironment();
+    const pmrem = new PMREMGenerator(renderer);
+    const environment = pmrem.fromScene(room, .07, .1, 100, { size: 128 });
+    pmrem.dispose();
+    room.dispose();
+    scene.environment = environment.texture;
+    scene.environmentIntensity = .44;
+    const groundMap = shadowMap();
+    const ground = new Mesh(new PlaneGeometry(1.1, .65), new MeshBasicMaterial({
+      map: groundMap, depthWrite: false, transparent: true, toneMapped: false,
+    }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -.002, .045);
+    scene.add(ground);
     const camera = new PerspectiveCamera(40, 1, .025, 20);
-    const key = new DirectionalLight(0xffeadc, 2.05);
+    const key = new DirectionalLight(0xfff2e9, 1.85);
     key.position.set(-2, 4, 4);
-    const fill = new DirectionalLight(0xf0f7ff, .65);
-    fill.position.set(3, 2, -2);
-    scene.add(new HemisphereLight(0xffffff, 0xa0ad98, 1.9), key, fill);
+    const fill = new DirectionalLight(0xe8f3ff, .8);
+    fill.position.set(3, 1.8, 4);
+    const separation = new DirectionalLight(0xfff6f0, .8);
+    separation.position.set(1, 4, -3);
+    scene.add(new HemisphereLight(0xf8fbff, 0xdbd3c8, 1.15), key, fill, separation);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = false;
@@ -93,13 +146,43 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
     let activeView: View = 'face';
     let baseFov = 40;
     let model: Object3D | undefined;
+    let lastFrame = 0;
+    let blinkAt = performance.now() + 2500;
+    const faceMeshes: Mesh[] = [];
 
     const draw = () => {
       if (frame || disposed || contextLost) return;
-      frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(now => {
         frame = 0;
+        const moving = activeView === 'face' && faceMeshes.length > 0 && !reduced.matches;
+        if (moving && now - lastFrame < (software ? 65 : 32)) {
+          draw();
+          return;
+        }
+        lastFrame = now;
+        if (moving && now > blinkAt + 190) blinkAt = now + 3400 + Math.random() * 2400;
+        const close = moving && now > blinkAt ? Math.sin(Math.PI * Math.min((now - blinkAt) / 190, 1)) : 0;
+        for (const mesh of faceMeshes) {
+          for (const name of ['blink_left', 'blink_right']) {
+            const index = mesh.morphTargetDictionary?.[name];
+            if (index !== undefined && mesh.morphTargetInfluences) mesh.morphTargetInfluences[index] = close;
+          }
+        }
+        if (model) {
+          model.rotation.y = moving ? Math.sin(now / 1700) * .022 : 0;
+          model.position.y = moving ? Math.sin(now / 560) * .0017 * (speakingRef.current ? 1.8 : 1) : 0;
+        }
         if (container.clientWidth && container.clientHeight) renderer.render(scene, camera);
+        if (moving) draw();
       });
+    };
+
+    const cursorMarker = new Mesh(new SphereGeometry(.009, 16, 12), new MeshBasicMaterial({ color: 0x59e5df }));
+    cursorMarker.visible = false;
+    markerControl.current = point => {
+      cursorMarker.visible = !!point;
+      if (point) cursorMarker.position.fromArray(point);
+      draw();
     };
 
     const resize = () => {
@@ -110,6 +193,8 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       const fit = Math.max(1, minimumAspect / camera.aspect);
       camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(baseFov / 2)) * fit));
       camera.updateProjectionMatrix();
+      const limit = activeView === 'body' ? (software ? .68 : 1.5) : (software ? 1 : 1.75);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit));
       renderer.setSize(clientWidth, clientHeight, false);
       draw();
     };
@@ -118,6 +203,12 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
 
     cameraControl.current = (nextView, preset) => {
       activeView = nextView;
+      ground.visible = nextView === 'body';
+      if (nextView === 'body' && model) {
+        model.rotation.y = 0;
+        model.position.y = 0;
+        for (const face of faceMeshes) face.morphTargetInfluences?.fill(0);
+      }
       baseFov = preset.fov_degrees;
       controls.enabled = nextView === 'body';
       canvas.style.touchAction = nextView === 'body' ? 'none' : 'auto';
@@ -130,6 +221,7 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
     };
 
     controls.addEventListener('change', draw);
+    reduced.addEventListener('change', draw);
     const loseContext = (event: Event) => {
       event.preventDefault();
       contextLost = true;
@@ -157,6 +249,8 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       }
     };
     const stopContact = () => { contact = null; };
+    canvas.addEventListener('wheel', stopContact, { passive: true });
+    canvas.addEventListener('contextmenu', stopContact);
     const hitBody = (event: PointerEvent) => {
       const start = contact;
       const patient = model;
@@ -173,7 +267,10 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       camera.updateMatrixWorld();
       patient.updateWorldMatrix(true, true);
       ray.setFromCamera(cursor, camera);
-      const hit = ray.intersectObject(patient, true).find(item => raycastable(item.object, patient));
+      const intersections = ray.intersectObject(patient, true).filter(item => raycastable(item.object, patient));
+      const hit = asset.protocol === 1 ? intersections[0] : intersections.find(item => examSurfaces.has(item.object.name));
+      // Hair cards occlude the skin behind them. Avoid reaching through a foreground hairstyle to another region.
+      if (asset.protocol === 2 && hit && intersections.some(item => item.object.name === 'Hair' && item.distance < hit.distance - .012)) return;
       if (hit) onPatientHit({ point: patient.worldToLocal(hit.point).toArray(), node: hit.object.name });
     };
 
@@ -215,7 +312,12 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
           return;
         }
         model = gltf.scene;
+        model.traverse(object => {
+          if (object instanceof Mesh && object.morphTargetDictionary?.blink_left !== undefined) faceMeshes.push(object);
+        });
         scene.add(model);
+        model.add(cursorMarker);
+        markerControl.current?.(currentMarker.current);
         modelStatus = 'ready';
         if (!contextLost) setStatus('ready');
         draw();
@@ -230,9 +332,16 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       abort.abort();
       cancelAnimationFrame(frame);
       cameraControl.current = null;
+      markerControl.current = null;
+      cursorMarker.removeFromParent();
+      cursorMarker.geometry.dispose();
+      cursorMarker.material.dispose();
       sizeObserver.disconnect();
       controls.dispose();
+      reduced.removeEventListener('change', draw);
       container.removeEventListener('keydown', handleKeyboard);
+      canvas.removeEventListener('wheel', stopContact);
+      canvas.removeEventListener('contextmenu', stopContact);
       canvas.removeEventListener('pointerdown', startContact);
       canvas.removeEventListener('pointermove', moveContact);
       canvas.removeEventListener('pointerup', hitBody);
@@ -241,15 +350,21 @@ export default function PatientModel({ asset, view, name, onHit }: PatientModelP
       canvas.removeEventListener('webglcontextlost', loseContext);
       canvas.removeEventListener('webglcontextrestored', restoreContext);
       if (model) disposeModel(model);
+      ground.geometry.dispose();
+      ground.material.dispose();
+      groundMap.dispose();
+      environment.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
     };
-  }, [asset.url]);
+  }, [asset.url, asset.protocol]);
 
   useEffect(() => {
     cameraControl.current?.(view, asset.cameras[view]);
   }, [asset.url, asset.cameras, view]);
+
+  useEffect(() => { markerControl.current?.(marker); }, [marker]);
 
   return (
     <div className={`patient-model patient-model--${view}`}>

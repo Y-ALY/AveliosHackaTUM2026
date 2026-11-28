@@ -20,15 +20,19 @@ const ANSWER_TOOL = {
   },
 };
 
-async function caseApi(path, body) {
+export async function caseApi(path, body) {
   const base = process.env.AVELIOS_CASE_API_URL || "http://127.0.0.1:8000";
   const response = await fetch(new URL(path, base), {
-    method: "POST",
+    method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(5000),
   });
-  if (!response.ok) throw new Error(`Case API returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const detail = typeof payload?.detail === "string" ? payload.detail : `Case API returned HTTP ${response.status}`;
+    throw Object.assign(new Error(detail), { status: response.status < 500 ? response.status : 502 });
+  }
   return response.json();
 }
 

@@ -1,0 +1,116 @@
+{
+  "id": "ankle-twist",
+  "version": 2,
+  "title": "Ankle pain after a twist",
+  "patient_name": "Lena Ortiz",
+  "asset": {
+    "id": "lena-exam",
+    "version": 2
+  },
+  "opening": "I turned my left ankle last night. It's still sore to walk on.",
+  "personality": "Lena is energetic and impatient to get moving. She makes quick jokes when she's nervous and gets specific about her band's weekend show.",
+  "history": {
+    "identity": "I'm Lena Ortiz. I'm 24.",
+    "mechanism": "I stepped off a curb carrying a drum case. My left foot rolled inward and I grabbed a railing before I went down.",
+    "timing": "Last night, just after rehearsal. I felt it as soon as my foot rolled.",
+    "location": "On the outside of my left ankle, a little in front of that bony bit.",
+    "rest": "Sitting here it's about a two out of ten. Mostly a dull throb.",
+    "aggravation": "Putting weight on it stings, and turning the sole inward is worse.",
+    "relief": "I propped it on the sofa arm and put an ice pack on it. Both helped a bit.",
+    "function": "I could take a few steps straight after it happened and I can still walk, but I'm limping. Stairs take me a while.",
+    "negatives": "My toes feel normal and I can wiggle them. My knee feels fine, and I didn't hit my head.",
+    "swelling": "It got puffy on the outside in the first hour. There's a faint bruise there this morning.",
+    "medications": "I haven't taken anything for it. I don't take any regular medication.",
+    "allergies": "No known allergies.",
+    "background": "I haven't hurt this ankle before. I'm usually pretty healthy.",
+    "social": "I'm a sound tech and I play drums in a band. Even my easy gigs involve hauling cases.",
+    "concern": "We've got a show Saturday. I can make jokes about it, but I'm worried I won't manage the pedals.",
+    "progress": "The sharp bit has settled a little since last night. It still stings when I stand up.",
+    "sensation": "No numbness or tingling. I can feel all my toes.",
+    "weakness": "I can wiggle my toes. Putting weight on the ankle is the hard part.",
+    "head_injury": "I grabbed a railing and stayed upright. My head didn't hit anything.",
+    "radiation": "It stays around the outside of the ankle. It doesn't go up my leg."
+  },
+  "overview": [
+    "mechanism",
+    "timing",
+    "location",
+    "function"
+  ],
+  "resting_pain": 2,
+  "history_source_ids": {
+    "mechanism": [
+      "aaos-ankle-sprain"
+    ],
+    "location": [
+      "aaos-ankle-sprain"
+    ]
+  },
+  "instructor_diagnosis": "Suspected lateral ankle sprain. Imaging and formal ligament grading are outside this encounter.",
+  "simulation_note": "Identity, twist narrative, scores and dialogue are authored simulation data. The reference supports general lateral ankle injury anatomy and examination.",
+  "mentor_review": [
+    "Review the history of weight-bearing, relevant negatives and the simulated soft-tissue findings.",
+    "Calibrate both lateral ankle comparison points and the active inversion target on a replacement asset."
+  ],
+  "sources": [
+    {
+      "id": "aaos-ankle-sprain",
+      "title": "AAOS OrthoInfo, Sprained Ankle",
+      "url": "https://orthoinfo.aaos.org/en/diseases--conditions/sprained-ankle/",
+      "supports": "Inward rolling mechanism of lateral ankle injury, symptoms and local tenderness on examination."
+    }
+  ],
+  "findings": [
+    {
+      "id": "left-lateral-ankle-press",
+      "side": "left",
+      "landmark": "Anterolateral ankle soft tissue near the lateral malleolus",
+      "action": "palpation",
+      "finding": "Focal soft-tissue tenderness to palpation",
+      "pain_score": 6,
+      "severity": "moderate",
+      "reaction_text": "Ah, that stings. Right where your finger is.",
+      "expression": "wince",
+      "reference_terms": [
+        "outer ankle",
+        "ankle bone"
+      ],
+      "source_ids": [
+        "aaos-ankle-sprain"
+      ],
+      "mentor_review": true
+    },
+    {
+      "id": "right-lateral-ankle-press",
+      "side": "right",
+      "landmark": "Contralateral anterolateral ankle soft tissue",
+      "action": "palpation",
+      "finding": "No tenderness on comparison",
+      "pain_score": 0,
+      "severity": "none",
+      "reaction_text": "No sting there. That ankle's fine.",
+      "expression": "neutral",
+      "reference_terms": [
+        "outer ankle",
+        "ankle bone"
+      ],
+      "mentor_review": true
+    },
+    {
+      "id": "left-active-inversion",
+      "side": "left",
+      "landmark": "Left ankle joint",
+      "action": "movement",
+      "maneuver": "ankle_inversion",
+      "finding": "Lateral ankle pain during active inversion",
+      "pain_score": 5,
+      "severity": "moderate",
+      "reaction_text": "Yep, turning the sole in brings the sting back.",
+      "expression": "wince",
+      "source_ids": [
+        "aaos-ankle-sprain"
+      ],
+      "mentor_review": true
+    }
+  ]
+}

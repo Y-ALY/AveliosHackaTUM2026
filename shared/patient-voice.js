@@ -17,6 +17,10 @@ export function painDelivery(score) {
   return score <= 8 ? "severe" : "extreme";
 }
 
+export function speechDelivery(score) {
+  return delivery[painDelivery(score)];
+}
+
 export function examVoiceResponse(reply) {
   const tone = painDelivery(reply.pain_score);
   return {

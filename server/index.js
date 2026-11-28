@@ -3,117 +3,31 @@ import express from "express";
 import { mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { getSessionConfig, runTool } from "./patient/index.js";
-import { answerStudent, isInterviewCase, openInterviewCase } from "./patient/cases.js";
+import { runTool } from "./patient/index.js";
+import { installLiveRoutes, liveConfigured } from "./patient/live.js";
 import { scoreTrust } from "./trust/index.js";
-import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-const REALTIME_MODEL = process.env.REALTIME_MODEL ?? "gpt-realtime";
-const TRANSCRIBE_MODEL = process.env.TRANSCRIBE_MODEL ?? "gpt-4o-mini-transcribe";
-const TRANSCRIBE_LANGUAGE = process.env.TRANSCRIBE_LANGUAGE; // optional, e.g. "en" or "de"
-const TURN_DETECTION = process.env.TURN_DETECTION ?? "semantic"; // "semantic" | "server"
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOG_DIR = path.resolve(__dirname, "..", "logs");
 
-if (!OPENAI_API_KEY) {
+if (!liveConfigured()) {
   console.error("[server] OPENAI_API_KEY missing. Put it in .env");
 }
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
 
-function turnDetection() {
-  if (TURN_DETECTION === "server") {
-    return {
-      type: "server_vad",
-      threshold: 0.5,
-      prefix_padding_ms: 300,
-      silence_duration_ms: 500,
-      create_response: true,
-      interrupt_response: true,
-    };
-  }
-  return {
-    type: "semantic_vad",
-    eagerness: "auto",
-    create_response: true,
-    interrupt_response: true,
-  };
-}
-
 function safeId(id) {
   return String(id ?? "unknown").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "unknown";
 }
 
-// --- 1. Mint ephemeral key ---------------------------------------------------
-app.get("/api/session", async (req, res) => {
-  try {
-    if (!OPENAI_API_KEY) return res.status(503).json({ error: "Set OPENAI_API_KEY in .env to start a spoken interview." });
-    const persona = String(req.query.persona ?? "default");
-    const config = isInterviewCase(persona) ? await openInterviewCase(persona) : await getSessionConfig(persona);
-    const { instructions, voice, tools, patientSessionId } = config;
+installLiveRoutes(app);
 
-    const transcription = { model: TRANSCRIBE_MODEL };
-    if (TRANSCRIBE_LANGUAGE) transcription.language = TRANSCRIBE_LANGUAGE;
-
-    const body = {
-      session: {
-        type: "realtime",
-        model: REALTIME_MODEL,
-        instructions: trustInstructions(instructions, INITIAL_TRUST),
-        output_modalities: ["audio"],
-        audio: {
-          input: {
-            transcription,
-            noise_reduction: { type: "near_field" },
-            turn_detection: turnDetection(),
-          },
-          output: { voice: voice ?? "marin" },
-        },
-        tools: tools ?? [],
-        tool_choice: "auto",
-      },
-    };
-
-    const r = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${OPENAI_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      console.error("[server] client_secrets failed", r.status, JSON.stringify(data));
-      return res.status(r.status).json({ error: data?.error?.message ?? "client_secrets failed", details: data });
-    }
-    // turn_detection lets the client restore automatic turn-taking after push-to-talk.
-    res.json({ value: data.value, expires_at: data.expires_at, patient_session_id: patientSessionId, instructions, turn_detection: turnDetection() });
-  } catch (err) {
-    console.error("[server] /api/session", err);
-    res.status(500).json({ error: String(err?.message ?? err) });
-  }
-});
-
-// --- 2. Tool calls -----------------------------------------------------------
-// Body = tool args (JSON). Session id in header X-Session-Id (or ?session=).
+// Tools retained for the original preview personas.
 app.post("/api/tools/:name", async (req, res) => {
-  try {
-    const sessionId = safeId(req.get("x-session-id") ?? req.query.session);
-    if (req.params.name === "answer_student") {
-      return res.json(await answerStudent(req.get("x-patient-session-id"), req.body?.text, req.body?.trust_score));
-    }
-    const result = await runTool(req.params.name, req.body ?? {}, sessionId);
-    console.log(`[tool] ${sessionId} ${req.params.name}(${JSON.stringify(req.body)}) ->`, JSON.stringify(result));
-    res.json(result ?? {});
-  } catch (err) {
-    console.error("[server] tool error", err);
-    res.status(500).json({ error: String(err?.message ?? err) });
-  }
+  const sessionId = safeId(req.get("x-session-id") ?? req.query.session);
+  res.json(await runTool(req.params.name, req.body ?? {}, sessionId) ?? {});
 });
 
 app.post("/api/trust", async (req, res) => {
@@ -139,8 +53,13 @@ app.post("/api/log", async (req, res) => {
   }
 });
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION }));
+app.get("/api/health", (_req, res) => res.json({ ok: true, liveVoiceConfigured: liveConfigured() }));
+app.use((error, _req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = Number.isInteger(error.status) ? error.status : 502;
+  res.status(status).json({ error: status < 500 ? error.message : "The voice or case service is unavailable. Try again or use Case text." });
+});
 
-app.listen(PORT, () => {
-  console.log(`[server] listening on http://localhost:${PORT}  model=${REALTIME_MODEL}  vad=${TURN_DETECTION}`);
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(`[server] listening on http://127.0.0.1:${PORT}`);
 });

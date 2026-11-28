@@ -7,12 +7,13 @@ interface PatientPortraitProps {
   name: string;
   connected: boolean;
   speaking: boolean;
+  listening: boolean;
 }
 
 /** How long the full-body walk-in shows before the camera settles on the face. */
 const WALK_IN_MS = 3200;
 
-export default function PatientPortrait({ asset, name, connected, speaking }: PatientPortraitProps) {
+export default function PatientPortrait({ asset, name, connected, speaking, listening }: PatientPortraitProps) {
   // Walk-in: when the interview starts, the full body slides in while the greeting plays, then cuts to the face.
   const [walkingIn, setWalkingIn] = useState(false);
   const wasConnected = useRef(connected);
@@ -29,8 +30,8 @@ export default function PatientPortrait({ asset, name, connected, speaking }: Pa
   return (
     <div className={`portrait-stage ${speaking ? 'is-speaking' : ''} ${walkingIn ? 'walk-in' : ''}`}>
       <div className="portrait-halo" aria-hidden="true" />
-      <PatientModel asset={asset} view={walkingIn ? 'body' : 'face'} name={name} />
-      {connected && <span className="patient-state">{speaking ? '● Speaking' : '● Listening'}</span>}
+      <PatientModel asset={asset} view={walkingIn ? 'body' : 'face'} name={name} speaking={speaking} />
+      {connected && <span className="patient-state">{speaking ? '● Speaking' : listening ? '● Listening' : '● Ready'}</span>}
     </div>
   );
 }

@@ -14,10 +14,15 @@ test('one case remains shared through interview, examination, plan and export', 
   await expect(page.locator('.transcript-line.patient').last()).toContainText('yesterday');
   await page.getByRole('button', { name: /02.*Exam/ }).click();
   await expect(page.getByRole('heading', { name: 'Examine Nora Weber.' })).toBeVisible();
-  await expect(page.getByText('Loading patient…')).toHaveCount(0);
+
+  await expect(page.getByRole('group', { name: /full body view/ })).toHaveAttribute('aria-busy', 'false');
   const canvas = page.locator('.exam-model-panel canvas');
   await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: box.width / 2, y: box.height * .4 } });
+  await expect(page.getByText('Selected spot: torso')).toBeVisible();
+  await expect(page.locator('.findings-list article')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('palpation');
   await canvas.click({ position: { x: box.width / 2, y: box.height * .4 } });
   await expect(page.locator('.findings-list article')).toHaveCount(1);
   await expect(page.locator('.findings-list article')).toContainText('torso');
