@@ -74,7 +74,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
       notes: notesAnalysis,
       comparison: compareFacts(factAnalysis, notesAnalysis),
       exams: session.status === 'ready' ? analyzeExams({ exams: caseKey?.exams, history }) : null,
-      plan: caseKey ? scorePlan(source.plan, caseKey.planRubric) : null,
+      plan: caseKey ? scorePlan(source.plan, caseKey.planRubric, caseKey.caseId) : null,
       communication: analyzeCommunication(studentLines({ log: source.log, history })),
       trust: trustTimeline(source.log, undefined, history),
     };

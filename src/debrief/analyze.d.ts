@@ -97,7 +97,7 @@ export function analyzeExams(input: { exams?: ExamKey[]; history?: HistoryTurn[]
 
 export interface ScoredRubricItem extends RubricItem { met: boolean; matched: string | null }
 export interface PlanScore { empty: boolean; items: ScoredRubricItem[]; score: number; max: number; percent: number }
-export function scorePlan(plan: string, rubric?: RubricItem[]): PlanScore;
+export function scorePlan(plan: string, rubric?: RubricItem[], caseId?: string): PlanScore;
 
 export interface TrustPoint {
   t: number; turn: number; exchangeId: string | null; before: number; after: number; delta: number;

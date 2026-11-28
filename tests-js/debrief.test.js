@@ -256,3 +256,14 @@ test("live loader uses /debrief, falls back to session history, and reports hone
   route(() => { throw new TypeError("fetch failed"); });
   assert.equal((await loadDebriefSession("abc", signal)).status, "unavailable");
 });
+
+test("a wrong surgery referral cannot earn follow-up credit for the word Referral", () => {
+  const id = "shoulder-overhead";
+  const rubric = caseKeyFor(id).planRubric;
+  const wrong = scorePlan("management: Referral booked: Orthopaedic surgeon, today.", rubric, id);
+  assert.equal(wrong.score, 0);
+  assert.equal(wrong.empty, false);
+  assert.equal(wrong.items.find(item => item.id === "review").met, false);
+  const good = scorePlan("management: Referral booked: GP review, within 2 weeks.", rubric, id);
+  assert.equal(good.items.find(item => item.id === "review").met, true);
+});
