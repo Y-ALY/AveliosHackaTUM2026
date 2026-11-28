@@ -1,0 +1,45 @@
+﻿export type Phase = "interview" | "exam" | "plan" | "debrief";
+export type Speaker = "student" | "patient";
+export type ConnectionStatus = "idle" | "connecting" | "live" | "error";
+export type InputMode = "voice" | "text";
+
+export interface TranscriptLine {
+  id: string;
+  speaker: Speaker;
+  text: string;
+  final: boolean;
+  t: number;
+}
+
+export interface TurnLatency {
+  turn: number;
+  ms: number;
+}
+
+export interface LogEvent {
+  turn: number;
+  speaker: Speaker | "system";
+  text: string;
+  trustBefore?: number;
+  trustAfter?: number;
+  factsRevealed?: string[];
+  latencyMs?: number;
+  t: number;
+}
+
+export interface PatientVoice {
+  status: ConnectionStatus;
+  error?: string;
+  mode: InputMode;
+  transcript: TranscriptLine[];
+  latencies: TurnLatency[];
+  patientSpeaking: boolean;
+  studentSpeaking: boolean;
+  log: LogEvent[];
+  connect(personaId: string): Promise<void>;
+  disconnect(): void;
+  setMode(mode: InputMode): void;
+  sendText(text: string): void;
+  sendSystemEvent(text: string): void;
+  updateInstructions(instructions: string): void;
+}
