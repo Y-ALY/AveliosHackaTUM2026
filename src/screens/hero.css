@@ -1,0 +1,79 @@
+/* Landing page. One idea: the first exchange of a consultation is the headline, beside the patient who says it.
+   Colours come from the app's theme tokens (light and dark); type follows the 13/16/20/24/36 px scale. */
+.hero {
+  --hero-measure: 34rem;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background:
+    radial-gradient(60rem 40rem at 78% 30%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    var(--page);
+  color: var(--text);
+}
+.hero .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.hero-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px clamp(20px, 4vw, 56px); }
+.hero-bar .entry-brand { display: flex; align-items: center; gap: 10px; padding: 0; background: none; box-shadow: none; color: var(--text); font: 600 16px/1 var(--font-sans); }
+.hero-bar .entry-brand span {
+  display: grid; place-items: center; inline-size: 30px; block-size: 30px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); font: 600 16px/1 var(--font-serif);
+}
+
+.hero-main {
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr); align-items: center;
+  gap: clamp(24px, 5vw, 80px); padding: clamp(12px, 3vw, 40px) clamp(20px, 6vw, 96px);
+}
+.hero-copy { display: grid; gap: 28px; max-width: var(--hero-measure); justify-self: end; }
+
+/* The exchange: the student's question small and plain, the patient's answer as the headline. */
+.hero-exchange { margin: 0; display: grid; gap: 14px; }
+.hero-exchange blockquote { margin: 0; }
+.hero-exchange p { margin: 0; color: var(--text); }
+.hero-question p { justify-self: start; font: 400 20px/1.4 var(--font-sans); color: var(--muted); }
+.hero-question p::before { content: "You: "; font-weight: 600; color: var(--text); }
+.hero-answer p { font: 500 36px/1.22 var(--font-serif); letter-spacing: -.01em; text-wrap: balance; }
+.hero-answer p::before { content: "\201C"; margin-left: -.42em; color: var(--accent); }
+.hero-answer p::after { content: "\201D"; color: var(--accent); }
+.hero-answer[data-shown="false"] { opacity: 0; transform: translateY(6px); }
+.hero-answer { transition: opacity 500ms ease, transform 500ms ease; }
+.hero-exchange figcaption { font: 400 13px/1.4 var(--font-sans); color: var(--muted); }
+
+.hero-lede { margin: 0; font: 400 16px/1.6 var(--font-sans); color: var(--muted); max-width: 32rem; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.hero-actions button { padding: 13px 22px; border-radius: 999px; font: 600 16px/1 var(--font-sans); cursor: pointer; }
+.hero-start { border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+.hero-start:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.hero-teacher { border: 1px solid var(--border); background: transparent; color: var(--text); }
+.hero-teacher:hover { border-color: var(--accent); }
+.hero :is(button, a):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* The patient, framed like the consultation room's portrait. */
+.hero-patient {
+  display: flex; justify-self: start; inline-size: min(100%, 440px); aspect-ratio: 4 / 5; overflow: hidden;
+  border-radius: 220px 220px 24px 24px; border: 1px solid var(--border);
+  background: radial-gradient(ellipse at 50% 38%, var(--surface), var(--patient-stage));
+  box-shadow: 0 30px 80px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.hero-patient > * { flex: 1; }
+
+/* The four phases really are a sequence, so they are numbered. */
+.hero-steps { padding: 28px clamp(20px, 6vw, 96px) 40px; border-top: 1px solid var(--border); }
+.hero-steps h2 { margin: 0 0 18px; font: 600 20px/1.3 var(--font-serif); }
+.hero-steps ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.hero-steps li { display: grid; gap: 6px; counter-increment: step; }
+.hero-steps li strong { font: 600 16px/1.3 var(--font-sans); }
+.hero-steps li strong::before { content: counter(step) ". "; color: var(--accent); }
+.hero-steps li span { font: 400 16px/1.5 var(--font-sans); color: var(--muted); }
+.hero-teachers { margin: 24px 0 0; max-width: 46rem; font: 400 16px/1.5 var(--font-sans); color: var(--muted); }
+
+@media (max-width: 900px) {
+  .hero-main { grid-template-columns: 1fr; }
+  .hero-copy { justify-self: start; }
+  .hero-patient { order: -1; justify-self: center; inline-size: min(70vw, 320px); }
+  .hero-steps ol { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .hero-answer p { font-size: 24px; }
+  .hero-steps ol { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .hero-answer { transition: none; } }

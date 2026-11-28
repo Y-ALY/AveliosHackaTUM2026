@@ -95,3 +95,36 @@ def test_students_see_a_review_only_after_the_teacher_sends_it(tmp_path):
         assert api.get(review_path).json()["review"]["feedback"]["went_well"] == "Clear and kind."
         assert api.post(send_path).json()["sent_at"] == sent.json()["sent_at"]
         assert api.get(f"/api/v1/teaching/reviews/{uuid4()}").status_code == 404
+
+
+def test_a_review_code_opens_the_review_on_any_device(tmp_path):
+    with TestClient(create_app(teaching_path=tmp_path / "teaching.sqlite3")) as api:
+        encounter = api.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+        path = f'/api/v1/sessions/{encounter["session_id"]}'
+        api.post(f"{path}/utterances", json={"text": "How did you hurt it?"})
+        work = {"student": "Demo Student", "notes": "", "plan": "", "diagnosis": "Sprain"}
+        first = api.post(f"{path}/submission", json=work).json()
+        code = first["review_code"]
+        assert len(code) == 9 and code[4] == "-" and not set(code) & set("01OIL")
+        assert api.post(f"{path}/submission", json=work).json() == {**first, "already_submitted": True}
+        for typed in (code, code.lower(), code.replace("-", " ")):
+            assert api.get(f"/api/v1/teaching/reviews/code/{typed}").json() == {"session_id": encounter["session_id"]}
+        assert api.get("/api/v1/teaching/reviews/code/AAAA-AAAA").status_code == 404
+
+
+def test_the_schema_is_versioned_and_older_databases_gain_review_codes(tmp_path):
+    import json
+    import sqlite3
+    from backend.teaching import SCHEMA_VERSION, TeachingStore
+    path = tmp_path / "old.sqlite3"
+    with sqlite3.connect(path) as old:  # A version 1 database: no feedback table, no codes.
+        old.execute("CREATE TABLE submissions (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        old.execute("INSERT INTO submissions VALUES ('abc', ?)", (json.dumps({"student": "Old"}),))
+    db = TeachingStore(path).connect()
+    try:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert db.execute("SELECT session_id FROM review_codes").fetchall() == [("abc",)]
+        assert db.execute("SELECT count(*) FROM feedback").fetchone()[0] == 0
+    finally:
+        db.close()

@@ -3,6 +3,7 @@ import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
 import type { InputMode, LogEvent, Phase, TranscriptLine } from './voice/types';
 import EntryScreen from './screens/EntryScreen';
+import HeroScreen from './screens/HeroScreen';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
@@ -76,6 +77,8 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const voice = useVoice();
   const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
   const [teacher, setTeacher] = useState(false);
+  // The landing page shows at the bare address; any app setting in the URL (engine, patient, review) skips it.
+  const [landing, setLanding] = useState(() => !location.search);
   const [customPatients, setCustomPatients] = useState<Persona[]>([]);
   const [caseLinkStatus, setCaseLinkStatus] = useState(requestedCustom ? 'Loading patient…' : '');
   const openedCaseLink = useRef(false);
@@ -252,6 +255,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
 
   if (studentReviewId) return <StudentReview id={studentReviewId} onBack={() => { location.href = '?engine=local'; }} />;
   if (caseLinkStatus) return <main className="app-checking"><p role="status">{caseLinkStatus}</p>{caseLinkStatus !== 'Loading patient…' && <a href="?engine=local">Back to patient picker</a>}</main>;
+  if (landing && showEntry && !teacher) return <HeroScreen onStart={() => setLanding(false)} onTeacher={() => { setLanding(false); setTeacher(true); }} />;
   if (showEntry && teacher) return <TeacherDashboard onExit={() => setTeacher(false)} />;
   if (showEntry) return <EntryScreen persona={persona} personas={teacherPreview ? [persona] : [...personas, ...customPatients]} onPersona={next => {
     if (next.asset && selectedEngine !== 'local') location.href = `?engine=local&patient=${encodeURIComponent(next.id)}`;

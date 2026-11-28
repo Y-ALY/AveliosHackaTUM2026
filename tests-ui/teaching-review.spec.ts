@@ -244,6 +244,20 @@ test('a teacher downloads the review as a PDF and sends it to the student, who r
   await review.getByRole('button', { name: '← All submissions' }).click();
   await expect(list.locator('.review-badge')).toHaveText('Sent to student');
 
+  // On another device the student opens it with the review code they were given when they submitted.
+  const again = await page.request.post(`/case-api/api/v1/sessions/${sessionId}/submission`,
+    { data: { student, notes: 'Fell on steps.', plan: 'management: Rest.', diagnosis: 'Sprain' } });
+  const { review_code: code } = await again.json();
+  expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'My reviews' }).click();
+  await page.getByLabel('Open with a review code').fill('ZZZZ-ZZZZ');
+  await page.getByRole('button', { name: 'Open review' }).click();
+  await expect(page.getByRole('alert')).toHaveText('No consultation has this review code. Check the code and try again.');
+  await page.getByLabel('Open with a review code').fill(code.toLowerCase());
+  await page.getByRole('button', { name: 'Open review' }).click();
+  await expect(page.getByRole('region', { name: 'Teacher review of Wrist pain after a fall' }).getByText('Clear opening question.')).toBeVisible();
+
   // The student finds it under My reviews (this browser submitted the consultation) and reads it.
   await page.evaluate(([id, name]) => localStorage.setItem('avelios.submittedConsultations',
     JSON.stringify([{ id, student: name, submitted_at: new Date().toISOString() }])), [sessionId, student]);

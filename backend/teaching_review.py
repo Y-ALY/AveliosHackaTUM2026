@@ -15,7 +15,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from .casebook import Casebook
 from .models import Input
-from .teaching import TeachingStore
+from .teaching import TeachingStore, normalise_code
 
 Comment = Annotated[str, Field(max_length=4000)]
 Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
@@ -96,10 +96,7 @@ class Feedback(Input):
 def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
     router = APIRouter(prefix="/api/v1/teaching")
 
-    def connect():
-        db = store.connect()
-        db.execute("CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
-        return db
+    connect = store.connect
 
     def submission(db, session_id: UUID) -> dict:
         row = db.execute("SELECT data FROM submissions WHERE id = ?", (str(session_id),)).fetchone()
@@ -171,6 +168,15 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
             saved.setdefault("sent_at", datetime.now(timezone.utc).isoformat())
             db.execute("UPDATE feedback SET data = ? WHERE id = ?", (json.dumps(saved), str(session_id)))
         return summary(saved)
+
+    @router.get("/reviews/code/{code}")
+    def find_review(code: str):
+        """Find a consultation by the review code the student was given when they submitted it."""
+        with closing(connect()) as db:
+            row = db.execute("SELECT session_id FROM review_codes WHERE code = ?", (normalise_code(code),)).fetchone()
+        if row is None:
+            raise HTTPException(404, "No consultation has this review code. Check the code and try again.")
+        return {"session_id": row[0]}
 
     @router.get("/reviews/{session_id}")
     def student_review(session_id: UUID):

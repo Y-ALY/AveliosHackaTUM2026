@@ -172,6 +172,7 @@ test('Gemini captures a held question and plays the grounded patient reply', asy
   await context.grantPermissions(['microphone']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Start a consultation' }).click();
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const talk = page.getByRole('button', { name: 'Hold to talk' });
   // The fake microphone and audio worklet can take longer than the default five-second assertion.

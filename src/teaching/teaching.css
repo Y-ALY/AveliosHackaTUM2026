@@ -177,3 +177,4 @@
 @media print {
   .teaching-submission { display: none; }
 }
+.review-code { font-variant-numeric: tabular-nums; letter-spacing: .06em; }

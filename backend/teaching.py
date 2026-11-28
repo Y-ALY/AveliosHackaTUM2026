@@ -1,4 +1,6 @@
 import json
+import re
+import secrets
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, time, timezone
@@ -53,16 +55,59 @@ class Submission(Input):
     diagnosis: Annotated[str, Field(max_length=20000)]
 
 
+# Review codes avoid letters and digits that are easy to confuse when read aloud or copied (0/O, 1/I/L).
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+SCHEMA_VERSION = 2
+
+
+def normalise_code(code: str) -> str:
+    """'k7qm 2xpf' or 'K7QM2XPF' -> 'K7QM-2XPF'."""
+    letters = re.sub(r"[^A-Z0-9]", "", code.upper())
+    return f"{letters[:4]}-{letters[4:]}" if len(letters) == 8 else ""
+
+
 class TeachingStore:
+    """The teacher's data: authored cases, submitted consultations and feedback, in one SQLite file.
+
+    Students have no accounts or table of their own. A student reaches their review with the consultation's
+    review code (or link); only reviews the teacher has sent are shown.
+    """
+
     def __init__(self, path: Path):
         self.path = path
 
     def connect(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(self.path, isolation_level=None)
+        db = sqlite3.connect(self.path, isolation_level=None, timeout=5)
+        # WAL lets students read reviews while the teacher's autosave writes, without "database is locked".
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA busy_timeout=5000")
+        if db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+            self.migrate(db)
+        return db
+
+    @staticmethod
+    def migrate(db):
+        """Create or upgrade the schema in one place. Every step is safe to run twice."""
         db.execute("CREATE TABLE IF NOT EXISTS teaching_cases (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
-        return db
+        db.execute("CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        # Version 2: a short code per submission, so a student can open their review on any device.
+        db.execute("CREATE TABLE IF NOT EXISTS review_codes (code TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE)")
+        for (session_id,) in db.execute(
+                "SELECT id FROM submissions WHERE id NOT IN (SELECT session_id FROM review_codes)").fetchall():
+            TeachingStore.review_code(db, session_id)
+        db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    @staticmethod
+    def review_code(db, session_id: str) -> str:
+        """The submission's review code, created on first use."""
+        row = db.execute("SELECT code FROM review_codes WHERE session_id = ?", (session_id,)).fetchone()
+        while row is None:
+            letters = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+            db.execute("INSERT OR IGNORE INTO review_codes VALUES (?, ?)", (f"{letters[:4]}-{letters[4:]}", session_id))
+            row = db.execute("SELECT code FROM review_codes WHERE session_id = ?", (session_id,)).fetchone()
+        return row[0]
 
     def cases(self) -> list[Case]:
         if not self.path.exists():
@@ -156,7 +201,8 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
                   "session": evidence, "expected_diagnosis": expected}
         with closing(store.connect()) as db:
             saved = db.execute("INSERT OR IGNORE INTO submissions VALUES (?, ?)", (str(session_id), json.dumps(record)))
-        return {"session_id": session_id, "already_submitted": saved.rowcount == 0}
+            code = store.review_code(db, str(session_id))
+        return {"session_id": session_id, "already_submitted": saved.rowcount == 0, "review_code": code}
 
     @router.get("/teaching/submissions")
     def submissions():

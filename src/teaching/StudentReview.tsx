@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { caseRequest, CaseRequestError } from '../encounter/api';
 import { overallGrade, bandRanges } from '../../shared/grading.js';
 import TranscriptLine, { marksOn, type Speaker } from './TranscriptLine';
@@ -157,14 +157,34 @@ export function MyReviews() {
     }
   }, [items]);
 
-  if (!items.length) return <p>Consultations you submit for teacher review appear here. Your teacher’s review shows up once they send it.</p>;
-  return <ul className="my-reviews">{items.map(item => {
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  async function openByCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCodeError('');
+    try {
+      const found = await caseRequest<{ session_id: string }>(`/api/v1/teaching/reviews/code/${encodeURIComponent(code.trim())}`);
+      location.href = reviewHref(found.session_id);
+    } catch (failure) {
+      setCodeError(failure instanceof CaseRequestError ? failure.message : 'The review service is not reachable. Try again in a moment.');
+    }
+  }
+  const byCode = <form className="my-reviews-code" onSubmit={openByCode}>
+    <label>Open with a review code<input value={code} onChange={event => setCode(event.target.value)} required
+      placeholder="e.g. K7QM-2XPF" autoComplete="off" spellCheck={false} maxLength={12} /></label>
+    <button type="submit" className="teacher-primary">Open review</button>
+    {codeError && <p role="alert">{codeError}</p>}
+  </form>;
+
+  if (!items.length) return <>{byCode}<p>Consultations you submit from this browser also appear here. Your teacher’s review shows up once they send it.</p></>;
+  return <>{byCode}<ul className="my-reviews">{items.map(item => {
     const state = status[item.id];
     return <li key={item.id}>
       {state && typeof state === 'object'
         ? <a href={reviewHref(item.id)}><strong>{state.title}</strong><span>Review ready · {state.grade}</span></a>
         : <div><strong>Submitted {submittedLabel(item.submitted_at)}</strong>
-          <span>{state === 'waiting' ? 'Waiting for your teacher' : state === 'error' ? 'Could not check. Try again later.' : 'Checking…'}</span></div>}
+          <span>{state === 'waiting' ? 'Waiting for your teacher' : state === 'error' ? 'Could not check. Try again later.' : 'Checking…'}</span>
+          {item.code && <span>Review code {item.code}</span>}</div>}
     </li>;
-  })}</ul>;
+  })}</ul></>;
 }

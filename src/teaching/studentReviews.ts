@@ -1,6 +1,6 @@
 // Consultations submitted from this browser, so the student can find their teacher's review later.
 // The session id doubles as the review link: only reviews the teacher has sent can be opened with it.
-export interface SubmittedConsultation { id: string; student: string; submitted_at: string }
+export interface SubmittedConsultation { id: string; student: string; submitted_at: string; code?: string }
 
 const KEY = 'avelios.submittedConsultations';
 
