@@ -37,7 +37,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
   }, [pttActive, hold]);
   const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Ready for your question';
   return <footer className="interview-controls">
-    <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
+    <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice input') : 'Keyboard input'}</small></div></div>
     <div className="mode-toggle" aria-label="Input mode">{(['text', 'voice'] as const).map(mode =>
       <button type="button" key={mode} aria-label={mode === 'voice' ? 'Voice' : 'Text'} title={mode === 'voice' ? 'Voice input' : 'Text input'}
         aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>

@@ -22,6 +22,7 @@
   filter: blur(7px);
 }
 .scene-content { flex: 1; min-width: 0; padding: 0 3%; }
+.scene-content > .error-banner { flex-wrap: wrap; margin-inline: clamp(12px, 2vw, 24px); }
 .scene-shell[data-phase="interview"] .scene-content { display: flex; flex-direction: column; padding: 0; }
 .scene-talk-wrap { flex: 1; display: grid; }
 .scene-bar {
@@ -36,6 +37,7 @@
 }
 .scene-bar nav, .scene-tools { display: flex; align-items: center; gap: 6px; }
 .scene-bar nav {
+  flex-wrap: wrap;
   padding: 5px;
   border-radius: 99px;
   background: #24302ccc;
@@ -80,12 +82,13 @@
   overscroll-behavior: contain;
 }
 .scene-drawer[open] { display: flex; flex-direction: column; }
-.drawer-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; }
+.drawer-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 14px; }
 .drawer-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 24px; background: var(--paper-base); }
 .drawer-tabs button { background: transparent; color: var(--ink); padding: 7px 14px; border-radius: 24px; }
 .drawer-tabs [aria-selected=true] { background: var(--paper-card); }
-.scene-drawer [role=tabpanel]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.scene-drawer [role=tabpanel]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .scene-drawer .panel { flex: 1; min-height: 0; height: auto; }
+.scene-drawer .panel-footer { flex-wrap: wrap; gap: 8px; }
 .scene-drawer .panel:fullscreen { width: 100vw; height: 100dvh; }
 .scene-shell .scene-drawer :is(h2, h3) { font: 500 var(--t-title)/1.5 var(--font-serif); margin: 0; }
 .scene-drawer .conversation-mark { display: none; }
@@ -102,8 +105,11 @@
   .scene-drawer[open] { animation: scene-drawer-in .2s ease-out; }
   @keyframes scene-drawer-in { from { transform: translateX(100%); } }
 }
-@media (min-width: 1100px) {
-  .scene-shell:has(.scene-drawer[open]) :is(.scene-bar, .scene-dialogue) { margin-right: calc(var(--drawer-width) + 16px); }
+@media (min-width: 900px) {
+  .scene-shell:has(.scene-drawer[open]) { padding-inline-end: var(--drawer-width); }
+}
+@media (max-width: 425px) {
+  .scene-drawer { width: 100%; border-radius: 0; padding: 12px; }
 }
 @media (max-width: 760px) {
   .scene-bar { padding: 12px; }

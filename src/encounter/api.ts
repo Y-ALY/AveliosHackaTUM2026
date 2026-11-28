@@ -21,11 +21,15 @@ export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (
 );
 export interface Asset { id: string; version: number; url: string; cameras: Record<'face' | 'body', { position: number[]; target: number[]; fov_degrees: number }> }
 export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`/case-api${path}`, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  const url = path.startsWith('/api/v1/') ? `/case-api${path}` : path;
+  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(typeof data.detail === 'string' ? data.detail : `Case service returned ${response.status}. Check that the Python service is running.`);
+    const message = data?.detail ?? data?.error;
+    throw new Error(typeof message === 'string' ? message : `Case service returned ${response.status}. Check that the Python service is running.`);
   }
   return response.json();
 }
-export const sessionPath = (id: string) => `/api/v1/sessions/${encodeURIComponent(id)}`;
+export const sessionPath = (id: string, live = false) => live
+  ? `/api/voice/${encodeURIComponent(id)}/case`
+  : `/api/v1/sessions/${encodeURIComponent(id)}`;

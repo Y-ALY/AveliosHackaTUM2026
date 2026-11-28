@@ -1,3 +1,5 @@
+import { monoPcmWav } from './wav.js';
+
 const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const defaultModel = 'gemini-3.5-flash-lite';
 export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY?.trim());
@@ -88,18 +90,5 @@ async function speakGeminiModel(model, style, text, voiceName, instructions, sig
   const sampleRate = Number(audio.mimeType.match(/\brate=(\d+)/i)?.[1] ?? 24000);
   const pcm = Buffer.from(audio.data, 'base64');
   if (!pcm.length || pcm.length % 2 || sampleRate < 8000 || sampleRate > 96000) throw new Error('Invalid Gemini speech');
-  const header = Buffer.alloc(44);
-  header.write('RIFF');
-  header.writeUInt32LE(36 + pcm.length, 4);
-  header.write('WAVEfmt ', 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(sampleRate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write('data', 36);
-  header.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([header, pcm]);
+  return monoPcmWav(pcm, sampleRate);
 }

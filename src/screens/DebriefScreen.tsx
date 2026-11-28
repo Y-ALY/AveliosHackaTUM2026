@@ -5,6 +5,7 @@ import { analyzeExams, analyzeFacts, analyzeNotes, compareFacts, scorePlan, trus
 import type { CaseKey } from '../debrief/caseKeys.js';
 import type { DebriefFixture } from '../debrief/fixture';
 import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
+import { sessionPath } from '../encounter/api';
 import { analyzeCommunication, studentLines } from '../debrief/communication.js';
 import { CommunicationSection, Empty, ExamSection, FindingsSection, PlanSection, TrustSection } from '../debrief/DebriefSections';
 import { factRows } from '../debrief/factRows.js';
@@ -60,7 +61,8 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
   const source = showingFixture
     ? { log: fixture.log, notes: fixture.notes, plan: fixture.plan, personaId: fixture.personaId, diagnosis: fixture.diagnosis, voice: fixture.engine === 'live' }
     : { log: log as DebriefLogEvent[], notes, plan, personaId, diagnosis, voice: engine === 'live' };
-  const liveSession = useDebriefSession(patientSessionId, !preview);
+  const casePath = patientSessionId ? sessionPath(patientSessionId, engine === 'live') : undefined;
+  const liveSession = useDebriefSession(patientSessionId, !preview, casePath);
   const session: LiveSession = showingFixture ? { status: 'ready', view: fixture.session, facts: fixture.session.facts } : liveSession;
   const caseKey = keys?.caseKeyFor(source.personaId);
   const mockPersona = mock && !preview ? personas.find(persona => persona.id === source.personaId) : undefined;
