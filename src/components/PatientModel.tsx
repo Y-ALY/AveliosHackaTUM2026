@@ -201,7 +201,48 @@ export default function PatientModel({ asset, view, name, onHit, marker, speakin
     const sizeObserver = new ResizeObserver(resize);
     sizeObserver.observe(container);
 
+    // Exam zoom: glide toward the clicked spot, hold, then glide back. Any drag or scroll by the
+    // student cancels it and leaves the camera where they put it. Skipped for reduced motion.
+    let tween = 0;
+    let tweening = false;
+    let holdTimer: ReturnType<typeof setTimeout> | undefined;
+    let home: { position: Vector3; target: Vector3 } | null = null;
+    const stopZoom = () => { cancelAnimationFrame(tween); tween = 0; clearTimeout(holdTimer); home = null; };
+    const glide = (toPosition: Vector3, toTarget: Vector3, ms: number, done?: () => void) => {
+      cancelAnimationFrame(tween);
+      const fromPosition = camera.position.clone();
+      const fromTarget = controls.target.clone();
+      const start = performance.now();
+      const step = (now: number) => {
+        if (disposed) return;
+        const k = Math.min(1, (now - start) / ms);
+        const eased = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        camera.position.lerpVectors(fromPosition, toPosition, eased);
+        controls.target.lerpVectors(fromTarget, toTarget, eased);
+        tweening = true;
+        controls.update();
+        tweening = false;
+        if (k < 1) tween = requestAnimationFrame(step);
+        else { tween = 0; done?.(); }
+      };
+      tween = requestAnimationFrame(step);
+    };
+    const zoomTo = (world: Vector3) => {
+      if (reduced.matches) return;
+      cancelAnimationFrame(tween);
+      clearTimeout(holdTimer);
+      if (!home) home = { position: camera.position.clone(), target: controls.target.clone() };
+      const back = home;
+      const direction = new Vector3().subVectors(back.position, back.target);
+      const distance = Math.max(.55, Math.min(direction.length() * .4, 1.1));
+      glide(world.clone().add(direction.normalize().multiplyScalar(distance)), world, 650, () => {
+        holdTimer = setTimeout(() => { if (home === back) { home = null; glide(back.position, back.target, 750); } }, 1600);
+      });
+    };
+    controls.addEventListener('change', () => { if (!tweening && (tween || home)) stopZoom(); });
+
     cameraControl.current = (nextView, preset) => {
+      stopZoom();
       activeView = nextView;
       ground.visible = nextView === 'body';
       if (nextView === 'body' && model) {
@@ -271,7 +312,10 @@ export default function PatientModel({ asset, view, name, onHit, marker, speakin
       const hit = asset.protocol === 1 ? intersections[0] : intersections.find(item => examSurfaces.has(item.object.name));
       // Hair cards occlude the skin behind them. Avoid reaching through a foreground hairstyle to another region.
       if (asset.protocol === 2 && hit && intersections.some(item => item.object.name === 'Hair' && item.distance < hit.distance - .012)) return;
-      if (hit) onPatientHit({ point: patient.worldToLocal(hit.point).toArray(), node: hit.object.name });
+      if (!hit) return;
+      const world = hit.point.clone();
+      onPatientHit({ point: patient.worldToLocal(hit.point).toArray(), node: hit.object.name });
+      zoomTo(world);
     };
 
     canvas.addEventListener('pointerdown', startContact);
@@ -329,6 +373,7 @@ export default function PatientModel({ asset, view, name, onHit, marker, speakin
 
     return () => {
       disposed = true;
+      stopZoom();
       abort.abort();
       cancelAnimationFrame(frame);
       cameraControl.current = null;

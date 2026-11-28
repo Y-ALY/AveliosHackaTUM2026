@@ -1,0 +1,190 @@
+{
+  "currentRubric": "3d8a1fad13dec2f269730e4b5344b7a23165830b9ba1e62492be113ad27770b1",
+  "traces": [
+    {
+      "seed": "7301",
+      "recordedRubric": "7392c0a0d75fc9bf535063d875ea6216f562ee7adccc98e49fb2e79792d4bad7",
+      "sessions": 12,
+      "matchingScoreChanges": 48,
+      "changedFeedback": [
+        {
+          "exchangeId": "wrist-fall-1/2",
+          "student": "Does the pain feel like it's coming from the outside of your wrist, or from the inside?",
+          "previousPatientText": "I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "wrist-fall-2/2",
+          "student": "Does the pain seem to be more severe in the morning or the evening?",
+          "previousPatientText": "I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "ankle-twist-2/2",
+          "student": "Where does it hurt now?",
+          "previousPatientText": "I'd rather leave that for later. It got puffy on the outside in the first hour. There's a faint bruise there this morning. I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        }
+      ]
+    },
+    {
+      "seed": "421",
+      "recordedRubric": "22905c92f719cb5497ddac25dd4b37895d8ddd4b0f21ef56030040ea9d9a1640",
+      "sessions": 60,
+      "matchingScoreChanges": 240,
+      "changedFeedback": [
+        {
+          "exchangeId": "wrist-fall-2/2",
+          "student": "Where exactly does your wrist hurt now?",
+          "previousPatientText": "I don't know what it is. I just know it hurts. I'd rather leave that for later.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "wrist-fall-18/4",
+          "student": "Have you stopped smoking cigarettes and drinking alcohol for a few days now? If so, have you noticed any improvement in your pain??",
+          "previousPatientText": "I could barely turn the front-door key this morning. I'm dreading lifting trays at work. I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": "concern_skipped",
+            "reason": "The factual question moved past a concern the patient had just raised."
+          }
+        },
+        {
+          "exchangeId": "wrist-fall-19/2",
+          "student": "What do you think you should do today to help your wrist pain?",
+          "previousPatientText": "I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "wrist-fall-20/2",
+          "student": "What can you do for your wrist today? Are you worried it might be fractured? What are your symptoms? Is there anything you have been doing that could have caused it?",
+          "previousPatientText": "I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "wrist-fall-20/3",
+          "student": "Could you clarify what makes the pain worse now? Is it more severe, or does it come and go?",
+          "previousPatientText": "I could barely turn the front-door key this morning. I'm dreading lifting trays at work. I don't know what it is. I just know it hurts. I slipped on wet steps and caught myself with my right hand flat out in front of me. It happened yesterday evening. It hurt right away and was still aching this morning. It's my right wrist, mostly along the thumb side. Could you ask that another way?",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": "concern_skipped",
+            "reason": "The factual question moved past a concern the patient had just raised."
+          }
+        },
+        {
+          "exchangeId": "ankle-twist-5/2",
+          "student": "Have you taken any medicine for your ankle pain yet?",
+          "previousPatientText": "I'd rather leave that for later. Last night, just after rehearsal. I felt it as soon as my foot rolled. I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "ankle-twist-6/2",
+          "student": "Did you take any pain medication before you came in?",
+          "previousPatientText": "I don't know what it is. I just know it hurts.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "ankle-twist-13/2",
+          "student": "Does the pain feel different now that it's been a couple of hours? Is it still worse on the left side or is it more on the right side?",
+          "previousPatientText": "I don't know what it is. I just know it hurts. Could you ask that another way?",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "ankle-twist-16/2",
+          "student": "So, you've been propping it up and icing it for a few hours already. How's it feeling now?",
+          "previousPatientText": "I propped it on the sofa arm and put an ice pack on it. Both helped a bit. I don't know what it is. I just know it hurts. Could you ask that another way? It got puffy on the outside in the first hour. There's a faint bruise there this morning. My toes feel normal and I can wiggle them. My knee feels fine, and I didn't hit my head.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        },
+        {
+          "exchangeId": "shoulder-overhead-1/2",
+          "student": "Have you noticed any pain in your shoulder when you move it in a circular motion? For example, do you feel pain when you raise your arm overhead, rotate it in a circle, or move it forward and backward?",
+          "previousPatientText": "I don't know what it is. I just know it hurts. I haven't noticed any swelling, bruising or redness.",
+          "recorded": {
+            "flag": "ignored_confusion",
+            "reason": "The patient voiced confusion. Check their understanding before moving on."
+          },
+          "current": {
+            "flag": null,
+            "reason": "No supported change in this exchange."
+          }
+        }
+      ]
+    }
+  ]
+}

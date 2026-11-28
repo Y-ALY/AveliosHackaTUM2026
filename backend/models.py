@@ -11,6 +11,7 @@ Maneuver = Literal["wrist_extension", "ankle_inversion", "overhead_raise"]
 Side = Literal["left", "right", "midline"]
 Expression = Literal["neutral", "concerned", "wince"]
 PainScore = Annotated[int, Field(ge=0, le=10)]
+TrustScore = Annotated[int, Field(ge=0, le=100, strict=True)]
 
 
 class Input(BaseModel):
@@ -46,12 +47,23 @@ class Intent(Input):
 
 
 class Utterance(EncounterWrite):
-    trust_score: Annotated[int, Field(ge=0, le=100, strict=True)] | None = None
+    trust_score: TrustScore | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     exam_event_id: UUID | None = None
     selection_id: UUID | None = None
     case_version: Version | None = None
     intents: Annotated[list[Intent], Field(min_length=1, max_length=6)] | None = None
+
+
+class FactRequest(Input):
+    id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    trust_score: TrustScore
+
+
+class FactDecision(BaseModel):
+    text: str
+    id: str | None = None
+    withheld_id: str | None = None
 
 
 class Contact(EncounterWrite):
@@ -104,6 +116,8 @@ class DialogueTurn(TurnBase):
     kind: Literal["dialogue"] = "dialogue"
     student_text: str
     facts_revealed: list[str] = Field(default_factory=list)
+    trust_at_disclosure: int | None = None
+    unconfirmed_topics: list[str] = Field(default_factory=list)
     interpreter: Literal["semantic", "local"] = "local"
     exam_event_id: UUID | None = None
 
@@ -128,4 +142,6 @@ class SessionView(BaseModel):
 
 
 class DebriefView(SessionView):
+    case_diagnosis: str
+    expected_facts: list[str]
     facts: dict[str, str]

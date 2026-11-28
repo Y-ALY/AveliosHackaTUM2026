@@ -12,9 +12,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
-from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter
+from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
 from .exam import ExamInputError, ExamResolver, stable_region_id
-from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamRequest, ExamTurn,
+from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamRequest, ExamTurn, FactDecision, FactRequest,
                      SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
 from .sessions import Session, SessionStore, UnknownSessionError
 
@@ -103,7 +103,10 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
     def get_debrief(session_id: UUID) -> DebriefView:
         view = get_session(session_id)
         case = cases.cases[(view.case.id, view.case.version)]
-        return DebriefView(**view.model_dump(), facts=case.history)
+        return DebriefView(
+            **view.model_dump(), facts=case.history,
+            case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,
+        )
 
     @app.post("/api/v1/sessions/{session_id}/reset")
     def reset_session(session_id: UUID) -> SessionView:
@@ -151,6 +154,15 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
         except ExamInputError as error:
             raise HTTPException(422, str(error)) from None
 
+    @app.post("/api/v1/sessions/{session_id}/facts", response_model_exclude_none=True)
+    def lookup_fact(session_id: UUID, request: FactRequest) -> FactDecision:
+        try:
+            with sessions.access(session_id) as session:
+                # A lookup approves wording. Playback records whether the student heard it.
+                return decide_fact(session.case, request.id, request.trust_score)
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
+
     @app.post("/api/v1/sessions/{session_id}/utterances")
     def submit_utterance(session_id: UUID, request: Utterance) -> DialogueTurn:
         try:
@@ -180,6 +192,8 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
                     facts_revealed=list(result.facts_revealed), interpreter=result.interpreter,
+                    trust_at_disclosure=utterance.trust_score if result.facts_revealed else None,
+                    unconfirmed_topics=list(result.unconfirmed_topics),
                 )
                 session.history.append(turn)
                 return record_write(session, "dialogue", request, turn)

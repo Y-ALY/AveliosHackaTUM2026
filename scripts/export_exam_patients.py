@@ -126,8 +126,12 @@ def bake(obj, target_name, blinking, hidden_mask=0, sleeve_cut=None):
         edit.from_mesh(mesh)
         for sign in [-1, 1]:
             sleeve = [face for face in edit.faces if sign * face.calc_center_median().x >= x]
-            pieces = {item for face in sleeve for item in (face, *face.edges, *face.verts)}
-            bmesh.ops.bisect_plane(edit, geom=list(pieces), dist=.00001,
+            for elements in (edit.verts, edit.edges, edit.faces):
+                elements.index_update()
+            vertices = {vertex for face in sleeve for vertex in face.verts}
+            edges = {edge for face in sleeve for edge in face.edges}
+            pieces = [*sorted(vertices, key=lambda item: item.index), *sorted(edges, key=lambda item: item.index), *sleeve]
+            bmesh.ops.bisect_plane(edit, geom=pieces, dist=.00001,
                                    plane_co=(0, 0, z), plane_no=(0, 0, 1))
             remove = [face for face in edit.faces if sign * face.calc_center_median().x >= x
                       and face.calc_center_median().z < z - .0001]

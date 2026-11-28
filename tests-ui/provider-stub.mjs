@@ -19,7 +19,8 @@ globalThis.fetch = async (url, init) => {
         : /hand out/i.test(input.text) ? [{ topic: 'mechanism', exam_event_id: null }]
           : [{ topic: 'uncertain', exam_event_id: null }];
     return Response.json({ choices: [{ message: { content: JSON.stringify(classify ? { intents } : {
-      delta: input.interrupted ? -4 : 0, reason: 'Provider stub trust score',
+      exchangeId: input.exchangeId, delta: 0, reason: 'Provider stub trust score',
+      feedbackFlag: null, feedbackExchangeId: null, studentQuote: '', patientQuote: '',
     }) } }] });
   }
   if (target.pathname.endsWith('/audio/speech')) {

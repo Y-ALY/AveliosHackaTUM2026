@@ -70,10 +70,11 @@ for (const item of cases) {
     await page.getByRole('button', { name: 'View full body' }).click();
     const viewer = bodyView(page);
     await expect(viewer).toHaveAttribute('aria-busy', 'false');
-    const box = (await viewer.boundingBox())!;
+    const contact = async (point: number[], steps = 0) =>
+      viewer.click({ position: pixels(asset, (await viewer.boundingBox())!, point, steps) });
     const sideRegion = `${item.side}-${item.region}`;
     const anchor = regions.find(region => region.id === sideRegion)!;
-    await viewer.click({ position: pixels(asset, box, anchor.point) });
+    await contact(anchor.point);
     await expect(page.getByText(`Selected spot: ${item.side} ${item.region}`)).toBeVisible();
     await expect(page.locator('.findings-list article')).toHaveCount(0);
     await question(page, 'Does it hurt there?', 'until you examine');
@@ -82,7 +83,7 @@ for (const item of cases) {
     await viewer.click({ position: { x: 10, y: 10 } });
     await rotate(viewer, item.steps);
     await expect(page.locator('.findings-list article')).toHaveCount(0);
-    await viewer.click({ position: pixels(asset, box, landmark.center, item.steps) });
+    await contact(landmark.center, item.steps);
     const findings = page.locator('.findings-list article');
     await expect(findings).toHaveCount(1);
     const firstText = await findings.first().locator('p').innerText();
@@ -92,7 +93,7 @@ for (const item of cases) {
     await rotate(viewer, -item.steps);
     const otherSide = item.side === 'right' ? 'left' : 'right';
     const neutral = regions.find(region => region.id === `${otherSide}-${item.region}`)!;
-    await viewer.click({ position: pixels(asset, box, neutral.point) });
+    await contact(neutral.point);
     await expect(findings).toHaveCount(2);
     await expect(findings.last()).toContainText(`${otherSide} ${item.region}`);
     await expect(findings.last()).toContainText(/doesn't hurt|fine/);

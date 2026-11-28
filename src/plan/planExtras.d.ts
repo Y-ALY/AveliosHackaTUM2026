@@ -11,3 +11,13 @@ export interface CaseReactions { rules: ReactionRule[]; concern: { patterns: str
 export declare const PLAN_REACTIONS: Record<string, CaseReactions>;
 export declare function planReactions(caseId: string, plan: Partial<Plan>, max?: number): string[];
 export declare function planEvent(plan: Partial<Plan>): string;
+export type Verdict = 'good' | 'okay' | 'wrong';
+export interface PickOption { id: string; label: string; verdict: Verdict | null; reason: string }
+export interface PickList { medication: PickOption[]; referral: PickOption[] }
+export interface PlanChoice extends PickOption { kind: 'medication' | 'referral'; timing?: string; verdict: Verdict }
+export declare const PICK_LISTS: Record<string, PickList>;
+export declare function pickList(caseId: string): PickList;
+export declare function medicationLine(label: string): string;
+export declare function appendLine(text: string, line: string): string;
+export declare function medicationsIn(management: string): string[];
+export declare function planChoices(caseId: string | undefined, planText: string): PlanChoice[];

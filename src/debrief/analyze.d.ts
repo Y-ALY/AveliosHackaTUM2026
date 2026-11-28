@@ -5,6 +5,10 @@ export interface Reply { text: string; expression?: Expression; pain_score?: num
 export interface DialogueTurn {
   kind: "dialogue"; sequence: number; student_text: string; reply: Reply;
   exam_event_id?: string | null; facts_revealed?: string[];
+  /** Topics the student asked about that the patient did not confirm (unknown, withheld, or unmatched questions). */
+  unconfirmed_topics?: string[];
+  /** Trust score frozen at the start of this turn, present when facts were revealed. */
+  trust_at_disclosure?: number | null;
 }
 export interface ExamTurn {
   kind: "exam"; sequence: number; event_id: string; action: "palpation" | "movement";
@@ -17,41 +21,72 @@ export interface SessionView {
   opening: Reply;
   history: HistoryTurn[];
 }
-/** GET /api/v1/sessions/{id}/debrief: SessionView plus every case fact keyed by topic. */
-export interface DebriefView extends SessionView { facts: Record<string, string> }
+/** GET /api/v1/sessions/{id}/debrief. */
+export interface DebriefView extends SessionView {
+  facts: Record<string, string>;
+  case_diagnosis?: string;
+  /** Author-designated expected facts (case overview IDs). Only these can be "missed". */
+  expected_facts?: string[];
+}
 
-/** LogEvent plus the optional trust fields written by the trust producer (shared/trust.js trustChange). */
+export type Delivery = "played" | "cut_off" | "unconfirmed" | "text";
+/** LogEvent plus the optional trust/debrief contract fields. */
 export interface DebriefLogEvent {
   turn: number;
   speaker: "student" | "patient" | "system";
   text: string;
   t: number;
+  exchangeId?: string;
+  caseSequence?: number;
   trustBefore?: number;
   trustAfter?: number;
   trustReason?: string;
   trustSource?: string;
+  trustAtDisclosure?: number;
+  feedbackFlag?: string | null;
+  feedbackExchangeId?: string | null;
+  delivery?: Delivery;
+  factsApproved?: string[];
+  unconfirmedTopics?: string[];
   factsRevealed?: string[];
 }
 
-export const LARGE_TRUST_DROP: number;
+export const SIGNIFICANT_TRUST_DROP: number | null;
+/** @deprecated */
+export const LARGE_TRUST_DROP: number | null;
 export function isDialogueTurn(turn: HistoryTurn): turn is DialogueTurn;
 export function isExamTurn(turn: HistoryTurn): turn is ExamTurn;
 
-export type RevealSource = "backend" | "reply-text" | "log";
+export type FactStatus = "heard" | "not-heard" | "asked" | "missed" | "not-asked";
 export interface FactItem {
-  topic: string; text: string; core: boolean; revealed: boolean;
-  sequence: number | null; via: RevealSource | null; question?: string;
+  topic: string; text: string | null; expected: boolean; status: FactStatus; revealed: boolean;
+  sequence: number | null; exchangeId: string | null; question?: string; said: string | null;
+  delivery: Delivery | null; trustAtDisclosure?: number | null;
 }
-export interface Tally { revealed: number; total: number }
-export interface FactAnalysis { items: FactItem[]; all: Tally; core: Tally }
+export interface FactAnalysis {
+  items: FactItem[];
+  heard: FactItem[];
+  notHeard: FactItem[];
+  /** Authored topics plus non-authored keys/questions from unconfirmed_topics. */
+  asked: FactItem[];
+  missed: FactItem[];
+  notAsked: FactItem[];
+  expected: { heard: number; total: number };
+}
 export function analyzeFacts(input: {
-  facts: Record<string, string> | null | undefined; coreTopics?: string[];
-  history?: HistoryTurn[]; log?: DebriefLogEvent[];
+  facts: Record<string, string> | null | undefined; expectedFacts?: string[];
+  history?: HistoryTurn[]; log?: DebriefLogEvent[]; voice?: boolean;
 }): FactAnalysis | null;
 
-export interface NoteRow { topic: string; text: string; revealed: boolean; noted: boolean; matched: string[] }
-export interface NotesAnalysis { empty: boolean; notedRevealed: NoteRow[]; missingFromNotes: NoteRow[]; notedNotRevealed: NoteRow[] }
+export interface NoteRow { topic: string; text: string | null; revealed: boolean; status: FactStatus; noted: boolean; matched: string[]; lines: string[] }
+export interface NotesAnalysis { empty: boolean; rows: NoteRow[]; notedRevealed: NoteRow[]; missingFromNotes: NoteRow[]; notedNotRevealed: NoteRow[] }
 export function analyzeNotes(notes: string, factItems: FactItem[] | undefined): NotesAnalysis | null;
+
+export interface ComparisonRow {
+  topic: string; expected: boolean; status: FactStatus; spec: string | null; said: string | null;
+  delivery: Delivery | null; notes: string[]; discrepancy: "not-in-notes" | "noted-not-heard" | null;
+}
+export function compareFacts(facts: FactAnalysis | null, notes: NotesAnalysis | null): ComparisonRow[];
 
 export interface PerformedExam { turn: ExamTurn; key: ExamKey | null }
 export interface ExamAnalysis {
@@ -63,11 +98,18 @@ export function analyzeExams(input: { exams?: ExamKey[]; history?: HistoryTurn[]
 
 export interface ScoredRubricItem extends RubricItem { met: boolean; matched: string | null }
 export interface PlanScore { empty: boolean; items: ScoredRubricItem[]; score: number; max: number; percent: number }
-export function scorePlan(plan: string, rubric?: RubricItem[]): PlanScore;
+export function scorePlan(plan: string, rubric?: RubricItem[], caseId?: string): PlanScore;
 
 export interface TrustPoint {
-  t: number; turn: number; before: number; after: number; delta: number;
-  quote: string | null; reason: string | null; source: string | null; large: boolean;
+  t: number; turn: number; exchangeId: string | null; before: number; after: number; delta: number;
+  quote: string | null; reason: string | null; source: string | null;
+  /** Frozen score that governed this exchange's disclosure (trustAtDisclosure), distinct from the running before/after. */
+  disclosureTrust: number | null;
+  significant: boolean; large: boolean;
+  feedbackFlag: string | null; feedbackExchangeId: string | null; feedbackTurn: number | null; feedbackQuote: string | null;
 }
-export interface TrustTimeline { points: TrustPoint[]; start: number | null; end: number | null; largeDrops: TrustPoint[] }
-export function trustTimeline(log?: DebriefLogEvent[], threshold?: number): TrustTimeline;
+export interface TrustTimeline {
+  points: TrustPoint[]; start: number | null; end: number | null; threshold: number | null;
+  drops: TrustPoint[]; largeDrops: TrustPoint[]; flags: TrustPoint[];
+}
+export function trustTimeline(log?: DebriefLogEvent[], threshold?: number | null, history?: HistoryTurn[]): TrustTimeline;

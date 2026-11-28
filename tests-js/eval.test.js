@@ -1,11 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { audit, median, summarize } from '../scripts/eval/metrics.mjs';
+import { audit, median, summarize, contextualSummary } from '../scripts/eval/metrics.mjs';
 import { openStudent, studentRequest } from '../scripts/eval/students.mjs';
 import { reviewSentence } from '../scripts/eval/review.mjs';
+import { loadPatients } from '../scripts/eval/patients.mjs';
+import { personas } from '../src/personas.ts';
 
 const { persona, clean, faulty } = JSON.parse(readFileSync(new URL('../scripts/eval/fixtures/audit.json', import.meta.url)));
+
+test('each current selection appears exactly once as a real text API case', async () => {
+  const cases = await loadPatients('all');
+  assert.deepEqual(cases.map(c => c.id), personas.map(p => p.id));
+  assert.ok(cases.every(c => c.adapter === 'case-api'));
+  assert.equal(new Set(cases.map(c => c.id)).size, cases.length);
+});
+
+test('session rates count an affected interview once across bad turns and keep voice unmeasured', () => {
+  const sessions = [clean, faulty].map(s => ({ ...s, findings: audit(persona, s, 50),
+    turns: s.turns.map(t => ({ ...t, delta: 0, trustAfter: t.trustBefore })) }));
+  sessions[0].findings.push({ kind: 'leak', evidence: 'API facts_revealed' },
+    { kind: 'invented', domain: 'biographical' }, { kind: 'contradiction', expected: 'right', value: 'left' });
+  const summary = contextualSummary(sessions);
+  for (const rate of Object.values(summary.sessionRates)) assert.deepEqual(rate, { affected: 1, total: 2, percent: 50 });
+  assert.deepEqual(summary.realVoiceTurnLatency, { n: 0, medianMs: null, status: 'unmeasured' });
+});
 
 test('student suggestions, a refusal and a disclosure exactly at the gate are clean', () => {
   assert.deepEqual(audit(persona, clean, 50), []);

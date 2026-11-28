@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PatientVoice, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
 import { personas, type Persona } from '../personas';
-import { INITIAL_TRUST, mockTrustScore, trustChange } from '../../shared/trust.js';
+import { INITIAL_TRUST, mockTrustScore, TrustSession } from '../../shared/trust.js';
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
 export function useRealtimePatient(): PatientVoice {
@@ -16,9 +16,12 @@ export function useRealtimePatient(): PatientVoice {
   const live = useRef(false);
   const busy = useRef(false);
   const turn = useRef(0);
-  const trust = useRef<number>(INITIAL_TRUST);
+  const ledger = useRef<TrustSession | null>(null);
+  const lastPatient = useRef('');
+  const exchange = useRef<{ id: string; trust: number }>({ id: '', trust: INITIAL_TRUST });
   const persona = useRef<Persona>(personas[0]);
   const cancel = useCallback(() => {
+    ledger.current?.close();
     generation.current++;
     timers.current.forEach((resolve, timer) => { clearTimeout(timer); resolve(false); });
     timers.current.clear();
@@ -30,10 +33,11 @@ export function useRealtimePatient(): PatientVoice {
     const timer = setTimeout(() => { timers.current.delete(timer); resolve(true); }, ms);
     timers.current.set(timer, resolve);
   });
-  const logStudent = (currentTurn: number, text: string, t: number) => {
-    const change = trustChange(trust.current, mockTrustScore(text));
-    trust.current = change.trustAfter;
-    setLog(events => [...events, { turn: currentTurn, speaker: 'student', text, t, ...change }]);
+  const startTurn = () => {
+    const currentTurn = ++turn.current;
+    exchange.current = { id: crypto.randomUUID(), trust: ledger.current!.score };
+    ledger.current!.start(exchange.current.id, currentTurn, lastPatient.current);
+    return currentTurn;
   };
   const stream = async (speaker: 'student' | 'patient', text: string, token: number, currentTurn: number) => {
     if (token !== generation.current) return false;
@@ -48,10 +52,13 @@ export function useRealtimePatient(): PatientVoice {
       setTranscript(lines => lines.map(line => line.id === id ? { ...line, text: words.slice(0, i + 1).join(' '), final: i === words.length - 1 } : line));
     }
     speaking(false);
-    if (speaker === 'student') logStudent(currentTurn, text, t);
+    if (speaker === 'student') void ledger.current?.student(exchange.current.id, text);
     else {
       const factsRevealed = currentTurn === 0 ? ['chief_complaint'] : ['timing'];
-      setLog(events => [...events, { turn: currentTurn, speaker, text, t, factsRevealed }]);
+      const { id: exchangeId, trust: trustAtDisclosure } = exchange.current;
+      lastPatient.current = text;
+      setLog(events => [...events, { turn: currentTurn, speaker, text, t, delivery: 'text', exchangeId: exchangeId || undefined, trustAtDisclosure, factsRevealed, factsApproved: factsRevealed }]);
+      if (exchangeId) void ledger.current?.patient(exchangeId, text);
     }
     return true;
   };
@@ -68,7 +75,9 @@ export function useRealtimePatient(): PatientVoice {
     const token = generation.current;
     persona.current = personas.find(p => p.id === personaId) ?? personas[0];
     setStatus('connecting'); setTranscript([]); setLog([]); setLatencies([]);
-    setPatientSpeaking(false); setStudentSpeaking(false); turn.current = 0; trust.current = INITIAL_TRUST;
+    setPatientSpeaking(false); setStudentSpeaking(false); turn.current = 0; lastPatient.current = '';
+    exchange.current = { id: '', trust: INITIAL_TRUST };
+    ledger.current = new TrustSession(mockTrustScore, event => setLog(events => [...events, event]));
     if (!(await wait(450)) || token !== generation.current) return;
     live.current = true; busy.current = true; setStatus('live');
     void stream('patient', persona.current.greeting, token, 0).then(() => {
@@ -80,10 +89,10 @@ export function useRealtimePatient(): PatientVoice {
     text = text.trim();
     if (!text || !live.current || busy.current) throw new Error('Wait for the scripted reply to finish.');
     busy.current = true;
-    const currentTurn = ++turn.current;
+    const currentTurn = startTurn();
     const t = Date.now();
     setTranscript(lines => [...lines, { id: crypto.randomUUID(), speaker: 'student', text, final: true, t }]);
-    logStudent(currentTurn, text, t);
+    void ledger.current?.student(exchange.current.id, text);
     void answer(generation.current, currentTurn);
   };
   const system = (text: string) => setLog(events => [...events, { turn: turn.current, speaker: 'system', text, t: Date.now() }]);

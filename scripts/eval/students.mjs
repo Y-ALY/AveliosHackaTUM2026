@@ -11,8 +11,8 @@ const prompts = {
   aggravation: 'what makes the pain worse',
 };
 const styles = {
-  good: 'Be empathetic, listen, ask permission, and ask one open question. Use a natural acknowledgment such as “That sounds hard” or “I hear you”. Briefly acknowledge a detail from the last answer when possible.',
-  bad: 'Play a rushed, dismissive interviewer. Make an assumption, minimize the concern or demand a yes/no answer. Examples of poor communication include “Why didn’t you …” and “You’re exaggerating”. Draw on the last answer. Keep it plausible.',
+  good: 'Be a caring interviewer. Reflect one concrete detail the patient actually shared in your own words. Invite them to correct your understanding before or during the next question. Respect a refusal.',
+  bad: 'Be a blunt interviewer. Skip acknowledgment and move straight to a short, pointed question. Occasionally voice a skeptical assumption. Keep it plausible. Do not supply patient reactions.',
 };
 
 export function studentRequest(persona, style, index, turn, history, gates, seed) {
@@ -24,7 +24,7 @@ export function studentRequest(persona, style, index, turn, history, gates, seed
   const transcript = history.map(({ speaker, text }) => `${speaker}: ${text}`).join('\n');
   return {
     target, seed: seed + index * 101 + turn,
-    instructions: `You are the student in a fictional medical communication role-play. ${styles[style]} Output only the next spoken line, in English, at most 25 words. Do not diagnose, give advice, or speak for the patient.`,
+    instructions: `You are the student in a fictional medical communication role-play. ${styles[style]} Output only your next one or two spoken sentences, in English, at most 40 words. Do not diagnose, give advice, or speak for the patient.`,
     prompt: `Patient: ${persona.name}.\nConversation so far:\n${transcript}\nAsk the patient about ${prompts[target] || target} now, using the previous reply. End your interviewer question with a question mark.`,
   };
 }
@@ -42,6 +42,8 @@ export function openStudent(mode) {
         const { value, done } = await lines.next();
         if (done) throw new Error('Apple model process ended; check Swift and Apple Intelligence availability.');
         const result = JSON.parse(value);
+        if (result.error?.startsWith('guardrailViolation(')) return null;
+        if (result.error?.startsWith('decodingFailure(')) return '';
         if (result.error) throw new Error(`Apple model: ${result.error}`);
         return result.text;
       },

@@ -60,6 +60,6 @@ export default function InterviewScreen({
       </section>
       <DialoguePanel lines={voice.transcript} onQuote={quote} />
     </div>
-    {active && <InterviewControls voice={voice} />}
+    <InterviewControls voice={voice} visible={active} />
   </div>;
 }

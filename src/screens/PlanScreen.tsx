@@ -3,7 +3,7 @@
 // same free-text Plan, so export and the debrief's plan scoring are unchanged.
 import { useState } from 'react';
 import type { PatientVoice } from '../voice/types';
-import { SPECIALTIES, TIMINGS, addBooking, bookingsIn, planReactions } from '../plan/planExtras.js';
+import { TIMINGS, addBooking, appendLine, bookingsIn, medicationLine, medicationsIn, pickList, planReactions } from '../plan/planExtras.js';
 import '../plan/planExtras.css';
 
 export interface Plan { summary: string; differential: string; investigations: string; management: string }
@@ -22,14 +22,18 @@ export interface PlanScreenProps {
 }
 
 export default function PlanScreen({ plan, onChange, onDebrief, caseId, patientName = 'The patient', voice, live = false }: PlanScreenProps) {
-  const [specialty, setSpecialty] = useState(SPECIALTIES[0]);
+  const options = pickList(caseId ?? '');
+  const [medication, setMedication] = useState(options.medication[0].label);
+  const [specialty, setSpecialty] = useState(options.referral[0].label);
   const [timing, setTiming] = useState(TIMINGS[1]);
+  const medications = medicationsIn(plan.management);
   const [explained, setExplained] = useState<{ t: number; lines: string[] } | null>(null);
   const bookings = bookingsIn(plan.management);
   const hasPlan = Object.values(plan).some(value => value.trim());
   const firstName = patientName.split(' ')[0];
 
   const book = () => onChange({ ...plan, management: addBooking(plan.management, specialty, timing) });
+  const prescribe = () => onChange({ ...plan, management: appendLine(plan.management, medicationLine(medication)) });
 
   const explain = () => {
     const t = Date.now();
@@ -49,17 +53,27 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId, patientN
 
     <div className="plan-extras">
       <section className="panel plan-extra">
+        <h2>Prescribe</h2>
+        <p>Added to Management & safety-netting. Each choice is reviewed in the debrief.</p>
+        <div className="plan-booking">
+          <label>Medication<select value={medication} onChange={e => setMedication(e.target.value)}>{options.medication.map(o => <option key={o.id}>{o.label}</option>)}</select></label>
+          <button className="secondary" type="button" onClick={prescribe}>Prescribe</button>
+        </div>
+        {medications.length > 0 && <ul className="plan-bookings">{medications.map((m, i) => <li key={`${m}-${i}`}>{m.replace('Medication: ', '')}</li>)}</ul>}
+      </section>
+
+      <section className="panel plan-extra">
         <h2>Book an appointment</h2>
         <p>Referrals and follow-ups are added to Management & safety-netting.</p>
         <div className="plan-booking">
-          <label>Service<select value={specialty} onChange={e => setSpecialty(e.target.value)}>{SPECIALTIES.map(s => <option key={s}>{s}</option>)}</select></label>
+          <label>Service<select value={specialty} onChange={e => setSpecialty(e.target.value)}>{options.referral.map(o => <option key={o.id}>{o.label}</option>)}</select></label>
           <label>When<select value={timing} onChange={e => setTiming(e.target.value)}>{TIMINGS.map(s => <option key={s}>{s}</option>)}</select></label>
           <button className="secondary" type="button" onClick={book}>Book</button>
         </div>
         {bookings.length > 0 && <ul className="plan-bookings">{bookings.map((b, i) => <li key={`${b}-${i}`}>{b.replace('Referral booked: ', '')}</li>)}</ul>}
       </section>
 
-      <section className="panel plan-extra">
+      <section className="panel plan-extra plan-extra-wide">
         <h2>Explain the plan to {firstName}</h2>
         <p>{live ? `${firstName} hears your plan and answers by voice.` : `${firstName} reacts to your plan. In live voice mode the reply is spoken.`}</p>
         <button className="secondary" type="button" disabled={!hasPlan} onClick={explain}>{explained ? 'Explain again' : 'Explain the plan'}</button>

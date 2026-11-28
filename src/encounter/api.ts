@@ -1,6 +1,6 @@
 export interface Reply { text: string; expression: 'neutral' | 'concerned' | 'wince'; pain_score: number | null }
 export interface CaseSummary { id: string; version: number; title: string; patient_name: string; asset: { id: string; version: number } }
-export interface EncounterTurn { kind: 'dialogue' | 'exam'; sequence: number; reply: Reply; student_text?: string; facts_revealed?: string[]; interpreter?: string; event_id?: string; action?: string; region?: string; side?: string; maneuver?: string }
+export interface EncounterTurn { kind: 'dialogue' | 'exam'; sequence: number; reply: Reply; student_text?: string; facts_revealed?: string[]; trust_at_disclosure?: number; unconfirmed_topics?: string[]; interpreter?: string; event_id?: string; action?: string; region?: string; side?: string; maneuver?: string }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[] }

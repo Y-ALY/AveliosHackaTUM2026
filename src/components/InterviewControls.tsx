@@ -1,13 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { PatientVoice } from '../voice/types';
 
-const typingTarget = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-
-export default function InterviewControls({ voice }: { voice: PatientVoice }) {
+export default function InterviewControls({ voice, visible = true }: { voice: PatientVoice; visible?: boolean }) {
   const [text, setText] = useState('');
   const [sendError, setSendError] = useState('');
   const hintId = useId();
+  const talkButton = useRef<HTMLButtonElement>(null);
   const active = voice.status === 'live';
   const waiting = voice.waitingForReply ?? voice.transcript.at(-1)?.speaker === 'student';
   const blockedReason = !active
@@ -17,14 +15,23 @@ export default function InterviewControls({ voice }: { voice: PatientVoice }) {
         : waiting ? 'Waiting for the patient to reply. Your draft will stay here.' : '';
   const canSend = !blockedReason && Boolean(text.trim());
   const pttAvailable = Boolean(voice.setPushToTalk && voice.holdToTalk);
-  const pttActive = active && voice.mode === 'voice' && Boolean(voice.pushToTalk);
+  const pttActive = visible && active && voice.mode === 'voice' && Boolean(voice.pushToTalk);
   const hold = voice.holdToTalk;
-  // Hold Space to talk, except while typing in notes or the question box.
   useEffect(() => {
     if (!pttActive || !hold) return;
-    const down = (e: KeyboardEvent) => { if (e.code !== 'Space' || e.repeat || typingTarget(e.target)) return; e.preventDefault(); hold(true); };
-    const up = (e: KeyboardEvent) => { if (e.code !== 'Space') return; e.preventDefault(); hold(false); };
-    const release = () => hold(false);
+    let spaceHeld = false;
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || (e.target !== document.body && e.target !== talkButton.current)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      if (!e.repeat) { spaceHeld = true; hold(true); }
+    };
+    const release = () => { spaceHeld = false; hold(false); };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !spaceHeld) return;
+      e.preventDefault();
+      release();
+    };
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
   }, [pttActive, hold]);
@@ -51,11 +58,11 @@ export default function InterviewControls({ voice }: { voice: PatientVoice }) {
       </form>
       <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || 'Press Enter or click Send.'}</p>
     </div> : pttActive ? <div className="ptt-row">
-      <button type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking}
+      <button ref={talkButton} type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hold?.(true); }}
         onPointerUp={() => hold?.(false)} onPointerCancel={() => hold?.(false)}
         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) hold?.(true); } }}
-        onKeyUp={e => { if (e.key === 'Enter') hold?.(false); }}>
+        onKeyUp={e => { if (e.key === 'Enter') hold?.(false); }} onBlur={() => hold?.(false)}>
         {voice.studentSpeaking ? '● Talking… release to send' : 'Hold to talk'}
       </button>
       <p className="controls-hint">Or hold <kbd>Space</kbd>. Pressing while the patient speaks interrupts them.</p>

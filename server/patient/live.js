@@ -1,7 +1,7 @@
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { scoreTrust } from '../trust/index.js';
-import { INITIAL_TRUST, mockTrustScore, trustChange } from '../../shared/trust.js';
+import { TrustSession } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
 import { planReactions } from '../../src/plan/planExtras.js';
 import { caseApi, isInterviewCase } from './cases.js';
@@ -93,35 +93,40 @@ async function interpret(text, state, context) {
   }
 }
 
-export function enqueueTurn(session, request, execute, evaluate = scoreTrust) {
+export function createTurnState(evaluate = scoreTrust) {
+  const ratings = new Map();
+  const ledger = new TrustSession(evaluate, event => ratings.set(event.exchangeId, event));
+  return { ledger, ratings, tail: Promise.resolve(), turns: new Map() };
+}
+
+export function enqueueTurn(session, request, execute) {
   const signature = JSON.stringify(request);
   const previous = session.turns.get(request.request_id);
   if (previous) return previous.signature === signature ? previous.promise : null;
-  const prepared = session.tail.then(async () => {
-    const rating = Promise.resolve().then(() => evaluate(request.text, request.interrupted))
-      .catch(() => mockTrustScore(request.text, request.interrupted));
-    const result = await execute(session.trust);
-    const nextTrust = rating.then(score => {
-      const change = trustChange(session.trust, score);
-      session.trust = change.trustAfter;
-      return change;
-    });
-    return { result, nextTrust };
+  const promise = session.tail.then(async () => {
+    const { result, previousPatientText } = await execute(session.ledger.score);
+    const id = request.request_id;
+    session.ledger.start(id, result.sequence, previousPatientText, request.interrupted);
+    await session.ledger.student(id, request.text);
+    await session.ledger.patient(id, result.reply.text);
+    const trust = session.ratings.get(id);
+    session.ratings.delete(id);
+    return { ...result, trust };
   });
-  session.tail = prepared.then(async ({ nextTrust }) => { await nextTrust; }).catch(() => {});
-  const promise = prepared.then(async ({ result, nextTrust }) => ({ ...result, trust: await nextTrust }));
+  session.tail = promise.catch(() => {});
   session.turns.set(request.request_id, { signature, promise });
   void promise.catch(() => session.turns.delete(request.request_id));
   return promise;
 }
 
 function validatedQuestion(body) {
-  const { text, request_id, revision, case_version, selection_id, exam_event_id, interrupted = false } = body ?? {};
+  const { text, request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted = false } = body ?? {};
   if (typeof text !== 'string' || !text.trim() || text.length > 4000 || !uuid.test(request_id ?? '')
     || !Number.isSafeInteger(revision) || revision < 1 || !Number.isSafeInteger(case_version) || case_version < 1
+    || (previous_case_sequence !== undefined && (!Number.isSafeInteger(previous_case_sequence) || previous_case_sequence < 0))
     || typeof interrupted !== 'boolean' || (selection_id && !uuid.test(selection_id))
     || (exam_event_id && !uuid.test(exam_event_id)) || (selection_id && exam_event_id)) return null;
-  return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, interrupted };
+  return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, interrupted };
 }
 
 export function installLiveRoutes(app) {
@@ -132,8 +137,8 @@ export function installLiveRoutes(app) {
     const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id });
     const now = Date.now();
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
-    sessions.set(state.session_id, { revision: state.revision, startedAt: now, trust: INITIAL_TRUST,
-      tail: Promise.resolve(), turns: new Map(), plan: new Map() });
+    sessions.set(state.session_id, { revision: state.revision, startedAt: now,
+      ...createTurnState(), plan: new Map() });
     res.json(state);
   });
 
@@ -166,9 +171,12 @@ export function installLiveRoutes(app) {
       if (session.revision !== state.revision || request.revision !== state.revision || request.case_version !== state.case.version) {
         throw Object.assign(new Error('The case session has changed. Start a new interview.'), { status: 409 });
       }
-      const { interrupted, ...utterance } = request;
+      const { interrupted, previous_case_sequence, ...utterance } = request;
       const intents = await interpret(request.text, state, request);
-      return caseApi(`${casePath(req.params.id)}/utterances`, { ...utterance, trust_score: trustScore, intents });
+      const result = await caseApi(`${casePath(req.params.id)}/utterances`, { ...utterance, trust_score: trustScore, intents });
+      const previousPatientText = previous_case_sequence === 0 ? state.opening.text
+        : state.history.find(turn => turn.sequence === previous_case_sequence)?.reply.text ?? '';
+      return { result, previousPatientText };
     });
     if (!task) return res.status(409).json({ error: 'This turn ID was already used with a different question.' });
     res.json(await task);

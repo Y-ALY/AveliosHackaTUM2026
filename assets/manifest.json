@@ -187,7 +187,7 @@
       "protocol": 2,
       "url": "/assets/adult-exam-v2.glb",
       "format": "glb",
-      "sha256": "3e25a3aecf18417c1b27f1addea19a8a35ed94a9fd1e2d3e60a01b7dac84f0bf",
+      "sha256": "1543862f798df2001c40ce44e905c4ea0a87d30b5a4dc7bccd3da0849476f143",
       "placeholder": false,
       "source": "https://github.com/kblood/CharacterCreator/tree/852e48f316b90a0937234886630e4fb4cdfd1f78/output",
       "author": "MakeHuman Community and Kasper Olesen, adapted for Avelios",

@@ -6,6 +6,8 @@ interface CapturedTurn {
   context: EncounterContext;
   settling?: Promise<EncounterContext | undefined>;
   interrupted: boolean;
+  previousSequence?: number;
+  origin: "voice" | "typed";
   generation: number;
   ended?: number;
   text?: string;

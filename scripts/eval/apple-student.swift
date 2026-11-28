@@ -9,7 +9,7 @@ struct Request: Decodable {
 }
 
 let schema = try GenerationSchema(root: .init(name: "InterviewerQuestion", properties: [
-    .init(name: "question", description: "The student's direct question to the patient about the requested topic, ending with a question mark.",
+    .init(name: "question", description: "The entire student's spoken turn in the requested style, including any reflection and a follow-up question ending with a question mark.",
           schema: .init(type: String.self))
 ]), dependencies: [])
 

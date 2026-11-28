@@ -117,9 +117,23 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.instructions)).toContain('steady, conversational pace');
   expect(await page.evaluate(() => (window as any).__voiceTest.sent)).toEqual([]);
 
+  await page.getByLabel('Push to talk').check();
+  await page.locator('.ptt-button:visible').press('Space');
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.sent.filter((event: { type: string }) =>
+    event.type === 'input_audio_buffer.commit').length)).toBe(1);
+  await page.evaluate(() => {
+    const channel = (window as any).__voiceTest.channel;
+    const item_id = 'push-to-talk-utterance';
+    channel.emit({ type: 'input_audio_buffer.committed', item_id });
+    channel.emit({ type: 'conversation.item.input_audio_transcription.completed', item_id,
+      transcript: 'What were you doing just before you put your hand out?' });
+  });
+  await expect(replies.last()).toContainText('wet steps');
+  expect(requests).toHaveLength(3);
+
   await page.getByRole('button', { name: 'End interview' }).click();
   await page.evaluate(() => (window as any).__voiceTest.channel.emit({
     type: 'conversation.item.input_audio_transcription.completed', item_id: 'stale', transcript: 'This must be dropped.',
   }));
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(3);
 });

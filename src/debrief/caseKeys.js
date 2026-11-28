@@ -7,24 +7,11 @@
 //
 // planRubric is AUTHORED FOR THE DEBRIEF and is PROVISIONAL: it has not been reviewed by an instructor.
 // Each item is met when the plan text matches any of its patterns (case-insensitive).
-
-// PROVISIONAL demo rubric: checks the structure of a plan, not its clinical content.
-// Used for the scripted mock personas, which have no clinical answer key.
-export const STRUCTURE_RUBRIC = [
-  { id: "impression", label: "States a working impression", weight: 2, patterns: ["impression", "assessment", "suspect", "likely", "probabl", "diagnos", "working"] },
-  { id: "differential", label: "Lists alternatives to rule out", weight: 1, patterns: ["differential", "\\bddx\\b", "\\bvs\\.?\\b", "versus", "rule out", "exclude", "consider"] },
-  { id: "investigations", label: "Names next investigations or exam", weight: 2, patterns: ["investigat", "\\btests?\\b", "blood", "\\becg\\b", "\\bekg\\b", "x-?ray", "imaging", "scan", "ultrasound", "urine", "examin", "observations"] },
-  { id: "management", label: "Gives initial management or advice", weight: 2, patterns: ["treat", "prescri", "start", "manage", "advice", "advise", "analges", "medication"] },
-  { id: "safety-net", label: "Safety-nets (when to come back)", weight: 1, patterns: ["safety.?net", "red flag", "return if", "come back if", "worse(n|ns|ning)?", "emergency", "call 112", "\\b999\\b"] },
-  { id: "follow-up", label: "Arranges follow-up", weight: 1, patterns: ["follow.?up", "review", "appointment", "see you", "check in"] },
-  { id: "concern", label: "Addresses the patient's worry", weight: 1, patterns: ["worr", "concern", "reassur", "explain"] },
-];
+// The case diagnosis is NOT stored here: it comes from /debrief (case_diagnosis).
 
 /** @type {Record<string, import('./caseKeys').CaseKey>} */
 export const CASE_KEYS = {
   "wrist-fall": {
-    kind: "backend",
-    rubricKind: "clinical",
     caseId: "wrist-fall",
     patientName: "Nora Weber",
     title: "Wrist pain after a fall",
@@ -45,8 +32,6 @@ export const CASE_KEYS = {
     ],
   },
   "ankle-twist": {
-    kind: "backend",
-    rubricKind: "clinical",
     caseId: "ankle-twist",
     patientName: "Lena Ortiz",
     title: "Ankle pain after a twist",
@@ -67,8 +52,6 @@ export const CASE_KEYS = {
     ],
   },
   "shoulder-overhead": {
-    kind: "backend",
-    rubricKind: "clinical",
     caseId: "shoulder-overhead",
     patientName: "Sam Idris",
     title: "Shoulder pain with overhead use",
@@ -86,43 +69,6 @@ export const CASE_KEYS = {
       { id: "safety-net", label: "Safety-nets (weakness, numbness, fever, night pain)", weight: 1, patterns: ["safety.?net", "red flag", "weakness", "numb", "fever", "night pain", "return if", "come back if"] },
     ],
   },
-};
-
-// Scripted mock personas (src/personas.ts). Facts are the exact sentences the mock speaks, keyed by the
-// topics src/voice/mockPatient.ts writes to LogEvent.factsRevealed. No exam key exists for them.
-CASE_KEYS.maria = {
-  kind: "demo",
-  rubricKind: "structure",
-  caseId: "maria",
-  patientName: "Maria Weber",
-  title: "Abdominal discomfort (scripted mock)",
-  coreTopics: ["chief_complaint", "timing", "location"],
-  facts: {
-    chief_complaint: "I have had this uncomfortable pain in my stomach since yesterday.",
-    timing: "It started yesterday evening.",
-    location: "Just here in the upper part of my stomach.",
-    aggravation: "It comes and goes, but it was worse after breakfast.",
-    concern: "I am a little worried.",
-  },
-  exams: [],
-  planRubric: STRUCTURE_RUBRIC,
-};
-CASE_KEYS.thomas = {
-  kind: "demo",
-  rubricKind: "structure",
-  caseId: "thomas",
-  patientName: "Thomas Fischer",
-  title: "Shortness of breath (scripted mock)",
-  coreTopics: ["chief_complaint", "timing", "aggravation"],
-  facts: {
-    chief_complaint: "I have been getting out of breath more easily lately.",
-    timing: "I first noticed it a few days ago.",
-    aggravation: "When walking up the stairs.",
-    function: "I have to stop to catch my breath now.",
-    concern: "That is unusual for me, and it worries me.",
-  },
-  exams: [],
-  planRubric: STRUCTURE_RUBRIC,
 };
 
 export function caseKeyFor(personaId) {

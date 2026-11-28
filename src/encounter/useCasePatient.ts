@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PatientVoice, LogEvent, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
-import { INITIAL_TRUST, mockTrustScore, trustChange } from '../../shared/trust.js';
+import { TrustSession } from '../../shared/trust.js';
+import { requestTrustScore } from '../voice/requestTrustScore';
 import { caseRequest, sessionPath, type Session, type EncounterTurn, type EncounterContext } from './api';
 
 // Text-only UI adapter for the existing case API. No generated patient facts.
@@ -14,21 +15,30 @@ export function useCasePatient(): PatientVoice {
   const [waitingForReply, setWaitingForReply] = useState(false);
   const context = useRef<EncounterContext>({});
   const settling = useRef<Promise<EncounterContext | undefined> | undefined>(undefined);
-  const trust = useRef<number>(INITIAL_TRUST);
+  const ledger = useRef<TrustSession | undefined>(undefined);
+  const lastPatient = useRef('');
+  const turn = useRef(0);
   const generation = useRef(0);
   const session = useRef<Session | undefined>(undefined);
   const busy = useRef(false);
   const connected = useRef(false);
-  useEffect(() => () => { generation.current++; connected.current = false; }, []);
+  useEffect(() => () => { generation.current++; connected.current = false; ledger.current?.close(); }, []);
   const line = (speaker: 'student' | 'patient', text: string, turn: number, extra: Partial<LogEvent> = {}) => {
     const t = Date.now();
     setTranscript(items => [...items, { id: crypto.randomUUID(), speaker, text, final: true, t }]);
-    setLog(items => [...items, { speaker, text, turn, t, ...extra }]);
+    if (speaker === 'patient') {
+      lastPatient.current = text;
+      setLog(items => [...items, { speaker, text, turn, t, delivery: 'text', ...extra }]);
+    }
   };
   const connect = async (caseId: string) => {
     const token = ++generation.current;
     connected.current = false; busy.current = true; session.current = undefined;
-    context.current = {}; settling.current = undefined; trust.current = INITIAL_TRUST; setWaitingForReply(false);
+    ledger.current?.close();
+    ledger.current = new TrustSession(requestTrustScore, event => setLog(items => [...items, event]));
+    lastPatient.current = '';
+    turn.current = 0;
+    context.current = {}; settling.current = undefined; setWaitingForReply(false);
     setStatus('connecting'); setError(undefined); setSessionId(undefined);
     setTranscript([]); setLog([]); setLatencies([]);
     try {
@@ -47,14 +57,19 @@ export function useCasePatient(): PatientVoice {
     const token = generation.current;
     const { session_id, revision, case: activeCase } = session.current;
     const start = performance.now();
-    const change = trustChange(trust.current, mockTrustScore(text));
+    const score = ledger.current!;
+    const currentTurn = ++turn.current;
+    const trustAtDisclosure = score.score;
     const initialContext = context.current;
     const requestId = crypto.randomUUID();
+    score.start(requestId, currentTurn, lastPatient.current);
+    void score.student(requestId, text);
+    line('student', text, currentTurn);
     void (async () => {
       const reference = await settling.current ?? initialContext;
       if (token !== generation.current) return;
       const request = { text, request_id: requestId, revision, case_version: activeCase.version,
-        trust_score: change.trustBefore, ...reference };
+        trust_score: trustAtDisclosure, ...reference };
       const submit = () => caseRequest<EncounterTurn>(`${sessionPath(session_id)}/utterances`, request);
       let result;
       try {
@@ -64,12 +79,15 @@ export function useCasePatient(): PatientVoice {
         result = await submit();
       }
       if (token !== generation.current) return;
-      trust.current = change.trustAfter;
-      line('student', text, result.sequence, change);
-      line('patient', result.reply.text, result.sequence, { factsRevealed: result.facts_revealed, interpreter: result.interpreter });
-      setLatencies(items => [...items, { turn: result.sequence, ms: Math.round(performance.now() - start) }]);
+      line('patient', result.reply.text, currentTurn, {
+        exchangeId: requestId, caseSequence: result.sequence, trustAtDisclosure,
+        factsRevealed: result.facts_revealed, factsApproved: result.facts_revealed,
+        unconfirmedTopics: result.unconfirmed_topics, interpreter: result.interpreter,
+      });
+      setLatencies(items => [...items, { turn: currentTurn, ms: Math.round(performance.now() - start) }]);
+      await score.patient(requestId, result.reply.text);
     })().catch(e => {
-      if (token === generation.current) { setError(`${e.message} The request may have reached the server. Retry starts a new encounter.`); setStatus('error'); connected.current = false; }
+      if (token === generation.current) { score.close(); setError(`${e.message} The request may have reached the server. Retry starts a new encounter.`); setStatus('error'); connected.current = false; }
     }).finally(() => { if (token === generation.current) { busy.current = false; setWaitingForReply(false); } });
   };
   return { status, error, waitingForReply, setTurnContext: value => { context.current = value; },
@@ -77,7 +95,7 @@ export function useCasePatient(): PatientVoice {
       settling.current = job;
       void job.then(() => { if (settling.current === job) settling.current = undefined; });
     }, patientSessionId, mode: 'text', transcript, log, latencies, patientSpeaking: false, studentSpeaking: false,
-    connect, disconnect: () => { generation.current++; connected.current = false; busy.current = false; setWaitingForReply(false); setStatus('idle'); },
+    connect, disconnect: () => { ledger.current?.close(); generation.current++; connected.current = false; busy.current = false; setWaitingForReply(false); setStatus('idle'); },
     setMode: mode => { if (mode === 'voice') setError('Select Live voice above to use the microphone. This mode uses the case service by text.'); },
     sendText, sendSystemEvent: text => setLog(items => [...items, { speaker: 'system', text, turn: 0, t: Date.now() }]),
     sendExamReaction: (id, reply, sequence) => { if (id === session.current?.session_id) line('patient', reply.text, sequence ?? 0); },
