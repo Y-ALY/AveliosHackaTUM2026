@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { choosePatient } from './helpers/entry';
 import { PerspectiveCamera, Vector3 } from 'three';
 import manifest from '../assets/manifest.json' with { type: 'json' };
-import ankle from '../backend/landmarks/ankle-twist-v1.json' with { type: 'json' };
+import ankle from '../backend/landmarks/ankle-twist-v2.json' with { type: 'json' };
 import { patientExpression } from '../src/encounter/patientExpression';
 import type { LogEvent } from '../src/voice/types';
 
@@ -30,7 +30,7 @@ test('palpating the injured ankle shows a wince, then returns to rest', async ({
   await expect(body).toHaveAttribute('aria-busy', 'false');
   const canvas = body.locator('canvas');
   const { width, height } = (await canvas.boundingBox())!;
-  const preset = manifest.assets.find(asset => asset.id === ankle.asset.id)!.cameras.body;
+  const preset = manifest.assets.find(asset => asset.id === ankle.asset.id && asset.version === 2)!.cameras.body;
   const camera = new PerspectiveCamera(preset.fov_degrees, width / height, .025, 20);
   camera.position.fromArray(preset.position);
   camera.lookAt(new Vector3().fromArray(preset.target));

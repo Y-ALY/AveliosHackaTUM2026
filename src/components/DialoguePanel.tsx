@@ -13,7 +13,9 @@ export default function DialoguePanel({ lines, onQuote }: { lines: TranscriptLin
     <div ref={scroll} className="transcript" onScroll={() => { const el = scroll.current!; following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; setPaused(!following.current); }}>
       {lines.length === 0 && <div className="empty-transcript"><span className="conversation-mark">“</span><h3>A conversation starts here.</h3><p>Introduce yourself, listen closely, and give your patient room to speak.</p></div>}
       {lines.map(line => <button key={line.id} className={`transcript-line ${line.speaker} ${line.final ? '' : 'streaming'}`} onClick={() => onQuote(line)} disabled={!line.text} title="Add this quote to clinical notes">
-        <span className="speaker">{line.speaker === 'student' ? 'You' : 'Patient'}</span>
+        <span className="speaker">{line.speaker === 'student' ? 'You' : 'Patient'}{!line.final ? <span> · speaking</span> : line.delivery === 'interrupted' ? <span> · interrupted</span>
+          : line.delivery === 'pending' ? <span> · audio pending</span>
+            : line.delivery === 'text-only' ? <span> · text only</span> : null}</span>
         <span className="utterance">{line.text || '…'}</span>
       </button>)}
     </div>

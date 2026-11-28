@@ -28,14 +28,15 @@ export default function InterviewScreen({
 
   return <section className="talk-scene" aria-label="Interview with your patient">
     {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking}
-      expression={live ? patientExpression(voice.log) : 'neutral'} />}
+      expression={live ? patientExpression(voice.log) : 'neutral'}
+      listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} />}
     <div className="scene-dialogue">
-      <div className="scene-corner"><LatencyBadge latencies={voice.latencies} /></div>
+      <div className="scene-corner"><LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
       <div className="scene-card">
-        <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : `${persona.age} · ${persona.detail}`}</span></div>
+        <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : `${persona.age} · ${persona.detail}`}</span></div>
         {(voice.error || voice.status === 'error') && <div className="error-banner" role="alert">
           <span>{voice.error || 'The connection was interrupted.'}</span>
-          <button type="button" onClick={onRetry} disabled={voice.status === 'connecting'}>Retry</button>
+          {!live && <button type="button" onClick={onRetry} disabled={voice.status === 'connecting'}>Retry</button>}
         </div>}
         <div className="scene-turn">
           {live ? <div className="scene-line" aria-live="polite" aria-busy={Boolean(line && !line.final)}>

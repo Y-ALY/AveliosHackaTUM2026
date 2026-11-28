@@ -1,0 +1,33 @@
+{
+  "case": {
+    "id": "shoulder-overhead",
+    "version": 2
+  },
+  "asset": {
+    "id": "sam-exam",
+    "version": 2
+  },
+  "mentor_review": "Neutral-pose mesh calibration. Review focal placement with Avelios faculty.",
+  "regions": [
+    {
+      "finding_id": "right-lateral-shoulder-press",
+      "node": "Top",
+      "center": [
+        -0.2581668,
+        1.3931663,
+        0.0467573
+      ],
+      "radius_m": 0.052
+    },
+    {
+      "finding_id": "right-active-overhead-raise",
+      "node": "Top",
+      "center": [
+        -0.2581668,
+        1.3931663,
+        0.0467573
+      ],
+      "radius_m": 0.11
+    }
+  ]
+}

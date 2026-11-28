@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from .casebook import Case
 from .exam import ExamRecord
-from .models import DialogueTurn, ExamTurn, Reply, SessionView
+from .models import DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView, SessionView
 
 
 class UnknownSessionError(LookupError):
@@ -18,12 +18,17 @@ class Session:
     id: UUID = field(default_factory=uuid4)
     history: list[DialogueTurn | ExamTurn] = field(default_factory=list)
     exams: dict[UUID, ExamRecord] = field(default_factory=dict)
+    revision: int = 1
+    selections: dict[UUID, SelectionView] = field(default_factory=dict)
+    writes: dict[tuple[str, UUID], tuple[EncounterWrite, DialogueTurn | ExamTurn | SelectionView]] = field(default_factory=dict)
     lock: Lock = field(default_factory=Lock, repr=False)
 
     def view(self) -> SessionView:
         return SessionView(
             session_id=self.id,
             case=self.case.summary(),
+            revision=self.revision,
+            selection=next(reversed(self.selections.values()), None),
             opening=Reply(text=self.case.opening, expression="concerned"),
             history=list(self.history),
         )

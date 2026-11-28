@@ -8,7 +8,7 @@ test('Space talks on the visible station and activates focused controls normally
       import { useRealtimePatient as useMock } from '/src/voice/mockPatient.ts';
       const holdToTalk = held => window.dispatchEvent(new CustomEvent('test-hold', { detail: held }));
       export function useRealtimePatient() {
-        return { ...useMock(), pushToTalk: true, holdToTalk };
+        return { ...useMock(), mode: "voice", microphoneReady: true, pushToTalk: true, holdToTalk };
       }
     `,
   }));

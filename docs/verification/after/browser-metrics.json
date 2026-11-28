@@ -1,0 +1,304 @@
+[
+  {
+    "patient": "nora",
+    "width": 1440,
+    "readyMs": 9395.6,
+    "medianFrameMs": 166.7,
+    "p95FrameMs": 300,
+    "resources": [
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 6706.9
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3254556,
+        "durationMs": 3277.5
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 3253.9
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3254556,
+        "durationMs": 46.4
+      }
+    ],
+    "contexts": {
+      "allocated": 4,
+      "lost": 4
+    },
+    "requests": [
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "patient": "lena",
+    "width": 1440,
+    "readyMs": 2883,
+    "medianFrameMs": 150.1,
+    "p95FrameMs": 283.4,
+    "resources": [
+      {
+        "transferSize": 3504364,
+        "encodedBodySize": 3504064,
+        "durationMs": 300.7
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 10296.5
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3504064,
+        "durationMs": 149.8
+      }
+    ],
+    "contexts": {
+      "allocated": 5,
+      "lost": 5
+    },
+    "requests": [
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/lena-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/lena-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/lena-exam-v2.glb",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "patient": "sam",
+    "width": 1440,
+    "readyMs": 1055.7,
+    "medianFrameMs": 133.3,
+    "p95FrameMs": 299.9,
+    "resources": [
+      {
+        "transferSize": 3284812,
+        "encodedBodySize": 3284512,
+        "durationMs": 40.8
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 3137.8
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3284512,
+        "durationMs": 39.4
+      }
+    ],
+    "contexts": {
+      "allocated": 5,
+      "lost": 5
+    },
+    "requests": [
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/sam-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/sam-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/sam-exam-v2.glb",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "patient": "nora",
+    "width": 390,
+    "readyMs": 8029.7,
+    "medianFrameMs": 133.4,
+    "p95FrameMs": 283.3,
+    "resources": [
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 2372.3
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3254556,
+        "durationMs": 3136.1
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 3241.7
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3254556,
+        "durationMs": 42.1
+      }
+    ],
+    "contexts": {
+      "allocated": 4,
+      "lost": 4
+    },
+    "requests": [
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "patient": "lena",
+    "width": 390,
+    "readyMs": 2070.4,
+    "medianFrameMs": 266.7,
+    "p95FrameMs": 516.7,
+    "resources": [
+      {
+        "transferSize": 3504364,
+        "encodedBodySize": 3504064,
+        "durationMs": 94.5
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 5529.3
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3504064,
+        "durationMs": 66.4
+      }
+    ],
+    "contexts": {
+      "allocated": 5,
+      "lost": 5
+    },
+    "requests": [
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/lena-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/lena-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/lena-exam-v2.glb",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "patient": "sam",
+    "width": 390,
+    "readyMs": 3406.8,
+    "medianFrameMs": 233.4,
+    "p95FrameMs": 516.7,
+    "resources": [
+      {
+        "transferSize": 3284812,
+        "encodedBodySize": 3284512,
+        "durationMs": 209.4
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 0,
+        "durationMs": 5431.7
+      },
+      {
+        "transferSize": 300,
+        "encodedBodySize": 3284512,
+        "durationMs": 64
+      }
+    ],
+    "contexts": {
+      "allocated": 5,
+      "lost": 5
+    },
+    "requests": [
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/adult-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/sam-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/sam-exam-v2.glb",
+        "status": 200
+      },
+      {
+        "url": "/assets/sam-exam-v2.glb",
+        "status": 200
+      }
+    ]
+  }
+]

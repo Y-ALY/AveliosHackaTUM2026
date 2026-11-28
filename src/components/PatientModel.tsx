@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  DirectionalLight, HemisphereLight, MathUtils, Mesh, PerspectiveCamera,
-  Raycaster, Scene, Spherical, Triangle, Vector2, Vector3, WebGLRenderer,
-  type Material, type Object3D,
+  ACESFilmicToneMapping, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene, SphereGeometry, Spherical, Texture, Triangle,
+  Vector2, Vector3, WebGLRenderer, type Material, type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { PatientAsset, PatientCamera } from '../patientAssets';
 import './PatientModel.css';
@@ -12,7 +13,8 @@ import './PatientModel.css';
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
 export type PatientExpression = 'neutral' | 'guarded' | 'open' | 'distressed' | 'wince';
-const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'jawOpen', 'blink'] as const;
+const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'jawOpen', 'blink', 'blink_left', 'blink_right'] as const;
+const blinkTargets = new Set<string>(['blink', 'blink_left', 'blink_right']);
 const BREATH_MS = 3800;
 
 export interface PatientModelHit {
@@ -21,11 +23,13 @@ export interface PatientModelHit {
 }
 
 interface PatientModelProps {
-  asset: Pick<PatientAsset, 'url' | 'cameras'>;
+  asset: Pick<PatientAsset, 'url' | 'cameras'> & Partial<Pick<PatientAsset, 'protocol'>>;
   view: View;
   name: string;
   expression?: PatientExpression;
   speaking?: boolean;
+  /** A persistent marker in model space, e.g. the spot selected for the next question. */
+  marker?: [number, number, number];
   onHit?: (hit: PatientModelHit) => void;
   pins?: { id: string; label: string; point: [number, number, number] }[];
 }
@@ -38,8 +42,31 @@ function disposeModel(model: Object3D) {
     const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of meshMaterials) materials.add(material);
   });
-  // These GLBs use base colors without textures.
-  for (const material of materials) material.dispose();
+  const textures = new Set<Texture>();
+  for (const material of materials) {
+    for (const value of Object.values(material)) if (value instanceof Texture) textures.add(value);
+    material.dispose();
+  }
+  for (const texture of textures) {
+    if (typeof ImageBitmap !== 'undefined' && texture.source.data instanceof ImageBitmap) texture.source.data.close();
+    texture.dispose();
+  }
+}
+
+/** Protocol 2 assets accept contacts only on the body and garment surfaces. */
+const examSurfaces = new Set(['Skin', 'Dress', 'Top', 'Bottom']);
+
+function shadowMap() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d')!;
+  const shade = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  shade.addColorStop(0, 'rgba(36,43,38,.26)');
+  shade.addColorStop(.5, 'rgba(36,43,38,.13)');
+  shade.addColorStop(1, 'rgba(36,43,38,0)');
+  context.fillStyle = shade;
+  context.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(canvas);
 }
 
 function raycastable(object: Object3D, root: Object3D) {
@@ -51,7 +78,7 @@ function raycastable(object: Object3D, root: Object3D) {
   return false;
 }
 
-export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, onHit, pins }: PatientModelProps) {
+export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, marker: selected, onHit, pins }: PatientModelProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   const cameraControl = useRef<((view: View, preset: PatientCamera) => void) | null>(null);
@@ -60,6 +87,10 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
   const pinLayer = useRef<HTMLDivElement>(null);
   const findingPins = useRef(pins);
   const redraw = useRef<(() => void) | null>(null);
+  const markerControl = useRef<((point: PatientModelHit['point'] | undefined) => void) | null>(null);
+  const selectedPoint = useRef(selected);
+  selectedPoint.current = selected;
+  const protocol = asset.protocol ?? 1;
   const [status, setStatus] = useState<LoadStatus>('loading');
 
   useLayoutEffect(() => {
@@ -83,18 +114,41 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererName = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+    // Software WebGL renders at a lower pixel ratio and frame rate.
+    const software = /swiftshader|llvmpipe|software/i.test(rendererName);
+    renderer.transmissionResolutionScale = .4;
+    renderer.toneMapping = ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     const canvas = renderer.domElement;
     canvas.setAttribute('aria-hidden', 'true');
     container.append(canvas);
 
     const scene = new Scene();
+    const room = new RoomEnvironment();
+    const pmrem = new PMREMGenerator(renderer);
+    const environment = pmrem.fromScene(room, .07, .1, 100, { size: 128 });
+    pmrem.dispose();
+    room.dispose();
+    scene.environment = environment.texture;
+    scene.environmentIntensity = .44;
+    const groundMap = shadowMap();
+    const ground = new Mesh(new PlaneGeometry(1.1, .65), new MeshBasicMaterial({
+      map: groundMap, depthWrite: false, transparent: true, toneMapped: false,
+    }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -.002, .045);
+    scene.add(ground);
     const camera = new PerspectiveCamera(40, 1, .025, 20);
-    const key = new DirectionalLight(0xffeadc, 2.05);
+    const key = new DirectionalLight(0xfff2e9, 1.85);
     key.position.set(-2, 4, 4);
-    const fill = new DirectionalLight(0xf0f7ff, .65);
-    fill.position.set(3, 2, -2);
-    scene.add(new HemisphereLight(0xffffff, 0xa0ad98, 1.9), key, fill);
+    const fill = new DirectionalLight(0xe8f3ff, .8);
+    fill.position.set(3, 1.8, 4);
+    const separation = new DirectionalLight(0xfff6f0, .8);
+    separation.position.set(1, 4, -3);
+    scene.add(new HemisphereLight(0xf8fbff, 0xdbd3c8, 1.15), key, fill, separation);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = false;
@@ -122,6 +176,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     let talking = false;
     let breathStart = -Infinity;
     let lastFrame = 0;
+    let blinkAt = performance.now() + 2500;
     let placeMarker: (() => void) | undefined;
     let markerTimer: ReturnType<typeof setTimeout> | undefined;
     const hideMarker = () => {
@@ -139,16 +194,22 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         frame = 0;
         if (!container.clientWidth || !container.clientHeight) return;
         const reduced = motionPreference?.matches;
+        // The face idles (sway and periodic blinks) while it is visible; throttle that loop.
+        const idle = !!model && activeView === 'face' && !reduced;
+        if (idle && now - lastFrame < (software ? 65 : 32)) { draw(); return; }
         const phase = Math.max(0, (now - breathStart) / BREATH_MS);
-        const breathing = !!model && activeView === 'face' && !reduced && phase < 1;
+        const breathing = idle && phase < 1;
         const blinkPhase = MathUtils.clamp((now - breathStart - 1600) / 220, 0, 1);
-        const blink = breathing ? (1 - Math.cos(2 * Math.PI * blinkPhase)) / 2 : 0;
+        if (idle && now > blinkAt + 190) blinkAt = now + 3400 + Math.random() * 2400;
+        const periodic = idle && now > blinkAt ? Math.sin(Math.PI * Math.min((now - blinkAt) / 190, 1)) : 0;
+        const blink = Math.max(periodic, breathing ? (1 - Math.cos(2 * Math.PI * blinkPhase)) / 2 : 0);
         if (model) {
           const breath = breathing ? (1 - Math.cos(phase * 2 * Math.PI)) / 2 : 0;
           model.scale.y = 1 + .0025 * breath;
-          model.rotation.y = .035 * breath;
+          model.rotation.y = idle ? .035 * breath + Math.sin(now / 1700) * .022 : 0;
+          model.position.y = idle ? Math.sin(now / 560) * .0017 * (talking ? 1.8 : 1) : 0;
         }
-        let moving = breathing;
+        let moving = idle;
         const step = reduced ? 1 : MathUtils.clamp(now - lastFrame, 0, 50) / 180;
         const jaw = reduced ? .4 : .45 + .30 * Math.sin(now * .017) + .15 * Math.sin(now * .031);
         lastFrame = now;
@@ -157,7 +218,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
           if (name === 'jawOpen') {
             weights[index] = talking ? jaw : 0;
             moving ||= talking && !reduced;
-          } else if (name === 'blink') {
+          } else if (blinkTargets.has(name)) {
             weights[index] = blink;
           } else {
             const target = name === pose ? 1 : 0;
@@ -192,6 +253,13 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       });
     };
     redraw.current = draw;
+    const selectionMarker = new Mesh(new SphereGeometry(.009, 16, 12), new MeshBasicMaterial({ color: 0x1f4d45 }));
+    selectionMarker.visible = false;
+    markerControl.current = point => {
+      selectionMarker.visible = !!point;
+      if (point) selectionMarker.position.fromArray(point);
+      draw();
+    };
     poseControl.current = (nextPose, nextTalking) => {
       if (talking && !nextTalking && activeView === 'face') breathStart = performance.now();
       pose = nextPose;
@@ -207,6 +275,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       const fit = Math.max(1, minimumAspect / camera.aspect);
       camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(baseFov / 2)) * fit));
       camera.updateProjectionMatrix();
+      const limit = activeView === 'body' ? (software ? .68 : 1.5) : (software ? 1 : 1.75);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit));
       renderer.setSize(clientWidth, clientHeight, false);
       draw();
     };
@@ -270,6 +340,12 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       hideMarker();
       activeView = nextView;
       breathStart = nextView === 'face' ? performance.now() : -Infinity;
+      ground.visible = nextView === 'body';
+      if (nextView === 'body' && model) {
+        model.rotation.y = 0;
+        model.position.y = 0;
+        model.scale.y = 1;
+      }
       baseFov = preset.fov_degrees;
       controls.enabled = nextView === 'body';
       canvas.style.touchAction = nextView === 'body' ? 'none' : 'auto';
@@ -313,6 +389,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       }
     };
     const stopContact = () => { contact = null; };
+    canvas.addEventListener('wheel', stopContact, { passive: true });
+    canvas.addEventListener('contextmenu', stopContact);
     const hitBody = (event: PointerEvent) => {
       const start = contact;
       const patient = model;
@@ -329,7 +407,10 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       camera.updateMatrixWorld();
       patient.updateWorldMatrix(true, true);
       ray.setFromCamera(cursor, camera);
-      const hit = ray.intersectObject<Mesh>(patient, true).find(item => raycastable(item.object, patient));
+      const intersections = ray.intersectObject<Mesh>(patient, true).filter(item => raycastable(item.object, patient));
+      const hit = protocol === 1 ? intersections[0] : intersections.find(item => examSurfaces.has(item.object.name));
+      // Hair cards occlude the skin behind them. Do not reach through a foreground hairstyle to another region.
+      if (protocol === 2 && hit && intersections.some(item => item.object.name === 'Hair' && item.distance < hit.distance - .012)) return;
       if (!hit?.face || !hit.barycoord) return;
       const { object: mesh, face, barycoord } = hit;
       // The exam API validates the neutral triangle. Its barycentric coordinates survive a facial morph.
@@ -405,6 +486,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         });
         if (activeView === 'face') breathStart = performance.now();
         scene.add(model);
+        model.add(selectionMarker);
+        markerControl.current?.(selectedPoint.current);
         modelStatus = 'ready';
         if (!contextLost) setStatus('ready');
         draw();
@@ -423,6 +506,12 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       cameraControl.current = null;
       poseControl.current = null;
       redraw.current = null;
+      markerControl.current = null;
+      selectionMarker.removeFromParent();
+      selectionMarker.geometry.dispose();
+      selectionMarker.material.dispose();
+      canvas.removeEventListener('wheel', stopContact);
+      canvas.removeEventListener('contextmenu', stopContact);
       motionPreference?.removeEventListener('change', changeMotion);
       sizeObserver.disconnect();
       controls.dispose();
@@ -435,15 +524,21 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       canvas.removeEventListener('webglcontextlost', loseContext);
       canvas.removeEventListener('webglcontextrestored', restoreContext);
       if (model) disposeModel(model);
+      ground.geometry.dispose();
+      ground.material.dispose();
+      groundMap.dispose();
+      environment.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
     };
-  }, [asset.url]);
+  }, [asset.url, protocol]);
 
   useEffect(() => {
     cameraControl.current?.(view, asset.cameras[view]);
   }, [asset.url, asset.cameras, view]);
+
+  useEffect(() => { markerControl.current?.(selected); }, [selected]);
 
   useEffect(() => {
     poseControl.current?.(expression, speaking);
