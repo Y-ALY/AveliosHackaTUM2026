@@ -6,6 +6,8 @@ import PatientPortrait from '../components/PatientPortrait';
 import { patientExpression, pendingQuestion } from '../encounter/patientExpression';
 import InterviewControls from '../components/InterviewControls';
 import LatencyBadge from '../components/LatencyBadge';
+import AvatarStatus from '../components/AvatarStatus';
+import type { AvatarSession } from '../avatar/useAvatarSession';
 import './talk.css';
 
 interface InterviewScreenProps {
@@ -17,13 +19,14 @@ interface InterviewScreenProps {
   quoted: string;
   notesSaved?: boolean;
   modelStatus?: string;
+  avatar?: AvatarSession;
   onQuote(line: TranscriptLine): void;
   onNew(): void;
   onRetry(): void;
 }
 
 export default function InterviewScreen({
-  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, modelStatus, onQuote, onNew, onRetry,
+  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, modelStatus, avatar, onQuote, onNew, onRetry,
 }: InterviewScreenProps) {
   const live = voice.status === 'live';
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
@@ -31,9 +34,9 @@ export default function InterviewScreen({
   return <section className="talk-scene" aria-label="Interview with your patient">
     {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking}
       expression={live ? voice.activeReply?.affect ?? patientExpression(voice.log, undefined, pendingQuestion(voice)) : 'neutral'}
-      listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} />}
+      listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} avatar={avatar} />}
     <div className="scene-dialogue">
-      <div className="scene-corner"><LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
+      <div className="scene-corner">{avatar && <AvatarStatus session={avatar} />}<LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
       <div className="scene-card">
         <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : 'Listening'}</span></div>
         {modelStatus && <small className="t-label" role="status">{modelStatus}</small>}

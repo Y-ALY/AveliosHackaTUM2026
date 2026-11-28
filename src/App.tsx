@@ -23,6 +23,7 @@ import { personas, type Persona } from './personas';
 import TeacherDashboard from './teaching/TeacherDashboard';
 import TeachingSubmission from './teaching/TeachingSubmission';
 import ResultsBrief from './results/ResultsBrief';
+import { useAvatarSession } from './avatar/useAvatarSession';
 import './workflow.css';
 
 const query = new URLSearchParams(location.search);
@@ -133,6 +134,21 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const [newConsultation, setNewConsultation] = useState(false);
   const [connectError, setConnectError] = useState('');
   const [consultationPersonaId, setConsultationPersonaId] = useState<string>(persona.id);
+  // A background tab is not looking at the patient, so its video session can close like a hidden Talk view.
+  const [pageVisible, setPageVisible] = useState(() => document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const update = () => setPageVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  // The video patient (AVATAR_PROVIDER): Live voice on a built-in patient only. Otherwise the 3D patient as always.
+  const avatar = useAvatarSession({
+    caseId: consultationPersonaId,
+    available: selectedEngine === 'live' && !consultationPersonaId.startsWith('custom-'),
+    live: voice.status === 'live',
+    visible: phase === 'interview' && pageVisible,
+    activity: `${voice.transcript.length}:${voice.studentSpeaking}:${voice.patientSpeaking}`,
+  });
   const [session, setSession] = useState<Session | null>(null);
   // The exam needs the session's calibrated mesh. Talk always shows the current patient portrait.
   // Teacher-made patients are not in the built-in asset list, so they fall back to their own model.
@@ -200,6 +216,8 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   };
   const showEntry = !sampleReview && voice.status !== 'live' && (startedAt === null || newConsultation);
   const onStart = async () => {
+    // Still inside the click: let the video patient's voice play once its stream arrives.
+    avatar.unlock();
     setConnectError('');
     setNewConsultation(false);
     setDrawer(null);
@@ -321,7 +339,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
             {session?.visit === 'results' && session.results && session.session_id === voice.patientSessionId
               && <ResultsBrief report={session.results} patientName={session.case.patient_name} />}
             <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
-              modelStatus={modelStatus} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
+              modelStatus={modelStatus} avatar={avatar} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
           </div>
           <div hidden={phase !== 'exam'}>
             <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? ''}`}

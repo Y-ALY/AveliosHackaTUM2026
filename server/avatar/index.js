@@ -1,0 +1,143 @@
+// Real-time video avatar sessions for the Talk view.
+//
+// The avatar only gives the patient's already-decided, already-voiced reply a face: the browser sends it the
+// patient's audio and it lip-syncs. No avatar service ever chooses what the patient says, and the student's
+// microphone never reaches it. The API key stays here; the browser gets a short-lived session token.
+//
+// Sessions are billed by connected time, so every one has three independent stops:
+//   1. the browser ends it on unmount, pagehide and inactivity (src/avatar/useAvatarSession.ts),
+//   2. the provider ends it on its own after AVATAR_MAX_SESSION_S or AVATAR_IDLE_S of no audio,
+//   3. this registry refuses new sessions past AVATAR_MAX_CONCURRENT and forgets expired ones.
+import crypto from "node:crypto";
+
+const SIMLI_URL = "https://api.simli.ai";
+const CASES = {
+  // case id: the patient, for the env variable that names their face.
+  "wrist-fall": "SIMLI_FACE_WRIST_FALL",
+  "ankle-twist": "SIMLI_FACE_ANKLE_TWIST",
+  "shoulder-overhead": "SIMLI_FACE_SHOULDER_OVERHEAD",
+};
+
+const seconds = (value, fallback, min, max) => {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= min ? Math.min(Math.round(number), max) : fallback;
+};
+
+export class AvatarError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** The avatar settings from the environment. Nothing secret leaves this function except through `start`. */
+export function avatarConfig(env = process.env) {
+  const kind = env.AVATAR_PROVIDER?.trim().toLowerCase() || "none";
+  const provider = kind === "simli" && env.SIMLI_API_KEY?.trim() ? "simli" : kind === "fake" ? "fake" : null;
+  return {
+    provider,
+    requested: kind,
+    apiKey: provider === "simli" ? env.SIMLI_API_KEY.trim() : "",
+    faces: Object.fromEntries(Object.entries(CASES).map(([id, name]) => [id, env[name]?.trim() || ""])),
+    maxSeconds: seconds(env.AVATAR_MAX_SESSION_S, 900, 60, 3600),
+    idleSeconds: seconds(env.AVATAR_IDLE_S, 180, 30, 600),
+    maxConcurrent: seconds(env.AVATAR_MAX_CONCURRENT, 2, 1, 10),
+  };
+}
+
+export function createAvatarService({ env = process.env, fetch: request = globalThis.fetch, now = Date.now } = {}) {
+  const config = avatarConfig(env);
+  const sessions = new Map();
+
+  const sweep = () => {
+    for (const [id, session] of sessions) if (session.expires <= now()) sessions.delete(id);
+  };
+
+  async function simliToken(faceId) {
+    const response = await request(`${SIMLI_URL}/compose/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-simli-api-key": config.apiKey },
+      body: JSON.stringify({
+        faceId,
+        handleSilence: true,
+        maxSessionLength: config.maxSeconds,
+        maxIdleTime: config.idleSeconds,
+        // Square video: the Talk view crops it with object-fit: cover, face in the upper part.
+        streaming_width: 768,
+        streaming_height: 768,
+      }),
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => null);
+    if (!response?.ok) {
+      const status = response?.status;
+      throw new AvatarError(status === 401 || status === 403 ? "The video patient service rejected the API key."
+        : status === 429 ? "The video patient service is busy. Try again shortly."
+          : "The video patient service is unavailable.", 502);
+    }
+    const data = await response.json().catch(() => ({}));
+    if (typeof data.session_token !== "string" || !data.session_token) {
+      throw new AvatarError("The video patient service returned no session.", 502);
+    }
+    return data.session_token;
+  }
+
+  return {
+    /** Public settings for the browser: whether a video patient is available, and the session limits. */
+    status() {
+      return { provider: config.provider, max_seconds: config.maxSeconds, idle_seconds: config.idleSeconds };
+    },
+
+    async start(caseId) {
+      if (!config.provider) throw new AvatarError("The video patient is not configured.", 404);
+      if (!Object.hasOwn(CASES, caseId)) throw new AvatarError("Unknown patient case.", 404);
+      const faceId = config.faces[caseId];
+      if (config.provider === "simli" && !faceId) throw new AvatarError("This patient has no video face configured.", 404);
+      sweep();
+      if (sessions.size >= config.maxConcurrent) {
+        throw new AvatarError("Too many video patients are open. Close another consultation first.", 429);
+      }
+      // Hold the slot while the token is minted, so parallel requests can't exceed the limit.
+      const id = crypto.randomUUID();
+      sessions.set(id, { caseId, provider: config.provider, expires: now() + config.maxSeconds * 1000 });
+      try {
+        const token = config.provider === "simli" ? await simliToken(faceId) : null;
+        return { id, provider: config.provider, ...(token && { session_token: token }),
+          max_seconds: config.maxSeconds, idle_seconds: config.idleSeconds };
+      } catch (error) {
+        sessions.delete(id);
+        throw error;
+      }
+    },
+
+    /** Forget a session. Idempotent: the browser may report the end twice (unmount and pagehide). */
+    end(id) {
+      return sessions.delete(id);
+    },
+
+    active() {
+      sweep();
+      return sessions.size;
+    },
+  };
+}
+
+export function installAvatarRoutes(app, service = createAvatarService()) {
+  app.get("/api/avatar", (_req, res) => res.json(service.status()));
+
+  app.post("/api/avatar/sessions", async (req, res) => {
+    try {
+      res.status(201).json(await service.start(String(req.body?.case_id ?? "")));
+    } catch (error) {
+      res.status(error instanceof AvatarError ? error.status : 502).json({
+        error: error instanceof AvatarError ? error.message : "The video patient service is unavailable.",
+      });
+    }
+  });
+
+  // sendBeacon on pagehide posts text/plain with no JSON body, so the id travels in the path only.
+  app.post("/api/avatar/sessions/:id/end", (req, res) => {
+    service.end(req.params.id);
+    res.sendStatus(204);
+  });
+  return service;
+}
