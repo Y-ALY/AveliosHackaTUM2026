@@ -1,0 +1,138 @@
+{
+  "case_id": "wrist-fall",
+  "kind": "bad",
+  "review": "Authored simulation content for the results conversation, consistent with the case's suspected diagnosis. Mentor review pending. The report is what the student is given; the patient never states it.",
+  "report": {
+    "test": "X-ray of the right wrist with scaphoid views",
+    "finding": "Undisplaced fracture through the waist of the right scaphoid. No other bony injury.",
+    "teaching": "This is bad news for Nora: a broken bone at the base of the thumb, usually several weeks in a cast or splint, with a check-up X-ray. Her worry is tomorrow's shift carrying trays at the bakery."
+  },
+  "news": [
+    "fracture",
+    "fractured",
+    "broken",
+    "break",
+    "cracked",
+    "crack"
+  ],
+  "misinform": "\\b(?:not|isn'?t|is not|no|nothing(?: is)?)\\b[\\w\\s']{0,14}?\\b(?:broken|fracture|fractured|break)\\b|(?<!not )\\b(?:just|only) (?:a )?(?:sprain|bruise|strain)\\b",
+  "jargon": [
+    "scaphoid",
+    "undisplaced",
+    "non-displaced",
+    "nondisplaced",
+    "radiograph",
+    "radiographs",
+    "cortex",
+    "nonunion",
+    "non-union",
+    "avascular",
+    "necrosis",
+    "thumb spica",
+    "spica"
+  ],
+  "strategy": [
+    "cast",
+    "plaster",
+    "splint",
+    "immobili",
+    "fracture clinic",
+    "follow-up",
+    "follow up",
+    "check-up",
+    "repeat x-ray",
+    "another x-ray",
+    "weeks",
+    "painkiller",
+    "pain relief",
+    "paracetamol",
+    "ibuprofen",
+    "keep it still",
+    "rest it",
+    "sick note",
+    "off work",
+    "light duties",
+    "time off"
+  ],
+  "concern": [
+    "work",
+    "shift",
+    "tray",
+    "trays",
+    "job",
+    "bakery",
+    "sick note",
+    "off work",
+    "light duties",
+    "employer",
+    "boss",
+    "time off",
+    "lifting",
+    "carry"
+  ],
+  "lines": {
+    "waiting": [
+      "So... what did the X-ray show?",
+      "Go on, then. What did it show?"
+    ],
+    "setting": [
+      "Yes, now's fine. Just tell me.",
+      "I'm fine here, thanks."
+    ],
+    "perception": [
+      "You wanted to check whether it's broken. I'm hoping it's just a bad sprain."
+    ],
+    "invitation": [
+      "Just tell me straight. I'd rather know."
+    ],
+    "warned": [
+      "Oh. That doesn't sound good. Go on."
+    ],
+    "news_blunt": [
+      "Wait. Broken? Just like that?"
+    ],
+    "news_gentle": [
+      "Oh. So it is broken."
+    ],
+    "cue": [
+      "Brilliant. And I'm meant to carry trays tomorrow."
+    ],
+    "cue_ignored": [
+      "Sorry, I'm still stuck on the broken bit.",
+      "Hang on. I'm still taking this in."
+    ],
+    "empathy": [
+      "Thanks. It's just... I can't really afford weeks off work."
+    ],
+    "concern_again": [
+      "But what about work? I'm meant to be in tomorrow.",
+      "And my shifts? Those trays won't carry themselves."
+    ],
+    "strategy_partial": [
+      "Okay. How long will that take?"
+    ],
+    "strategy_heard": [
+      "Okay. If I can sort something out with work, I can live with that."
+    ],
+    "summary": [
+      "Yes, I think I've got it. Thank you.",
+      "That makes sense. Thanks for being straight with me."
+    ],
+    "question": [
+      "Just one: will it heal properly?"
+    ],
+    "no_more_questions": [
+      "No, that's everything. Thanks."
+    ],
+    "listening": [
+      "Mm.",
+      "Okay."
+    ],
+    "misinformed": [
+      "Oh, thank goodness. So I can work tomorrow?"
+    ],
+    "news_after_wrong": [
+      "Hang on. A minute ago you said it wasn't broken."
+    ]
+  }
+}

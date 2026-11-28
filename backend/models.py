@@ -143,6 +143,8 @@ class DialogueTurn(TurnBase):
     unconfirmed_topics: list[str] = Field(default_factory=list)
     interpreter: Literal["semantic", "local", "improvised", "generated"] = "local"
     exam_event_id: UUID | None = None
+    # "results" for the visit where the student breaks the news of the imaging result.
+    visit: Literal["history", "results"] = "history"
 
 
 class ExamTurn(TurnBase):
@@ -159,6 +161,13 @@ class ExamTurn(TurnBase):
     sound: Sound | None = None
 
 
+class ResultsReport(BaseModel):
+    """The imaging result the student brings back. Only the student sees it; the patient never states it."""
+    test: str
+    finding: str
+    teaching: str
+
+
 class SessionView(BaseModel):
     session_id: UUID
     case: CaseSummary
@@ -167,6 +176,9 @@ class SessionView(BaseModel):
     revision: Version = 1
     selection: SelectionView | None = None
     generated_dialogue: bool = False
+    visit: Literal["history", "results"] = "history"
+    results: ResultsReport | None = None
+    results_available: bool = False
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
 
 

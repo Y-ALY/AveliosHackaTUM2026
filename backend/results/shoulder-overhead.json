@@ -1,0 +1,131 @@
+{
+  "case_id": "shoulder-overhead",
+  "kind": "bad",
+  "review": "Authored simulation content for the results conversation, consistent with the case's suspected diagnosis. Mentor review pending. The report is what the student is given; the patient never states it.",
+  "report": {
+    "test": "Ultrasound of the right shoulder",
+    "finding": "Partial-thickness tear of the supraspinatus tendon with subacromial bursitis.",
+    "teaching": "This is bad news Sam will tend to downplay: a partly torn tendon in the shoulder, usually months of physiotherapy and avoiding overhead loading. Sam wants to get back to full shelving shifts without asking colleagues for help."
+  },
+  "news": [
+    "tear",
+    "torn",
+    "tore",
+    "ripped",
+    "damaged",
+    "damage to"
+  ],
+  "misinform": "\\b(?:no|not|nothing(?: is)?)\\b[\\w\\s']{0,14}?\\b(?:tear|torn|damage|damaged)\\b|(?<!not )\\b(?:just|only) (?:a )?(?:strain|sprain)\\b|\\bnothing wrong\\b",
+  "jargon": [
+    "supraspinatus",
+    "rotator cuff",
+    "bursitis",
+    "subacromial",
+    "partial-thickness",
+    "partial thickness",
+    "tendinopathy",
+    "impingement",
+    "tendon sheath"
+  ],
+  "strategy": [
+    "physio",
+    "physiotherapy",
+    "exercise",
+    "rest",
+    "avoid",
+    "overhead",
+    "painkiller",
+    "pain relief",
+    "ibuprofen",
+    "paracetamol",
+    "injection",
+    "weeks",
+    "months",
+    "follow-up",
+    "follow up",
+    "review",
+    "light duties",
+    "lighter duties",
+    "adjust"
+  ],
+  "concern": [
+    "work",
+    "shift",
+    "shelving",
+    "shelves",
+    "library",
+    "upper rows",
+    "top rows",
+    "colleague",
+    "colleagues",
+    "manager",
+    "duties",
+    "ask for help",
+    "asking for help"
+  ],
+  "lines": {
+    "waiting": [
+      "So. What did they find?",
+      "Well? What did the scan show?"
+    ],
+    "setting": [
+      "Yes, this is fine. Thank you.",
+      "I'm quite comfortable, thank you."
+    ],
+    "perception": [
+      "I assume you were checking whether something is damaged. I expect it's just a strain."
+    ],
+    "invitation": [
+      "Yes, please. Go ahead."
+    ],
+    "warned": [
+      "I see. Please go on."
+    ],
+    "news_blunt": [
+      "A tear? That's... rather more than I expected."
+    ],
+    "news_gentle": [
+      "I see. A tear."
+    ],
+    "cue": [
+      "I was rather hoping it was nothing much."
+    ],
+    "cue_ignored": [
+      "Sorry. I'm still processing that.",
+      "Forgive me, I'm still taking that in."
+    ],
+    "empathy": [
+      "Thank you. I just don't like asking colleagues to cover the shelving for me."
+    ],
+    "concern_again": [
+      "And the shelving? I can't keep asking others to do the top rows.",
+      "What does that mean for work, then?"
+    ],
+    "strategy_partial": [
+      "Right. How long does that usually take?"
+    ],
+    "strategy_heard": [
+      "Right. If I can do lighter duties for a while, that's manageable."
+    ],
+    "summary": [
+      "Yes, that's clear. Thank you.",
+      "Understood. Thank you for explaining it properly."
+    ],
+    "question": [
+      "Just one question: will it get worse if I carry on as normal?"
+    ],
+    "no_more_questions": [
+      "No, that's all. Thank you."
+    ],
+    "listening": [
+      "Mm.",
+      "Right."
+    ],
+    "misinformed": [
+      "Good. I thought it was nothing much. Back to the shelving, then."
+    ],
+    "news_after_wrong": [
+      "I'm sorry, you said a moment ago there was no tear."
+    ]
+  }
+}
