@@ -285,11 +285,15 @@ export function installLiveRoutes(app) {
         throw Object.assign(new Error('The case session has changed. Start a new interview.'), { status: 409 });
       }
       const { interrupted, previous_case_sequence, ...utterance } = request;
-      const intents = session.provider === 'local' || state.withdrawal ? undefined : await interpret(request.text, state, request, session.provider);
+      // Current Nora uses the case API's generator with the full question, independent of the transcription provider.
+      // After the patient ends the consultation there is nothing to interpret.
+      const intents = session.provider === 'local' || state.generated_dialogue || state.withdrawal
+        ? undefined : await interpret(request.text, state, request, session.provider);
       const delivered = request.delivered_sequences ?? (previous_case_sequence > 0 ? [previous_case_sequence] : []);
       const result = await caseApi(`${casePath(req.params.id)}/utterances`, {
         ...utterance, trust_score: trustScore, intents, delivered_sequences: delivered,
       });
+      prefetchSpeech(session.provider, state.case.id, result.reply?.text, result.kind === 'exam' ? result.reply.pain_score : null);
       const previousPatientText = previous_case_sequence === 0 ? state.opening.text
         : state.history.find(turn => turn.sequence === previous_case_sequence)?.reply.text ?? '';
       return { result, previousPatientText };
@@ -343,7 +347,7 @@ export function installLiveRoutes(app) {
     try {
       if (session.provider === 'local') {
         // A reply plays from lines recorded in its affect when it can, and is otherwise synthesized with that prosody.
-        const recorded = speech.compose(kokoro, affect ?? 'neutral', text);
+        const recorded = turn?.interpreter === 'generated' ? null : speech.compose(kokoro, affect ?? 'neutral', text);
         const wav = recorded ?? withoutLeadingSilence(await speech.live(() => speakKokoro(text, kokoro, abort.signal, prosody)));
         return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
           'X-Patient-Speech': recorded ? 'recorded' : 'synthesized' }).send(wav);

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
 import { TrustSession } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
-import { caseRequest, sessionPath, type Session, type UtteranceResult, type EncounterContext, type Withdrawal } from './api';
+import { CaseRequestError, caseRequest, sessionPath, type Session, type UtteranceResult, type EncounterContext, type Withdrawal } from './api';
 
-// Text-only UI adapter for the existing case API. No generated patient facts.
+// Text-only UI adapter for the authoritative case API.
 export function useCasePatient(): PatientVoice {
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [error, setError] = useState<string>();
@@ -67,8 +67,7 @@ export function useCasePatient(): PatientVoice {
     const initialContext = context.current;
     const requestId = crypto.randomUUID();
     const delivered_sequences = [...delivered.current];
-    score.start(requestId, currentTurn, lastPatient.current);
-    void score.student(requestId, text);
+    const previousPatient = lastPatient.current;
     line('student', text, currentTurn);
     void (async () => {
       const reference = await settling.current ?? initialContext;
@@ -88,6 +87,8 @@ export function useCasePatient(): PatientVoice {
         session.current.withdrawal = result.withdrawal;
         setWithdrawal(result.withdrawal);
       }
+      score.start(requestId, currentTurn, previousPatient);
+      void score.student(requestId, text);
       line('patient', result.reply.text, currentTurn, {
         exchangeId: requestId, caseSequence: result.sequence, trustAtDisclosure,
         factsRevealed: result.facts_revealed, factsApproved: result.facts_revealed,
@@ -96,7 +97,14 @@ export function useCasePatient(): PatientVoice {
       setLatencies(items => [...items, { turn: currentTurn, ms: Math.round(performance.now() - start) }]);
       await score.patient(requestId, result.reply.text);
     })().catch(e => {
-      if (token === generation.current) { score.close(); setError(`${e.message} The request may have reached the server. Retry starts a new encounter.`); setStatus('error'); connected.current = false; }
+      if (token !== generation.current) return;
+      if (e instanceof CaseRequestError && e.retryableDialogue) {
+        setError(e.message);
+        return;
+      }
+      score.close();
+      setError(`${e.message} The request may have reached the server. Retry starts a new encounter.`);
+      setStatus('error'); connected.current = false;
     }).finally(() => { if (token === generation.current) { busy.current = false; setWaitingForReply(false); } });
   };
   return { status, error, waitingForReply, withdrawal, acknowledgeReply: sequence => delivered.current.add(sequence),

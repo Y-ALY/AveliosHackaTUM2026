@@ -313,7 +313,7 @@ export function useRealtimePatient(): PatientVoice {
         interrupted: snapshot.interrupted && snapshot.origin === 'voice',
         previous_case_sequence: snapshot.previousSequence, delivered_sequences: snapshot.deliveredSequences, ...context };
       const request = () => post<UtteranceResult & { trust?: Partial<LogEvent>; affect?: PatientAffect }>(
-        `${voicePath(session.session_id)}/answer_student`, body, state.abort.signal);
+        `${voicePath(session.session_id)}/answer_student`, body, state.abort.signal, 120000);
       let result;
       try {
         result = await request();

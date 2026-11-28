@@ -21,7 +21,8 @@ export default defineConfig(({ mode }) => {
       host: "127.0.0.1",
       port: 5173,
       fs: {
-        deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local-voice/**", "**/backend/cases/**", "**/backend/landmarks/**", "**/docs/eval/**", "**/logs/**", "**/*.sqlite3*"],
+        deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local-voice/**", "**/.local-models/**", "**/*.gguf",
+          "**/backend/cases/**", "**/backend/landmarks/**", "**/docs/eval/**", "**/logs/**", "**/*.sqlite3*"],
       },
       proxy: {
         "/case-api": { target: caseApi, changeOrigin: true, rewrite: path => path.replace(/^\/case-api/, ""), configure: reportUnavailable("case service") },

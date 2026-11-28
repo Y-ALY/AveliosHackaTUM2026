@@ -15,6 +15,8 @@ from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
+from .dialogue_provider import ChatProvider
+from .generated_dialogue import CASE_VERSION, DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
 from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
@@ -64,7 +66,10 @@ def create_app(
     teaching = TeachingStore(teaching_path or Path(os.getenv("AVELIOS_TEACHING_DB", str(ROOT / "logs" / "teaching.sqlite3"))))
     app.include_router(teaching_router(teaching, cases, sessions))
     app.include_router(review_router(teaching, cases))
-    dialogue = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
+    authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
+    provider = ChatProvider.from_env()
+    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "90")))
+                 if dialogue_adapter is None and provider.kind != "authored" else None)
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
 
@@ -73,7 +78,7 @@ def create_app(
         allow_origins=[origin.strip() for origin in os.getenv("AVELIOS_CORS_ORIGINS", DEFAULT_ORIGINS).split(",") if origin.strip()],
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
-        expose_headers=["Server-Timing"],
+        expose_headers=["Server-Timing", "X-Patient-Dialogue-Error"],
     )
 
     @app.middleware("http")
@@ -100,12 +105,19 @@ def create_app(
         built_in = [cases.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in cases.cases)]
         return built_in + [case.summary() for case in teaching.cases()]
 
+    @app.get("/api/v1/dialogue-health")
+    def dialogue_health():
+        return {"case_id": CASE_VERSION[0], "case_version": CASE_VERSION[1],
+                "provider": provider.kind, "model": provider.model if generated else None,
+                "status": ("ready" if provider.ready() else "unavailable") if generated else "authored"}
+
     @app.post("/api/v1/sessions", status_code=201)
     def start_session(request: StartSession) -> SessionView:
         case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
-        session = sessions.start(case, request.mood)
+        session = sessions.start(case, request.mood, generated_dialogue=generated is not None and
+                                 (case.id, case.version) == CASE_VERSION)
         with session.lock:
             logger.info("communication encounter started")
             return session.view()
@@ -221,12 +233,15 @@ def create_app(
                 context = DialogueContext(
                     session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood,
                 )
+                adapter = generated if session.generated_dialogue else authored
                 utterance = request
-                if request.revision is not None and request.trust_score is None:
+                if request.trust_score is None and (request.revision is not None or adapter is generated):
                     utterance = request.model_copy(update={"trust_score": 50})
                 already_eligible = session.withdrawal_outcome is not None
+                # Communication boundaries are decided before the patient model is asked: a boundary or warning line
+                # replaces the reply, whichever adapter (authored or generated) would otherwise answer.
                 line, incident, warning_sequence = session.communication_reply(utterance, draw)
-                result = dialogue.reply(utterance, context) if line is None else DialogueResult(
+                result = adapter.reply(utterance, context) if line is None else DialogueResult(
                     Reply(text=line), unconfirmed_topics=(incident.boundary,) if incident and incident.reason == "pressure" else (),
                 )
                 turn = DialogueTurn(
@@ -246,6 +261,12 @@ def create_app(
                 return record_write(session, "dialogue", request, response)
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
+        except DialogueUnavailable:
+            raise HTTPException(503, "Patient dialogue is unavailable. Check the model and try your question again.",
+                                headers={"X-Patient-Dialogue-Error": "1"}) from None
+        except DialogueRejected:
+            raise HTTPException(502, "The patient reply could not be verified. Try your question again.",
+                                headers={"X-Patient-Dialogue-Error": "1"}) from None
 
     return app
 

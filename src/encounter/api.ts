@@ -27,13 +27,13 @@ export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (
 );
 export interface Asset { id: string; version: number; url: string; cameras: Record<'face' | 'body', { position: number[]; target: number[]; fov_degrees: number }> }
 export class CaseRequestError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly retryableDialogue = false) {
     super(message);
   }
 }
 export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
   const url = path.startsWith('/api/v1/') ? `/case-api${path}` : path;
-  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 120000 : 15000) });
   if (!response.ok) {
     const data = await response.json().catch(() => undefined);
     const detail = data?.detail;
@@ -51,7 +51,7 @@ export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
     if (data === undefined && [500, 502, 503, 504].includes(response.status)) {
       throw new CaseRequestError(`The ${service} is not running. Restart npm run dev.`, response.status);
     }
-    throw new CaseRequestError(typeof message === 'string' ? message : `Case service returned ${response.status}. Check that the Python service is running.`, response.status);
+    throw new CaseRequestError(typeof message === 'string' ? message : `Case service returned ${response.status}. Check that the Python service is running.`, response.status, response.headers.has('X-Patient-Dialogue-Error'));
   }
   return response.json();
 }

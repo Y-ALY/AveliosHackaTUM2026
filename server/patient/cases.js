@@ -33,12 +33,13 @@ export async function caseApi(path, body) {
     method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(path.endsWith("/utterances") ? 110000 : 5000),
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     const detail = typeof payload?.detail === "string" ? payload.detail : `Case API returned HTTP ${response.status}`;
-    throw Object.assign(new Error(detail), { status: response.status < 500 ? response.status : 502 });
+    const dialogueError = response.headers.has("X-Patient-Dialogue-Error");
+    throw Object.assign(new Error(detail), { dialogueError, status: dialogueError || response.status < 500 ? response.status : 502 });
   }
   return response.json();
 }

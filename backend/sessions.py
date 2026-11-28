@@ -28,6 +28,7 @@ class UnknownSessionError(LookupError):
 class Session:
     case: Case
     mood: str = "calm"
+    generated_dialogue: bool = False
     id: UUID = field(default_factory=uuid4)
     history: list[DialogueTurn | ExamTurn] = field(default_factory=list)
     exams: dict[UUID, ExamRecord] = field(default_factory=dict)
@@ -146,6 +147,7 @@ class Session:
             mood=self.mood,
             revision=self.revision,
             selection=next(reversed(self.selections.values()), None),
+            generated_dialogue=self.generated_dialogue,
             opening=Reply(text=opening_text(self.case, self.mood), expression="concerned"),
             history=list(self.history),
             withdrawal=self.withdrawal,
@@ -159,7 +161,7 @@ class SessionStore:
         self.sessions: dict[UUID, Session] = {}
         self.lock = Lock()
 
-    def start(self, case: Case, mood: str = "calm") -> Session:
+    def start(self, case: Case, mood: str = "calm", *, generated_dialogue: bool = False) -> Session:
         # A patient-built case has no irritated lines, so it always arrives calm.
         if mood != "calm" and f"{case.id}:{mood}" not in LINES:
             mood = "calm"
@@ -172,7 +174,7 @@ class SessionStore:
                 detail = " and ".join(areas) if len(areas) <= 2 else ", ".join(areas[:-1]) + ", and " + areas[-1]
                 history["location"] = f"I feel it around {detail}."
             case = case.model_copy(update={"history": history})
-        session = Session(case, mood)
+        session = Session(case, mood, generated_dialogue=generated_dialogue)
         with self.lock:
             self.sessions[session.id] = session
         return session
