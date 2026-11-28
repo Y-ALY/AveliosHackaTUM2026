@@ -1,4 +1,4 @@
-import { examVoiceResponse, PATIENT_VOICE_INSTRUCTIONS, type SpokenExamReply } from "../../shared/patient-voice.js";
+import { examVoiceResponse, planVoiceResponse, PATIENT_VOICE_INSTRUCTIONS, type SpokenExamReply } from "../../shared/patient-voice.js";
 import { INITIAL_TRUST, TrustSession, trustInstructions } from "../../shared/trust.js";
 import { requestTrustScore } from "./requestTrustScore";
 import { PatientPlayback, heardFacts, type StudentTurn, type AudioDelivery } from "./patientPlayback.js";
@@ -23,6 +23,8 @@ const PTT_TAIL_MS = 250;
 type ServerEvent = { type: string; [k: string]: any };
 
 type PendingTool = Promise<{ call_id: string; output: string }>;
+type Reaction = { reply: SpokenExamReply | { text: string }; sent: boolean; confirm?: (played: boolean) => void };
+const spokenWords = (line: string) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Item ids may be client-chosen (max 32 chars). */
 function newItemId(prefix: string): string {
   return (prefix + crypto.randomUUID().replace(/-/g, "")).slice(0, 32);
@@ -47,6 +49,7 @@ export function useRealtimePatient(): PatientVoice {
   const micRef = useRef<MediaStream | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const patientSessionIdRef = useRef<string | undefined>(undefined);
+  const caseIdRef = useRef("");
   const sessionIdRef = useRef<string>("");
   const modeRef = useRef<InputMode>("voice");
   const closingRef = useRef(false);
@@ -62,7 +65,7 @@ export function useRealtimePatient(): PatientVoice {
   const speechStoppedAtRef = useRef<number | null>(null);
   const activeResponseRef = useRef(false);
   const manualResponseRef = useRef(0);
-  const examReactionsRef = useRef<SpokenExamReply[]>([]);
+  const reactionsRef = useRef(new Map<string, Reaction>());
   const waitingForToolsRef = useRef(false);
   const pendingToolsRef = useRef(new Map<string, PendingTool[]>());
   const hiddenItemsRef = useRef(new Set<string>()); // system-event items, not shown in transcript
@@ -122,7 +125,22 @@ export function useRealtimePatient(): PatientVoice {
     sendTrustInstructions(ledger.score);
   };
 
-  const logPlayback = (context: StudentTurn, text: string, delivery: AudioDelivery) => {
+  const finishReaction = (id: string, text = "", delivery?: AudioDelivery) => {
+    const reaction = reactionsRef.current.get(id);
+    reactionsRef.current.delete(id);
+    reaction?.confirm?.(delivery === "played" && spokenWords(text) === spokenWords(reaction.reply.text));
+  };
+
+  const clearReactions = () => {
+    for (const id of reactionsRef.current.keys()) finishReaction(id);
+  };
+
+  const logPlayback = (context: StudentTurn & { reactionId?: string }, text: string, delivery: AudioDelivery) => {
+    if (context.reactionId) {
+      finishReaction(context.reactionId, text, delivery);
+      pushLog({ speaker: "system", turn: context.turn, text, delivery, t: Date.now() });
+      return;
+    }
     const approvals = context.approvals.splice(0);
     const { turn, exchangeId, caseSequence, trust: trustAtDisclosure, latencyMs } = context;
     const factsApproved = [...new Set(approvals.flatMap(a => a.ids))];
@@ -181,12 +199,17 @@ export function useRealtimePatient(): PatientVoice {
     activeResponseRef.current = send({ type: "response.create", response });
   };
 
-  const speakNextExam = () => {
-    if (activeResponseRef.current || waitingForToolsRef.current || dcRef.current?.readyState !== "open") return false;
-    const reply = examReactionsRef.current.shift();
-    if (!reply) return false;
-    activeResponseRef.current = send({ type: "response.create", response: { ...examVoiceResponse(reply), metadata: { purpose: "system" } } });
-    return activeResponseRef.current;
+  const speakNextReaction = () => {
+    if (playingRef.current || activeResponseRef.current || waitingForToolsRef.current || dcRef.current?.readyState !== "open") return;
+    const next = reactionsRef.current.entries().next().value;
+    if (!next) return;
+    const [id, reaction] = next;
+    if (reaction.sent) return;
+    const reply = reaction.reply;
+    const response = "pain_score" in reply ? examVoiceResponse(reply, caseIdRef.current) : planVoiceResponse(reply.text, caseIdRef.current);
+    reaction.sent = true;
+    activeResponseRef.current = send({ type: "response.create", event_id: id, response: { ...response, metadata: { purpose: "system", reactionId: id } } });
+    if (!activeResponseRef.current) finishReaction(id);
   };
 
   const runToolCall = (name: string, call_id: string, rawArgs: string, context: StudentTurn): PendingTool => {
@@ -283,6 +306,7 @@ export function useRealtimePatient(): PatientVoice {
         playback.current?.ended(ev.response_id, delivery);
         playingRef.current = false;
         setPatientSpeaking(false);
+        speakNextReaction();
         break;
       }
       case "conversation.item.truncated":
@@ -309,7 +333,7 @@ export function useRealtimePatient(): PatientVoice {
         activeResponseRef.current = true;
         const meta = ev.response.metadata;
         const context = meta?.purpose === "system"
-          ? { turn: turnRef.current.turn, trust: trustRef.current?.score ?? INITIAL_TRUST, approvals: [] }
+          ? { turn: turnRef.current.turn, trust: trustRef.current?.score ?? INITIAL_TRUST, approvals: [], reactionId: meta.reactionId }
           : turns.current.get(meta?.exchangeId) ?? turnRef.current;
         playback.current?.begin(ev.response.id, context);
         break;
@@ -326,6 +350,7 @@ export function useRealtimePatient(): PatientVoice {
         const context = playback.current?.turn(ev.response?.id);
         const hasAudio = ev.response?.output?.some((item: any) => item.content?.some((part: any) => part.type === "audio" || part.type === "output_audio"));
         playback.current?.done(ev.response?.id, ev.response?.status, !!hasAudio);
+        if (!hasAudio || ev.response?.status !== "completed") finishReaction(ev.response?.metadata?.reactionId);
         const pending = pendingToolsRef.current.get(ev.response?.id) ?? [];
         pendingToolsRef.current.delete(ev.response?.id);
         if (pending.length) {
@@ -349,12 +374,12 @@ export function useRealtimePatient(): PatientVoice {
               activeResponseRef.current = send({ type: "response.create", response: { instructions, metadata } });
             } else {
               if (context?.exchangeId) logPlayback(context, "", "unconfirmed");
-              speakNextExam();
+              speakNextReaction();
             }
           });
         } else {
           if (context?.exchangeId && !playback.current?.turn(ev.response?.id)) void trustRef.current?.patient(context.exchangeId, "");
-          speakNextExam();
+          speakNextReaction();
         }
         if (ev.response?.status === "failed") console.warn("[voice] response failed", ev.response?.status_details);
         break;
@@ -365,7 +390,11 @@ export function useRealtimePatient(): PatientVoice {
         console.error("[voice] server error", ev.error);
         if (code === "response_cancel_not_active") break; // harmless race
         if (code === "input_audio_buffer_commit_empty") { speechStoppedAtRef.current = null; break; } // key tapped, no speech
-        if (!activeResponseRef.current) speakNextExam();
+        if (reactionsRef.current.has(ev.error?.event_id)) {
+          finishReaction(ev.error.event_id);
+          activeResponseRef.current = code === "conversation_already_has_active_response";
+        }
+        if (!activeResponseRef.current) speakNextReaction();
         setError(ev.error?.message ?? "Realtime error");
         break;
       }
@@ -399,7 +428,7 @@ export function useRealtimePatient(): PatientVoice {
     patientSessionIdRef.current = undefined;
     setPatientSessionId(undefined);
     pendingToolsRef.current.clear();
-    examReactionsRef.current = [];
+    clearReactions();
     waitingForToolsRef.current = false;
     setPatientSpeaking(false);
     setStudentSpeaking(false);
@@ -410,6 +439,7 @@ export function useRealtimePatient(): PatientVoice {
     async (personaId: string) => {
       if (pcRef.current) disconnect();
       closingRef.current = false;
+      caseIdRef.current = personaId;
 
       // reset
       linesRef.current = [];
@@ -459,6 +489,7 @@ export function useRealtimePatient(): PatientVoice {
         pc.onconnectionstatechange = () => {
           console.debug("[voice] pc state", pc.connectionState);
           if (pc.connectionState === "failed" && !closingRef.current) {
+            clearReactions();
             setError("WebRTC connection failed");
             setStatus("error");
           }
@@ -507,6 +538,7 @@ export function useRealtimePatient(): PatientVoice {
           if (dc === dcRef.current && !closingRef.current) {
             console.warn("[voice] data channel closed unexpectedly");
             finishScoring();
+            clearReactions();
             setStatus("idle");
           }
         };
@@ -579,12 +611,13 @@ export function useRealtimePatient(): PatientVoice {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const sendExamReaction = useCallback((sessionId: string, reply: SpokenExamReply) => {
-    const text = reply.text.trim();
-    if (!text || sessionId !== patientSessionIdRef.current || dcRef.current?.readyState !== "open") return;
-    // This is patient's dialogue from the deterministic exam API, not a student prompt.
-    examReactionsRef.current.push({ ...reply, text });
-    speakNextExam();
+  const queueReaction = useCallback((sessionId: string, reply: Reaction["reply"], confirm?: Reaction["confirm"]) => {
+    if (!reply.text.trim() || sessionId !== patientSessionIdRef.current || dcRef.current?.readyState !== "open") {
+      confirm?.(false);
+      return;
+    }
+    reactionsRef.current.set(newItemId("reaction_"), { reply, sent: false, confirm });
+    speakNextReaction();
   }, []);
 
   const setPushToTalk = useCallback((on: boolean) => {
@@ -654,7 +687,8 @@ export function useRealtimePatient(): PatientVoice {
     setMode,
     sendText,
     sendSystemEvent,
-    sendExamReaction,
+    sendExamReaction: queueReaction,
+    sendPlanReaction: (id, line) => new Promise(resolve => queueReaction(id, { text: line }, resolve)),
     updateInstructions,
     pushToTalk,
     setPushToTalk,
