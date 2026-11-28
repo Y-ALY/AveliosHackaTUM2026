@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter
 from .exam import ExamInputError, ExamResolver
-from .models import CaseSummary, DialogueTurn, ExamRequest, ExamTurn, SessionView, StartSession, Utterance
+from .models import CaseSummary, DebriefView, DialogueTurn, ExamRequest, ExamTurn, SessionView, StartSession, Utterance
 from .sessions import SessionStore, UnknownSessionError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +78,12 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
 
+    @app.get("/api/v1/sessions/{session_id}/debrief")
+    def get_debrief(session_id: UUID) -> DebriefView:
+        view = get_session(session_id)
+        case = cases.cases[(view.case.id, view.case.version)]
+        return DebriefView(**view.model_dump(), facts=case.history)
+
     @app.post("/api/v1/sessions/{session_id}/reset")
     def reset_session(session_id: UUID) -> SessionView:
         try:
@@ -112,6 +118,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
                 turn = DialogueTurn(
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
+                    facts_revealed=list(result.facts_revealed),
                 )
                 session.history.append(turn)
                 return turn

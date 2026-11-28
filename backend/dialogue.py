@@ -1,11 +1,15 @@
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Mapping, Protocol
 from uuid import UUID
 
 from .casebook import Case
 from .exam import ExamRecord
 from .models import DialogueTurn, ExamTurn, Reply, Utterance
+
+FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
 
 # Split on a new interrogative while keeping lists such as "work and hobbies" intact.
 CLAUSE = re.compile(
@@ -127,6 +131,7 @@ class DialogueContext:
 class DialogueResult:
     reply: Reply
     exam_event_id: UUID | None = None
+    facts_revealed: tuple[str, ...] = ()
 
 
 class DialogueAdapter(Protocol):
@@ -246,6 +251,17 @@ class LocalDialogueAdapter:
         clauses = [clause.strip(" ,:") for clause in CLAUSE.split(text) if clause.strip(" ,:")]
         facts = context.case.history
         replies: list[str] = []
+        revealed: list[str] = []
+        thresholds = FACT_THRESHOLDS.get(context.case.id, {})
+
+        def reveal(topics: list[str]) -> None:
+            for key in topics:
+                if utterance.trust_score is not None and utterance.trust_score < thresholds.get(key, 0):
+                    replies.append("I'd rather leave that for later.")
+                else:
+                    revealed.append(key)
+                    replies.append(facts[key])
+
         scores: list[int] = []
         referenced: set[UUID] = set()
         for clause in clauses:
@@ -257,7 +273,7 @@ class LocalDialogueAdapter:
             )
             ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"}
             if OVERVIEW.fullmatch(clause):
-                replies.extend(facts[key] for key in context.case.overview)
+                reveal(context.case.overview)
             elif (
                 explicit_reference or EXAM_REFERENCE.search(clause)
                 or (ambiguous_shorthand and context.exams)
@@ -275,7 +291,7 @@ class LocalDialogueAdapter:
                 if UNCERTAIN_DIAGNOSIS.search(clause):
                     replies.append("I don't know what it is. I just know it hurts.")
                 elif topics:
-                    replies.extend(facts[key] for key in topics)
+                    reveal(topics)
                     if "rest" in topics:
                         scores.append(context.case.resting_pain)
                 else:
@@ -286,4 +302,5 @@ class LocalDialogueAdapter:
         return DialogueResult(
             Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),
             next(iter(referenced)) if len(referenced) == 1 else None,
+            tuple(dict.fromkeys(revealed)),
         )

@@ -6,6 +6,7 @@ import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
+import { livePersonas, personas } from './personas';
 import { readSavedNotes } from './components/NotesPanel';
 import ThemeToggle from './components/ThemeToggle';
 import { useCasePatient } from './encounter/useCasePatient';
@@ -36,6 +37,11 @@ export default function App() {
   useEffect(() => { setSession(null); setSessionError(''); setPlan(emptyPlan); refreshSession(); }, [refreshSession]);
   useEffect(() => { refreshSession(); }, [phase, voice.log.length, refreshSession]);
   const [notes, setNotes] = useState(readSavedNotes);
+  const [personaId, setPersonaId] = useState((useMock ? personas : livePersonas)[0].id);
+  const [patientSessionId, setPatientSessionId] = useState<string>();
+  useEffect(() => {
+    if (voice.patientSessionId) setPatientSessionId(voice.patientSessionId);
+  }, [voice.patientSessionId]);
   const [noteEvents, setNoteEvents] = useState<LogEvent[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endedAt, setEndedAt] = useState<number | null>(null);
@@ -50,9 +56,18 @@ export default function App() {
     setNotes(value);
     setNoteEvents(events => [...events, { turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system', text: `Clinical notes updated:\n${value}`, t: Date.now() }]);
   }, [voice.latencies]);
+  const onStart = (id: string) => {
+    if (startedAt !== null) setNotes('');
+    setPersonaId(id);
+    setPatientSessionId(undefined);
+    setPlan(emptyPlan);
+    setNoteEvents([]);
+    setStartedAt(null);
+    setEndedAt(null);
+  };
   const exportSession = () => {
     const log = [...voice.log, ...noteEvents].sort((a, b) => a.t - b.t);
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, plan, phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId, patientSessionId, plan, phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="app-shell">
@@ -64,9 +79,9 @@ export default function App() {
     <div className="engine-picker"><span>Demo mode:</span>{[['local', 'Case text'], ['live', 'Live voice'], ['mock', 'Mock fallback']].map(([value, label]) => <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={`?engine=${value}`}>{label}</a>)}<small>Changing mode starts a new session. Export first to keep your plan.</small></div>
     <main>
       {sessionError && <div className="error-banner" role="alert">{sessionError}<button onClick={refreshSession}>Refresh session</button></div>}
-      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} session={session} mock={useMock} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
+      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} session={session} mock={useMock} onStart={onStart} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
       <div hidden={phase !== 'exam'}><ExamScreen session={session} voice={voice} notes={notes} onNotesChange={onNotesChange} onRefresh={refreshSession} />{phase === 'exam' && <InterviewControls voice={voice} />}</div>
-      {phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} />}{phase === 'debrief' && <DebriefScreen session={session} voice={voice} notes={notes} plan={plan} onExport={exportSession} />}
+      {phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')} />}{phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={Object.entries(plan).filter(([, value]) => value.trim()).map(([key, value]) => `${key}: ${value}`).join('\n\n')} personaId={personaId} patientSessionId={patientSessionId} onExport={exportSession} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} />}
     </main>
     <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>
   </div>;

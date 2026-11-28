@@ -24,6 +24,8 @@ export interface LogEvent {
   text: string;
   trustBefore?: number;
   trustAfter?: number;
+  trustReason?: string;
+  trustSource?: "model" | "mock";
   factsRevealed?: string[];
   latencyMs?: number;
   t: number;

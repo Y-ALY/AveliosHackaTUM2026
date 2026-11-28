@@ -1,0 +1,172 @@
+{
+  "personaId": "wrist-fall",
+  "provenance": "Patient replies and exam reactions: real FastAPI output (generate_wrist_session.py). Trust: offline mock rubric from shared/trust.js. Notes and plan: authored sample text.",
+  "notes": "29F, R wrist pain after FOOSH on wet steps yesterday evening.\nPain thumb side, worse bending back + gripping.\nStruggled with door key. Worried about bakery shift.\nO/E: snuffbox tender (7/10), pain on active extension.",
+  "plan": "Impression: suspected scaphoid fracture after a fall on the outstretched hand.\nWrist X-ray with scaphoid views today.\nSplint in a thumb spica and give simple analgesia.\nReview in clinic.",
+  "log": [
+    {
+      "turn": 0,
+      "speaker": "patient",
+      "text": "I fell yesterday and my right wrist still hurts.",
+      "t": 1795856400000
+    },
+    {
+      "turn": 1,
+      "speaker": "student",
+      "text": "What brings you in today?",
+      "trustBefore": 50,
+      "trustAfter": 50,
+      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustSource": "mock",
+      "t": 1795856409000
+    },
+    {
+      "turn": 1,
+      "speaker": "patient",
+      "text": "I slipped on wet steps and caught myself with my right hand flat out in front of me. It happened yesterday evening. It hurt right away and was still aching this morning. It's my right wrist, mostly along the thumb side. I could barely turn the front-door key this morning. I'm dreading lifting trays at work.",
+      "factsRevealed": [
+        "mechanism",
+        "timing",
+        "location",
+        "function"
+      ],
+      "t": 1795856413000
+    },
+    {
+      "turn": 2,
+      "speaker": "student",
+      "text": "When did it happen?",
+      "trustBefore": 50,
+      "trustAfter": 50,
+      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustSource": "mock",
+      "t": 1795856422000
+    },
+    {
+      "turn": 2,
+      "speaker": "patient",
+      "text": "It happened yesterday evening. It hurt right away and was still aching this morning.",
+      "factsRevealed": [
+        "timing"
+      ],
+      "t": 1795856426000
+    },
+    {
+      "turn": 3,
+      "speaker": "student",
+      "text": "Why didn't you get it checked last night? Any paresthesia?",
+      "trustBefore": 50,
+      "trustAfter": 40,
+      "trustReason": "Used a medical term without a plain-language explanation. Used blaming or dismissive language.",
+      "trustSource": "mock",
+      "t": 1795856435000
+    },
+    {
+      "turn": 3,
+      "speaker": "patient",
+      "text": "Could you ask that another way?",
+      "factsRevealed": [],
+      "t": 1795856439000
+    },
+    {
+      "turn": 4,
+      "speaker": "student",
+      "text": "I'm sorry, that sounds really painful. What worries you most about it?",
+      "trustBefore": 40,
+      "trustAfter": 45,
+      "trustReason": "Acknowledged the patient's experience or invited them to elaborate.",
+      "trustSource": "mock",
+      "t": 1795856448000
+    },
+    {
+      "turn": 4,
+      "speaker": "patient",
+      "text": "Could you ask that another way? Mostly I'm worried about how I'll manage my shift tomorrow. Those trays aren't going to carry themselves.",
+      "factsRevealed": [
+        "concern"
+      ],
+      "t": 1795856452000
+    },
+    {
+      "turn": 5,
+      "speaker": "student",
+      "text": "What makes it worse?",
+      "trustBefore": 45,
+      "trustAfter": 45,
+      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustSource": "mock",
+      "t": 1795856461000
+    },
+    {
+      "turn": 5,
+      "speaker": "patient",
+      "text": "Bending my wrist back or gripping something makes it much sharper.",
+      "factsRevealed": [
+        "aggravation"
+      ],
+      "t": 1795856465000
+    },
+    {
+      "turn": 6,
+      "speaker": "system",
+      "text": "[Doctor action: palpates the right wrist]",
+      "t": 1795856477000
+    },
+    {
+      "turn": 6,
+      "speaker": "patient",
+      "text": "Ow, right there.",
+      "t": 1795856478500
+    },
+    {
+      "turn": 7,
+      "speaker": "system",
+      "text": "[Doctor action: asks for active wrist extension]",
+      "t": 1795856490500
+    },
+    {
+      "turn": 7,
+      "speaker": "patient",
+      "text": "Oof, it gets sharp when I bend it back like that.",
+      "t": 1795856492000
+    },
+    {
+      "turn": 8,
+      "speaker": "student",
+      "text": "Any numbness or tingling in your fingers?",
+      "trustBefore": 45,
+      "trustAfter": 45,
+      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustSource": "mock",
+      "t": 1795856501000
+    },
+    {
+      "turn": 8,
+      "speaker": "patient",
+      "text": "I can feel all my fingers. No numbness or pins and needles.",
+      "factsRevealed": [
+        "sensation"
+      ],
+      "t": 1795856505000
+    },
+    {
+      "turn": 9,
+      "speaker": "student",
+      "text": "Do you take any medications?",
+      "trustBefore": 45,
+      "trustAfter": 45,
+      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustSource": "mock",
+      "t": 1795856514000
+    },
+    {
+      "turn": 9,
+      "speaker": "patient",
+      "text": "I took one 500-milligram paracetamol tablet last night. I don't take any regular medication.",
+      "factsRevealed": [
+        "medications"
+      ],
+      "t": 1795856518000
+    }
+  ]
+}

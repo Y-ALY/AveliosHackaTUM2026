@@ -10,14 +10,14 @@ import InterviewTimer from '../components/InterviewTimer';
 import LatencyBadge from '../components/LatencyBadge';
 import PatientModel from '../components/PatientModel';
 import type { Session } from '../encounter/api';
-export interface InterviewScreenProps { voice: PatientVoice; session?: Session | null; mock: boolean; notes: string; onNotesChange: (notes: string) => void; startedAt: number | null; endedAt: number | null; expression?: Expression }
-export default function InterviewScreen({ voice, session, mock, notes, onNotesChange, startedAt, endedAt, expression = 'neutral' }: InterviewScreenProps) {
+export interface InterviewScreenProps { voice: PatientVoice; session?: Session | null; mock: boolean; notes: string; onNotesChange: (notes: string) => void; onStart: (personaId: string) => void; startedAt: number | null; endedAt: number | null; expression?: Expression }
+export default function InterviewScreen({ voice, session, mock, notes, onNotesChange, onStart, startedAt, endedAt, expression = 'neutral' }: InterviewScreenProps) {
   const personas = mock ? mockPersonas : livePersonas;
   const [personaId, setPersonaId] = useState(personas[0].id);
   const patientPanel = useRef<HTMLElement>(null);
   const [connectError, setConnectError] = useState('');
   const persona = personas.find(p => p.id === personaId)!;
-  const connect = async () => { setConnectError(''); try { await voice.connect(personaId); } catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); } };
+  const connect = async () => { setConnectError(''); onStart(personaId); try { await voice.connect(personaId); } catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); } };
   const quote = (line: TranscriptLine) => onNotesChange(`${notes}${notes ? '\n\n' : ''}${line.speaker === 'patient' ? 'Patient' : 'Student'}: “${line.text}”`);
   return <div className="interview-screen">
     <div className="station-heading"><div><span className="eyebrow">CONSULTATION ROOM / 01</span><h1>Meet your patient.</h1><p>Listen with curiosity. Build a picture of the person behind the symptoms.</p></div><InterviewTimer startedAt={startedAt} endedAt={endedAt} /></div>
