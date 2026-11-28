@@ -4,6 +4,9 @@ import { mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSessionConfig, runTool } from "./patient/index.js";
+import { answerStudent, isInterviewCase, openInterviewCase } from "./patient/cases.js";
+import { scoreTrust } from "./trust/index.js";
+import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
@@ -48,8 +51,10 @@ function safeId(id) {
 // --- 1. Mint ephemeral key ---------------------------------------------------
 app.get("/api/session", async (req, res) => {
   try {
+    if (!OPENAI_API_KEY) return res.status(503).json({ error: "Set OPENAI_API_KEY in .env to start a spoken interview." });
     const persona = String(req.query.persona ?? "default");
-    const { instructions, voice, tools } = await getSessionConfig(persona);
+    const config = isInterviewCase(persona) ? await openInterviewCase(persona) : await getSessionConfig(persona);
+    const { instructions, voice, tools, patientSessionId } = config;
 
     const transcription = { model: TRANSCRIBE_MODEL };
     if (TRANSCRIBE_LANGUAGE) transcription.language = TRANSCRIBE_LANGUAGE;
@@ -58,7 +63,7 @@ app.get("/api/session", async (req, res) => {
       session: {
         type: "realtime",
         model: REALTIME_MODEL,
-        instructions,
+        instructions: trustInstructions(instructions, INITIAL_TRUST),
         output_modalities: ["audio"],
         audio: {
           input: {
@@ -86,7 +91,7 @@ app.get("/api/session", async (req, res) => {
       console.error("[server] client_secrets failed", r.status, JSON.stringify(data));
       return res.status(r.status).json({ error: data?.error?.message ?? "client_secrets failed", details: data });
     }
-    res.json({ value: data.value, expires_at: data.expires_at });
+    res.json({ value: data.value, expires_at: data.expires_at, patient_session_id: patientSessionId, instructions });
   } catch (err) {
     console.error("[server] /api/session", err);
     res.status(500).json({ error: String(err?.message ?? err) });
@@ -98,6 +103,9 @@ app.get("/api/session", async (req, res) => {
 app.post("/api/tools/:name", async (req, res) => {
   try {
     const sessionId = safeId(req.get("x-session-id") ?? req.query.session);
+    if (req.params.name === "answer_student") {
+      return res.json(await answerStudent(req.get("x-patient-session-id"), req.body?.text, req.body?.trust_score));
+    }
     const result = await runTool(req.params.name, req.body ?? {}, sessionId);
     console.log(`[tool] ${sessionId} ${req.params.name}(${JSON.stringify(req.body)}) ->`, JSON.stringify(result));
     res.json(result ?? {});
@@ -105,6 +113,14 @@ app.post("/api/tools/:name", async (req, res) => {
     console.error("[server] tool error", err);
     res.status(500).json({ error: String(err?.message ?? err) });
   }
+});
+
+app.post("/api/trust", async (req, res) => {
+  const { text, interrupted = false } = req.body ?? {};
+  if (typeof text !== "string" || !text.trim() || text.length > 4000 || typeof interrupted !== "boolean") {
+    return res.status(400).json({ error: "Expected student text (1–4000 characters) and an optional interrupted flag." });
+  }
+  res.json(await scoreTrust(text.trim(), interrupted));
 });
 
 // --- 3. Logging --------------------------------------------------------------

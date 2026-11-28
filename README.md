@@ -1,55 +1,106 @@
-# AveliosHackaTUM2026
+# Avelios HackaTUM 2026 · Virtual Interview Patient
 
-VIP – Virtual Interview Patient (HackaTUM 2026, Avelios challenge).
+## Run the complete demo (Windows PowerShell)
 
-Flow: voice interview with notes (patient walks in) → clickable exam → treatment plan → debrief.
-
-## Run it
-
-```bash
-npm install
-npm run dev:web  # UI only, scripted mock patient, no API key needed → http://localhost:5173
-npm run dev      # UI + voice server (needs .env, see .env.example)
-npm test         # plan scoring tests
-npm run build
+```powershell
+cd "C:\Users\Antonio Jose\AveliosHackaTUM2026"
+npm.cmd install
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+npm.cmd run dev
 ```
 
-See `UI-HANDOFF.txt` for the interview UI and how to switch from the mock to the real voice hook.
+Open the URL Vite prints (normally http://localhost:5173). The default **Case text**
+mode needs no API credentials: start Nora's wrist case, type questions, switch to
+Exam and click the 3D patient, fill in Plan, then review Debrief and export the session.
+All phases share the case session. Notes are saved on this device; the plan stays in
+memory until exported. Changing demo mode reloads the app and starts a new session.
 
-## Who owns what
+`npm run dev` starts Vite, the Node voice service, and the Python case service together.
+The Node service's missing-key message is expected when using Case text without credentials.
+For **Live voice**, copy `.env.example` to `.env`, set your `OPENAI_API_KEY`, restart the
+services, choose Live voice, and allow microphone access. The realtime hook delegates
+patient answers to the same Python case session used by Exam. No live provider call
+was verified during UI integration because this checkout had no credentials.
 
-| Person | Part | Files |
-|---|---|---|
-| Antonio | Voice, walk-in, interview screen, app shell | `src/App.tsx`, `src/screens/InterviewScreen.tsx`, `src/components/`, `src/voice/`, `server/index.js` |
-| Yousef | Patient engine, personas, case content | `server/patient/`, `src/personas.ts`, `src/cases/` (history facts) |
-| Ou | Exam and plan stations, plan scoring | `src/screens/ExamScreen.tsx`, `src/screens/PlanScreen.tsx`, `src/screens/stations.css`, `src/components/BodyMap.tsx`, `src/components/PlanResult.tsx`, `src/plan/`, `src/cases/` (exam and plan) |
-| Jason | Trust scorer, debrief, eval, demo | `src/screens/DebriefScreen.tsx`, `eval/` (to add) |
+**Mock fallback** remains available in the mode selector; its silent scripted interview
+requires only `npm run dev:web`. Mock mode does not create a real examination session.
 
-## How the stations connect
+Checks: `npm run build`, `npm test`, `.venv/Scripts/python.exe -m pytest -q`, and
+`npm run test:ui`. Browser tests use installed Microsoft Edge; on another platform,
+change the Playwright channel or install the corresponding browser. Tests cover the
+complete Case text flow, 3D exam submission, notes, plan export, themes and fullscreen.
 
-- `src/cases/types.ts`: the case file format (`CaseFile`). Yousef: the `facts` in `src/cases/stableAngina.ts` are a stub, replace them with the real history facts. `exam` and `plan` drive Ou's screens, so findings and the expected plan can't contradict the history.
-- `src/screens/stationHooks.ts`: what App passes to the exam and plan screens.
-  - `doctorAction`: wired to `voice.sendSystemEvent` while the patient is connected. Each exam action and the submitted plan is sent as `[Doctor action: ...]`, and the patient reacts in character by voice.
-  - `latestPatientLine`: the newest patient transcript line, shown as the reaction. Before a live reply arrives (or with the mock), the scripted line from the case file is shown.
-  - `log`: exam and plan events. App adds them to the exported session log as `LogEvent`s with `speaker: 'system'` and the structured event in `data` (for Jason's debrief).
-- Notes use Antonio's `NotesPanel` with the App-level notes state, so they carry across interview, exam and plan.
-- Open: the interview personas (`src/personas.ts`: Maria, Thomas) don't match the exam and plan case yet (stable angina). Pick the case from the chosen persona, or make Thomas the angina patient.
+Interview a fictional patient in English and examine them using the supplied full-body GLB. Dialogue and examination share one session. The FastAPI backend runs with a local dialogue adapter and deterministic exam results, with no AI or speech credentials.
 
-## Exam screen (`src/screens/ExamScreen.tsx`)
+| Case ID | Patient | Encounter |
+| --- | --- | --- |
+| `wrist-fall` | Nora Weber | Acute right wrist pain after a fall |
+| `ankle-twist` | Lena Ortiz | Left ankle twist with bilateral comparison |
+| `shoulder-overhead` | Sam Idris | Right shoulder pain with overhead use |
 
-Body outline with 5 clickable areas (head, chest, abdomen, arms, legs). Each area has 2 to 4 actions (look, listen, press, measure). An action shows its finding from the case file, logs it, and triggers the patient's reaction if the case has one. Findings are not marked as normal or abnormal on screen: the student has to judge.
+## Run locally
 
-## Plan screen (`src/screens/PlanScreen.tsx`)
+Use Python 3.11 or later. Verification used Python 3.12.
 
-Working diagnosis, prescriptions, tests, referrals with appointment urgency, and advice. Options are sorted alphabetically so the right ones aren't always first. On submit, the patient reacts to the choices, then `scorePlan` grades the plan against the case:
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
 
-| Pick | Points |
-|---|---|
-| required | +2 |
-| recommended | +1 |
-| acceptable | 0 |
-| wrong | -2 |
-| correct diagnosis | +3 |
-| correct referral urgency | +1 |
+Open the Swagger UI at [localhost:8000/docs](http://127.0.0.1:8000/docs), or start an encounter from the terminal.
 
-Missed required items are listed with the reason. The medical content in `src/cases/stableAngina.ts` is a draft: check it with the Avelios mentors before the demo.
+```sh
+curl -s http://127.0.0.1:8000/api/v1/cases
+curl -s http://127.0.0.1:8000/api/v1/sessions \
+  -H 'Content-Type: application/json' \
+  -d '{"case_id":"wrist-fall","case_version":1}'
+```
+
+Use one Uvicorn worker. Sessions are isolated in memory and disappear on server restart. Session IDs are opaque demo handles. Keep the API on loopback for local use. The server allows browser requests from `localhost` and `127.0.0.1` on ports 5173 and 3000 by default. Set `AVELIOS_CORS_ORIGINS` to a comma-separated origin list to override it.
+
+## Verify
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python scripts/generate_patient.py --output /tmp/avelios-regenerated
+for file in assets/*.glb assets/manifest.json; do
+  cmp "$file" "/tmp/avelios-regenerated/${file##*/}" || exit 1
+done
+```
+
+The tests start their own live Uvicorn server on a loopback port. Exam tests raycast the served GLB and submit the resulting coordinates to the API.
+
+## Project files
+
+- [Frontend handoff](docs/FRONTEND_HANDOFF.md) covers the API, camera presets, coordinate conversion, and reaction cues.
+- [Implementation summary](docs/IMPLEMENTATION_SUMMARY.md) records verification, role-play comparisons, and mentor review.
+- [Asset manifest](assets/manifest.json) provides the asset URL, version, checksum, camera presets, and CC0 provenance.
+- `backend/cases/` and `backend/landmarks/` hold instructor case data and exam mappings. Treat these paths as private when serving an encounter.
+
+The shipped GLBs are procedural exam proxies. The cases use authored fictional data and are intended for educational role-play. Clinical findings and landmark placement are flagged for Avelios mentor review.
+
+## Run the spoken interview
+
+The browser uses the microphone and plays the patient's actual Realtime audio. The transcript is a record of the conversation. The FastAPI service still determines patient facts and exam findings.
+
+1. Start FastAPI using the commands above.
+2. Run `npm ci`, copy `.env.example` to `.env`, and set a valid `OPENAI_API_KEY` in `.env`.
+3. Run `npm run dev`, open the Vite URL, choose a case, and allow microphone access.
+
+Run `npm test` to check the spoken-delivery rules and case bridge, and `npm run build` to check the browser app. Set `VITE_PATIENT_VOICE=mock` for the original silent UI preview. The live voice path requires an OpenAI Realtime connection.
+
+The selected patient's GLB is visible in the interview. Choose **View full body** or open **Exam** to rotate and zoom the same model. With a live interview connected, selecting a point on the body records palpation and queues the patient's spoken reaction. The mock preview lets you inspect all three models without credentials. Vite routes exam requests to the FastAPI service in development and preview. Set `VITE_CASE_API_PROXY` if it runs at a different address from `AVELIOS_CASE_API_URL`.
+
+## Trust and consultation debrief
+
+For a microphone-free demo, run `npm ci` and `VITE_PATIENT_VOICE=mock npm run dev:web`. Open the debrief to inspect the example encounter, or start an interview, switch to Text, and try two turns such as “Thank you for sharing” and “Stop complaining.” Let the patient finish between turns. Add clinical notes, enter an assessment in Plan, and choose **Review consultation**.
+
+Spoken interviews use the same debrief with the current session’s log. Each completed student turn is scored in the background. The text model defaults to `gpt-4o-mini` and can be changed with `TRUST_MODEL`. If a score cannot be obtained, the log identifies the deterministic fallback as `mock`. Trust starts at 50/100. The fact thresholds in `shared/fact-trust.json` are provisional teaching settings. Existing case API clients that omit `trust_score` retain their original dialogue behavior.
+
+The debrief reads case history and completed exams from `GET /api/v1/sessions/{id}/debrief`. The session remains available after the voice connection ends, until the case server restarts. The example includes exam actions for exploring the debrief without a live interview.
+
+Run the text interview campaign and inspect its leakage, consistency, and latency report with the [evaluation guide](docs/EVALUATION.md).

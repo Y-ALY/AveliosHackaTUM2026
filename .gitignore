@@ -1,6 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
 node_modules/
 dist/
 .env
 logs/
-.DS_Store
-*.log
+test-results/
+playwright-report/

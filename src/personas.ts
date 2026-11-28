@@ -1,5 +1,19 @@
 export const personas = [
-  { id: 'maria', name: 'Maria Weber', age: 48, detail: 'Abdominal discomfort', greeting: 'Hello, doctor. I have had this uncomfortable pain in my stomach since yesterday. I was hoping you could help.', answer: 'It started yesterday evening, just here in the upper part of my stomach. It comes and goes, but it was worse after breakfast. I am a little worried.' },
-  { id: 'thomas', name: 'Thomas Fischer', age: 62, detail: 'Shortness of breath', greeting: 'Hello. I have been getting out of breath more easily lately, and my wife thought I should come in.', answer: 'I first noticed it a few days ago when walking up the stairs. I have to stop to catch my breath now. That is unusual for me, and it worries me.' },
-];
-export type Expression = 'guarded' | 'neutral' | 'open' | 'distressed';
+  {
+    id: 'wrist-fall', name: 'Nora Weber', age: 29, detail: 'Wrist pain after a fall',
+    greeting: 'I fell yesterday and my right wrist still hurts.',
+    answer: 'It happened yesterday evening. It hurt right away and was still aching this morning.',
+  },
+  {
+    id: 'ankle-twist', name: 'Lena Ortiz', age: 24, detail: 'Ankle pain after a twist',
+    greeting: 'I turned my left ankle last night. It’s still sore to walk on.',
+    answer: 'Last night, just after rehearsal. I felt it as soon as my foot rolled.',
+  },
+  {
+    id: 'shoulder-overhead', name: 'Sam Idris', age: 42, detail: 'Shoulder pain with overhead use',
+    greeting: 'My right shoulder hurts when I reach up for anything.',
+    answer: 'About six weeks ago. It crept up over a few days.',
+  },
+] as const;
+
+export type Persona = typeof personas[number];

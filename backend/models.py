@@ -1,0 +1,97 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints
+
+Version = Annotated[int, Field(ge=1, strict=True)]
+Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")]
+Point = tuple[FiniteFloat, FiniteFloat, FiniteFloat]
+Action = Literal["palpation", "movement"]
+Maneuver = Literal["wrist_extension", "ankle_inversion", "overhead_raise"]
+Side = Literal["left", "right", "midline"]
+Expression = Literal["neutral", "concerned", "wince"]
+PainScore = Annotated[int, Field(ge=0, le=10)]
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class AssetRef(Input):
+    id: Identifier
+    version: Version
+
+
+class CaseSummary(BaseModel):
+    id: Identifier
+    version: Version
+    title: str
+    patient_name: str
+    asset: AssetRef
+
+
+class StartSession(Input):
+    case_id: Identifier
+    case_version: Version | None = None
+
+
+class Utterance(Input):
+    trust_score: Annotated[int, Field(ge=0, le=100, strict=True)] | None = None
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    exam_event_id: UUID | None = None
+
+
+class Palpation(Input):
+    asset: AssetRef
+    action: Literal["palpation"]
+    point: Point
+    node: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class Movement(Input):
+    asset: AssetRef
+    action: Literal["movement"]
+    point: Point
+    node: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    maneuver: Maneuver
+
+
+ExamRequest = Annotated[Palpation | Movement, Field(discriminator="action")]
+
+
+class Reply(BaseModel):
+    text: str
+    expression: Expression = "neutral"
+    pain_score: PainScore | None = None
+
+
+class TurnBase(BaseModel):
+    sequence: int
+    reply: Reply
+
+
+class DialogueTurn(TurnBase):
+    kind: Literal["dialogue"] = "dialogue"
+    student_text: str
+    facts_revealed: list[str] = Field(default_factory=list)
+    exam_event_id: UUID | None = None
+
+
+class ExamTurn(TurnBase):
+    kind: Literal["exam"] = "exam"
+    event_id: UUID
+    action: Action
+    maneuver: Maneuver | None = None
+    side: Side
+    region: str
+
+
+class SessionView(BaseModel):
+    session_id: UUID
+    case: CaseSummary
+    opening: Reply
+    history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
+
+
+class DebriefView(SessionView):
+    facts: dict[str, str]

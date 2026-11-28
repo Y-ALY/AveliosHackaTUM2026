@@ -1,0 +1,19 @@
+{
+  "case": {"id": "shoulder-overhead", "version": 1},
+  "asset": {"id": "sam-exam", "version": 1},
+  "mentor_review": "Confirm lateral shoulder palpation and the active raise target on the export's upper sleeve.",
+  "regions": [
+    {
+      "finding_id": "right-lateral-shoulder-press",
+      "node": "RightSleeve",
+      "center": [-0.228000, 1.365000, 0.043612],
+      "radius_m": 0.026
+    },
+    {
+      "finding_id": "right-active-overhead-raise",
+      "node": "RightSleeve",
+      "center": [-0.207000, 1.388000, 0.045886],
+      "radius_m": 0.165
+    }
+  ]
+}
