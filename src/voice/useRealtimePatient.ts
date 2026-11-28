@@ -6,6 +6,7 @@ import { heardFacts, type AudioDelivery } from './patientPlayback.js';
 import { TranscriptionTurns } from './transcription';
 import { createQuestionRecorder } from './questionRecorder';
 import { revealedChars } from './visibleText';
+import { meterSpeech, primeSpeechMeter, releaseSpeech } from './speechLevel';
 
 const calls = 'https://api.openai.com/v1/realtime/calls';
 const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
@@ -218,6 +219,7 @@ export function useRealtimePatient(): PatientVoice {
       clearTimeout(timeout);
       stopReveal();
       audio.onplaying = audio.onended = audio.onerror = null;
+      releaseSpeech(audio);
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
@@ -226,6 +228,7 @@ export function useRealtimePatient(): PatientVoice {
     audio.onended = () => playing.started ? finish(true) : fallback();
     audio.onerror = fallback;
     audio.src = url;
+    meterSpeech(audio); // lets the 3D face move its jaw with this line's loudness
     void audio.play().catch(fallback);
   };
 
@@ -476,6 +479,7 @@ export function useRealtimePatient(): PatientVoice {
   useEffect(() => () => close(false), [close]);
 
   const connect = async (id: string) => {
+    primeSpeechMeter(); // still inside the Begin click, so the browser lets the audio context start
     close(true);
     const state = runtime.current;
     setStatus('connecting');
@@ -505,6 +509,7 @@ export function useRealtimePatient(): PatientVoice {
   };
 
   const holdToTalk = useCallback(function hold(held: boolean) {
+    primeSpeechMeter();
     const state = runtime.current;
     const mic = state.mic;
     const track = mic?.stream?.getAudioTracks()[0];
@@ -595,6 +600,7 @@ export function useRealtimePatient(): PatientVoice {
       if (state.retry) play(state, { ...state.retry, questionEnded: undefined });
     },
     sendText: raw => {
+      primeSpeechMeter();
       const state = runtime.current;
       const text = raw.trim();
       if (!state.session || !text || text.length > 4000 || state.pending || state.mic?.turns?.active || state.mic?.held || (state.mic?.recorder && state.mic.manual)) {
