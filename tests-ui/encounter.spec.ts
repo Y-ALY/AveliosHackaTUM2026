@@ -71,3 +71,47 @@ test('patient walks in with a full-body view, then settles on the face', async (
   await page.waitForTimeout(800);
   await stage.screenshot({ path: 'test-results/walk-in-face.png' });
 });
+
+test('debrief scores communication, suggests missed questions and prints to PDF', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  for (const text of ['Any paraesthesia distal to the injury?', 'Why didn\'t you come in yesterday?', 'What happened?']) {
+    await question.fill(text);
+    await question.press('Enter');
+    await expect(page.locator('.transcript-line.student').last()).toContainText(text.slice(0, 12));
+    await expect(page.locator('.transcript-line').last()).toHaveClass(/patient/);
+  }
+  await page.getByRole('button', { name: /04.*Debrief/ }).click();
+  const comm = page.locator('section[aria-labelledby="debrief-communication-title"]');
+  await expect(comm.getByRole('heading', { name: 'How you asked' })).toBeVisible();
+  await expect(comm).toContainText('paraesthesia');
+  await expect(comm).toContainText('Lines to rephrase');
+  await expect(page.locator('.debrief-ask').first()).toContainText('Try asking:');
+  await expect(page.getByRole('button', { name: 'Save as PDF' })).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.topbar')).toBeHidden();
+  await expect(page.locator('.debrief-print-meta')).toBeVisible();
+  await page.pdf({ path: 'test-results/debrief.pdf', format: 'A4', printBackground: true });
+});
+
+test('exam camera zooms to the clicked spot and eases back', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  await expect(page.locator('.transcript-line.patient').first()).toContainText('I fell yesterday');
+  await page.getByRole('button', { name: /02.*Exam/ }).click();
+  const canvas = page.locator('.exam-model-panel canvas');
+  await expect(canvas).toBeVisible();
+  await expect(page.locator('.exam-model-panel .patient-model-message')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  const before = await canvas.screenshot();
+  const box = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: box.width / 2, y: box.height * .4 } });
+  await page.waitForTimeout(900);
+  const zoomed = await canvas.screenshot({ path: 'test-results/exam-zoomed.png' });
+  expect(zoomed.equals(before)).toBe(false);
+  await expect(page.locator('.findings-list article')).toHaveCount(1);
+  await page.waitForTimeout(2800);
+  await canvas.screenshot({ path: 'test-results/exam-returned.png' });
+});

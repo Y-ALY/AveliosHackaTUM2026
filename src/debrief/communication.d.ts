@@ -1,0 +1,16 @@
+import type { DebriefLogEvent, HistoryTurn } from "./analyze.js";
+
+export interface StudentLine { text: string; turn: number }
+export interface CommunicationAnalysis {
+  turns: number;
+  questions: { open: number; closed: number; total: number; openRatio: number | null; openExamples: string[]; closedExamples: string[] };
+  empathy: { count: number; examples: string[] };
+  jargon: { count: number; terms: { term: string; quote: string }[] };
+  judging: { count: number; examples: string[] };
+  stacked: { count: number; examples: string[] };
+  tips: string[];
+}
+
+export function classifyQuestion(sentence: string): "open" | "closed" | null;
+export function studentLines(input: { log?: DebriefLogEvent[]; history?: HistoryTurn[] }): StudentLine[];
+export function analyzeCommunication(lines: StudentLine[]): CommunicationAnalysis | null;

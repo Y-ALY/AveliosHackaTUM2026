@@ -5,7 +5,8 @@ import { analyzeExams, analyzeFacts, analyzeNotes, scorePlan, trustTimeline, typ
 import type { CaseKey } from '../debrief/caseKeys.js';
 import type { DebriefFixture } from '../debrief/fixture';
 import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
-import { Empty, ExamSection, FactsSection, NotesSection, PlanSection, Tag, TrustSection } from '../debrief/DebriefSections';
+import { CommunicationSection, Empty, ExamSection, FactsSection, NotesSection, PlanSection, Tag, TrustSection } from '../debrief/DebriefSections';
+import { analyzeCommunication, studentLines } from '../debrief/communication.js';
 import '../debrief.css';
 
 export interface DebriefScreenProps {
@@ -67,6 +68,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
       exams: session.status === 'ready' ? analyzeExams({ exams: caseKey?.exams, history }) : null,
       plan: caseKey ? scorePlan(source.plan, caseKey.planRubric) : null,
       trust: trustTimeline(source.log),
+      communication: analyzeCommunication(studentLines({ log: source.log, history })),
     };
   }, [session, caseKey, mockPersona, source.log, source.notes, source.plan]);
 
@@ -77,12 +79,24 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
     ? 'The case service returned history without a fact list. The /debrief endpoint is needed for facts.'
     : why;
 
+  // Save as PDF: expand every collapsed detail while printing so the PDF holds the full debrief.
+  useEffect(() => {
+    const opened: HTMLDetailsElement[] = [];
+    const before = () => document.querySelectorAll<HTMLDetailsElement>('.debrief details:not([open])').forEach(el => { el.open = true; opened.push(el); });
+    const after = () => { opened.splice(0).forEach(el => { el.open = false; }); };
+    window.addEventListener('beforeprint', before); window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
+  }, []);
+  const printedOn = new Date().toLocaleString();
+
   return <section className="debrief">
     <div className="station-heading">
       <div><span className="eyebrow">04 / DEBRIEF</span><h1>Reflect on your consultation</h1>
-        <p>{patientName ? <>{patientName}{title ? ` · ${title}` : ''}</> : 'No patient selected yet.'}</p></div>
+        <p>{patientName ? <>{patientName}{title ? ` · ${title}` : ''}</> : 'No patient selected yet.'}</p>
+        <p className="debrief-print-meta">Avelios Virtual Patient · consultation debrief · {printedOn}{preview ? ' · SAMPLE DATA' : ''}</p></div>
       <div className="debrief-actions">
         {onExport && <button className="primary" onClick={onExport}>Export complete session</button>}
+        <button className="secondary" onClick={() => window.print()}>Save as PDF</button>
         {preview ? <button className="secondary" onClick={() => setPreview(false)}>← Back to my session</button>
           : <button className="secondary" onClick={() => setPreview(true)}>Preview sample session</button>}
       </div>
@@ -111,7 +125,8 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
           <Stat label="Trust" value={analysis.trust.points.length ? `${analysis.trust.end}` : '—'} hint={analysis.trust.points.length ? `from ${analysis.trust.start} · ${analysis.trust.largeDrops.length} large drop(s)` : 'not recorded'} />
         </div>
         <div className="debrief-grid">
-          <FactsSection facts={analysis.facts} unavailable={factsUnavailable} />
+          <FactsSection facts={analysis.facts} unavailable={factsUnavailable} caseId={caseKey?.caseId} />
+          <CommunicationSection analysis={analysis.communication} />
           <NotesSection notes={source.notes} analysis={analysis.notes} hasFacts={!!analysis.facts} />
           <ExamSection exams={analysis.exams} caseKey={caseKey} unavailable={why} />
           <PlanSection plan={source.plan} score={analysis.plan} caseKey={caseKey} />
