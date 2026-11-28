@@ -1,5 +1,9 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { PatientVoice } from '../voice/types';
+
+const typingTarget = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
 export default function InterviewControls({ voice }: { voice: PatientVoice }) {
   const [text, setText] = useState('');
   const [sendError, setSendError] = useState('');
@@ -12,9 +16,21 @@ export default function InterviewControls({ voice }: { voice: PatientVoice }) {
       : voice.studentSpeaking ? 'Student speaking. Your draft will stay here.'
         : waiting ? 'Waiting for the patient to reply. Your draft will stay here.' : '';
   const canSend = !blockedReason && Boolean(text.trim());
+  const pttAvailable = Boolean(voice.setPushToTalk && voice.holdToTalk);
+  const pttActive = active && voice.mode === 'voice' && Boolean(voice.pushToTalk);
+  const hold = voice.holdToTalk;
+  // Hold Space to talk, except while typing in notes or the question box.
+  useEffect(() => {
+    if (!pttActive || !hold) return;
+    const down = (e: KeyboardEvent) => { if (e.code !== 'Space' || e.repeat || typingTarget(e.target)) return; e.preventDefault(); hold(true); };
+    const up = (e: KeyboardEvent) => { if (e.code !== 'Space') return; e.preventDefault(); hold(false); };
+    const release = () => hold(false);
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', release);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', release); release(); };
+  }, [pttActive, hold]);
   const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : 'Listening';
   return <footer className="interview-controls">
-    <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? 'Voice conversation' : 'Text conversation'}</small></div></div>
+    <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice conversation') : 'Text conversation'}</small></div></div>
     <div className="mode-toggle" aria-label="Input mode">{(['voice', 'text'] as const).map(mode => <button key={mode} aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>{mode === 'voice' ? 'Voice' : 'Text'}</button>)}</div>
     {voice.mode === 'text' ? <div className="text-composer">
       <form className="text-entry" onSubmit={e => {
@@ -34,7 +50,17 @@ export default function InterviewControls({ voice }: { voice: PatientVoice }) {
         <button type="submit" className="primary" disabled={!canSend}>Send ↗</button>
       </form>
       <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || 'Press Enter or click Send.'}</p>
+    </div> : pttActive ? <div className="ptt-row">
+      <button type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking}
+        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hold?.(true); }}
+        onPointerUp={() => hold?.(false)} onPointerCancel={() => hold?.(false)}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) hold?.(true); } }}
+        onKeyUp={e => { if (e.key === 'Enter') hold?.(false); }}>
+        {voice.studentSpeaking ? '● Talking… release to send' : 'Hold to talk'}
+      </button>
+      <p className="controls-hint">Or hold <kbd>Space</kbd>. Pressing while the patient speaks interrupts them.</p>
     </div> : <p className="controls-hint">Give the patient time to finish before your next question.</p>}
+    {pttAvailable && voice.mode === 'voice' && <label className="ptt-toggle"><input type="checkbox" checked={Boolean(voice.pushToTalk)} onChange={e => voice.setPushToTalk?.(e.target.checked)} /> Push to talk</label>}
     {active && <button className="secondary" onClick={voice.disconnect}>End interview</button>}
   </footer>;
 }

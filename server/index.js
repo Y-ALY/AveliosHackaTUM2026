@@ -91,7 +91,8 @@ app.get("/api/session", async (req, res) => {
       console.error("[server] client_secrets failed", r.status, JSON.stringify(data));
       return res.status(r.status).json({ error: data?.error?.message ?? "client_secrets failed", details: data });
     }
-    res.json({ value: data.value, expires_at: data.expires_at, patient_session_id: patientSessionId, instructions });
+    // turn_detection lets the client restore automatic turn-taking after push-to-talk.
+    res.json({ value: data.value, expires_at: data.expires_at, patient_session_id: patientSessionId, instructions, turn_detection: turnDetection() });
   } catch (err) {
     console.error("[server] /api/session", err);
     res.status(500).json({ error: String(err?.message ?? err) });

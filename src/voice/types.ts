@@ -48,4 +48,8 @@ export interface PatientVoice {
   sendSystemEvent(text: string): void;
   sendExamReaction(sessionId: string, reply: SpokenExamReply): void;
   updateInstructions(instructions: string): void;
+  /** Push-to-talk (live voice only): the mic is open only while `holdToTalk(true)`. Optional so other engines can omit it. */
+  pushToTalk?: boolean;
+  setPushToTalk?(on: boolean): void;
+  holdToTalk?(held: boolean): void;
 }
