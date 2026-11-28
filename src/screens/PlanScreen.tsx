@@ -1,9 +1,6 @@
-// owned by Person 3/4 — student-authored plan, included in session export.
-// Ou: adds appointment booking and "explain the plan to the patient". Both work on the
-// same free-text Plan, so export and the debrief's plan scoring are unchanged.
 import { useState } from 'react';
 import type { PatientVoice } from '../voice/types';
-import { TIMINGS, NO_FOLLOW_UP, addBooking, appendLine, appointmentsIn, medicationLine, medicationsIn, pickList, planChoices, planToText } from '../plan/planExtras.js';
+import { TIMINGS, NO_FOLLOW_UP, addBooking, appendLine, appointmentsIn, medicationLine, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 import PrescriptionReview from '../plan/PrescriptionReview';
 import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
@@ -34,6 +31,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId = '', pat
   const noFollowUp = specialty === NO_FOLLOW_UP;
   const hasNoFollowUp = planChoices(caseId, plan.management).some(choice => choice.id === 'no-follow-up');
   const bookings = appointmentsIn(plan.management, caseId);
+  const reactionLine = planReactions(caseId, plan, 1, revealedFacts)[0];
   const sameService = bookings.some(booking => booking.service === specialty);
   const due = specialty === 'Emergency department today' ? 'today' : timing;
   const withBooking = addBooking(plan.management, specialty, due, caseId);
@@ -73,7 +71,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, caseId = '', pat
         {!hasNoFollowUp && (sameService || (noFollowUp && bookings.length > 0)) && <p>Edit the existing appointment in Management to change this booking.</p>}
       </section>
 
-      <VisitClosure key={planToText(plan)} caseId={caseId} plan={plan} patientName={patientName}
-        live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} revealedFacts={revealedFacts} onDebrief={onDebrief} />
+      <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} bookings={bookings} line={reactionLine} patientName={patientName}
+        live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} onDebrief={onDebrief} />
     </div></section>;
 }

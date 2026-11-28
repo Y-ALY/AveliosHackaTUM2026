@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Plan } from '../screens/PlanScreen';
-import { appointmentsIn, planReactions } from './planExtras.js';
 
-export type PlanDelivery = 'scripted' | 'played' | 'unconfirmed';
+export type PlanDelivery = 'scripted' | 'played' | 'unconfirmed' | 'unavailable';
+const deliveryText: Record<PlanDelivery, string> = {
+  scripted: 'Scripted patient reaction.',
+  played: 'Played in the live consultation.',
+  unconfirmed: 'Voice playback could not be confirmed. Showing the scripted reaction.',
+  unavailable: 'Live voice is unavailable. Showing the scripted reaction.',
+};
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ caseId, plan, patientName, live, revealedFacts, onSpeakPlan, onPlanExplained, onDebrief }: {
-  caseId: string; plan: Plan; patientName: string; live: boolean; revealedFacts: string[];
+export default function VisitClosure({ bookings, line, patientName, live, onSpeakPlan, onPlanExplained, onDebrief }: {
+  bookings: { service: string; timing: string }[]; line?: string; patientName: string; live: boolean;
   onSpeakPlan?: (line: string) => Promise<boolean>; onDebrief: () => void;
   onPlanExplained?: (line: string, delivery: PlanDelivery) => void;
 }) {
@@ -14,20 +18,17 @@ export default function VisitClosure({ caseId, plan, patientName, live, revealed
   const timer = useRef<number | null>(null);
   const closed = useRef(false);
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); timer.current = null; }, []);
-  const bookings = appointmentsIn(plan.management, caseId);
-  const hasPlan = Object.values(plan).some(value => value.trim());
   const firstName = patientName.split(' ')[0];
 
   async function closeVisit() {
-    if (timer.current !== null || closed.current || !hasPlan) return;
-    const line = planReactions(caseId, plan, 1, revealedFacts)[0] || 'Could you explain what I should do next?';
-    function report(delivery: PlanDelivery) {
-      closed.current = delivery !== 'unconfirmed';
+    if (timer.current !== null || closed.current || !line) return;
+    const report = (delivery: PlanDelivery) => {
+      closed.current = delivery === 'played' || delivery === 'scripted';
       setReaction({ line, delivery });
       onPlanExplained?.(line, delivery);
-    }
+    };
     if (!live || !onSpeakPlan) {
-      report(live ? 'unconfirmed' : 'scripted');
+      report(live ? 'unavailable' : 'scripted');
       return;
     }
     setReaction({ line, delivery: 'pending' });
@@ -54,8 +55,8 @@ export default function VisitClosure({ caseId, plan, patientName, live, revealed
     </div>
     {reaction && !bookings.length && <p>No appointment booked in this simulation.</p>}
     <div className="plan-booking">
-      <button className="secondary" type="button" disabled={!hasPlan || closed.current || reaction?.delivery === 'pending'} onClick={closeVisit}>
-        {reaction?.delivery === 'unconfirmed' ? 'Retry patient reaction' : closed.current ? 'Visit closed' : 'Explain the plan and close visit'}
+      <button className="secondary" type="button" disabled={!line || closed.current || reaction?.delivery === 'pending'} onClick={closeVisit}>
+        {closed.current ? 'Visit closed' : reaction && reaction.delivery !== 'pending' ? 'Retry patient reaction' : 'Explain the plan and close visit'}
       </button>
       <button className="primary" type="button" disabled={reaction?.delivery === 'pending'} onClick={onDebrief}>Review consultation →</button>
     </div>
@@ -64,7 +65,7 @@ export default function VisitClosure({ caseId, plan, patientName, live, revealed
         <h3>Patient reaction</h3>
         {reaction.delivery === 'pending' ? <p>Waiting for {firstName}’s spoken reaction…</p> : <>
           <blockquote><span className="eyebrow">{patientName}</span>“{reaction.line}”</blockquote>
-          <p>{reaction.delivery === 'played' ? 'Played in the live consultation.' : reaction.delivery === 'unconfirmed' ? 'Voice playback could not be confirmed. Showing the scripted reaction.' : 'Scripted patient reaction.'}</p>
+          <p>{deliveryText[reaction.delivery]}</p>
         </>}
       </>}
     </div>

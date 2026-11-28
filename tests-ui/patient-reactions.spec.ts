@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { PatientVoice } from '../src/voice/types';
 
 declare global {
@@ -43,11 +43,7 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   await expect(reply).not.toContainText(/shift|tomorrow/i);
 });
 
-test('scripted speech queues behind the interview and confirms only exact, completed playback', async ({ page }) => {
-  await page.route(/\/src\/App\.tsx(?:\?|$)/, route => route.fulfill({ contentType: 'text/javascript', body: `
-    import { useRealtimePatient } from '/src/voice/useRealtimePatient.ts';
-    export default function App() { window.patient = useRealtimePatient(); return null; }
-  ` }));
+async function mockRealtimeConnection(page: Page) {
   await page.route('**/api/session?*', route => route.fulfill({ json: { value: 'test', patient_session_id: 'session-a', instructions: 'Test patient' } }));
   await page.route('**/api/log', route => route.fulfill({ json: {} }));
   await page.route('https://api.openai.com/v1/realtime/calls', route => route.fulfill({ body: 'test-sdp' }));
@@ -69,6 +65,14 @@ test('scripted speech queues behind the interview and confirms only exact, compl
       close() {}
     } });
   });
+}
+
+test('scripted speech queues behind the interview and confirms only exact, completed playback', async ({ page }) => {
+  await mockRealtimeConnection(page);
+  await page.route(/\/src\/App\.tsx(?:\?|$)/, route => route.fulfill({ contentType: 'text/javascript', body: `
+    import { useRealtimePatient } from '/src/voice/useRealtimePatient.ts';
+    export default function App() { window.patient = useRealtimePatient(); return null; }
+  ` }));
   await page.goto('/');
   await page.waitForFunction(() => !!window.patient);
   await page.evaluate(() => window.patient.connect('wrist-fall'));
@@ -125,4 +129,50 @@ test('scripted speech queues behind the interview and confirms only exact, compl
   expect(result.waitedForBuffer && result.confirmed).toBe(true);
   expect(result.unsuccessful).toEqual([false, false, false, false, false]);
   expect(await page.evaluate(() => window.patient.log.map(event => event.speaker))).toEqual(['system', 'system', 'system', 'system']);
+});
+
+test('the closing card distinguishes queued, interrupted, played and unavailable live voice', async ({ page }) => {
+  await mockRealtimeConnection(page);
+  await page.route('**/case-api/api/v1/sessions/session-a', route => route.fulfill({ json: {
+    session_id: 'session-a', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } },
+    opening: { text: 'My wrist hurts.' }, history: [],
+  } }));
+  await page.goto('/?engine=live');
+  await page.getByRole('button', { name: 'Start interview' }).click();
+  const interviewTab = page.getByRole('button', { name: /01.*Interview/ });
+  const planTab = page.getByRole('button', { name: /03.*Plan/ });
+  await expect(page.getByRole('button', { name: 'End interview' })).toBeVisible();
+  await planTab.click();
+  const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
+  await management.fill('Splint the wrist.');
+  await page.getByRole('button', { name: /explain the plan and close visit/i }).click();
+  const review = page.getByRole('button', { name: /review consultation/i });
+  const result = page.locator('.plan-reactions');
+  await expect(result).toContainText('Waiting for Nora');
+  await expect(review).toBeDisabled();
+  await page.evaluate(() => window.channel.onmessage({ data: JSON.stringify({
+    type: 'response.done', response: { id: 'greeting', status: 'completed', output: [] },
+  }) }));
+  for (const [id, end] of [['interrupted', 'cleared'], ['finished', 'stopped']]) {
+    if (id === 'finished') await page.getByRole('button', { name: 'Retry patient reaction' }).click();
+    await page.evaluate(({ id, end }) => {
+      const metadata = window.sent.filter(e => e.type === 'response.create').at(-1)!.response!.metadata;
+      const emit = (type: string, fields: object) => window.channel.onmessage({ data: JSON.stringify({ type, ...fields }) });
+      emit('response.created', { response: { id, metadata } });
+      emit('output_audio_buffer.started', { response_id: id });
+      emit('response.output_audio_transcript.done', { response_id: id, item_id: id, transcript: 'How long would I wear that?' });
+      emit('response.done', { response: { id, status: 'completed', metadata, output: [{ content: [{ type: 'audio' }] }] } });
+      emit('output_audio_buffer.' + end, { response_id: id });
+    }, { id, end });
+    await expect(result).toContainText(id === 'interrupted' ? 'Voice playback could not be confirmed' : 'Played in the live consultation.');
+    await expect(review).toBeEnabled();
+  }
+  await interviewTab.click();
+  await page.getByRole('button', { name: 'End interview' }).click();
+  await planTab.click();
+  await expect(management).toHaveValue('Splint the wrist.');
+  await management.fill('Review the wrist again.');
+  await page.getByRole('button', { name: /explain the plan and close visit/i }).click();
+  await expect(result).toContainText('Live voice is unavailable');
+  await expect(review).toBeEnabled();
 });

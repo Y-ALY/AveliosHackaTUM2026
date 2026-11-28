@@ -106,12 +106,13 @@ export default function App() {
       <div hidden={phase !== 'plan'}><PlanScreen key={encounterId ?? startedAt ?? 'preview'} plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')}
         caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? personas.find(p => p.id === consultationPersonaId)?.name}
         revealedFacts={voice.log.filter(e => e.speaker === 'patient' && (e.delivery === 'played' || e.delivery === 'text')).flatMap(e => e.factsRevealed ?? [])}
-        onSpeakPlan={line => voice.patientSessionId && voice.sendPlanReaction ? voice.sendPlanReaction(voice.patientSessionId, line) : Promise.resolve(false)}
+        onSpeakPlan={voice.status === 'live' && voice.patientSessionId
+          ? voice.sendPlanReaction?.bind(voice, voice.patientSessionId) : undefined}
         onPlanExplained={(line, delivery) => setChartEvents(events => [...events, {
           t: Date.now(), turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system',
           text: `Plan explained (${delivery}): ${line}`,
         }])}
-        voice={voice} live={selectedEngine === 'live' && voice.status === 'live'} /></div>
+        voice={voice} live={selectedEngine === 'live'} /></div>
       {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
         patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} onExport={exportSession} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
     </main>
