@@ -1,6 +1,6 @@
 import type { DebriefLogEvent, HistoryTurn } from "./analyze.js";
 
-export interface StudentLine { text: string; turn: number }
+export interface StudentLine { text: string; turn: number; feedbackFlag?: string }
 export interface CommunicationAnalysis {
   turns: number;
   questions: { open: number; closed: number; total: number; openRatio: number | null; openExamples: string[]; closedExamples: string[] };

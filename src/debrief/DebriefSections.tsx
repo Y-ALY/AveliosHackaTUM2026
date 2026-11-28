@@ -151,7 +151,7 @@ export function CommunicationSection({ analysis }: { analysis: CommunicationAnal
   return <Section wide id="debrief-communication" eyebrow="COMMUNICATION" title="How you asked" badge={<Tag>rule-based · {analysis.turns} turns</Tag>}>
     <div className="debrief-comm-stats">
       <div><span>Open questions</span><strong>{questions.open}<small>/{questions.total}</small></strong><Tag tone={openTone}>{pct(questions.openRatio)} open</Tag></div>
-      <div><span>Empathy statements</span><strong>{empathy.count}</strong><Tag tone={empathy.count ? 'good' : 'warn'}>{empathy.count ? 'acknowledged feelings' : 'none heard'}</Tag></div>
+      <div><span>Specific concerns acknowledged</span><strong>{empathy.count}</strong><Tag tone="neutral">recorded by the scorer</Tag></div>
       <div><span>Unexplained jargon</span><strong>{jargon.count}</strong><Tag tone={jargon.count ? 'bad' : 'good'}>{jargon.count ? 'terms to explain' : 'plain language'}</Tag></div>
       <div><span>Judging or rushing</span><strong>{judging.count}</strong><Tag tone={judging.count ? 'bad' : 'good'}>{judging.count ? 'lines to rephrase' : 'none'}</Tag></div>
     </div>
@@ -160,7 +160,7 @@ export function CommunicationSection({ analysis }: { analysis: CommunicationAnal
     <div className="debrief-columns">
       <div><h3>Open questions ({questions.open})</h3>{questions.openExamples.length ? <Quotes items={questions.openExamples} /> : <p className="debrief-meta">None. Try “What happened?” or “Tell me about the pain.”</p>}</div>
       <div><h3>Closed questions ({questions.closed})</h3>{questions.closedExamples.length ? <Quotes items={questions.closedExamples} /> : <p className="debrief-meta">None.</p>}</div>
-      {empathy.count > 0 && <div><h3>Empathy you showed</h3><Quotes items={empathy.examples} /></div>}
+      {empathy.count > 0 && <div><h3>Concerns you checked with the patient</h3><Quotes items={empathy.examples} /></div>}
       {jargon.count > 0 && <div><h3>Terms to explain</h3><ul className="debrief-list compact">{jargon.terms.map(({ term, quote }) => <li key={term} className="missed"><strong>{term}</strong><span className="debrief-quote">“{quote}”</span></li>)}</ul></div>}
       {judging.count > 0 && <div><h3>Lines to rephrase</h3><Quotes items={judging.examples} /></div>}
       {stacked.count > 0 && <div><h3>Several questions at once ({stacked.count})</h3><Quotes items={stacked.examples} /></div>}

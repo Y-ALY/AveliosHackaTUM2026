@@ -1,7 +1,4 @@
-// Communication scores for the debrief: open vs closed questions, empathy, unexplained jargon and
-// judging language, counted from the student's own words. Pure and rule-based (no model, no I/O), so the
-// same transcript always gets the same score. Word lists are a superset of shared/trust.js mockTrustScore.
-
+// Question and wording feedback. Specific acknowledgments come from the contextual trust log.
 const norm = text => String(text ?? "").toLowerCase().replaceAll("’", "'").replace(/\s+/g, " ").trim();
 
 const OPEN_START = /^(what|how|why|where|when|which|who|tell me|describe|explain|walk me through|talk me through|can you (tell|describe|explain|walk|talk)|could you (tell|describe|explain|walk|talk)|would you (tell|describe|explain)|in what way|help me understand)\b/;
@@ -9,7 +6,6 @@ const CLOSED_START = /^(do|does|did|is|are|was|were|have|has|had|can|could|will|
 // "Could you tell me…" is open even though it starts with a closed auxiliary, so OPEN_START is tested first.
 const QUESTION_WORDS = /^(what|how|why|where|when|which|who|do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|any|tell me|describe|explain|walk me through)\b/;
 
-const EMPATHY = /\b(i'm sorry|i am sorry|sorry to hear|that (sounds|must (be|have been))|sounds (painful|difficult|hard|tough|frustrating|worrying|stressful|scary)|i (can )?(understand|imagine|see (why|how))|i hear you|that's understandable|understandably|makes sense|take your time|no rush|thank you for (sharing|telling|coming)|thanks for (sharing|telling)|it's (ok|okay) to|you're not alone|we'll (figure|work) (this|it) out|what worries you|what are you (most )?(worried|concerned)|how (is|has) (this|that|it) affect(ing|ed) you|how are you (feeling|coping))\b/;
 
 /** Medical terms a patient is unlikely to know. Each entry: [regex source, display label]. */
 const JARGON = [
@@ -55,7 +51,9 @@ function jargonIn(text) {
  * service history (Case text mode always records student_text there).
  */
 export function studentLines({ log = [], history = [] }) {
-  const fromLog = log.filter(e => e.speaker === "student" && String(e.text ?? "").trim()).map(e => ({ text: e.text.trim(), turn: e.turn }));
+  const fromLog = log.filter(e => e.speaker === "student" && String(e.text ?? "").trim()).map(e => ({
+    text: e.text.trim(), turn: e.turn, ...(e.feedbackFlag && { feedbackFlag: e.feedbackFlag }),
+  }));
   if (fromLog.length) return fromLog;
   return history.filter(t => t?.kind === "dialogue" && String(t.student_text ?? "").trim()).map(t => ({ text: t.student_text.trim(), turn: t.sequence }));
 }
@@ -69,7 +67,7 @@ export function analyzeCommunication(lines) {
   const open = [], closed = [], empathy = [], judging = [], stacked = [];
   const jargon = new Map(); // label -> first quote
   let openCount = 0, closedCount = 0, empathyCount = 0, judgingCount = 0, stackedCount = 0;
-  for (const { text } of lines) {
+  for (const { text, feedbackFlag } of lines) {
     const judged = JUDGING.test(norm(text));
     const kinds = sentences(text).map(classifyQuestion).filter(Boolean);
     for (const kind of kinds) {
@@ -78,7 +76,7 @@ export function analyzeCommunication(lines) {
       if (kind === "open") { openCount++; pushExample(open, text); } else { closedCount++; pushExample(closed, text); }
     }
     if (kinds.length >= 3) { stackedCount++; pushExample(stacked, text); }
-    if (EMPATHY.test(norm(text))) { empathyCount++; pushExample(empathy, text); }
+    if (feedbackFlag === "specific_acknowledgment") { empathyCount++; pushExample(empathy, text); }
     if (judged) { judgingCount++; pushExample(judging, text); }
     for (const label of jargonIn(text)) if (!jargon.has(label)) jargon.set(label, text);
   }
@@ -86,9 +84,8 @@ export function analyzeCommunication(lines) {
   const openRatio = questions ? openCount / questions : null;
   const tips = [];
   if (questions >= 3 && openRatio < 0.3) tips.push("Start topics with open questions (\"What happened?\", \"Tell me about the pain\") before narrowing down with yes/no questions.");
-  if (empathyCount === 0) tips.push("Acknowledge how the patient feels at least once, e.g. \"That sounds painful\" or \"What worries you most about it?\".");
   if (jargon.size) tips.push(`Explain or replace medical terms: ${[...jargon.keys()].slice(0, 4).join(", ")}.`);
-  if (judgingCount) tips.push("Avoid blaming or rushing language. Patients share less when they feel judged.");
+  if (judgingCount) tips.push("Review the quoted wording for possible blame or pressure.");
   if (stackedCount) tips.push("Ask one question at a time. Stacked questions usually get only the last one answered.");
   if (!tips.length) tips.push("Good balance. Keep inviting the patient to tell their story in their own words.");
   return {

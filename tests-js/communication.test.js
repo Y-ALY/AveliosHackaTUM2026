@@ -20,7 +20,7 @@ test("classifies open and closed questions", () => {
   for (const s of ["I'm going to examine your wrist.", "Thank you.", "Okay."]) assert.equal(classifyQuestion(s), null, s);
 });
 
-test("a good interview scores open questions and empathy with no jargon", () => {
+test("open questions are counted without assigning empathy credit to generic phrases", () => {
   const result = analyzeCommunication(lines(
     "Hello, I'm the student doctor. What brings you in today?",
     "That sounds painful. Can you tell me how it happened?",
@@ -30,7 +30,7 @@ test("a good interview scores open questions and empathy with no jargon", () => 
   assert.equal(result.questions.open, 3);
   assert.equal(result.questions.closed, 1);
   assert.ok(result.questions.openRatio >= .7);
-  assert.ok(result.empathy.count >= 2);
+  assert.equal(result.empathy.count, 0);
   assert.equal(result.jargon.count, 0);
   assert.equal(result.judging.count, 0);
   assert.match(result.tips.at(-1), /Good balance/);
@@ -58,17 +58,23 @@ test("explained jargon does not count", () => {
   assert.equal(result.jargon.count, 0);
 });
 
-test("everything the trust scorer's offline rubric flags is also flagged here", () => {
+test("wording feedback remains independent of the contextual trust score", () => {
   for (const text of ["Any dyspnea?", "Was there syncope?", "Any paresthesia?", "What is the etiology?", "Does walking exacerbate it?", "Any history of myocardial infarction?"]) {
-    assert.ok(mockTrustScore(text).delta < 0, `trust rubric flags ${text}`);
+    assert.equal(mockTrustScore(text).delta, 0);
     assert.equal(analyzeCommunication(lines(text)).jargon.count, 1, text);
   }
   for (const text of ["Why didn't you come sooner?", "That's your own fault.", "Just answer the question."]) {
     assert.equal(analyzeCommunication(lines(text)).judging.count, 1, text);
   }
   for (const text of ["I'm sorry, that sounds hard.", "Take your time.", "What worries you about it?"]) {
-    assert.equal(analyzeCommunication(lines(text)).empathy.count, 1, text);
+    assert.equal(analyzeCommunication(lines(text)).empathy.count, 0, text);
   }
+});
+
+test("a scored acknowledgment is credited to the logged wording", () => {
+  const text = "You are worried about lifting trays tomorrow. Did I get that right?";
+  const log = [{ speaker: "student", text, turn: 4, feedbackFlag: "specific_acknowledgment" }];
+  assert.deepEqual(analyzeCommunication(studentLines({ log })).empathy, { count: 1, examples: [text] });
 });
 
 test("student lines come from the log, falling back to case history", () => {
