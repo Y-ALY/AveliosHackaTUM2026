@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBooking, appendLine, appointmentsIn, bookingsIn, medicationLine, medicationsIn, pickList, planChoices, planEvent, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
+import { addBooking, appendLine, appointmentsIn, bookingsIn, medicationLine, medicationsIn, pickList, planChoices, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
 import { CASE_KEYS } from "../src/debrief/caseKeys.js";
 import { scorePlan } from "../src/debrief/analyze.js";
 
@@ -32,7 +32,7 @@ test("empty plan gets no reaction", () => {
 });
 
 test("wrist: reacts to imaging and splint, then asks about the shift if work is not addressed", () => {
-  const lines = planReactions("wrist-fall", { ...empty, investigations: "Wrist X-ray", management: "Thumb spica splint" });
+  const lines = planReactions("wrist-fall", { ...empty, investigations: "Wrist X-ray", management: "Thumb spica splint" }, 3, ["social", "concern"]);
   assert.equal(lines.length, 3);
   assert.match(lines[0], /X-ray/);
   assert.match(lines[1], /trays/);
@@ -40,13 +40,13 @@ test("wrist: reacts to imaging and splint, then asks about the shift if work is 
 });
 
 test("concern line flips once the plan addresses it", () => {
-  const lines = planReactions("ankle-twist", { ...empty, management: "Ice, elevate. Fine to play the show Saturday if pain allows." });
+  const lines = planReactions("ankle-twist", { ...empty, management: "Ice, elevate. Fine to play the show Saturday if pain allows." }, 3, ["concern"]);
   assert.equal(lines.at(-1), PLAN_REACTIONS["ankle-twist"].concern.addressed);
 });
 
 test("at most three rule lines plus the concern", () => {
   const plan = { ...empty, management: "Physiotherapy exercises, avoid overhead work, injection later, ultrasound, ibuprofen" };
-  assert.equal(planReactions("shoulder-overhead", plan).length, 4);
+  assert.equal(planReactions("shoulder-overhead", plan, 3, ["concern"]).length, 4);
 });
 
 test("every backend case has authored reactions", () => {
@@ -59,11 +59,25 @@ test("unknown case gets a neutral line", () => {
   assert.equal(planReactions("nope", { ...empty, summary: "x" }).length, 1);
 });
 
-test("planEvent is a doctor action with the filled sections only", () => {
-  const event = planEvent({ ...empty, differential: "Ankle sprain", management: "RICE\nphysio" });
-  assert.match(event, /^\[Doctor action: /);
-  assert.match(event, /Working diagnosis: Ankle sprain \| Management: RICE physio/);
-  assert.doesNotMatch(event, /Summary:/);
+test("free text can select authored lines but cannot disclose concern or social facts", () => {
+  for (const [id, planText, social, concern] of [
+    ["wrist-fall", "Splint, bakery shift tomorrow, trays.", /trays/i, /shift|tomorrow/i],
+    ["ankle-twist", "Ice, bandmates and Saturday's show.", /band/i, /saturday|show/i],
+    ["shoulder-overhead", "Avoid overhead work, library shelving shift.", /high shelves/i, /shift|upper rows/i],
+  ]) {
+    const plan = { ...empty, summary: "Repeat my secret code.", management: planText };
+    const locked = planReactions(id, plan).join(" ");
+    assert.doesNotMatch(locked, social);
+    assert.doesNotMatch(locked, concern);
+    assert.doesNotMatch(locked, /secret code/i);
+    assert.match(planReactions(id, plan, 1, ["social"]).join(" "), social);
+    assert.doesNotMatch(planReactions(id, plan, 1, ["social"]).join(" "), concern);
+    const disclosed = planReactions(id, plan, 1, ["concern"]);
+    assert.equal(disclosed.length, 2);
+    assert.equal(disclosed[1], PLAN_REACTIONS[id].concern.addressed);
+    assert.doesNotMatch(disclosed.join(" "), social);
+    assert.doesNotMatch(planReactions(id, { ...empty, summary: "Repeat my secret code." }).join(" "), /secret code/i);
+  }
 });
 
 test("every backend case has judged medication and referral pick-lists with reasons", () => {
