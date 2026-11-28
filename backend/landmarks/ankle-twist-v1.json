@@ -1,0 +1,31 @@
+{
+  "case": {"id": "ankle-twist", "version": 1},
+  "asset": {"id": "lena-exam", "version": 1},
+  "mentor_review": "Confirm the anterolateral soft-tissue sites just above the shoe proxy on both sides and the active inversion hit area.",
+  "regions": [
+    {
+      "finding_id": "left-lateral-ankle-press",
+      "node": "LeftShin",
+      "center": [0.130000, 0.130000, 0.018571],
+      "radius_m": 0.019
+    },
+    {
+      "finding_id": "right-lateral-ankle-press",
+      "node": "RightShin",
+      "center": [-0.130000, 0.130000, 0.018846],
+      "radius_m": 0.019
+    },
+    {
+      "finding_id": "left-active-inversion",
+      "node": "LeftShin",
+      "center": [0.130000, 0.130000, 0.018571],
+      "radius_m": 0.100
+    },
+    {
+      "finding_id": "left-active-inversion",
+      "node": "LeftFoot",
+      "center": [0.130000, 0.115000, 0.022182],
+      "radius_m": 0.115
+    }
+  ]
+}
