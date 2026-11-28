@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PatientVoice, InputMode, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
+import { personas } from '../personas';
+
+// UI demo only: no microphone capture, synthesized audio, or network calls.
+export function useRealtimePatient(): PatientVoice {
+  const [status, setStatus] = useState<ConnectionStatus>('idle');
+  const [mode, setModeState] = useState<InputMode>('voice');
+  const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
+  const [latencies, setLatencies] = useState<TurnLatency[]>([]);
+  const [log, setLog] = useState<LogEvent[]>([]);
+  const [patientSpeaking, setPatientSpeaking] = useState(false);
+  const [studentSpeaking, setStudentSpeaking] = useState(false);
+  const generation = useRef(0);
+  const timers = useRef(new Map<ReturnType<typeof setTimeout>, (ok: boolean) => void>());
+  const live = useRef(false);
+  const busy = useRef(false);
+  const modeRef = useRef<InputMode>('voice');
+  const turn = useRef(0);
+  const persona = useRef(personas[0]);
+  const cancel = useCallback(() => {
+    generation.current++;
+    timers.current.forEach((resolve, timer) => { clearTimeout(timer); resolve(false); });
+    timers.current.clear();
+    live.current = false;
+    busy.current = false;
+  }, []);
+  useEffect(() => cancel, [cancel]);
+  const wait = (ms: number) => new Promise<boolean>(resolve => {
+    const timer = setTimeout(() => { timers.current.delete(timer); resolve(true); }, ms);
+    timers.current.set(timer, resolve);
+  });
+  const stream = async (speaker: 'student' | 'patient', text: string, token: number, currentTurn: number) => {
+    if (token !== generation.current) return false;
+    const id = crypto.randomUUID();
+    const t = Date.now();
+    const speaking = speaker === 'patient' ? setPatientSpeaking : setStudentSpeaking;
+    speaking(true);
+    setTranscript(lines => [...lines, { id, speaker, text: '', final: false, t }]);
+    const words = text.split(' ');
+    for (let i = 0; i < words.length; i++) {
+      if (!(await wait(100)) || token !== generation.current) return false;
+      setTranscript(lines => lines.map(line => line.id === id ? { ...line, text: words.slice(0, i + 1).join(' '), final: i === words.length - 1 } : line));
+    }
+    speaking(false);
+    setLog(events => [...events, { turn: currentTurn, speaker, text, t }]);
+    return true;
+  };
+  const answer = async (token: number, currentTurn: number) => {
+    const ms = 600 + Math.floor(Math.random() * 601);
+    if (!(await wait(ms)) || token !== generation.current) return;
+    setLatencies(items => [...items, { turn: currentTurn, ms }]);
+    setLog(events => [...events, { turn: currentTurn, speaker: 'system', text: 'Mock response latency', latencyMs: ms, t: Date.now() }]);
+    await stream('patient', persona.current.answer, token, currentTurn);
+    if (token === generation.current) busy.current = false;
+  };
+  const connect = async (personaId: string) => {
+    cancel();
+    const token = generation.current;
+    persona.current = personas.find(p => p.id === personaId) ?? personas[0];
+    setStatus('connecting'); setTranscript([]); setLog([]); setLatencies([]);
+    setPatientSpeaking(false); setStudentSpeaking(false); turn.current = 0;
+    if (!(await wait(450)) || token !== generation.current) return;
+    live.current = true; busy.current = true; setStatus('live');
+    const runDemo = async () => {
+      if (!(await stream('patient', persona.current.greeting, token, 0))) return;
+      busy.current = false;
+      if (!(await wait(1300)) || token !== generation.current || modeRef.current !== 'voice' || busy.current) return;
+      busy.current = true;
+      const currentTurn = ++turn.current;
+      if (await stream('student', 'Could you tell me more about when it started?', token, currentTurn)) await answer(token, currentTurn);
+    };
+    void runDemo();
+  };
+  const disconnect = () => { cancel(); setStatus('idle'); setPatientSpeaking(false); setStudentSpeaking(false); };
+  const sendText = (text: string) => {
+    text = text.trim();
+    if (!text || !live.current || busy.current) return;
+    busy.current = true;
+    const currentTurn = ++turn.current;
+    const t = Date.now();
+    setTranscript(lines => [...lines, { id: crypto.randomUUID(), speaker: 'student', text, final: true, t }]);
+    setLog(events => [...events, { turn: currentTurn, speaker: 'student', text, t }]);
+    void answer(generation.current, currentTurn);
+  };
+  const system = (text: string) => setLog(events => [...events, { turn: turn.current, speaker: 'system', text, t: Date.now() }]);
+  return { status, mode, transcript, latencies, log, patientSpeaking, studentSpeaking,
+    connect, disconnect, sendText,
+    setMode: value => { modeRef.current = value; setModeState(value); },
+    sendSystemEvent: system, updateInstructions: instructions => system(`Mock instructions: ${instructions}`),
+  };
+}
+
+// Optional UI hint; the real hook needs no equivalent property.
+useRealtimePatient.isMock = true;

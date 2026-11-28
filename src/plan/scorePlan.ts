@@ -1,4 +1,4 @@
-import type { CasePlan, PlanCategory, PlanOption, StudentPlan, Verdict } from '../shared/types'
+import type { CasePlan, PlanCategory, PlanOption, StudentPlan, Verdict } from '../cases/types'
 
 /** Points per verdict when the student picks the option. */
 const PICK_POINTS: Record<Verdict, number> = { required: 2, recommended: 1, acceptable: 0, wrong: -2 }

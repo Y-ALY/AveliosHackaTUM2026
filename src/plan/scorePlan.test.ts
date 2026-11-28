@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { stableAngina } from '../cases/stableAngina'
 import { defaultPlanReactions, diagnosisMatches, scorePlan } from './scorePlan'
-import type { StudentPlan } from '../shared/types'
+import type { StudentPlan } from '../cases/types'
 
 const plan = stableAngina.plan
 const allRequired = Object.values(plan.options).flat().filter((o) => o.verdict === 'required').map((o) => o.id)

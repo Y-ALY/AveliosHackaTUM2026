@@ -1,84 +1,69 @@
-import { useCallback, useState } from 'react'
-import { stableAngina } from './cases/stableAngina'
-import { ExamScreen } from './exam/ExamScreen'
-import { PlanScreen } from './plan/PlanScreen'
-import type { NewLogEvent } from './shared/integration'
-import type { LogEvent, Phase } from './shared/types'
-import './App.css'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// Switch to './voice/useRealtimePatient' when the real voice engine is ready.
+import { useRealtimePatient } from './voice/mockPatient';
+import type { LogEvent, Phase } from './voice/types';
+import InterviewScreen from './screens/InterviewScreen';
+import ExamScreen from './screens/ExamScreen';
+import PlanScreen from './screens/PlanScreen';
+import DebriefScreen from './screens/DebriefScreen';
+import { readSavedNotes } from './components/NotesPanel';
+import { stableAngina } from './cases/stableAngina';
+import type { ExamPlanEvent } from './cases/types';
+import type { NewExamPlanEvent } from './screens/stationHooks';
 
-const PHASES: { id: Phase; label: string; owner: string }[] = [
-  { id: 'walkin', label: 'Walk-in', owner: 'Antonio' },
-  { id: 'interview', label: 'Interview', owner: 'Antonio' },
-  { id: 'exam', label: 'Exam', owner: 'Ou' },
-  { id: 'plan', label: 'Plan', owner: 'Ou' },
-  { id: 'debrief', label: 'Debrief', owner: 'Jason' },
-]
+// Exam and plan content. TODO (Yousef/Ou): pick the case from the chosen persona.
+const caseFile = stableAngina;
+const describeEvent = (e: NewExamPlanEvent): string =>
+  e.type === 'exam_action' ? `Exam: ${e.actionId} → ${e.finding}`
+  : e.type === 'plan_submitted' ? `Plan submitted: ${e.plan.diagnosis} · ${e.plan.selected.join(', ')}`
+  : e.type === 'plan_scored' ? `Plan scored: ${e.percent}% (${e.score}/${e.maxScore})`
+  : e.type === 'patient_reaction' ? `Patient (scripted): ${e.text}`
+  : 'Notes changed';
 
 export default function App() {
-  const caseFile = stableAngina
-  const [phase, setPhase] = useState<Phase>('exam')
-  const [notes, setNotes] = useState('')
-  const [events, setEvents] = useState<LogEvent[]>([])
-  const [showLog, setShowLog] = useState(false)
-
-  const log = useCallback((e: NewLogEvent) => {
-    setEvents((prev) => [...prev, { ...e, t: Date.now() } as LogEvent])
-  }, [])
-
-  // Placeholder until the Realtime voice session exists: browser speech.
-  const speak = useCallback((line: string) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(line))
-    }
-  }, [])
-
-  return (
-    <div className="app">
-      <header className="topbar">
-        <strong>VIP · {caseFile.patient.name}, {caseFile.patient.age}</strong>
-        <nav>
-          {PHASES.map((p) => (
-            <button key={p.id} className={phase === p.id ? 'tab active' : 'tab'} onClick={() => setPhase(p.id)}>
-              {p.label}
-            </button>
-          ))}
-        </nav>
-        <button className="tab" onClick={() => setShowLog((s) => !s)}>
-          Log ({events.length})
-        </button>
-      </header>
-
-      <main>
-        {phase === 'exam' && (
-          <ExamScreen
-            caseFile={caseFile}
-            notes={notes}
-            onNotesChange={setNotes}
-            onDone={() => setPhase('plan')}
-            speak={speak}
-            log={log}
-          />
-        )}
-        {phase === 'plan' && (
-          <PlanScreen
-            caseFile={caseFile}
-            notes={notes}
-            onNotesChange={setNotes}
-            onDone={() => setPhase('debrief')}
-            speak={speak}
-            log={log}
-          />
-        )}
-        {(phase === 'walkin' || phase === 'interview' || phase === 'debrief') && (
-          <div className="placeholder">
-            <h2>{PHASES.find((p) => p.id === phase)?.label}</h2>
-            <p>{PHASES.find((p) => p.id === phase)?.owner} is building this screen.</p>
-          </div>
-        )}
-      </main>
-
-      {showLog && <pre className="log">{JSON.stringify(events, null, 2)}</pre>}
-    </div>
-  )
+  const [phase, setPhase] = useState<Phase>('interview');
+  const voice = useRealtimePatient();
+  const [notes, setNotes] = useState(readSavedNotes);
+  const [noteEvents, setNoteEvents] = useState<LogEvent[]>([]);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [endedAt, setEndedAt] = useState<number | null>(null);
+  const [stationEvents, setStationEvents] = useState<LogEvent[]>([]);
+  const previousStatus = useRef(voice.status);
+  useEffect(() => {
+    if (voice.status === 'live' && previousStatus.current !== 'live') { setStartedAt(Date.now()); setEndedAt(null); }
+    if (voice.status !== 'live' && previousStatus.current === 'live') setEndedAt(Date.now());
+    previousStatus.current = voice.status;
+  }, [voice.status]);
+  // Keep local notes out of sendSystemEvent: note taking should not prompt a patient response.
+  const onNotesChange = useCallback((value: string) => {
+    setNotes(value);
+    setNoteEvents(events => [...events, { turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system', text: `Clinical notes updated:\n${value}`, t: Date.now() }]);
+  }, [voice.latencies]);
+  // Exam and plan stations: structured events for the log, live patient reactions via the voice session.
+  const logStation = useCallback((event: NewExamPlanEvent) => {
+    const t = Date.now();
+    setStationEvents(events => [...events, { turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system', text: describeEvent(event), data: { ...event, t } as ExamPlanEvent, t }]);
+  }, [voice.latencies]);
+  const latestPatientLine = useMemo(() => {
+    const line = [...voice.transcript].reverse().find(l => l.speaker === 'patient' && l.text);
+    return line ? { text: line.text, t: line.t } : null;
+  }, [voice.transcript]);
+  const stationProps = { caseFile, notes, onNotesChange, latestPatientLine, log: logStation, doctorAction: voice.status === 'live' ? voice.sendSystemEvent : undefined };
+  const exportSession = () => {
+    const log = [...voice.log, ...noteEvents, ...stationEvents].sort((a, b) => a.t - b.t);
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#" onClick={e => { e.preventDefault(); setPhase('interview'); }}><span className="brand-symbol">a</span><span>avelios<span className="brand-sub">VIRTUAL PATIENT</span></span></a>
+      <nav aria-label="Consultation phases">{(['interview', 'exam', 'plan', 'debrief'] as const).map((item, i) => <button key={item} className={phase === item ? 'selected' : ''} aria-current={phase === item ? 'step' : undefined} onClick={() => setPhase(item)}><span className="step-number">0{i + 1}</span>{item[0].toUpperCase() + item.slice(1)}</button>)}</nav>
+      <button className="secondary export-button" onClick={exportSession}>Export session ↗</button>
+    </header>
+    <div className="demo-banner">TRAINING SIMULATION <span>{'isMock' in useRealtimePatient ? 'Scripted mock · no microphone or audio · use Text to try additional turns' : 'Virtual patient · practise your clinical interview'}</span></div>
+    <main>
+      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
+      {phase === 'exam' && <ExamScreen {...stationProps} onDone={() => setPhase('plan')} />}{phase === 'plan' && <PlanScreen {...stationProps} onDone={() => setPhase('debrief')} />}{phase === 'debrief' && <DebriefScreen />}
+    </main>
+    <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>
+  </div>;
 }

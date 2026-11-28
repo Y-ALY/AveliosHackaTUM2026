@@ -1,4 +1,4 @@
-import type { CaseFile } from '../shared/types'
+import type { CaseFile } from './types'
 
 // DRAFT medical content for the demo case. Ask the Avelios mentors on site to
 // check the findings and the expected plan before the demo.

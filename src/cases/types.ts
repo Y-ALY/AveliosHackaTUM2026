@@ -1,9 +1,6 @@
-// Shared types for the VIP app.
-// DRAFT schema: Yousef (patient engine) owns the case format. Ou added the
-// `exam` and `plan` parts that the exam and plan screens need. Change freely,
-// but tell the others, because everyone builds against this file.
-
-export type Phase = 'walkin' | 'interview' | 'exam' | 'plan' | 'debrief'
+// Case file format. DRAFT: Yousef (patient engine) owns the case format, Ou
+// added the `exam` and `plan` parts that the exam and plan screens need.
+// Voice and transcript types live in src/voice/types.ts (Antonio).
 
 /** A history fact the patient reveals through reveal_fact (Yousef). */
 export interface CaseFact {
@@ -75,8 +72,12 @@ export interface StudentPlan {
   freeTextAdvice: string
 }
 
-/** One entry in the shared session log (Jason's debrief reads these). */
-export type LogEvent =
+/**
+ * Structured exam and plan events. They go into the shared session log as
+ * LogEvent entries (src/voice/types.ts) with speaker 'system' and the event in
+ * `data`, so Jason's debrief can read them.
+ */
+export type ExamPlanEvent =
   | { t: number; type: 'exam_action'; regionId: BodyRegionId; actionId: string; finding: string; abnormal: boolean }
   | { t: number; type: 'plan_submitted'; plan: StudentPlan }
   | { t: number; type: 'plan_scored'; score: number; maxScore: number; percent: number }

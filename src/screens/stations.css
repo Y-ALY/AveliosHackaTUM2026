@@ -1,0 +1,67 @@
+/* Exam and plan stations (Ou). Builds on src/styles.css (Antonio): reuses
+   .panel, .panel-heading, .panel-hint, .panel-footer, .primary, .secondary,
+   .station-heading, .eyebrow, .small-tag, .speaker. New classes are ep- prefixed. */
+
+.ep-grid { display: grid; gap: 22px; height: calc(100dvh - 330px); min-height: 520px; max-height: 900px; }
+.ep-grid-3 { grid-template-columns: minmax(240px, .8fr) minmax(420px, 1.5fr) minmax(300px, 1fr); }
+.ep-grid-2 { grid-template-columns: minmax(240px, .8fr) minmax(520px, 2.4fr); }
+.ep-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 22px 16px; }
+.ep-footer { display: flex; align-items: center; gap: 12px; }
+
+/* Exam */
+.ep-exam-body { flex: 1; min-height: 0; display: flex; gap: 28px; padding: 4px 22px 16px; overflow: auto; }
+.body-map { width: 210px; flex-shrink: 0; align-self: flex-start; }
+.body-map .region { cursor: pointer; outline: none; }
+.body-map .region > :not(text) { fill: #e8ece1; stroke: #b3c0ad; stroke-width: 1.5; transition: fill .15s; }
+.body-map .region:hover > :not(text),
+.body-map .region:focus-visible > :not(text) { fill: #d5deca; }
+.body-map .region.examined > :not(text) { fill: #dceadb; }
+.body-map .region.selected > :not(text) { fill: #b9d0b3; stroke: #285b48; stroke-width: 2.5; }
+.body-map text { font-size: 10px; fill: #193d37; pointer-events: none; }
+.ep-actions { display: flex; flex-direction: column; gap: 10px; min-width: 210px; flex: 1; }
+.ep-actions h3 { font-size: 17px; margin-bottom: 4px; }
+.ep-action { text-align: left; padding: 13px 15px; border: 1px solid #dbe3db; border-radius: 9px; background: #fff; color: #274336; }
+.ep-action:hover:not(:disabled) { border-color: #285b48; background: #f4f7f1; }
+
+.ep-patient-line { margin: 0 22px 18px; padding: 14px 18px; border-radius: 3px 13px 13px; background: #edf2e8; color: #274336; font-size: 18px; line-height: 1.5; }
+.ep-result .ep-patient-line { margin: 0 0 10px; }
+
+.ep-findings ul { list-style: none; margin: 0; padding: 0; }
+.ep-findings li { padding: 12px 0; border-bottom: 1px solid #e8ece5; font-size: 15px; line-height: 1.5; color: #294238; }
+.ep-finding-label { display: block; font-size: 11px; letter-spacing: .5px; color: #6a7b70; margin-bottom: 3px; }
+
+/* Plan */
+.ep-plan-body { padding-top: 4px; }
+.ep-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; font-weight: 600; font-size: 14px; }
+.ep-field input { font-weight: 400; padding: 12px; border: 1px solid #cbd6c8; border-radius: 8px; }
+.ep-plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ep-plan fieldset { border: 1px solid #dbe3db; border-radius: 10px; padding: 12px 16px; margin: 0; }
+.ep-plan legend { font-family: 'Manrope', Arial, sans-serif; font-weight: 700; padding: 0 6px; }
+.ep-check { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; font-size: 15px; color: #294238; }
+.ep-check input { margin-top: 4px; accent-color: #285b48; }
+.ep-urgency { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #dbe3db; font-size: 14px; color: #5a6c64; }
+.ep-free-advice { width: 100%; margin-top: 10px; min-height: 60px; padding: 8px 10px; border: 1px solid #cbd6c8; border-radius: 8px; resize: vertical; }
+
+/* Plan result */
+.ep-result-body { padding-top: 4px; }
+.ep-score { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 6px; }
+.ep-score strong { font-family: 'Manrope', Arial, sans-serif; font-size: 44px; font-weight: 700; color: #193d37; }
+.ep-ok { color: #27613b; margin-bottom: 6px; }
+.ep-bad { color: #ae3429; margin-bottom: 6px; }
+.ep-outcomes { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.ep-outcome { display: grid; grid-template-columns: 110px 1fr; gap: 2px 12px; padding: 10px 14px; border-radius: 8px; }
+.ep-tag { grid-row: span 2; font-weight: 700; font-size: 13px; }
+.ep-reason { color: #5a6c64; font-size: 14px; }
+.ep-outcome.correct { background: #e9f2e6; }
+.ep-outcome.correct .ep-tag { color: #27613b; }
+.ep-outcome.mistake, .ep-outcome.missed { background: #fbe7e2; }
+.ep-outcome.mistake .ep-tag, .ep-outcome.missed .ep-tag { color: #ae3429; }
+.ep-outcome.skipped, .ep-outcome.fine { background: #f7f0e1; }
+.ep-outcome.skipped .ep-tag, .ep-outcome.fine .ep-tag { color: #885408; }
+
+@media (max-width: 1100px) {
+  .ep-grid { height: auto; max-height: none; }
+  .ep-grid-3, .ep-grid-2 { grid-template-columns: 1fr; }
+  .ep-grid .notes-panel { min-height: 240px; }
+  .ep-plan-grid { grid-template-columns: 1fr; }
+}

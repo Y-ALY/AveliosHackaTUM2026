@@ -1,4 +1,5 @@
-import type { BodyRegionId } from '../shared/types'
+import type { ReactNode } from 'react'
+import type { BodyRegionId } from '../cases/types'
 
 interface Props {
   selected: BodyRegionId | null
@@ -9,7 +10,7 @@ interface Props {
 // Simple front-view outline. Each region is one or more shapes sharing an id,
 // so it is easy to swap in a nicer illustration later: keep the data-region
 // attributes and the click handler.
-const SHAPES: { region: BodyRegionId; el: React.ReactNode }[] = [
+const SHAPES: { region: BodyRegionId; el: ReactNode }[] = [
   { region: 'head', el: <><circle cx="100" cy="42" r="28" /><rect x="89" y="68" width="22" height="16" rx="4" /></> },
   { region: 'chest', el: <rect x="62" y="84" width="76" height="82" rx="18" /> },
   { region: 'abdomen', el: <rect x="66" y="168" width="68" height="62" rx="12" /> },
