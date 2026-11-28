@@ -7,7 +7,7 @@ from uuid import UUID
 
 from .casebook import Case
 from .exam import ExamRecord
-from .models import DialogueTurn, ExamTurn, Reply, Utterance
+from .models import DialogueTurn, ExamTurn, FactDecision, Reply, Utterance
 
 FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
 
@@ -21,6 +21,9 @@ THINKING = re.compile(
     r"i(?:'m| am) (?:wondering|thinking|going to)|hmm\b|okay\b|ok\b|thanks\b|thank you\b)"
 )
 ACKNOWLEDGEMENTS = {"hi", "hello", "hey", "sure", "right", "got it", "i see", "understood", "yes", "no"}
+REFUSAL = "I'd rather leave that for later."
+QUOTED_REFUSAL = re.compile(r"you said you(?:'d| would) rather leave (?:it|that) for later")
+ACCEPTED_REFUSAL = re.compile(r"(?:we can|let's) leave (?:it|that) for later")
 QUESTION_PREFACE = re.compile(
     r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see)[, ]+(?="
     r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
@@ -66,7 +69,8 @@ TOPICS = {
     "mechanism": r"\b(?:fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
                  r"how (?:did (?:it|this) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
-    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder)|location|point to|show me where|radiat\w*|spread)\b",
+    "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|part of your (?:wrist|ankle|shoulder))|"
+                r"location|point to|show me where|radiat\w*|spread)\b",
     "rest": r"\b(?:rest(?:ing)?(?: pain)?|at baseline|pain at rest|at its best|sitting still|sitting here|doing nothing|"
             r"keeping it still|if you (?:sit|keep it) still|when (?:you(?:'re| are) )?still|without mov\w*|"
             r"how (?:bad|painful|severe|much) (?:is (?:it|the pain)|does it (?:hurt|ache))|"
@@ -79,7 +83,7 @@ TOPICS = {
                    r"(?:when|if) you (?:move|bend|grip|walk|reach|lift|rotate|raise)|"
                    r"does (?:moving|bending|gripping|walking|reaching|lifting|raising)\b|"
                    r"movements? (?:hurt|make it worse)|worse (?:with|when|if)|overhead)\b",
-    "relief": r"\b(?:relie(?:f|ves?)|better|ease(?:s)?|what helps|does (?:anything|ice|heat|rest) help|"
+    "relief": r"\b(?:relie(?:f|ves?)|better|ease(?:s)?|what (?:do you think )?helps|does (?:anything|ice|heat|rest) help|"
               r"what have you tried|what did you try|ice(?: pack)?)\b",
     "function": r"\b(?:can(?:not|'t) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work|move)|"
                 r"(?:can|could) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work)|"
@@ -248,6 +252,18 @@ def matching_topics(clause: str) -> list[str]:
     return [key for _, key in sorted(found)]
 
 
+def decide_fact(case: Case, fact_id: str, trust_score: int | None) -> FactDecision:
+    if fact_id not in case.history:
+        return FactDecision(text="Could you ask that another way?")
+    if trust_score is not None and trust_score < FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0):
+        return FactDecision(text=REFUSAL)
+    return FactDecision(text=case.history[fact_id], id=fact_id)
+
+
+def patient_declined(turn: DialogueTurn | ExamTurn) -> bool:
+    return isinstance(turn, DialogueTurn) and REFUSAL in turn.reply.text
+
+
 class LocalDialogueAdapter:
     def reply(self, utterance: Utterance, context: DialogueContext) -> DialogueResult:
         text = utterance.text.lower().replace("’", "'")
@@ -255,29 +271,28 @@ class LocalDialogueAdapter:
         text = re.sub(r"\b(?:please|um|uh)\b[, ]*", "", text)
         text = re.sub(r"[^\S\n]+", " ", text).strip()
         clauses = [clause.strip(" ,:") for clause in CLAUSE.split(text) if clause.strip(" ,:")]
-        facts = context.case.history
         replies: list[str] = []
         revealed: list[str] = []
         unconfirmed: list[str] = []
-        thresholds = FACT_THRESHOLDS.get(context.case.id, {})
 
         def reveal(topics: list[str]) -> None:
             for key in topics:
-                if key not in facts:
+                decision = decide_fact(context.case, key, utterance.trust_score)
+                replies.append(decision.text)
+                if decision.id is None:
                     unconfirmed.append(key)
-                    replies.append("Could you ask that another way?")
-                elif utterance.trust_score is not None and utterance.trust_score < thresholds.get(key, 0):
-                    unconfirmed.append(key)
-                    replies.append("I'd rather leave that for later.")
                 else:
-                    revealed.append(key)
-                    replies.append(facts[key])
+                    revealed.append(decision.id)
 
         scores: list[int] = []
         referenced: set[UUID] = set()
         for clause in clauses:
             clause = QUESTION_PREFACE.sub("", clause)
             if THINKING.match(clause) or clause in ACKNOWLEDGEMENTS:
+                continue
+            if QUOTED_REFUSAL.fullmatch(clause) and any(patient_declined(t) for t in reversed(context.history)):
+                continue
+            if ACCEPTED_REFUSAL.fullmatch(clause) and context.history and patient_declined(context.history[-1]):
                 continue
             explicit_reference = utterance.exam_event_id and (
                 len(clauses) == 1 or RATING.search(clause) or EXAM_REFERENCE.search(clause)
@@ -305,7 +320,7 @@ class LocalDialogueAdapter:
                     replies.append("I don't know what it is. I just know it hurts.")
                 elif topics:
                     reveal(topics)
-                    if "rest" in topics:
+                    if "rest" in topics and "rest" in revealed:
                         scores.append(context.case.resting_pain)
                 else:
                     if "?" in utterance.text:

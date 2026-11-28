@@ -1,5 +1,55 @@
 import pytest
 
+from backend.dialogue import FACT_THRESHOLDS
+
+
+QUESTIONS = {
+    "concern": "What concerns you?",
+    "household": "Who do you live with?",
+    "substances": "Do you smoke?",
+    "social": "Where do you work?",
+}
+
+
+@pytest.mark.parametrize(("case_id", "topic", "cutoff"), [
+    (case, topic, cutoff) for case, gates in FACT_THRESHOLDS.items() for topic, cutoff in gates.items()
+])
+def test_fact_lookup_and_utterance_enforce_each_gate(client, case_id, topic, cutoff):
+    session = client.post("/api/v1/sessions", json={"case_id": case_id}).json()
+    url = f"/api/v1/sessions/{session['session_id']}"
+    authored = client.get(url + "/debrief").json()["facts"][topic]
+    for score in (cutoff - 1, cutoff):
+        lookup = client.post(url + "/facts", json={"id": topic, "trust_score": score})
+        lookup.raise_for_status()
+        turn = client.post(url + "/utterances", json={"text": QUESTIONS[topic], "trust_score": score}).json()
+        assert lookup.json()["text"] == turn["reply"]["text"]
+        if score < cutoff:
+            assert lookup.json() == {"text": "I'd rather leave that for later."}
+            assert turn["facts_revealed"] == [] and turn["trust_at_disclosure"] is None
+            assert turn["unconfirmed_topics"] == [topic]
+        else:
+            assert lookup.json() == {"text": authored, "id": topic}
+            assert turn["facts_revealed"] == [topic] and turn["trust_at_disclosure"] == score
+            assert turn["unconfirmed_topics"] == []
+    assert len(client.get(url).json()["history"]) == 2
+
+
+def test_fact_lookup_is_scoped_and_does_not_add_dialogue_turns(client):
+    wrist, ankle = [
+        client.post("/api/v1/sessions", json={"case_id": name}).json()["session_id"]
+        for name in ("wrist-fall", "ankle-twist")
+    ]
+    wrist_url = f"/api/v1/sessions/{wrist}"
+    ankle_url = f"/api/v1/sessions/{ankle}"
+    assert client.post(wrist_url + "/facts", json={"id": "household", "trust_score": 100}).json()["id"] == "household"
+    for topic in ("household", "blood_type", "chest_pain", "instructor_diagnosis"):
+        lookup = client.post(ankle_url + "/facts", json={"id": topic, "trust_score": 100})
+        assert lookup.json() == {"text": "Could you ask that another way?"}
+    for payload in ({"id": "concern"}, {"id": "concern", "trust_score": None}, {"id": "concern", "trust_score": 101}):
+        assert client.post(ankle_url + "/facts", json=payload).status_code == 422
+    for url in (wrist_url, ankle_url):
+        assert client.get(url + "/debrief").json()["history"] == []
+
 
 @pytest.mark.parametrize("case_id", ["wrist-fall", "ankle-twist", "shoulder-overhead"])
 def test_fact_thresholds_and_history(client, case_id):

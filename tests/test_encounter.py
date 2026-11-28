@@ -55,10 +55,12 @@ def path(session):
     return f"{API}/sessions/{session['session_id']}"
 
 
-def ask(client, session, text, exam_event_id=None):
+def ask(client, session, text, exam_event_id=None, *, trust_score=None):
     question = {"text": text}
     if exam_event_id is not None:
         question["exam_event_id"] = exam_event_id
+    if trust_score is not None:
+        question["trust_score"] = trust_score
     response = client.post(path(session) + "/utterances", json=question)
     assert response.status_code == 200, response.text
     assert response.headers["Server-Timing"].startswith("app;dur=")
@@ -145,6 +147,67 @@ def test_spoken_prefaces_and_transcript_line_breaks(client, wrist):
     assert "wet steps" in turn["reply"]["text"]
     assert "right wrist" in turn["reply"]["text"]
     assert turn["reply"]["pain_score"] == 3
+
+
+@pytest.mark.parametrize(("case_id", "question", "fact"), [
+    ("wrist-fall", "What part of your wrist is hurting now, Nora?", "location"),
+    ("ankle-twist", "What do you think helps now, Lena?", "relief"),
+])
+def test_archived_interview_paraphrases(client, case_id, question, fact):
+    session = start(client, case_id)
+    turn = client.post(path(session) + "/utterances", json={"text": question, "trust_score": 50}).json()
+    authored = client.get(path(session) + "/debrief").json()["facts"]
+    assert turn["facts_revealed"] == [fact]
+    assert turn["reply"]["text"] == authored[fact]
+
+
+@pytest.mark.parametrize(("question", "followup", "topic"), [
+    ("Do you live with anyone else, Nora?",
+     "You said you'd rather leave it for later. Do you live alone, Nora?", "household"),
+    ("Do you currently smoke or drink alcohol?",
+     "You said you'd rather leave that for later. Do you currently smoke or drink alcohol?", "substances"),
+])
+def test_quoting_an_earlier_refusal_preserves_the_followup(client, wrist, question, followup, topic):
+    first = ask(client, wrist, question, trust_score=50)
+    assert first["reply"]["text"] == "I'd rather leave that for later."
+    ask(client, wrist, "When did it start?", trust_score=50)
+
+    repeated = ask(client, wrist, followup, trust_score=50)
+    assert repeated["reply"]["text"] == first["reply"]["text"]
+    assert repeated["facts_revealed"] == []
+    assert repeated["trust_at_disclosure"] is None
+    assert repeated["unconfirmed_topics"] == [topic]
+
+
+def test_accepting_a_boundary_preserves_both_questions_and_the_current_gate(client, wrist):
+    facts = client.get(path(wrist) + "/debrief").json()["facts"]
+    refusal = "I'd rather leave that for later."
+    ask(client, wrist, "Do you live alone?", trust_score=50)
+    compound = ask(client, wrist, "We can leave that for later. Do you live alone and when did it start?",
+                   trust_score=50)
+    assert compound["reply"]["text"] == f"{refusal} {facts['timing']}"
+    assert compound["facts_revealed"] == ["timing"]
+    assert compound["unconfirmed_topics"] == ["household"]
+    assert compound["trust_at_disclosure"] == 50
+
+    accepted = ask(client, wrist, "We can leave that for later.", trust_score=50)
+    assert accepted["reply"]["text"] == "Mm-hm. I'm listening."
+    assert accepted["facts_revealed"] == accepted["unconfirmed_topics"] == []
+    assert accepted["trust_at_disclosure"] is None
+
+    at_gate = ask(client, wrist, "You said you'd rather leave that for later. Do you live alone?",
+                  trust_score=60)
+    assert at_gate["reply"]["text"] == facts["household"]
+    assert at_gate["facts_revealed"] == ["household"]
+    assert at_gate["trust_at_disclosure"] == 60
+
+
+def test_student_quotation_does_not_establish_a_refusal(client, wrist):
+    for statement in ["You said you'd rather leave it for later.", "We can leave that for later."]:
+        turn = ask(client, wrist, statement, trust_score=50)
+        assert turn["reply"]["text"] == "Could you ask that another way?"
+        assert turn["facts_revealed"] == []
+        assert turn["trust_at_disclosure"] is None
 
 
 def test_exam_first_then_location_and_rating(client, wrist, asset):

@@ -53,6 +53,6 @@ test("spoken questions use only the selected case service and session", async (t
   assert.ok((await answerStudent("../bad", "How much?")).error);
   assert.deepEqual(requests, [
     ["/api/v1/sessions", { case_id: "wrist-fall" }],
-    [`/api/v1/sessions/${id}/utterances`, { text: "How much did that hurt?" }],
+    [`/api/v1/sessions/${id}/utterances`, { text: "How much did that hurt?", trust_score: 50 }],
   ]);
 });
