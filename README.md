@@ -61,3 +61,11 @@ The browser uses the microphone and plays the patient's actual Realtime audio. T
 3. Run `npm run dev`, open the Vite URL, choose a case, and allow microphone access.
 
 Run `npm test` to check the spoken-delivery rules and case bridge, and `npm run build` to check the browser app. Set `VITE_PATIENT_VOICE=mock` for the original silent UI preview. The live voice path requires an OpenAI Realtime connection.
+
+## Trust and consultation debrief
+
+For a microphone-free demo, run `npm ci` and `VITE_PATIENT_VOICE=mock npm run dev:web`. Open the debrief to inspect the example encounter, or start an interview, switch to Text, and try two turns such as “Thank you for sharing” and “Stop complaining.” Let the patient finish between turns. Add clinical notes, enter an assessment in Plan, and choose **Review consultation**.
+
+Spoken interviews use the same debrief with the current session’s log. Each completed student turn is scored in the background. The text model defaults to `gpt-4o-mini` and can be changed with `TRUST_MODEL`. If a score cannot be obtained, the log identifies the deterministic fallback as `mock`. Trust starts at 50/100. The fact thresholds in `shared/fact-trust.json` are provisional teaching settings. Existing case API clients that omit `trust_score` retain their original dialogue behavior.
+
+The debrief reads case history and completed exams from `GET /api/v1/sessions/{id}/debrief`. The session remains available after the voice connection ends, until the case server restarts. The example includes exam actions so that part of the debrief can be demonstrated while the Exam screen is under development.

@@ -6,6 +6,7 @@ import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
+import { livePersonas, personas } from './personas';
 import { readSavedNotes } from './components/NotesPanel';
 
 const useMock = import.meta.env.VITE_PATIENT_VOICE === 'mock';
@@ -15,6 +16,12 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>('interview');
   const voice = useRealtimePatient();
   const [notes, setNotes] = useState(readSavedNotes);
+  const [plan, setPlan] = useState('');
+  const [personaId, setPersonaId] = useState((useMock ? personas : livePersonas)[0].id);
+  const [patientSessionId, setPatientSessionId] = useState<string>();
+  useEffect(() => {
+    if (voice.patientSessionId) setPatientSessionId(voice.patientSessionId);
+  }, [voice.patientSessionId]);
   const [noteEvents, setNoteEvents] = useState<LogEvent[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endedAt, setEndedAt] = useState<number | null>(null);
@@ -29,9 +36,18 @@ export default function App() {
     setNotes(value);
     setNoteEvents(events => [...events, { turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system', text: `Clinical notes updated:\n${value}`, t: Date.now() }]);
   }, [voice.latencies]);
+  const onStart = (id: string) => {
+    if (startedAt !== null) setNotes('');
+    setPersonaId(id);
+    setPatientSessionId(undefined);
+    setPlan('');
+    setNoteEvents([]);
+    setStartedAt(null);
+    setEndedAt(null);
+  };
   const exportSession = () => {
     const log = [...voice.log, ...noteEvents].sort((a, b) => a.t - b.t);
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ phase, personaId, patientSessionId, notes, plan, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="app-shell">
@@ -41,8 +57,8 @@ export default function App() {
     </header>
     <div className="demo-banner">TRAINING SIMULATION <span>{'isMock' in useRealtimePatient ? 'Scripted mock · no microphone or audio · use Text to try additional turns' : 'Virtual patient · practise your clinical interview'}</span></div>
     <main>
-      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} mock={useMock} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
-      {phase === 'exam' && <ExamScreen />}{phase === 'plan' && <PlanScreen />}{phase === 'debrief' && <DebriefScreen />}
+      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} mock={useMock} onStart={onStart} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
+      {phase === 'exam' && <ExamScreen />}{phase === 'plan' && <PlanScreen plan={plan} onChange={setPlan} onDebrief={() => setPhase('debrief')} />}{phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={plan} personaId={personaId} patientSessionId={patientSessionId} />}
     </main>
     <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>
   </div>;
