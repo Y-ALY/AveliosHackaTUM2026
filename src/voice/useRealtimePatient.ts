@@ -1,5 +1,7 @@
 import { examVoiceResponse, PATIENT_VOICE_INSTRUCTIONS, type SpokenExamReply } from "../../shared/patient-voice.js";
-import { INITIAL_TRUST, TrustSession, trustInstructions, validTrustRating, type TrustRating } from "../../shared/trust.js";
+import { INITIAL_TRUST, TrustSession, trustInstructions } from "../../shared/trust.js";
+import { requestTrustScore } from "./requestTrustScore";
+import { PatientPlayback, heardFacts, type StudentTurn, type AudioDelivery } from "./patientPlayback.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ConnectionStatus,
@@ -21,22 +23,6 @@ const PTT_TAIL_MS = 250;
 type ServerEvent = { type: string; [k: string]: any };
 
 type PendingTool = Promise<{ call_id: string; output: string }>;
-type StudentTurn = { turn: number; trust: number };
-
-async function requestTrustScore(text: string, interrupted: boolean): Promise<TrustRating> {
-  const response = await fetch("/api/trust", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, interrupted }), priority: "low", signal: AbortSignal.timeout(6000),
-  });
-  if (!response.ok) throw new Error("Trust scorer unavailable");
-  const result = await response.json();
-  const source = result?.source;
-  if (!validTrustRating(result) || (source !== "model" && source !== "mock")) {
-    throw new Error("Invalid trust rating");
-  }
-  return { ...result, source };
-}
-
 /** Item ids may be client-chosen (max 32 chars). */
 function newItemId(prefix: string): string {
   return (prefix + crypto.randomUUID().replace(/-/g, "")).slice(0, 32);
@@ -66,19 +52,19 @@ export function useRealtimePatient(): PatientVoice {
   const closingRef = useRef(false);
 
   const linesRef = useRef<TranscriptLine[]>([]);
-  const turnRef = useRef<StudentTurn>({ turn: 0, trust: INITIAL_TRUST });
-  const responseTurnsRef = useRef(new Map<string, StudentTurn>());
+  const turnRef = useRef<StudentTurn>({ turn: 0, trust: INITIAL_TRUST, approvals: [] });
+  const turns = useRef(new Map<string, StudentTurn>());
+  const playback = useRef<PatientPlayback | null>(null);
+  const lastPatient = useRef("");
   const trustRef = useRef<TrustSession | null>(null);
   const baseInstructionsRef = useRef("");
   const playingRef = useRef(false);
   const speechStoppedAtRef = useRef<number | null>(null);
-  const lastLatencyRef = useRef<number | undefined>(undefined);
   const activeResponseRef = useRef(false);
   const manualResponseRef = useRef(0);
   const examReactionsRef = useRef<SpokenExamReply[]>([]);
   const waitingForToolsRef = useRef(false);
-  const pendingToolsRef = useRef<PendingTool[]>([]);
-  const pendingFactsRef = useRef(new Map<number, Set<string>>());
+  const pendingToolsRef = useRef(new Map<string, PendingTool[]>());
   const hiddenItemsRef = useRef(new Set<string>()); // system-event items, not shown in transcript
   // push-to-talk
   const pttRef = useRef(false);
@@ -127,13 +113,39 @@ export function useRealtimePatient(): PatientVoice {
     }).catch((e) => console.warn("[voice] log POST failed", e));
   };
 
-  const startStudentTurn = (id: string, interrupted = playingRef.current) => {
+  const startStudentTurn = (id: string, inputOrigin: "voice" | "typed", overlap = false) => {
     const turn = turnRef.current.turn + 1;
-    turnRef.current = { turn, trust: trustRef.current?.score ?? INITIAL_TRUST };
-    trustRef.current?.start(id, turn, interrupted);
+    const ledger = trustRef.current;
+    if (!ledger?.start(id, turn, overlap ? "" : lastPatient.current, overlap)) return;
+    turnRef.current = { turn, trust: ledger.score, exchangeId: id, inputOrigin, approvals: [] };
+    turns.current.set(id, turnRef.current);
+    sendTrustInstructions(ledger.score);
+  };
+
+  const logPlayback = (context: StudentTurn, text: string, delivery: AudioDelivery) => {
+    const approvals = context.approvals.splice(0);
+    const { turn, exchangeId, caseSequence, trust: trustAtDisclosure, latencyMs } = context;
+    const factsApproved = [...new Set(approvals.flatMap(a => a.ids))];
+    pushLog({ speaker: "patient", turn, exchangeId, caseSequence, text, delivery, trustAtDisclosure, latencyMs,
+      factsApproved, factsRevealed: heardFacts(text, approvals, delivery), t: Date.now() });
+    const confirmed = delivery === "played" ? text : "";
+    lastPatient.current = confirmed;
+    if (exchangeId) void trustRef.current?.patient(exchangeId, confirmed);
+  };
+
+  const finishScoring = () => {
+    playback.current?.close();
+    for (const context of turns.current.values()) {
+      if (context.approvals.length) logPlayback(context, "", "unconfirmed");
+    }
+    trustRef.current?.close();
   };
 
   const micTrack = () => micRef.current?.getAudioTracks()[0];
+  const audioIsAudible = () => {
+    const el = audioElRef.current;
+    return !!el && !el.paused && !el.muted && el.volume > 0;
+  };
   /** The mic is live in voice mode, unless push-to-talk is on and the key is not held. */
   const syncMic = () => {
     const track = micTrack();
@@ -157,20 +169,23 @@ export function useRealtimePatient(): PatientVoice {
   };
 
   /** Ask the model to respond. Cancels an in-flight response first (e.g. typed text while patient talks). */
-  const requestResponse = () => {
+  const requestResponse = (system = false) => {
     manualResponseRef.current += 1;
     if (activeResponseRef.current) {
       send({ type: "response.cancel" });
       send({ type: "output_audio_buffer.clear" }); // WebRTC only: stop audio already queued
     }
-    activeResponseRef.current = send({ type: "response.create" });
+    const response = system ? { metadata: { purpose: "system" } } : {
+      metadata: { exchangeId: turnRef.current.exchangeId }, instructions: trustInstructions(baseInstructionsRef.current, turnRef.current.trust),
+    };
+    activeResponseRef.current = send({ type: "response.create", response });
   };
 
   const speakNextExam = () => {
     if (activeResponseRef.current || waitingForToolsRef.current || dcRef.current?.readyState !== "open") return false;
     const reply = examReactionsRef.current.shift();
     if (!reply) return false;
-    activeResponseRef.current = send({ type: "response.create", response: examVoiceResponse(reply) });
+    activeResponseRef.current = send({ type: "response.create", response: { ...examVoiceResponse(reply), metadata: { purpose: "system" } } });
     return activeResponseRef.current;
   };
 
@@ -195,11 +210,10 @@ export function useRealtimePatient(): PatientVoice {
       .then((result) => {
         if (!result?.error && dcRef.current === channel) {
           const ids = name === "reveal_fact" && result.id ? [result.id] : result.factsRevealed;
-          if (Array.isArray(ids) && ids.length) {
-            const facts = pendingFactsRef.current.get(context.turn) ?? new Set<string>();
-            for (const id of ids) if (typeof id === "string") facts.add(id);
-            pendingFactsRef.current.set(context.turn, facts);
+          if (Array.isArray(ids) && typeof result.text === "string") {
+            context.approvals.push({ text: result.text, ids: ids.filter((id: unknown) => typeof id === "string") });
           }
+          if (Number.isInteger(result.caseSequence)) context.caseSequence = result.caseSequence;
         }
         return { call_id, output: JSON.stringify(result) };
       });
@@ -225,32 +239,34 @@ export function useRealtimePatient(): PatientVoice {
       case "conversation.item.input_audio_transcription.completed": {
         const text = String(ev.transcript ?? "").trim();
         patchLine(ev.item_id, "student", () => ({ text, final: true }));
-        void trustRef.current?.complete(ev.item_id, text);
+        void trustRef.current?.student(ev.item_id, text);
         break;
       }
       case "conversation.item.input_audio_transcription.failed":
         console.warn("[voice] transcription failed", ev);
         patchLine(ev.item_id, "student", (l) => ({ text: l.text || "(inaudible)", final: true }));
-        void trustRef.current?.complete(ev.item_id, "");
+        void trustRef.current?.student(ev.item_id, "");
         break;
 
       // ---- turn-taking ----
       case "input_audio_buffer.speech_started":
-        startStudentTurn(ev.item_id);
+        startStudentTurn(ev.item_id, "voice", playingRef.current && audioIsAudible());
         playingRef.current = false;
         setStudentSpeaking(true);
         setPatientSpeaking(false); // server cancels + truncates the patient's response
         break;
       case "input_audio_buffer.committed":
         if (pttRef.current && ev.item_id) {
-          startStudentTurn(ev.item_id, pttInterruptedRef.current);
+          startStudentTurn(ev.item_id, "voice", pttInterruptedRef.current);
+          turnRef.current.stoppedAt = speechStoppedAtRef.current ?? performance.now();
           pttInterruptedRef.current = false;
           requestResponse();
         }
         break;
       case "input_audio_buffer.speech_stopped": {
         setStudentSpeaking(false);
-        speechStoppedAtRef.current = performance.now();
+        const turn = turns.current.get(ev.item_id);
+        if (turn) turn.stoppedAt = performance.now();
         break;
       }
 
@@ -258,57 +274,60 @@ export function useRealtimePatient(): PatientVoice {
       case "output_audio_buffer.started": {
         playingRef.current = true;
         setPatientSpeaking(true);
-        if (speechStoppedAtRef.current != null) {
-          const ms = Math.round(performance.now() - speechStoppedAtRef.current);
-          speechStoppedAtRef.current = null;
-          lastLatencyRef.current = ms;
-          const { turn } = turnRef.current;
-          setLatencies((prev) => [...prev, { turn, ms }]);
-        }
+        playback.current?.started(ev.response_id, performance.now());
         break;
       }
       case "output_audio_buffer.stopped":
-      case "output_audio_buffer.cleared":
+      case "output_audio_buffer.cleared": {
+        const delivery = ev.type.endsWith("cleared") ? "cut_off" : audioIsAudible() ? "played" : "unconfirmed";
+        playback.current?.ended(ev.response_id, delivery);
         playingRef.current = false;
         setPatientSpeaking(false);
+        break;
+      }
+      case "conversation.item.truncated":
+        playback.current?.truncated(ev.item_id);
         break;
 
       // ---- patient transcript ----
       case "response.output_audio_transcript.delta":
-        patchLine(ev.item_id, "patient", (l) => ({ text: l.text + (ev.delta ?? "") }));
+        patchLine(ev.item_id, "patient", (l) => {
+          const text = l.text + (ev.delta ?? "");
+          playback.current?.transcript(ev.response_id, ev.item_id, text);
+          return { text };
+        });
         break;
       case "response.output_audio_transcript.done": {
         const text = String(ev.transcript ?? "");
         patchLine(ev.item_id, "patient", (l) => ({ text: text || l.text, final: true }));
-        const { turn } = responseTurnsRef.current.get(ev.response_id) ?? turnRef.current;
-        const facts = pendingFactsRef.current.get(turn);
-        pendingFactsRef.current.delete(turn);
-        pushLog({
-          turn,
-          speaker: "patient",
-          text,
-          factsRevealed: text && facts?.size ? [...facts] : undefined,
-          latencyMs: lastLatencyRef.current,
-          t: Date.now(),
-        });
-        lastLatencyRef.current = undefined;
+        playback.current?.transcript(ev.response_id, ev.item_id, text || linesRef.current.find(line => line.id === ev.item_id)?.text || "");
         break;
       }
 
       // ---- responses + tools ----
-      case "response.created":
+      case "response.created": {
         activeResponseRef.current = true;
-        responseTurnsRef.current.set(ev.response.id, turnRef.current);
+        const meta = ev.response.metadata;
+        const context = meta?.purpose === "system"
+          ? { turn: turnRef.current.turn, trust: trustRef.current?.score ?? INITIAL_TRUST, approvals: [] }
+          : turns.current.get(meta?.exchangeId) ?? turnRef.current;
+        playback.current?.begin(ev.response.id, context);
         break;
-      case "response.function_call_arguments.done":
+      }
+      case "response.function_call_arguments.done": {
         console.debug("[voice] tool call", ev.name, ev.arguments);
-        pendingToolsRef.current.push(runToolCall(ev.name, ev.call_id, ev.arguments, responseTurnsRef.current.get(ev.response_id) ?? turnRef.current));
+        const pending = pendingToolsRef.current.get(ev.response_id) ?? [];
+        pending.push(runToolCall(ev.name, ev.call_id, ev.arguments, playback.current?.turn(ev.response_id) ?? turnRef.current));
+        pendingToolsRef.current.set(ev.response_id, pending);
         break;
+      }
       case "response.done": {
         activeResponseRef.current = false;
-        const context = responseTurnsRef.current.get(ev.response?.id);
-        responseTurnsRef.current.delete(ev.response?.id);
-        const pending = pendingToolsRef.current.splice(0);
+        const context = playback.current?.turn(ev.response?.id);
+        const hasAudio = ev.response?.output?.some((item: any) => item.content?.some((part: any) => part.type === "audio" || part.type === "output_audio"));
+        playback.current?.done(ev.response?.id, ev.response?.status, !!hasAudio);
+        const pending = pendingToolsRef.current.get(ev.response?.id) ?? [];
+        pendingToolsRef.current.delete(ev.response?.id);
         if (pending.length) {
           // Send outputs only after the response finished, otherwise response.create collides.
           waitingForToolsRef.current = true;
@@ -323,15 +342,18 @@ export function useRealtimePatient(): PatientVoice {
                 item: { type: "function_call_output", call_id: o.call_id, output: o.output },
               });
             }
-            if (request === manualResponseRef.current && (!context || context === turnRef.current) && !activeResponseRef.current) {
+            if (request === manualResponseRef.current && (!context || context.turn === turnRef.current.turn) && !activeResponseRef.current) {
               // This is the spoken continuation of the same tool turn, even if its score just arrived.
               const instructions = trustInstructions(baseInstructionsRef.current, (context ?? turnRef.current).trust);
-              activeResponseRef.current = send({ type: "response.create", response: { instructions } });
+              const metadata = context?.exchangeId ? { exchangeId: context.exchangeId } : { purpose: "system" };
+              activeResponseRef.current = send({ type: "response.create", response: { instructions, metadata } });
             } else {
+              if (context?.exchangeId) logPlayback(context, "", "unconfirmed");
               speakNextExam();
             }
           });
         } else {
+          if (context?.exchangeId && !playback.current?.turn(ev.response?.id)) void trustRef.current?.patient(context.exchangeId, "");
           speakNextExam();
         }
         if (ev.response?.status === "failed") console.warn("[voice] response failed", ev.response?.status_details);
@@ -358,7 +380,7 @@ export function useRealtimePatient(): PatientVoice {
     closingRef.current = true;
     clearPttTimer();
     heldRef.current = false;
-    trustRef.current?.close();
+    finishScoring();
     trustRef.current = null;
     playingRef.current = false;
     try {
@@ -376,7 +398,7 @@ export function useRealtimePatient(): PatientVoice {
     activeResponseRef.current = false;
     patientSessionIdRef.current = undefined;
     setPatientSessionId(undefined);
-    pendingToolsRef.current = [];
+    pendingToolsRef.current.clear();
     examReactionsRef.current = [];
     waitingForToolsRef.current = false;
     setPatientSpeaking(false);
@@ -391,18 +413,18 @@ export function useRealtimePatient(): PatientVoice {
 
       // reset
       linesRef.current = [];
-      turnRef.current = { turn: 0, trust: INITIAL_TRUST };
-      responseTurnsRef.current.clear();
+      turnRef.current = { turn: 0, trust: INITIAL_TRUST, approvals: [] };
+      turns.current.clear();
+      lastPatient.current = "";
+      playback.current = new PatientPlayback(logPlayback, value => setLatencies(items => [...items, value]));
       baseInstructionsRef.current = "";
       trustRef.current = new TrustSession(requestTrustScore, (event) => {
         pushLog(event);
-        if (!closingRef.current && event.trustAfter !== event.trustBefore) sendTrustInstructions(event.trustAfter);
+        if (!closingRef.current && turnRef.current.exchangeId === event.exchangeId && event.trustAfter !== event.trustBefore) sendTrustInstructions(event.trustAfter);
       });
       hiddenItemsRef.current.clear();
       speechStoppedAtRef.current = null;
-      lastLatencyRef.current = undefined;
-      pendingFactsRef.current.clear();
-      pendingToolsRef.current = [];
+      pendingToolsRef.current.clear();
       activeResponseRef.current = false;
       setTranscript([]);
       setLatencies([]);
@@ -471,7 +493,7 @@ export function useRealtimePatient(): PatientVoice {
             item: { id, type: "message", role: "user",
               content: [{ type: "input_text", text: GREETING_CUE }] },
           });
-          requestResponse();
+          requestResponse(true);
         };
         dc.onmessage = (m) => {
           if (dc !== dcRef.current || closingRef.current) return;
@@ -484,7 +506,7 @@ export function useRealtimePatient(): PatientVoice {
         dc.onclose = () => {
           if (dc === dcRef.current && !closingRef.current) {
             console.warn("[voice] data channel closed unexpectedly");
-            trustRef.current?.close();
+            finishScoring();
             setStatus("idle");
           }
         };
@@ -526,7 +548,6 @@ export function useRealtimePatient(): PatientVoice {
     // show immediately; conversation.item.added for this id is then a no-op
     linesRef.current.push({ id, speaker: "student", text, final: true, t: Date.now() });
     flushTranscript();
-    speechStoppedAtRef.current = performance.now(); // latency: send -> first audio
     const ok = send({
       type: "conversation.item.create",
       item: { id, type: "message", role: "user", content: [{ type: "input_text", text }] },
@@ -535,9 +556,10 @@ export function useRealtimePatient(): PatientVoice {
       setError("Not connected");
       return;
     }
-    startStudentTurn(id);
+    startStudentTurn(id, "typed");
+    turnRef.current.stoppedAt = performance.now();
     requestResponse();
-    void trustRef.current?.complete(id, text);
+    void trustRef.current?.student(id, text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -553,7 +575,7 @@ export function useRealtimePatient(): PatientVoice {
     });
     if (!ok) return;
     pushLog({ turn: turnRef.current.turn, speaker: "system", text, t: Date.now() });
-    requestResponse();
+    requestResponse(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -585,9 +607,11 @@ export function useRealtimePatient(): PatientVoice {
     heldRef.current = held;
     if (held) {
       if (pttTimerRef.current) clearPttTimer(); // re-pressed during the tail: keep appending to the same turn
-      else send({ type: "input_audio_buffer.clear" });
+      else {
+        pttInterruptedRef.current = playingRef.current && audioIsAudible();
+        send({ type: "input_audio_buffer.clear" });
+      }
       // Manual mode has no server-side barge-in, so cut the patient off here.
-      pttInterruptedRef.current = playingRef.current || activeResponseRef.current;
       if (activeResponseRef.current) send({ type: "response.cancel" });
       if (playingRef.current) send({ type: "output_audio_buffer.clear" });
       playingRef.current = false;

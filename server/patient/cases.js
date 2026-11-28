@@ -58,8 +58,8 @@ export async function answerStudent(patientSessionId, text, trustScore) {
     return { error: "Trust must be a whole number between 0 and 100." };
   }
   try {
-    const { reply, facts_revealed } = await caseApi(`/api/v1/sessions/${patientSessionId}/utterances`, { text, trust_score: trustScore });
-    return { text: reply.text, ...(facts_revealed?.length ? { factsRevealed: facts_revealed } : {}) };
+    const { reply, facts_revealed, sequence } = await caseApi(`/api/v1/sessions/${patientSessionId}/utterances`, { text, trust_score: trustScore });
+    return { text: reply.text, ...(sequence !== undefined ? { caseSequence: sequence } : {}), ...(facts_revealed?.length ? { factsRevealed: facts_revealed } : {}) };
   } catch {
     return { error: "The patient case service is unavailable." };
   }

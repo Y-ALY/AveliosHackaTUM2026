@@ -1,23 +1,42 @@
 export const INITIAL_TRUST: 50;
-export const MAX_TRUST_DELTA: 10;
+export const MAX_TRUST_DELTA: 5;
+export const TRUST_FLAGS: string[];
+export interface TrustHistory {
+  exchangeId: string;
+  text: string;
+  patientReply: string;
+  previousPatientText?: string;
+  voiceOverlap?: boolean;
+  feedbackExchangeId?: string | null;
+  delta?: number;
+}
+export interface TrustInput extends TrustHistory {
+  previousPatientText: string;
+  history?: TrustHistory[];
+}
 export interface TrustRating {
+  exchangeId: string;
   delta: number;
   reason: string;
+  feedbackFlag: string | null;
+  feedbackExchangeId: string | null;
   source: "model" | "mock";
 }
-export function mockTrustScore(text: string, interrupted?: boolean): TrustRating;
+export function mockTrustScore(input: TrustInput | string): TrustRating;
 export function trustInstructions(base: string, score: number): string;
 export function trustChange(before: number, result: TrustRating): {
-  trustBefore: number; trustAfter: number; trustReason: string; trustSource: TrustRating["source"];
+  exchangeId: string; trustBefore: number; trustAfter: number; trustReason: string; trustSource: TrustRating["source"];
+  feedbackFlag: string | null; feedbackExchangeId: string | null;
 };
-export function validTrustRating(value: unknown): value is Pick<TrustRating, "delta" | "reason">;
+export function validTrustRating(value: unknown): value is Omit<TrustRating, "source">;
 export class TrustSession {
   readonly score: number;
   constructor(
-    evaluate: (text: string, interrupted: boolean) => Promise<TrustRating>,
-    record: (event: { turn: number; t: number; speaker: "student"; text: string } & ReturnType<typeof trustChange>) => void,
+    evaluate: (input: TrustInput) => TrustRating | Promise<TrustRating>,
+    record: (event: { turn: number; t: number; speaker: "student"; text: string; trustAtDisclosure: number } & ReturnType<typeof trustChange>) => void,
   );
-  start(id: string, turn: number, interrupted: boolean): void;
-  complete(id: string, text: string): Promise<void>;
+  start(exchangeId: string, turn: number, previousPatientText: string, voiceOverlap?: boolean): boolean;
+  student(id: string, text: string): Promise<void>;
+  patient(id: string, text: string): Promise<void>;
   close(): void;
 }

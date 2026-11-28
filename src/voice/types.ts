@@ -16,6 +16,7 @@ export interface TranscriptLine {
 export interface TurnLatency {
   turn: number;
   ms: number;
+  inputOrigin?: "voice" | "typed";
 }
 
 export interface LogEvent {
@@ -26,6 +27,13 @@ export interface LogEvent {
   trustAfter?: number;
   trustReason?: string;
   trustSource?: "model" | "mock";
+  exchangeId?: string;
+  feedbackFlag?: string | null;
+  feedbackExchangeId?: string | null;
+  trustAtDisclosure?: number;
+  caseSequence?: number;
+  delivery?: "played" | "cut_off" | "unconfirmed" | "text";
+  factsApproved?: string[];
   factsRevealed?: string[];
   latencyMs?: number;
   t: number;
