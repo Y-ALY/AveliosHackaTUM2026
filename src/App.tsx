@@ -1,0 +1,46 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+// Switch to './voice/useRealtimePatient' when the real voice engine is ready.
+import { useRealtimePatient } from './voice/mockPatient';
+import type { LogEvent, Phase } from './voice/types';
+import InterviewScreen from './screens/InterviewScreen';
+import ExamScreen from './screens/ExamScreen';
+import PlanScreen from './screens/PlanScreen';
+import DebriefScreen from './screens/DebriefScreen';
+import { readSavedNotes } from './components/NotesPanel';
+
+export default function App() {
+  const [phase, setPhase] = useState<Phase>('interview');
+  const voice = useRealtimePatient();
+  const [notes, setNotes] = useState(readSavedNotes);
+  const [noteEvents, setNoteEvents] = useState<LogEvent[]>([]);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [endedAt, setEndedAt] = useState<number | null>(null);
+  const previousStatus = useRef(voice.status);
+  useEffect(() => {
+    if (voice.status === 'live' && previousStatus.current !== 'live') { setStartedAt(Date.now()); setEndedAt(null); }
+    if (voice.status !== 'live' && previousStatus.current === 'live') setEndedAt(Date.now());
+    previousStatus.current = voice.status;
+  }, [voice.status]);
+  // Keep local notes out of sendSystemEvent: note taking should not prompt a patient response.
+  const onNotesChange = useCallback((value: string) => {
+    setNotes(value);
+    setNoteEvents(events => [...events, { turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system', text: `Clinical notes updated:\n${value}`, t: Date.now() }]);
+  }, [voice.latencies]);
+  const exportSession = () => {
+    const log = [...voice.log, ...noteEvents].sort((a, b) => a.t - b.t);
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#" onClick={e => { e.preventDefault(); setPhase('interview'); }}><span className="brand-symbol">a</span><span>avelios<span className="brand-sub">VIRTUAL PATIENT</span></span></a>
+      <nav aria-label="Consultation phases">{(['interview', 'exam', 'plan', 'debrief'] as const).map((item, i) => <button key={item} className={phase === item ? 'selected' : ''} aria-current={phase === item ? 'step' : undefined} onClick={() => setPhase(item)}><span className="step-number">0{i + 1}</span>{item[0].toUpperCase() + item.slice(1)}</button>)}</nav>
+      <button className="secondary export-button" onClick={exportSession}>Export session ↗</button>
+    </header>
+    <div className="demo-banner">TRAINING SIMULATION <span>{'isMock' in useRealtimePatient ? 'Scripted mock · no microphone or audio · use Text to try additional turns' : 'Virtual patient · practise your clinical interview'}</span></div>
+    <main>
+      <div hidden={phase !== 'interview'}><InterviewScreen voice={voice} notes={notes} onNotesChange={onNotesChange} startedAt={startedAt} endedAt={endedAt} /></div>
+      {phase === 'exam' && <ExamScreen />}{phase === 'plan' && <PlanScreen />}{phase === 'debrief' && <DebriefScreen />}
+    </main>
+    <div className="app-footer"><span>hackaTUM 2026 · Avelios challenge</span><span>A space to practise patient-centred care.</span></div>
+  </div>;
+}

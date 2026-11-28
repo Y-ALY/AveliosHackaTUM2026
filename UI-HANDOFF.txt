@@ -1,0 +1,63 @@
+AVELIOS INTERVIEW UI
+
+Run from the repository root (PowerShell):
+  npm.cmd install
+  npm.cmd run dev:web
+
+Open http://localhost:5173 (or the URL Vite prints if that port is occupied).
+The mock needs no environment variables, API server, microphone, or API key.
+Production verification: npm.cmd run build
+
+Switching to the real hook:
+Change exactly this import in src/App.tsx:
+  import { useRealtimePatient } from './voice/mockPatient';
+to:
+  import { useRealtimePatient } from './voice/useRealtimePatient';
+
+The real hook must implement the unchanged PatientVoice contract:
+- connect(personaId), disconnect(), idle/connecting/live/error status and readable errors;
+- actual microphone input, audio playback, voice/text mode and sendText;
+- transcript entries with stable IDs, speaker, timestamp and final flags;
+- patientSpeaking and studentSpeaking flags;
+- measured turn latencies and structured log events;
+- sendSystemEvent and updateInstructions for teammate integrations;
+- cleanup and cancellation on disconnect/unmount, including during connection.
+These responsibilities belong to the voice teammate. This UI implements none of them.
+
+The mock streams a greeting, one automatic student question in Voice mode, and
+a scripted patient answer. Text mode accepts additional questions and returns
+the selected persona's fixed answer. Each reply has a synthetic 600–1200 ms delay.
+Mock system events/instruction changes are logged but do not affect the patient.
+The mock is silent; speaking indicators and transcript streaming simulate audio.
+
+UI ownership:
+- src/App.tsx owns the hook, phase, notes, notes log events and interview timestamps.
+- src/screens/InterviewScreen.tsx accepts an optional expression prop (neutral default).
+- src/components/NotesPanel.tsx is controlled via notes/onNotesChange; reuse this
+  component and the App-level notes state on the exam screen. localStorage access
+  is guarded and uses avelios.interview.notes by default.
+- Notes events are merged with voice.log for Export session; typing notes does not
+  send instructions or prompts to the patient. JSON also contains current notes.
+- Phase changes preserve the interview and its timer; End interview disconnects.
+- ExamScreen, PlanScreen and DebriefScreen are marked owned by Person 3/4.
+
+Assets:
+Two deliberately simple illustrated placeholders are included under
+public/patients/maria/ and public/patients/thomas/:
+full.png, neutral.png, guarded.png, open.png, distressed.png.
+Replace full.png with a transparent full-body image. Expression images are used
+in a small circular inset; each can be replaced independently. URLs omit /public.
+Persona IDs and visible labels live in src/personas.ts; align IDs with the voice engine.
+
+Manual demo check:
+1. Start interview: patient slides in, greeting streams, timer starts.
+2. Wait for the automatic student question and patient answer; inspect latency.
+3. Switch to Text, type a question and press Enter. Send is disabled during a reply.
+4. Scroll up during a reply: scrolling stays put; Return to live resumes following.
+5. Click a transcript line: a quote appears in notes. Reload: notes are restored.
+6. Visit each phase and return: session and notes remain. Export session JSON.
+7. End while speaking and restart: the previous script must not keep streaming.
+8. Real-hook integration: exercise a rejected connection and Retry.
+
+Validation: TypeScript and production build checked. Browser interactions still
+need the manual check above; this environment has no browser preview tool.
