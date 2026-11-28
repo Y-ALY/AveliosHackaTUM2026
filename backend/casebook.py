@@ -1,8 +1,11 @@
 from pathlib import Path
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
-from .models import Action, CaseSummary, Expression, Identifier, Maneuver, PainScore, Side
+from .models import (
+    Action, CaseSummary, ExamOption, ExamSide, Expression, Identifier, Maneuver,
+    PainScore, Reply, Side, Sound, Vital,
+)
 
 
 class Source(BaseModel):
@@ -14,6 +17,7 @@ class Source(BaseModel):
 
 class Finding(BaseModel):
     id: Identifier
+    option_id: Identifier
     side: Side
     landmark: str
     action: Action
@@ -26,6 +30,20 @@ class Finding(BaseModel):
     source_ids: list[Identifier] = Field(default_factory=list)
     reference_terms: list[str] = Field(default_factory=list)
     mentor_review: bool
+
+    def patient_reply(self) -> Reply:
+        return Reply(text=self.reaction_text, expression=self.expression, pain_score=self.pain_score)
+
+
+class ExamProcedure(ExamOption):
+    action: str
+    side: ExamSide
+    site: str | None = None
+    maneuver: Maneuver | None = None
+    finding: str | None = None
+    vital: Vital | None = None
+    sound: Sound | None = None
+    reply: Reply
 
 
 class Case(CaseSummary):
@@ -40,6 +58,7 @@ class Case(CaseSummary):
     sources: list[Source]
     history_source_ids: dict[str, list[Identifier]] = Field(default_factory=dict)
     findings: list[Finding]
+    measurements: dict[Vital, str]
 
     @model_validator(mode="after")
     def verify_references(self):
@@ -65,12 +84,21 @@ class Case(CaseSummary):
 
 class Casebook:
     def __init__(self, path: Path):
+        procedures = TypeAdapter(list[ExamProcedure]).validate_json((path / "exam-options.json").read_bytes())
+        self.procedures = {procedure.id: procedure for procedure in procedures}
+        if len(self.procedures) != len(procedures):
+            raise ValueError("Exam option IDs must be unique")
+        vitals = {procedure.vital for procedure in procedures if procedure.vital}
         self.cases: dict[tuple[str, int], Case] = {}
         for file in sorted(path.glob("*/*.json")):
             case = Case.model_validate_json(file.read_text(encoding="utf-8"))
             key = (case.id, case.version)
             if key in self.cases:
                 raise ValueError(f"Duplicate case version {key}")
+            if case.measurements.keys() != vitals:
+                raise ValueError(f"Incomplete or unknown measurements for {key}")
+            if len({finding.option_id for finding in case.findings}) != len(case.findings):
+                raise ValueError(f"Multiple findings for one exam option in {key}")
             self.cases[key] = case
 
     def get(self, case_id: str, version: int | None = None) -> Case | None:

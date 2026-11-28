@@ -14,8 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, LocalDialogueAdapter, decide_fact
 from .exam import ExamInputError, ExamResolver, stable_region_id
-from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamRequest, ExamTurn, FactDecision, FactRequest,
-                     SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
+from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
+                     FactRequest, SelectionRequest, SelectionView, SessionView, StartSession, Utterance)
 from .sessions import Session, SessionStore, UnknownSessionError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,6 +107,14 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None) -> FastAPI:
             **view.model_dump(), facts=case.history,
             case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,
         )
+
+    @app.get("/api/v1/sessions/{session_id}/exam-options")
+    def get_exam_options(session_id: UUID) -> ExamOptions:
+        try:
+            with sessions.access(session_id):
+                return ExamOptions(options=list(cases.procedures.values()))
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
 
     @app.post("/api/v1/sessions/{session_id}/reset")
     def reset_session(session_id: UUID) -> SessionView:

@@ -13,7 +13,7 @@ export default function PlanChoices({ caseId, plan }: { caseId: string | undefin
   return <div className="plan-choices">
     <h3>Prescriptions and referrals {wrong > 0 && <span className="debrief-tag bad">{wrong} wrong</span>}</h3>
     <ul className="debrief-list compact">{choices.map(c => <li key={`${c.kind}-${c.id}`} className={ROW[c.verdict]}>
-      <div className="debrief-row-head"><strong>{c.kind === 'medication' ? 'Prescribed' : 'Referred to'}: {c.label}{c.timing ? ` (${c.timing})` : ''}</strong><span className={`debrief-tag ${TONE[c.verdict]}`}>{LABEL[c.verdict]}</span></div>
+      <div className="debrief-row-head"><strong>{c.kind === 'medication' ? 'Prescribed' : c.id === 'no-follow-up' ? 'Follow-up decision' : 'Booked'}: {c.label}{c.timings?.length ? ` (${c.timings.join('; ')})` : c.timing ? ` (${c.timing})` : ''}</strong><span className={`debrief-tag ${TONE[c.verdict]}`}>{LABEL[c.verdict]}</span></div>
       <span className="debrief-meta">{c.reason}</span></li>)}</ul>
   </div>;
 }

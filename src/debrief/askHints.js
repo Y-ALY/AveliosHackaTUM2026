@@ -5,6 +5,10 @@ import factTrust from "../../shared/fact-trust.json" with { type: "json" };
 
 export const ASK_HINTS = {
   identity: "Can you tell me your name and how old you are?",
+  smoking: "Do you smoke?",
+  alcohol: "Do you drink alcohol?",
+  recreational_drugs: "Do you use any recreational drugs?",
+  regular_medications: "Do you take any medication regularly?",
   chief_complaint: "What brings you in today?",
   mechanism: "Can you walk me through exactly how it happened?",
   timing: "When did this start, and how has it been since?",

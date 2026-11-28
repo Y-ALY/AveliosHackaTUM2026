@@ -50,8 +50,8 @@ def test_v2_grounded_contacts_and_history(client, case_id, side, region, pain, m
     assert client.get(base(session)).json()["history"] == []
     spoken = write(client, session, "utterances", text="Does it hurt there?", case_version=2,
                    selection_id=spot["selection_id"], intents=[{"topic": "selected-spot"}]).json()
-    assert spoken["facts_revealed"] == ["location"]
-    assert "until you examine" in spoken["reply"]["text"]
+    assert spoken["facts_revealed"] == []
+    assert spoken["reply"]["text"] == "Yes, it hurts there."
     assert spoken["reply"]["pain_score"] is None
 
     first = write(client, session, "exams", **contact, action="palpation").json()

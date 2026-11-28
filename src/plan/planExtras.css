@@ -1,17 +1,79 @@
-/* Plan extras (Ou). Uses the theme variables from src/theme.css so light and dark mode both work. */
-.plan-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 22px 0 24px; align-items: start; }
-.plan-extra { padding: 24px; gap: 12px; }
-.plan-extra p { font-size: 14px; }
-.plan-extra > .secondary { align-self: flex-start; }
-.plan-booking { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
-.plan-booking label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted, inherit); }
-.plan-booking select { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface-soft); min-width: 170px; }
-.plan-bookings { margin: 4px 0 0; padding-left: 18px; color: var(--text); line-height: 1.8; }
-.plan-reactions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
-.plan-reactions blockquote { margin: 0; padding: 12px 16px; border-radius: 3px 13px 13px; background: var(--surface-soft); color: var(--text); font-size: 17px; line-height: 1.5; }
-.plan-reactions .eyebrow { display: block; margin-bottom: 6px; }
-
-.plan-extra-wide { grid-column: 1 / -1; }
+.scene-shell[data-phase="plan"] .scene-content { display: grid; }
+.plan-screen { min-height: 100%; display: flex; flex-direction: column; padding-bottom: 24px; }
+.plan-screen > .chart-window { flex: 1; display: flex; flex-direction: column; }
+.plan-shortcuts { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 12px; border-bottom: 1px solid var(--line); background: var(--paper); }
+.plan-shortcuts a { padding: 4px 10px; border-radius: 5px; color: var(--ink); text-decoration: none; font-weight: 600; }
+.plan-shortcuts a:hover, .plan-shortcuts a:focus-visible { background: var(--paper-base); text-decoration: underline; }
+.plan-columns { flex: 1; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.plan-screen :is(h2, h3) { margin: 0; font: 500 var(--t-title)/1.4 var(--font-serif); }
+.plan-entries { min-width: 0; border-right: 1px solid var(--line); }
+.plan-entries h2 { padding: 10px 18px; border-bottom: 1px solid var(--line); }
+.plan-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 18px; border-bottom: 1px solid var(--line); }
+.plan-row:nth-of-type(odd) { background: var(--paper); }
+.plan-type { justify-self: start; padding: 2px 7px; border-radius: 4px; font: 600 var(--t-label)/1.4 var(--font-sans); color: white; }
+.plan-type-summary { background: #526976; }
+.plan-type-differential { background: #895a17; }
+.plan-type-investigations { background: #765990; }
+.plan-type-management { background: #3d6980; }
+.plan-type-exam { background: #456853; }
+.plan-type-medication { background: var(--teal); }
+.plan-record { overflow-wrap: anywhere; }
+.plan-row label, .plan-form label { display: grid; gap: 3px; font: 600 var(--t-label)/1.4 var(--font-sans); color: var(--muted); }
+.plan-screen :is(textarea, input, select) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--paper-card);
+  font: 400 var(--t-body)/1.35 var(--font-sans);
+}
+.plan-screen textarea { resize: vertical; }
+.plan-row textarea { margin-top: 4px; }
+.plan-forms { display: grid; align-content: start; gap: 8px; padding: 10px; }
+.plan-form { min-width: 0; border: 1px solid var(--line); border-radius: 10px; }
+.plan-form > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 5px 10px; border-radius: 9px 9px 0 0; border-bottom: 1px solid var(--line); background: var(--paper); }
+.plan-form button { padding: 5px 10px; border-radius: 6px; font-size: var(--t-body); font-weight: 600; }
+.plan-form button[type="submit"], .plan-dialogue .primary { background: var(--teal); color: #fffaf1; }
+.plan-fields { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 7px 10px; }
+.plan-fields label { flex: 1 1 7rem; min-width: 0; }
+.plan-inline-fields label { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 6px; }
+.plan-prescription { display: grid; gap: 5px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.plan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plan-form .secondary, .plan-dialogue .secondary { border: 1px solid var(--line); background: var(--paper-card); color: var(--ink); }
+.plan-form button:hover:enabled, .plan-dialogue button:hover:enabled { filter: brightness(.95); }
+.plan-appointment ul { margin: 0; padding: 0 0 6px 18px; }
+.plan-appointment:not(:empty) { padding: 8px 10px; border-top: 1px solid var(--line); }
+.plan-review dl { margin: 8px 0; }
+.plan-review dt { color: var(--muted); font-size: var(--t-label); font-weight: 600; }
+.plan-review dd { margin: 0 0 6px; }
+.plan-dialogue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-top: 8px; padding: 16px 24px; }
+.plan-dialogue > :first-child { flex: 1 1 20rem; min-width: 0; }
+.plan-dialogue .scene-nametag { margin: 0; }
+.plan-dialogue button { border-radius: 99px; padding: 10px 16px; }
+.plan-reactions blockquote { margin: 4px 0; color: var(--ink); font-size: var(--t-dialog); line-height: 1.4; overflow-wrap: anywhere; }
+.plan-reactions p { margin-top: 3px; font: 600 var(--t-label)/1.4 var(--font-sans); }
 .plan-choices { margin: 14px 0 10px; }
 .plan-choices h3 { font-size: 15px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
-@media (max-width: 1000px) { .plan-extras { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  .plan-columns { grid-template-columns: minmax(0, 1fr); }
+  .plan-entries { border-right: 0; }
+}
+@media (max-width: 550px) {
+  .plan-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+
+/* On desktop the chart fills the viewport and its two columns scroll inside the window,
+   so the patient's dialogue box with "Finish and view debrief" stays on screen. */
+@media (min-width: 901px) and (min-height: 640px) {
+  .scene-shell[data-phase="plan"] { height: 100svh; }
+  .scene-shell[data-phase="plan"] .scene-content { display: flex; flex-direction: column; min-height: 0; }
+  .scene-shell[data-phase="plan"] .scene-content > [hidden] { display: none; }
+  .scene-shell[data-phase="plan"] .scene-content > :not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .plan-screen { flex: 1; min-height: 0; }
+  .plan-screen > .chart-window { min-height: 0; overflow: hidden; }
+  .plan-columns { min-height: 0; }
+  .plan-entries, .plan-forms { min-height: 0; overflow-y: auto; }
+}

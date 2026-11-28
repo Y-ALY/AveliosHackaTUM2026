@@ -65,11 +65,14 @@ export interface PatientVoice {
   connect(personaId: string): Promise<void>;
   disconnect(): void;
   setMode(mode: InputMode): void;
+  /** True when live voice has no usable microphone track (e.g. permission denied); typing stays available. */
+  voiceUnavailable?: boolean;
   sendText(text: string): void;
   sendSystemEvent(text: string): void;
   sendExamReaction(sessionId: string, reply: SpokenExamReply, sequence?: number): void;
+  /** Resolves true when the complete authored plan line was played in this session. */
+  sendPlanReaction?(sessionId: string, line: string): Promise<boolean>;
   updateInstructions(instructions: string): void;
-  explainPlan?(plan: { summary: string; differential: string; investigations: string; management: string }): void;
   /** Push-to-talk (live voice only): the mic is open only while `holdToTalk(true)`. Optional so other engines can omit it. */
   pushToTalk?: boolean;
   setPushToTalk?(on: boolean): void;

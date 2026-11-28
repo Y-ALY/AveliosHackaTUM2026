@@ -9,7 +9,7 @@ import trimesh
 from pydantic import BaseModel, Field
 
 from .casebook import Case, Casebook, Finding
-from .models import AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Reply, Side
+from .models import AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Regional, Reply, Side
 
 LEGACY_SURFACE_TOLERANCE_M = .002
 ANATOMICAL_SURFACE_TOLERANCE_M = .003
@@ -158,6 +158,7 @@ class SpatialAsset:
 class ExamResolver:
     def __init__(self, assets: Path, landmarks: Path, casebook: Casebook):
         manifest = json.loads((assets / "manifest.json").read_text(encoding="utf-8"))
+        self.procedures = casebook.procedures
         self.assets: dict[tuple[str, int], SpatialAsset] = {}
         self.landmarks: dict[tuple[str, int], list[tuple[Landmark, Finding]]] = {}
         for asset in manifest["assets"]:
@@ -189,9 +190,14 @@ class ExamResolver:
             for region in mapping.regions:
                 finding = findings[region.finding_id]
                 point = np.asarray(region.center)
-                side, region_label = spatial.contact(region.node, point)
+                site = spatial.contact(region.node, point)
+                side, region_label = site
                 if side != finding.side or (finding.maneuver and MANEUVERS.get(region_label) != finding.maneuver):
                     raise ValueError(f"Landmark surface or side mismatch for {region.finding_id}")
+                option = self.procedures.get(finding.option_id)
+                if (option is None or (option.side, option.site) != site
+                        or (option.action, option.maneuver) != (finding.action, finding.maneuver)):
+                    raise ValueError(f"Menu procedure must match the calibrated test for {region.finding_id}")
                 pairs.append((region, finding))
             if {finding.id for _, finding in pairs} != findings.keys():
                 raise ValueError(f"Incomplete landmark map for {key}")
@@ -210,6 +216,23 @@ class ExamResolver:
         return spatial.contact(request.node, np.asarray(request.point))
 
     def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
+        if isinstance(request, Regional):
+            if request.asset != case.asset:
+                raise ExamInputError("Asset ID or version does not match this session")
+            procedure = self.procedures.get(request.option_id)
+            if procedure is None:
+                raise ExamInputError("Unknown exam option")
+            finding = next((item for item in case.findings if item.option_id == procedure.id), None)
+            observation = case.measurements[procedure.vital] if procedure.vital else procedure.finding
+            region = procedure.site or procedure.region
+            turn = ExamTurn(
+                sequence=sequence, event_id=uuid4(), action=procedure.action, option_id=procedure.id, maneuver=procedure.maneuver,
+                side=procedure.side, region=region,
+                region_id=stable_region_id(procedure.side, region) if procedure.side != "bilateral" else None,
+                reply=finding.patient_reply() if finding else procedure.reply,
+                finding=finding.finding if finding else observation, vital=procedure.vital, sound=procedure.sound,
+            )
+            return ExamRecord(turn, request, finding)
         side, region_label = self.contact(case, request)
         point = np.asarray(request.point)
         maneuver = request.maneuver if isinstance(request, Movement) else None
@@ -232,7 +255,7 @@ class ExamResolver:
         closest = min(matches, key=lambda candidate: (candidate[0], candidate[1].id), default=None)
         finding = closest[1] if closest else None
         if finding:
-            reply = Reply(text=finding.reaction_text, expression=finding.expression, pain_score=finding.pain_score)
+            reply = finding.patient_reply()
         elif maneuver:
             reply = Reply(text="I can move it like that. It doesn't hurt.", pain_score=0)
         else:
@@ -240,5 +263,6 @@ class ExamResolver:
         turn = ExamTurn(
             sequence=sequence, event_id=uuid4(), action=request.action, maneuver=maneuver,
             side=side, region=region_label, region_id=stable_region_id(side, region_label), reply=reply,
+            finding=finding.finding if finding else None,
         )
         return ExamRecord(turn, request, finding)

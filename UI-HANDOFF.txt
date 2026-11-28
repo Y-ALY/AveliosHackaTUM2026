@@ -1,5 +1,16 @@
 AVELIOS INTERVIEW UI
 
+V9 INTERFACE (2026-11-28)
+Spec: docs/superpowers/specs/2026-11-28-fe-redesign-design.md. Board: design/board/index.html.
+Flow: case handoff (src/screens/EntryScreen.tsx) -> Talk -> Examine -> Plan -> Debrief, all inside
+src/v9/SceneShell.tsx (phase pill, top-right tools, one right-hand SceneDrawer). Settings holds the
+engine, theme and sample debrief. Plan and Debrief use src/v9/ChartWindow.tsx. Debrief rows come from
+src/debrief/factRows.js (question, patient words, playback, note flags, suggested question).
+Type rule: only 13/16/20/24/36 px from src/v9/tokens.css; tests-ui/v9-shell.spec.ts audits sizes and
+containment at 1100/1300/1700 px. PatientModel has an optional `pins` prop for exam finding markers.
+Tests on machines without Edge: PW_EXECUTABLE=<chromium path>; parallel runs: PW_WEB_PORT, PW_CASE_PORT.
+The notes below are earlier history.
+
 INTEGRATED DEMO UPDATE
 Run npm.cmd run dev to start Vite + Node voice + Python case service.
 Install Python requirements in .venv first (see README).
