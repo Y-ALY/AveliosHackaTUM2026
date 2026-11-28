@@ -10,7 +10,8 @@ import trimesh
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOES = (65, 69, 70, 255)
-POSES = ("guarded", "open", "distressed", "wince", "jawOpen")
+EXPRESSIONS = ("guarded", "open", "distressed", "wince")
+POSES = (*EXPRESSIONS, "jawOpen", "blink")
 # Artist colors in sRGB, facial proportions around the existing portrait camera.
 PATIENTS = {
     "adult-exam": ((210, 156, 125), (59, 116, 124), (49, 65, 78), (89, 53, 41),
@@ -171,7 +172,7 @@ def expression_delta(pose, role, vertices, lip_width, eye_half, front_z):
         delta[:, 2] = front_z(x + delta[:, 0], y + delta[:, 1]) - front_z(x, y)
     elif role in ("eye", "lid"):
         aperture = {"guarded": .73, "open": 1.09, "distressed": 1.28,
-                    "wince": np.where(x < 0, .12, .36)}[pose]
+                    "wince": np.where(x < 0, .12, .36), "blink": 0.}[pose]
         arch = np.maximum(1 - ((np.abs(x) - 34) / eye_half) ** 2, 0) ** .8
         height = y - 7 - .055 * (np.abs(x) - 34)
         movement = height
@@ -424,7 +425,11 @@ def build_face(scene, patient, skin, hair, iris, proportions):
         mesh = add(scene, name, [part for part, _ in pieces], (255, 255, 255), roughness)
         mesh.visual.vertex_attributes["color"] = colors
         # Pass float VEC3s through the exporter as custom attributes, rewired below to morphs.
-        poses = () if name == "Hair" else POSES if name in ("Head", "Mouth") else POSES[:-1]
+        poses = () if name == "Hair" else EXPRESSIONS
+        if name in ("Head", "Mouth"):
+            poses += ("jawOpen",)
+        elif name in ("Eyes", "Pupils"):
+            poses += ("blink",)
         for pose in poses:
             delta = np.concatenate([expression_delta(pose, role, part.vertices, lip_width, eye_half, front_z)
                                     for part, role in pieces]) * scale

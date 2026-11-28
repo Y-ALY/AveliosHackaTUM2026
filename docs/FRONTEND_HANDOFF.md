@@ -151,4 +151,4 @@ const turn = await postExam(sessionId, hit) // FastAPI returns an ExamTurn
 voice.sendExamReaction(sessionId, turn.reply)
 ```
 
-`postExam` is the viewer's HTTP client. The viewer loads the selected GLB in both views. Pass the optional `expression` and `speaking` props to `PatientModel`. `voice.patientSpeaking` drives the jaw during playback. The mock view supports rotation and zoom without recording exams.
+`postExam` is the viewer's HTTP client. The viewer loads the selected GLB in both views. Pass the optional `expression` and `speaking` props to `PatientModel`. `voice.patientSpeaking` drives the jaw during playback. The portrait takes a short breath and blinks once on arrival or return to listening. Reduced motion keeps the pose steady. The mock view supports rotation and zoom without recording exams.

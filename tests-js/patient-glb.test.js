@@ -21,7 +21,7 @@ for (const id of cases) {
         if (pose === 'wince' || pose === 'jawOpen') mesh.morphTargetInfluences[index] = 1;
       }
     });
-    for (const name of ['guarded', 'open', 'distressed', 'wince', 'jawOpen']) {
+    for (const name of ['guarded', 'open', 'distressed', 'wince', 'jawOpen', 'blink']) {
       assert.ok(poses.has(name), `${name} moves visible geometry`);
     }
     scene.updateMatrixWorld(true);

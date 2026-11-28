@@ -12,7 +12,7 @@ import './PatientModel.css';
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
 export type PatientExpression = 'neutral' | 'guarded' | 'open' | 'distressed' | 'wince';
-const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'jawOpen'] as const;
+const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'jawOpen', 'blink'] as const;
 const BREATH_MS = 3800;
 
 export interface PatientModelHit {
@@ -102,7 +102,13 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     let baseFov = 40;
     let model: Object3D | undefined;
     const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const morphs: { name: typeof morphTargets[number]; weights: number[]; index: number }[] = [];
+    const morphs: {
+      name: typeof morphTargets[number];
+      weights: number[];
+      index: number;
+      hasBlink: boolean;
+      poseWeight: number;
+    }[] = [];
     let pose: PatientExpression = 'neutral';
     let talking = false;
     let breathStart = -Infinity;
@@ -123,6 +129,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         const reduced = motionPreference?.matches;
         const phase = Math.max(0, (now - breathStart) / BREATH_MS);
         const breathing = !!model && activeView === 'face' && !reduced && phase < 1;
+        const blinkPhase = MathUtils.clamp((now - breathStart - 1600) / 220, 0, 1);
+        const blink = breathing ? (1 - Math.cos(2 * Math.PI * blinkPhase)) / 2 : 0;
         if (model) {
           const breath = breathing ? (1 - Math.cos(phase * 2 * Math.PI)) / 2 : 0;
           model.scale.y = 1 + .0025 * breath;
@@ -132,14 +140,19 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         const step = reduced ? 1 : MathUtils.clamp(now - lastFrame, 0, 50) / 180;
         const jaw = reduced ? .4 : .45 + .30 * Math.sin(now * .017) + .15 * Math.sin(now * .031);
         lastFrame = now;
-        for (const { name, weights, index } of morphs) {
+        for (const morph of morphs) {
+          const { name, weights, index } = morph;
           if (name === 'jawOpen') {
             weights[index] = talking ? jaw : 0;
             moving ||= talking && !reduced;
+          } else if (name === 'blink') {
+            weights[index] = blink;
           } else {
             const target = name === pose ? 1 : 0;
-            weights[index] += MathUtils.clamp(target - weights[index], -step, step);
-            moving ||= weights[index] !== target;
+            morph.poseWeight += MathUtils.clamp(target - morph.poseWeight, -step, step);
+            // Crossfade the eye pose into closed lids so a blink cannot invert a squint.
+            weights[index] = morph.poseWeight * (morph.hasBlink ? 1 - blink : 1);
+            moving ||= morph.poseWeight !== target;
           }
         }
         renderer.render(scene, camera);
@@ -349,9 +362,13 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         model = gltf.scene;
         model.traverse(object => {
           if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
+          const hasBlink = object.morphTargetDictionary?.blink !== undefined;
           for (const name of morphTargets) {
             const index = object.morphTargetDictionary?.[name];
-            if (index !== undefined) morphs.push({ name, weights: object.morphTargetInfluences, index });
+            if (index !== undefined) morphs.push({
+              name, weights: object.morphTargetInfluences, index, hasBlink,
+              poseWeight: object.morphTargetInfluences[index],
+            });
           }
         });
         if (activeView === 'face') breathStart = performance.now();
