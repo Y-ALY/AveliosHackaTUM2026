@@ -152,6 +152,13 @@ def test_spoken_prefaces_and_transcript_line_breaks(client, wrist):
 @pytest.mark.parametrize(("case_id", "question", "fact"), [
     ("wrist-fall", "What part of your wrist is hurting now, Nora?", "location"),
     ("ankle-twist", "What do you think helps now, Lena?", "relief"),
+    ("wrist-fall", "Was there anything else you took right now that may have helped with your pain?", "medications"),
+    ("wrist-fall", "What else did you take for the pain?", "medications"),
+    ("wrist-fall", "Did anything you took help your pain?", "medications"),
+    ("wrist-fall", "If there's anything else that might be bothering you, I'd like to know about it. "
+                   "Can you tell me a bit more about how the pain began?", "mechanism"),
+    ("wrist-fall", "How did your pain first start?", "mechanism"),
+    ("wrist-fall", "When did your pain begin?", "timing"),
 ])
 def test_archived_interview_paraphrases(client, case_id, question, fact):
     session = start(client, case_id)
@@ -159,6 +166,21 @@ def test_archived_interview_paraphrases(client, case_id, question, fact):
     authored = client.get(path(session) + "/debrief").json()["facts"]
     assert turn["facts_revealed"] == [fact]
     assert turn["reply"]["text"] == authored[fact]
+    assert turn["trust_at_disclosure"] == 50
+    assert turn["unconfirmed_topics"] == []
+
+
+def test_an_invitation_preserves_the_actual_question(client, wrist):
+    invitation = "If there's anything else bothering you, let me know. "
+    sensitive = ask(client, wrist, invitation + "Do you live alone?", trust_score=50)
+    assert sensitive["reply"]["text"] == "I'd rather leave that for later."
+    assert sensitive["unconfirmed_topics"] == ["household"]
+    assert sensitive["facts_revealed"] == []
+    for question in ("Was there anything you took to the clinic?", "Tell me about how the argument began?"):
+        unknown = ask(client, wrist, invitation + question, trust_score=50)
+        assert unknown["reply"]["text"] == "Could you ask that another way?"
+        assert unknown["unconfirmed_topics"] == [question[:-1].lower()]
+        assert unknown["facts_revealed"] == []
 
 
 @pytest.mark.parametrize(("question", "followup", "topic"), [
