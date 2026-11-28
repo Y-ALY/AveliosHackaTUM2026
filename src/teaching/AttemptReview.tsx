@@ -1,40 +1,36 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { EncounterTurn, Session } from '../encounter/api';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { EncounterTurn } from '../encounter/api';
 import { caseRequest } from '../encounter/api';
-import PatientModel from '../components/PatientModel';
-import { getPatientAsset } from '../patientAssets';
 import { ASK_HINTS } from '../debrief/askHints.js';
-import { analyzeCommunication, classifyQuestion, studentLines } from '../debrief/communication.js';
-import type { HistoryTurn } from '../debrief/analyze.js';
-import Whiteboard, { type Board } from './Whiteboard';
+import { GRADE_BANDS, bandRanges, overallGrade, type Criterion, type Rating } from '../../shared/grading.js';
+import GrowingTextarea from './GrowingTextarea';
+import { CRITERIA, downloadReviewPdf, topicLabel, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
+import TranscriptLine, { annotationLabels, marksOn, selectedPassage, type AnnotationTool, type Passage, type Speaker, type TranscriptAnnotation } from './TranscriptLine';
 import './review.css';
 
-export interface ReviewSubmission {
-  student: string;
-  submitted_at: string;
-  session: Session;
-  diagnosis: string;
-  expected_diagnosis: string;
-  notes: string;
-  plan: string;
-}
+export type { ReviewSubmission };
+export type { Criterion, Rating };
+/** What the server returns after a save or send, and lists per submission. */
+export interface ReviewSummary { updated_at: string; rating: Rating | null; score: number | null; max_score: number | null; sent_at: string | null }
 
-interface TurnFeedback { mark: 'good' | 'improve' | null; note: string }
-interface Feedback { went_well: string; to_improve: string; notes: string; turns: Record<string, TurnFeedback>; board: Board }
-interface Review {
-  facts: Record<string, string>;
-  expected_facts: string[];
-  diagnosis: string;
-  prepared_exams: { id: string; label: string; finding: string }[];
-  feedback: (Feedback & { updated_at: string }) | null;
-}
+const SCORE_LABELS = ['Poor', 'Weak', 'Adequate', 'Good', 'Excellent'];
+export const RATINGS = GRADE_BANDS.map(band => ({ key: band.rating, label: band.label }));
+export const ratingLabel = (rating: Rating | null | undefined) => RATINGS.find(item => item.key === rating)?.label ?? '';
 type Turn = EncounterTurn & { option_id?: string };
+type InlineEditor = { annotation: TranscriptAnnotation; closing: boolean };
+type Suggestion = { id: string; text: string; source: 'ai' | 'bank' };
+function closeInlineEditor(current: InlineEditor | null) {
+  return current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? { ...current, closing: true }
+    : null;
+}
 
-const EMPTY: Feedback = { went_well: '', to_improve: '', notes: '', turns: {}, board: { background: 'body', strokes: [] } };
-const topicLabel = (key: string) => key.replaceAll('_', ' ').replace(/^\w/, letter => letter.toUpperCase());
+const EMPTY: Feedback = { went_well: '', to_improve: '', notes: '', turns: {}, annotations: [], grade: { scores: {} } };
 const timeLabel = (date: string) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const sentenceQuestions = (text: string) => text.split(/(?<=[.?!])\s+/).map(part => classifyQuestion(part)).filter(Boolean);
+const DEFAULT_HINT = 'Can you tell me more about what you noticed?';
 
+const submissionUrl = (sessionId: string) => `/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}`;
+export const studentReviewLink = (sessionId: string) => `${location.origin}${location.pathname}?engine=local&review=${encodeURIComponent(sessionId)}`;
 const feedbackUrl = (sessionId: string) => `/case-api/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}/feedback`;
 
 async function saveFeedback(sessionId: string, feedback: Feedback) {
@@ -42,46 +38,72 @@ async function saveFeedback(sessionId: string, feedback: Feedback) {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(feedback), signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail ?? `Saving failed (${response.status}).`);
-  return (await response.json() as { updated_at: string }).updated_at;
+  return await response.json() as ReviewSummary;
 }
 
-/**
- * Suggestions for one student turn: what they could have said instead. Kept short so the teacher can agree,
- * disagree or replace it with their own comment.
- */
-function turnHint(turn: Turn, missed: string[], mostlyClosed: boolean) {
-  const text = turn.student_text ?? '';
-  const kinds = sentenceQuestions(text);
-  const facts = turn.facts_revealed ?? [];
-  if (!facts.length) {
-    const topic = missed.shift();
-    const better = topic && ASK_HINTS[topic];
-    return better
-      ? `No new information came out of this. A question that would have uncovered something: “${better}”`
-      : 'No new information came out of this. Try an open question about the patient’s story.';
+function includeLegacyComments(saved: Partial<Feedback>, history: EncounterTurn[]): Feedback {
+  const annotations = [...(saved.annotations ?? [])];
+  const turns = { ...saved.turns };
+  for (const [key, turnFeedback] of Object.entries(turns)) {
+    if (!turnFeedback.note) continue;
+    const turn = history.find(item => item.sequence === Number(key) && item.kind === 'dialogue');
+    if (!turn) continue;
+    const quote = turnFeedback.quote;
+    const student = turn.student_text ?? '';
+    const speaker = !student || (quote && !student.includes(quote) && turn.reply.text.includes(quote)) ? 'patient' : 'student';
+    const text = speaker === 'patient' ? turn.reply.text : student;
+    const start = quote ? text.indexOf(quote) : -1;
+    if (!text) continue;
+    annotations.push({ id: crypto.randomUUID(), sequence: turn.sequence, speaker,
+      start: Math.max(0, start), end: start >= 0 && quote ? start + quote.length : text.length,
+      kind: 'comment', note: turnFeedback.note });
+    turns[key] = { ...turnFeedback, note: '', quote: '' };
   }
-  if (kinds.length > 1) return 'Several questions at once. Asking one at a time usually gets fuller answers.';
-  // Closed questions are fine in a balanced interview; only point them out when they dominate.
-  if (kinds[0] === 'closed' && mostlyClosed) {
-    const open = facts.map(fact => ASK_HINTS[fact]).find(hint => hint && classifyQuestion(hint) === 'open');
-    return `Closed question. An open version invites more detail: “${open ?? 'Can you tell me more about that?'}”`;
-  }
-  return null;
+  return { ...EMPTY, ...saved, turns, annotations };
 }
 
-export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewSubmission; onBack(): void; onSaved(updatedAt: string): void }) {
+export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewSubmission; onBack(): void; onSaved(summary: ReviewSummary): void }) {
   const sessionId = item.session.session_id;
   const [review, setReview] = useState<Review>();
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState<Feedback>(EMPTY);
   const [status, setStatus] = useState('');
-  const [tab, setTab] = useState<'notes' | 'board'>('notes');
-  const [view, setView] = useState<'face' | 'body'>('face');
-  const [commenting, setCommenting] = useState<Set<number>>(new Set());
+  const [editor, setEditor] = useState<InlineEditor | null>(null);
+  const [tool, setTool] = useState<AnnotationTool>('comment');
+  const [suggesting, setSuggesting] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [sentAt, setSentAt] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<'sending' | 'pdf' | null>(null);
+  const [shareMessage, setShareMessage] = useState('');
+  const transcript = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, [sessionId]);
   const dirty = useRef(false);
   /** Feedback changed but not yet sent: flushed if the teacher leaves the review or closes the page. */
   const pending = useRef<Feedback | null>(null);
   const ids = { well: useId(), improve: useId(), notes: useId() };
+
+  useEffect(() => {
+    const close = () => setEditor(closeInlineEditor);
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest('.review-inline-note, [data-review-comment]')) close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && document.querySelector('.review-inline-note:not([inert])')) {
+        window.getSelection()?.removeAllRanges();
+        close();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -89,11 +111,14 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
       if (!current) return;
       setReview(result);
       if (result.feedback) {
-        const { updated_at, ...saved } = result.feedback;
-        setFeedback({ ...EMPTY, ...saved });
+        // sent_at belongs to the server; the editable feedback never sends it back.
+        const { updated_at, sent_at, ...saved } = result.feedback;
+        setSentAt(sent_at ?? null);
+        setFeedback(includeLegacyComments({ ...saved, grade: { scores: saved.grade?.scores ?? {} } }, item.session.history));
         setStatus(`Saved ${timeLabel(updated_at)}`);
       }
-    }, error => current && setLoadError(error.message));
+    }, error => current && setLoadError(error instanceof TypeError
+      ? 'The case service is not reachable. Start it with npm run dev, then open the review again.' : error.message));
     return () => { current = false; };
   }, [sessionId]);
 
@@ -104,7 +129,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     pending.current = feedback;
     const timer = setTimeout(() => {
       pending.current = null;
-      saveFeedback(sessionId, feedback).then(updated => { setStatus(`Saved ${timeLabel(updated)}`); onSaved(updated); },
+      saveFeedback(sessionId, feedback).then(summary => { setStatus(`Saved ${timeLabel(summary.updated_at)}`); onSaved(summary); },
         error => setStatus(`Not saved: ${error.message}`));
     }, 900);
     return () => clearTimeout(timer);
@@ -122,10 +147,57 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     window.addEventListener('pagehide', flush);
     return () => { window.removeEventListener('pagehide', flush); flush(); };
   }, [sessionId]);
+  async function sendToStudent() {
+    setSharing('sending');
+    setShareMessage('');
+    try {
+      const unsaved = pending.current;
+      if (unsaved) {
+        pending.current = null;
+        onSaved(await saveFeedback(sessionId, unsaved));
+      }
+      const summary = await caseRequest<ReviewSummary>(`${submissionUrl(sessionId)}/send`, {});
+      setSentAt(summary.sent_at);
+      onSaved(summary);
+      setStatus(`Saved ${timeLabel(summary.updated_at)}`);
+      const link = studentReviewLink(sessionId);
+      const copied = await navigator.clipboard?.writeText(link).then(() => true, () => false);
+      setShareMessage(copied ? `Sent to ${item.student}. Link copied.` : `Sent to ${item.student}.`);
+    } catch (error) {
+      setShareMessage(error instanceof Error ? error.message : 'Unable to send the review.');
+    } finally {
+      setSharing(null);
+    }
+  }
+
+  async function downloadPdf() {
+    setSharing('pdf');
+    setShareMessage('');
+    try {
+      await downloadReviewPdf(item, review, feedback);
+    } catch {
+      setShareMessage('Unable to create the PDF.');
+    } finally {
+      setSharing(null);
+    }
+  }
+
   const update = (change: Partial<Feedback>) => { dirty.current = true; setFeedback(value => ({ ...value, ...change })); };
-  const updateTurn = (sequence: number, change: Partial<TurnFeedback>) => update({
-    turns: { ...feedback.turns, [sequence]: { ...(feedback.turns[sequence] ?? { mark: null, note: '' }), ...change } },
-  });
+  const updateTurn = (sequence: number, change: Partial<TurnFeedback>) => {
+    dirty.current = true;
+    setFeedback(value => {
+      const current = value.turns[sequence] ?? { mark: null, note: '' };
+      return { ...value, turns: { ...value.turns, [sequence]: { ...current, ...change } } };
+    });
+  };
+  const updateGrade = (change: Partial<Grade>) => {
+    dirty.current = true;
+    setFeedback(value => ({ ...value, grade: { ...value.grade, ...change } }));
+  };
+  const updateAnnotations = (change: (items: TranscriptAnnotation[]) => TranscriptAnnotation[]) => {
+    dirty.current = true;
+    setFeedback(value => ({ ...value, annotations: change(value.annotations) }));
+  };
 
   const history = item.session.history as Turn[];
   const analysis = useMemo(() => {
@@ -134,145 +206,294 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     const revealed = new Set(dialogue.flatMap(turn => turn.facts_revealed ?? []));
     const expected = review?.expected_facts ?? [];
     const missed = expected.filter(fact => !revealed.has(fact));
-    const extra = Object.keys(review?.facts ?? {}).filter(fact => !revealed.has(fact) && !expected.includes(fact)
-      && !['identity', 'nationality'].includes(fact));
     const examined = new Set(exams.map(turn => turn.option_id));
     const skippedExams = (review?.prepared_exams ?? []).filter(exam => !examined.has(exam.id));
-    const queue = [...missed, ...extra];
-    const communication = analyzeCommunication(studentLines({ history: history as unknown as HistoryTurn[] }));
-    const mostlyClosed = (communication?.questions.openRatio ?? 1) < 0.5;
-    const hints = new Map(dialogue.map(turn => [turn.sequence, turnHint(turn, queue, mostlyClosed)]));
-    return { dialogue, exams, revealed, expected, missed, extra, skippedExams, hints, communication };
+    return { dialogue, exams, revealed, expected, missed, skippedExams };
   }, [history, review]);
 
-  const asset = getPatientAsset(item.session.case.id, item.session.case.asset);
-  const questions = analysis.communication?.questions;
-  const marks = Object.values(feedback.turns);
+  function textAt(passage: Passage) {
+    if (passage.sequence === 0) return item.session.opening.text;
+    const turn = history.find(value => value.sequence === passage.sequence);
+    return (passage.speaker === 'student' ? turn?.student_text : turn?.reply.text) ?? '';
+  }
 
-  return <section className="review" aria-labelledby="review-title">
-    <header className="review-head">
-      <button type="button" className="secondary" onClick={onBack}>← All submissions</button>
-      <div>
-        <h2 id="review-title">{item.student} · {item.session.case.title}</h2>
-        <p className="t-label">Submitted {new Date(item.submitted_at).toLocaleString()} · Patient {item.session.case.patient_name}</p>
+  function saveAnnotation(annotation: TranscriptAnnotation) {
+    updateAnnotations(items => items.some(value => value.id === annotation.id)
+      ? items.map(value => value.id === annotation.id ? annotation : value)
+      : [...items, annotation]);
+  }
+
+  function openEditor(annotation: TranscriptAnnotation) {
+    setSuggestion(current => current?.id === annotation.id ? current : null);
+    setEditor({ annotation, closing: false });
+  }
+
+  function applyTool(kind: AnnotationTool, passage: Passage) {
+    if (!review) return;
+    const saved = feedback.annotations.find(mark => mark.kind === kind && mark.sequence === passage.sequence
+      && mark.speaker === passage.speaker && mark.start === passage.start && mark.end === passage.end);
+    const annotation = saved ?? { ...passage, id: crypto.randomUUID(), kind, note: '' };
+    if (kind === 'comment') openEditor(annotation);
+    else {
+      if (!saved) saveAnnotation(annotation);
+      window.getSelection()?.removeAllRanges();
+      setEditor(closeInlineEditor);
+    }
+  }
+
+  function applySelection(kind: AnnotationTool) {
+    const passage = selectedPassage();
+    if (passage && transcript.current?.contains(window.getSelection()?.anchorNode ?? null)) applyTool(kind, passage);
+  }
+
+  /** Ask the AI for what the student could have said. Without it, the built-in question bank answers. */
+  async function suggestWording(annotation: TranscriptAnnotation, quote: string) {
+    const turn = history.find(value => value.sequence === annotation.sequence);
+    const avoid = suggestion?.id === annotation.id ? suggestion.text : annotation.note.trim();
+    const hints = [...new Set([...(turn?.facts_revealed ?? []), ...analysis.missed].map(key => ASK_HINTS[key]).filter(Boolean))];
+    const bank = hints.length ? hints : [DEFAULT_HINT];
+    const focus = bank[(bank.indexOf(avoid) + 1) % bank.length];
+    setSuggesting(annotation.id);
+    let generated = '';
+    try {
+      const result = await caseRequest<{ text: string | null }>('/api/teaching/suggestion', {
+        quote: quote.slice(0, 4000), focus, speaker: annotation.speaker,
+        student_line: (turn?.student_text ?? '').slice(0, 4000),
+        patient_reply: (annotation.sequence === 0 ? item.session.opening.text : turn?.reply.text ?? '').slice(0, 4000),
+        avoid: avoid.slice(0, 4000),
+      });
+      generated = result.text?.trim() ?? '';
+    } catch { /* The built-in question bank works with the case service alone. */ }
+    setSuggestion({ id: annotation.id, text: generated || focus, source: generated ? 'ai' : 'bank' });
+    setSuggesting(null);
+  }
+
+  function renderEditor() {
+    if (!editor) return null;
+    const draft = editor.annotation;
+    const annotation = feedback.annotations.find(mark => mark.id === draft.id) ?? draft;
+    const saved = feedback.annotations.some(mark => mark.id === draft.id);
+    const quote = textAt(annotation).slice(annotation.start, annotation.end);
+    const offer = suggestion?.id === annotation.id ? suggestion : null;
+    return <div className="review-inline-note" data-kind={annotation.kind} data-closing={editor.closing} inert={editor.closing}
+      role="group" aria-label={`${annotationLabels[annotation.kind]} on: ${quote}`}
+      onAnimationEnd={event => {
+        if (event.target !== event.currentTarget || !editor.closing) return;
+        setEditor(current => current?.annotation.id === annotation.id && current.closing ? null : current);
+      }}>
+      <div className="review-note-kind" role="group" aria-label="Annotation type">
+        {(Object.keys(annotationLabels) as AnnotationTool[]).map(kind => <button key={kind} type="button"
+          aria-pressed={annotation.kind === kind} data-kind={kind}
+          onClick={() => saveAnnotation({ ...annotation, kind })}>{annotationLabels[kind]}</button>)}
       </div>
-      <span className="review-status" role="status">{status}</span>
-    </header>
-
-    {loadError && <p role="alert">{loadError}</p>}
-
-    <ul className="review-stats" aria-label="Summary">
-      <li><strong>{analysis.expected.length - analysis.missed.length}/{analysis.expected.length}</strong> key facts uncovered</li>
-      <li><strong>{questions?.open ?? 0}</strong> open · <strong>{questions?.closed ?? 0}</strong> closed questions</li>
-      <li><strong>{analysis.exams.length}</strong> exams{review?.prepared_exams.length ? <> · {analysis.skippedExams.length} with findings skipped</> : null}</li>
-      <li><strong>{marks.filter(mark => mark.mark === 'good').length}</strong> marked good · <strong>{marks.filter(mark => mark.mark === 'improve').length}</strong> to improve</li>
-    </ul>
-
-    <div className="review-grid">
-      <aside className="teacher-panel review-patient" aria-label="Patient and case key">
-        <div className="teacher-row">
-          <h3>{item.session.case.patient_name}</h3>
-          <div className="teacher-view-controls" role="group" aria-label="Model view">
-            <button className="secondary" type="button" aria-pressed={view === 'face'} onClick={() => setView('face')}>Face</button>
-            <button className="secondary" type="button" aria-pressed={view === 'body'} onClick={() => setView('body')}>Full body</button>
-          </div>
+      <blockquote data-kind={annotation.kind}>{quote}</blockquote>
+      <label className="review-note-field">
+        <span>{annotation.speaker === 'student' ? 'What they could have said instead' : 'What they could have said next'}</span>
+        <GrowingTextarea className="review-ruled-input review-turn-note" maxLength={4000} value={annotation.note}
+          onChange={event => saveAnnotation({ ...annotation, note: event.target.value })} />
+      </label>
+      {offer && <div className="review-suggestion" role="status">
+        <span className="review-suggestion-source">{offer.source === 'ai' ? 'AI suggestion' : 'Suggestion from the question bank'}</span>
+        <p>“{offer.text}”</p>
+        <div className="review-note-actions">
+          <button type="button" className="teacher-primary" onClick={() => {
+            saveAnnotation({ ...annotation, note: offer.text });
+            setSuggestion(null);
+          }}>Use suggestion</button>
+          <button type="button" className="secondary" onClick={() => setSuggestion(null)}>Dismiss</button>
         </div>
-        <div className="review-model">{asset && <PatientModel asset={asset} view={view} name={item.session.case.patient_name} />}</div>
-        <dl className="review-diagnosis">
-          <dt>Student diagnosis</dt><dd>{item.diagnosis || <em>No diagnosis entered</em>}</dd>
-          <dt>Case diagnosis</dt><dd>{review?.diagnosis ?? item.expected_diagnosis}</dd>
+      </div>}
+      <button className="secondary review-suggest" type="button" disabled={suggesting !== null}
+        onClick={() => void suggestWording(annotation, quote)}>
+        <span aria-hidden="true">✦ </span>
+        {suggesting === annotation.id ? 'Finding wording…' : offer || annotation.note.trim() ? 'Suggest another wording with AI' : 'Suggest wording with AI'}
+      </button>
+      <label className="review-note-field">
+        <span>Comment</span>
+        <GrowingTextarea className="review-ruled-input review-turn-note" maxLength={4000} value={annotation.follow_up ?? ''}
+          onChange={event => saveAnnotation({ ...annotation, follow_up: event.target.value })} />
+      </label>
+      <div className="review-note-actions">
+        <button className="secondary" type="button" onClick={() => setEditor(closeInlineEditor)}>Done</button>
+        {saved && <button className="secondary review-remove" type="button" onClick={() => {
+          updateAnnotations(items => items.filter(mark => mark.id !== annotation.id));
+          setEditor(closeInlineEditor);
+        }}>Remove {annotationLabels[annotation.kind].toLowerCase()}</button>}
+      </div>
+    </div>;
+  }
+
+  /** The margin beside one line: a card per annotation, or the open editor in place of its card. */
+  function renderMargin(sequence: number, speaker: Speaker, text: string) {
+    const editing = editor && editor.annotation.sequence === sequence && editor.annotation.speaker === speaker ? editor.annotation.id : null;
+    const marks = marksOn(feedback.annotations, sequence, speaker, text).sort((a, b) => a.start - b.start);
+    const editingNew = editing && !marks.some(mark => mark.id === editing);
+    return <div className="review-margin">
+      {marks.map(mark => {
+        if (mark.id === editing) return <div key={mark.id}>{renderEditor()}</div>;
+        if (!mark.note.trim() && !mark.follow_up?.trim()) return null;
+        const excerpt = text.slice(mark.start, mark.end);
+        return <button type="button" key={mark.id} className="review-margin-card" data-kind={mark.kind} data-review-comment
+          aria-label={`${annotationLabels[mark.kind]} on: ${excerpt}`} onClick={() => openEditor(mark)}>
+          {mark.note.trim() && <span className="review-margin-said"><b>Could have said:</b> {mark.note}</span>}
+          {mark.follow_up?.trim() && <span className="review-margin-comment">{mark.follow_up}</span>}
+        </button>;
+      })}
+      {editingNew && renderEditor()}
+    </div>;
+  }
+
+  let lineNumber = 0;
+  function renderLine(sequence: number, speaker: Speaker, text: string, extra?: ReactNode) {
+    lineNumber += 1;
+    return <div className={`review-line review-turn review-turn--${speaker}`} data-sequence={sequence}>
+      <p className="review-line-text">
+        <span className="speaker">{speaker === 'student' ? 'Student' : 'Patient'} <span className="review-line-number">[{lineNumber}]</span>:</span>{' '}
+        <TranscriptLine sequence={sequence} speaker={speaker} text={text} annotations={feedback.annotations}
+          activeId={editor?.closing ? undefined : editor?.annotation.id} onSelect={() => applySelection(tool)}
+          onOpen={openEditor} />
+        {extra}
+      </p>
+      {renderMargin(sequence, speaker, text)}
+    </div>;
+  }
+
+  const scored = CRITERIA.flatMap(criterion => feedback.grade.scores[criterion.key] ?? []);
+  const scoreTotal = scored.reduce((total, value) => total + value, 0);
+  const grade = overallGrade(feedback.grade.scores);
+  const submitted = new Date(item.submitted_at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' });
+  const found = analysis.expected.filter(fact => analysis.revealed.has(fact));
+  const list = (items: string[]) => items.length ? items.join(', ') : 'none';
+
+  return <section className="review" aria-label={`Review of ${item.student} · ${item.session.case.title}`}>
+    <div className="review-toolbar">
+      <button type="button" className="secondary" onClick={onBack}>← All submissions</button>
+      <div className="review-transcript-tools" role="group" aria-label="Transcript tools" data-review-comment>
+        {(Object.keys(annotationLabels) as AnnotationTool[]).map(kind => <button className="secondary" type="button"
+          key={kind} data-kind={kind} aria-pressed={tool === kind} disabled={!review}
+          onMouseDown={event => event.preventDefault()} onClick={() => {
+            setTool(kind);
+            applySelection(kind);
+          }}><span className="review-tool-swatch" aria-hidden="true" />{annotationLabels[kind]}</button>)}
+      </div>
+      <button type="button" className="secondary review-jump"
+        onClick={() => document.getElementById('review-grade-title')?.scrollIntoView({ block: 'start',
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
+        {grade ? `Grade: ${grade.label}` : 'Grade and feedback'} ↓</button>
+      <div className="review-share" data-review-comment>
+        <button type="button" className="secondary" disabled={!review || sharing !== null} onClick={() => void downloadPdf()}>
+          {sharing === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}</button>
+        <button type="button" className="teacher-primary" disabled={!review || sharing !== null} onClick={() => void sendToStudent()}
+          title={sentAt ? 'The student sees your latest changes. Sending again copies their link.' : undefined}>
+          {sharing === 'sending' ? 'Sending…' : sentAt ? 'Sent ✓ Copy student link' : 'Send to student'}</button>
+      </div>
+      <span className="review-status" role="status">{shareMessage || status || 'Changes save automatically.'}</span>
+    </div>
+
+    {loadError && <p role="alert" className="progress-error">{loadError}</p>}
+
+    <article className="review-doc">
+      <header className="review-doc-head">
+        <h2 id="review-title" ref={title} tabIndex={-1}>Consultation review</h2>
+        <p className="review-case">{item.session.case.title}</p>
+        <dl className="review-meta">
+          <div><dt>Student:</dt><dd>{item.student}</dd></div>
+          <div><dt>Patient:</dt><dd>{item.session.case.patient_name}</dd></div>
+          <div><dt>Submitted:</dt><dd>{submitted}</dd></div>
         </dl>
-        <h4>Key facts</h4>
-        <ul className="review-facts">
-          {analysis.expected.map(fact => <li key={fact} className={analysis.revealed.has(fact) ? 'found' : 'missed'}>
-            <span aria-hidden="true">{analysis.revealed.has(fact) ? '✓' : '✗'}</span>
-            {topicLabel(fact)}<span className="visually-hidden">{analysis.revealed.has(fact) ? ', uncovered' : ', missed'}</span>
-          </li>)}
-        </ul>
-      </aside>
+      </header>
 
-      <section className="teacher-panel review-dialogue" aria-labelledby="review-dialogue-title">
-        <h3 id="review-dialogue-title">Consultation</h3>
-        <p className="review-help">Mark lines as good or to improve and add a comment. Suggestions in italics are automatic.</p>
-        <div className="review-turn review-turn--patient"><span className="speaker">Patient</span>{item.session.opening.text}</div>
-        {history.map(turn => {
-          if (turn.kind === 'exam') return <div key={turn.sequence} className="review-exam">
-            <strong>Exam · {turn.region} · {turn.action?.replaceAll('_', ' ')}</strong>
-            <span>{turn.finding || turn.reply.text}</span>
-          </div>;
-          const own = feedback.turns[turn.sequence];
-          const hint = analysis.hints.get(turn.sequence);
-          const showComment = commenting.has(turn.sequence) || !!own?.note;
-          return <article key={turn.sequence} className={`review-exchange${own?.mark ? ` review-exchange--${own.mark}` : ''}`}>
-            <div className="review-turn review-turn--student">
-              <span className="speaker">Student</span>{turn.student_text}
-              {!!turn.facts_revealed?.length && <span className="review-chips">{turn.facts_revealed.map(fact =>
-                <span key={fact} className="review-chip">{topicLabel(fact)}</span>)}</span>}
-            </div>
-            <div className="review-turn review-turn--patient"><span className="speaker">Patient</span>{turn.reply.text}</div>
-            {hint && <p className="review-hint">{hint}</p>}
-            <div className="review-marks" role="group" aria-label={`Feedback on: ${turn.student_text}`}>
-              <button type="button" aria-pressed={own?.mark === 'good'}
-                onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'good' ? null : 'good' })}>✓ Good</button>
-              <button type="button" aria-pressed={own?.mark === 'improve'}
-                onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'improve' ? null : 'improve' })}>✎ To improve</button>
-              {!showComment && <button type="button" onClick={() => setCommenting(set => new Set(set).add(turn.sequence))}>Comment</button>}
-            </div>
-            {showComment && <textarea className="review-turn-note" aria-label={`Comment on: ${turn.student_text}`} rows={2} maxLength={4000}
-              placeholder="Your comment for the student…" value={own?.note ?? ''} autoFocus={!own?.note}
-              onChange={event => updateTurn(turn.sequence, { note: event.target.value })} />}
-          </article>;
-        })}
-        {!history.length && <p>No interview turns or exams recorded.</p>}
-
-        <h3 className="review-section">What they could have asked</h3>
-        {review && !analysis.missed.length && !analysis.extra.length && <p>Every fact in the case was uncovered.</p>}
-        <ul className="review-missed">
-          {[...analysis.missed.map(fact => ({ fact, key: true })), ...analysis.extra.map(fact => ({ fact, key: false }))].map(({ fact, key }) =>
-            <li key={fact}>
-              <strong>{topicLabel(fact)}</strong>{key && <span className="review-chip review-chip--key">Key fact</span>}
-              {ASK_HINTS[fact] && <span>Ask: “{ASK_HINTS[fact]}”</span>}
-              {review?.facts[fact] && <span className="review-would">Patient would have said: “{review.facts[fact]}”</span>}
-            </li>)}
-        </ul>
-        {!!analysis.skippedExams.length && <>
-          <h3 className="review-section">Exams with findings they skipped</h3>
-          <ul className="review-missed">{analysis.skippedExams.map(exam => <li key={exam.id}>
-            <strong>{exam.label}</strong><span className="review-would">{exam.finding}</span>
-          </li>)}</ul>
-        </>}
-        {!!analysis.communication?.tips.length && <>
-          <h3 className="review-section">Communication</h3>
-          <ul className="review-tips">{analysis.communication.tips.map(tip => <li key={tip}>{tip}</li>)}</ul>
-        </>}
-        <h3 className="review-section">Student’s notes and plan</h3>
-        <p className="teacher-verbatim">{item.notes || 'No notes entered.'}</p>
-        <p className="teacher-verbatim">{item.plan || 'No plan entered.'}</p>
+      <section className="review-abstract" aria-labelledby="review-summary-title">
+        <h3 id="review-summary-title">Summary</h3>
+        <p><b>Student diagnosis:</b> {item.diagnosis || 'none entered'}</p>
+        <p><b>Case diagnosis:</b> {review?.diagnosis ?? item.expected_diagnosis}</p>
+        <p><b>Case checklist ({found.length} of {analysis.expected.length} captured):</b> {list(found.map(topicLabel))}.
+          {!!analysis.missed.length && <> <b>Missed:</b> {list(analysis.missed.map(topicLabel))}.</>}</p>
+        {!!analysis.skippedExams.length && <p><b>Examinations not performed:</b> {list(analysis.skippedExams.map(exam => exam.label))}.</p>}
       </section>
 
-      <aside className="panel notes-panel review-feedback" aria-label="Teacher feedback">
-        <div className="panel-heading">
-          <h2>Teacher feedback</h2>
-          <div className="drawer-tabs" role="tablist" aria-label="Feedback view">
-            <button type="button" role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>Notes</button>
-            <button type="button" role="tab" aria-selected={tab === 'board'} onClick={() => setTab('board')}>Whiteboard</button>
-          </div>
+      <section className="review-doc-section review-dialogue" aria-labelledby="review-dialogue-title" ref={transcript}>
+        <h3 id="review-dialogue-title">1. Transcript</h3>
+        <div className="review-script">
+          {renderLine(0, 'patient', item.session.opening.text)}
+          {history.map(turn => {
+            if (turn.kind === 'exam') return <p key={turn.sequence} className="review-exam">
+              <b>Exam:</b> {turn.region}, {turn.action?.replaceAll('_', ' ')}. {turn.finding || turn.reply.text}
+            </p>;
+            const own = feedback.turns[turn.sequence];
+            const speaker = turn.student_text ? 'student' : 'patient';
+            const line = turn.student_text || turn.reply.text;
+            return <div key={turn.sequence} className={`review-exchange${own?.mark ? ` review-exchange--${own.mark}` : ''}`}>
+              {turn.student_text !== undefined && renderLine(turn.sequence, 'student', turn.student_text ?? '')}
+              {/* Line controls trail the patient's reply, so they never cover transcript text. */}
+              {renderLine(turn.sequence, 'patient', turn.reply.text, <span className="review-marks" role="group" aria-label={`Feedback on: ${turn.student_text}`}>
+                <button type="button" aria-pressed={own?.mark === 'good'}
+                  onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'good' ? null : 'good' })}>✓ Good</button>
+                <button type="button" aria-pressed={own?.mark === 'improve'}
+                  onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'improve' ? null : 'improve' })}>✎ To improve</button>
+                <button type="button" data-review-comment disabled={!review || !line.length}
+                  onClick={() => applyTool('comment', { sequence: turn.sequence, speaker, start: 0, end: line.length })}>Comment on line</button>
+              </span>)}
+            </div>;
+          })}
+          {!history.length && <p>No interview turns or examinations recorded.</p>}
         </div>
-        {tab === 'notes' ? <div className="review-notes" role="tabpanel">
+      </section>
+
+      <section className="review-doc-section" aria-labelledby="review-work-title">
+        <h3 id="review-work-title">2. Student’s written work</h3>
+        {!item.notes.trim() && !item.plan.trim() ? <p>No notes or plan submitted.</p> : <>
+          <h4>Notes</h4><p className="teacher-verbatim">{item.notes.trim() || 'None.'}</p>
+          <h4>Plan</h4><p className="teacher-verbatim">{item.plan.trim() || 'None.'}</p>
+        </>}
+      </section>
+
+      <section className="review-doc-section review-grade" aria-labelledby="review-grade-title">
+        <h3 id="review-grade-title">3. Grade</h3>
+        <table className="review-rubric">
+          <thead><tr><th scope="col">Criterion</th><th scope="col">Score (1 poor – 5 excellent)</th></tr></thead>
+          <tbody>{CRITERIA.map(criterion => <tr key={criterion.key}>
+            <th scope="row">{criterion.label}<span>{criterion.description}</span></th>
+            <td><fieldset className="review-scale" disabled={!review} aria-label={criterion.label}>
+              {SCORE_LABELS.map((label, index) => <label key={label} title={label}>
+                <input type="radio" name={`${sessionId}-${criterion.key}`} value={index + 1}
+                  checked={feedback.grade.scores[criterion.key] === index + 1}
+                  onChange={() => updateGrade({ scores: { ...feedback.grade.scores, [criterion.key]: index + 1 } })} />
+                <span>{index + 1}</span><span className="visually-hidden"> {label}</span>
+              </label>)}
+            </fieldset></td>
+          </tr>)}</tbody>
+          <tfoot><tr><th scope="row">Total</th><td>{scored.length
+            ? `${scoreTotal}/${scored.length * 5}${scored.length < CRITERIA.length ? ` (${CRITERIA.length - scored.length} not scored)` : ''}`
+            : 'Not scored'}</td></tr></tfoot>
+        </table>
+        <p className="review-overall" aria-live="polite" data-rating={grade?.rating}>
+          <b>Overall grade:</b> {grade ? <><strong>{grade.label}</strong>, {grade.points}/{grade.max} points</> : 'scored once all four criteria have a score.'}
+        </p>
+        <ol className="review-bands" aria-label="Grade bands">
+          {bandRanges().map(band => <li key={band.rating} data-rating={band.rating} aria-current={grade?.rating === band.rating || undefined}>
+            {band.label} <span>{band.min === band.max ? band.min : band.min === 0 ? `below ${band.max + 1}` : `${band.min}–${band.max}`}</span>
+          </li>)}
+        </ol>
+        {scored.length > 0 && <div className="review-note-actions">
+          <button type="button" className="secondary" disabled={!review} onClick={() => updateGrade({ scores: {} })}>Clear scores</button>
+        </div>}
+      </section>
+
+      <section className="review-doc-section review-feedback" aria-labelledby="review-feedback-title">
+        <h3 id="review-feedback-title">4. Teacher feedback</h3>
+        <div className="review-notes">
           <label htmlFor={ids.well}>What went well</label>
-          <textarea id={ids.well} value={feedback.went_well} maxLength={4000} disabled={!review} placeholder="Type here…"
+          <GrowingTextarea className="review-ruled-input" id={ids.well} value={feedback.went_well} maxLength={4000} disabled={!review}
             onChange={event => update({ went_well: event.target.value })} />
           <label htmlFor={ids.improve}>What to improve</label>
-          <textarea id={ids.improve} value={feedback.to_improve} maxLength={4000} disabled={!review} placeholder="Type here…"
+          <GrowingTextarea className="review-ruled-input" id={ids.improve} value={feedback.to_improve} maxLength={4000} disabled={!review}
             onChange={event => update({ to_improve: event.target.value })} />
-          <label htmlFor={ids.notes}>Further comments</label>
-          <textarea id={ids.notes} value={feedback.notes} maxLength={4000} disabled={!review} placeholder="Type here…"
+          <label htmlFor={ids.notes}>Further thoughts</label>
+          <GrowingTextarea className="review-ruled-input" id={ids.notes} value={feedback.notes} maxLength={4000} disabled={!review}
             onChange={event => update({ notes: event.target.value })} />
-        </div> : <div className="review-board" role="tabpanel">
-          <Whiteboard value={feedback.board} disabled={!review} onChange={board => update({ board })} />
-        </div>}
-        <div className="panel-footer">{status || 'Changes save automatically.'}</div>
-      </aside>
-    </div>
+        </div>
+      </section>
+    </article>
   </section>;
 }

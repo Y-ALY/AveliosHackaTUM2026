@@ -1,0 +1,60 @@
+/* Student progress: a sortable table of submitted consultations. */
+.progress { display: grid; gap: 14px; }
+.progress h2 { margin: 0; }
+.progress .progress-summary { margin: 4px 0 0; }
+.progress-error { padding: 12px 14px; border: 1px solid var(--danger); border-radius: 10px; background: var(--error-surface); color: var(--text); }
+.progress code { font-size: .92em; padding: 1px 5px; border-radius: 5px; background: var(--paper); }
+
+.progress-filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(150px, 1fr)); gap: 12px; }
+
+.progress-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
+.progress-table th, .progress-table td { padding: 12px 10px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.progress-table thead th { padding: 0 4px 8px; border-bottom: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+.progress-table thead button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border: 0; border-radius: 8px;
+  background: none; color: var(--muted); font: 600 var(--t-label)/1.2 var(--font-sans); letter-spacing: .04em; text-transform: uppercase;
+}
+.progress-table thead button:hover { color: var(--ink); background: var(--paper); }
+.progress-table th[aria-sort] button { color: var(--ink); }
+.progress-sort { font-size: 12px; opacity: .55; }
+.progress-table th[aria-sort] .progress-sort { opacity: 1; }
+.progress-table tbody tr { cursor: pointer; transition: background-color 120ms ease; }
+.progress-table tbody tr:hover, .progress-table tbody tr:focus-within { background: var(--paper); }
+.progress-table tbody th { font: 600 var(--t-body)/1.3 var(--font-sans); }
+.progress-table td > span, .progress-table td > strong { display: block; }
+.progress-table td > span:not(.progress-length):not(.review-badge):not(.progress-grade) { color: var(--muted); font-size: var(--t-label); margin-top: 2px; }
+.progress-table td:last-child { text-align: right; }
+.progress-table .teacher-primary { padding: 7px 14px; font-size: var(--t-label); white-space: nowrap; }
+
+.progress-length { display: grid !important; gap: 5px; font-size: var(--t-label); font-weight: 600; }
+.progress-length-bar { display: block; inline-size: min(160px, 100%); block-size: 6px; border-radius: 999px; background: var(--rule); overflow: hidden; }
+.progress-length-bar > span { display: block; block-size: 100%; border-radius: inherit; background: var(--sage); }
+.progress-length[data-length="long"] .progress-length-bar > span { background: var(--accent); }
+.progress-length[data-length="short"] .progress-length-bar > span { background: var(--warning); }
+
+.progress .review-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--selected); color: var(--text);
+}
+.progress .review-badge[data-status="sent"] { background: var(--accent); color: var(--on-accent); }
+.progress .review-badge[data-status="pending"] { background: transparent; color: var(--warning); box-shadow: inset 0 0 0 1px currentColor; }
+
+@media (max-width: 900px) {
+  .progress-filters { grid-template-columns: 1fr 1fr; }
+  .progress-filters > :first-child { grid-column: 1 / -1; }
+  .progress-table thead { display: none; }
+  .progress-table, .progress-table tbody, .progress-table tr, .progress-table th, .progress-table td { display: block; }
+  .progress-table tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .progress-table th, .progress-table td { border: 0; padding: 4px 0; }
+  .progress-table td:last-child { text-align: left; padding-top: 8px; }
+}
+
+/* Teacher grades. Colours pair with the text label, never stand alone. */
+.progress-grade, .review-grade-chip { --grade: var(--muted); }
+[data-rating="excellent"] { --grade: var(--success); }
+[data-rating="good"] { --grade: var(--accent); }
+[data-rating="pass"] { --grade: var(--text); }
+[data-rating="borderline"] { --grade: var(--warning); }
+[data-rating="fail"] { --grade: var(--danger); }
+.progress-grade { display: inline-block !important; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--grade); box-shadow: inset 0 0 0 1.5px var(--grade); }
+.progress-ungraded { color: var(--muted); font-size: var(--t-label); }

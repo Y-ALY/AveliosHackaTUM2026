@@ -1,0 +1,336 @@
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { caseRequest, CaseRequestError, type CaseSummary } from '../encounter/api';
+import PatientModel from '../components/PatientModel';
+import { getPatientAsset } from '../patientAssets';
+import { personas } from '../personas';
+import GrowingTextarea from './GrowingTextarea';
+import './teaching.css';
+
+interface BuilderOptions {
+  topics: string[];
+  exams: { id: string; label: string; region: string }[];
+  symptom_patterns: { id: string; diagnosis: string; source_name: string; source_url: string; areas: Record<string, string> }[];
+}
+
+const topicLabel = (key: string) => key.replaceAll('_', ' ');
+const ANATOMY_EXAMPLES = {
+  Uterus: 'Uterine fibroids',
+  Ovaries: 'Ovarian cyst',
+  Prostate: 'Benign prostate enlargement',
+} as const;
+export const teachingError = (error: Error) => error instanceof CaseRequestError && error.status === 404
+  ? 'Teacher mode needs the current case service. Restart the dev servers with npm run dev, then retry.'
+  : error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
+    ? 'The case service is not reachable. Start it with npm run dev (or npm run dev:case), then select Retry.'
+    : error.message;
+const caseLink = (id: string, preview = false) =>
+  `?engine=local&patient=${encodeURIComponent(id)}${preview ? '&teacherPreview=1' : ''}`;
+
+const BUILDER_STEPS = ['Patient profile', 'Condition', 'Interview responses', 'Examination findings'] as const;
+
+export default function CaseBuilder() {
+  const [options, setOptions] = useState<BuilderOptions>();
+  const [connectionError, setConnectionError] = useState('');
+  const [catalog, setCatalog] = useState<CaseSummary[]>([]);
+  const [model, setModel] = useState<string>(personas[0].id);
+  const [patientName, setPatientName] = useState('');
+  const [nationality, setNationality] = useState('');
+  const [gender, setGender] = useState('');
+  const [anatomy, setAnatomy] = useState<keyof typeof ANATOMY_EXAMPLES | ''>('');
+  const [diagnosis, setDiagnosis] = useState('');
+  const [personality, setPersonality] = useState('');
+  const [view, setView] = useState<'face' | 'body'>('body');
+  const [history, setHistory] = useState<string[]>([]);
+  const [exams, setExams] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [published, setPublished] = useState<CaseSummary>();
+  const [saving, setSaving] = useState(false);
+  const [step, setStep] = useState(0);
+  const [nextStep, setNextStep] = useState<number | null>(null);
+  const stepViewport = useRef<HTMLDivElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  const lastStep = step === BUILDER_STEPS.length - 1;
+
+  useLayoutEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    if (stepViewport.current) stepViewport.current.scrollTop = 0;
+    stepHeading.current?.focus();
+  }, [step]);
+
+  function loadBuilder() {
+    setConnectionError('');
+    void Promise.all([
+      caseRequest<BuilderOptions>('/api/v1/teaching/builder'),
+      caseRequest<CaseSummary[]>('/api/v1/cases'),
+    ]).then(([builder, cases]) => {
+      if (!Array.isArray(builder.symptom_patterns)) {
+        setOptions(undefined);
+        setConnectionError('Symptom authoring needs the current case service. Restart the dev servers with npm run dev, then retry.');
+        return;
+      }
+      setOptions(builder);
+      setCatalog(cases.filter(item => item.id.startsWith('custom-')));
+    }, e => setConnectionError(teachingError(e)));
+  }
+  useEffect(loadBuilder, []);
+  const asset = getPatientAsset(model);
+  const patterns = options?.symptom_patterns ?? [];
+  const symptomPattern = patterns.find(item => item.diagnosis.toLowerCase() === diagnosis.trim().toLowerCase());
+  const patientDetails = [gender.trim(), nationality.trim()].filter(Boolean).join(' · ');
+
+  function goToStep(target: number) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setStep(target);
+    else setNextStep(target);
+  }
+
+  async function advanceOrPublish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (nextStep !== null || saving) return;
+    const form = event.currentTarget;
+    const invalid = stepViewport.current?.querySelector<HTMLInputElement>(
+      '.teacher-step:not([hidden]) :is(input, select, textarea):invalid',
+    );
+    if (invalid) {
+      invalid.reportValidity();
+      return;
+    }
+    if (!lastStep) {
+      goToStep(step + 1);
+      return;
+    }
+    if (!options) return;
+    const data = new FormData(form);
+    const optionalFields = (keys: string[], prefix: string) => Object.fromEntries(keys.flatMap(key => {
+      const value = String(data.get(prefix + key) ?? '').trim();
+      return value ? [[key, value]] : [];
+    }));
+    const responses = optionalFields(history, 'history-');
+    const symptomOnset = String(data.get('symptom_onset') ?? '');
+    const symptomAreas = data.getAll('symptom_area_ids');
+    setError('');
+    setSaving(true);
+    try {
+      const result = await caseRequest<CaseSummary>('/api/v1/teaching/cases', {
+        ...Object.fromEntries(['patient_name', 'title', 'template_id', 'opening', 'complaint', 'style'].map(key => [key, String(data.get(key)).trim()])),
+        diagnosis: diagnosis.trim(),
+        nationality: nationality.trim() || null,
+        gender: gender.trim() || null,
+        clinical_context: String(data.get('clinical_context')).trim() || null,
+        symptom_onset: symptomOnset || null,
+        symptom_onset_time: data.get('symptom_onset_time') || null,
+        onset_precision: data.get('onset_precision'),
+        symptom_pattern: symptomPattern?.id ?? null,
+        symptom_area_ids: symptomAreas,
+        symptom_area_mode: data.get('symptom_area_mode') ?? 'all',
+        personality: personality.trim() || null,
+        reassurance_reply: String(data.get('reassurance_reply')).trim() || null,
+        age: Number(data.get('age')),
+        resting_pain: Number(data.get('resting_pain')),
+        history: responses,
+        expected_facts: [
+          'chief_complaint',
+          ...history.filter(key => key in responses && data.has('expected-' + key)),
+          ...(symptomOnset && data.has('expected-onset') ? ['timing'] : []),
+          ...(symptomAreas.length && data.has('expected-areas') ? ['location'] : []),
+        ],
+        regional_findings: optionalFields(exams, 'exam-'),
+        measurements: optionalFields(['pulse', 'blood_pressure', 'oxygen', 'temperature'], 'vital-'),
+      });
+      setCatalog(items => [...items, result]);
+      setPublished(result);
+      form.reset();
+      setModel(personas[0].id);
+      setPatientName('');
+      setNationality('');
+      setGender('');
+      setAnatomy('');
+      setDiagnosis('');
+      setPersonality('');
+      setHistory([]);
+      setExams([]);
+      setStep(0);
+    } catch (e) {
+      setError(e instanceof Error ? teachingError(e) : 'Unable to publish the case.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="teacher-builder">
+    <div className="teacher-builder-workspace">
+    <section className="teacher-panel teacher-model-panel" aria-labelledby="builder-preview-title">
+      <div className="teacher-row">
+        <h2 id="builder-preview-title">Patient preview</h2>
+        <div className="teacher-view-controls" role="group" aria-label="Model view">
+          <button className="secondary" type="button" aria-pressed={view === 'body'} onClick={() => setView('body')}>Full body</button>
+          <button className="secondary" type="button" aria-pressed={view === 'face'} onClick={() => setView('face')}>Face</button>
+        </div>
+      </div>
+      <div className="teacher-model-stage">{asset && <PatientModel asset={asset} name={patientName.trim() || 'the draft patient'} view={view} />}</div>
+      <div className="teacher-model-caption">
+        <strong>{patientName.trim() || 'Unnamed patient'}</strong>
+        {patientDetails && <span>{patientDetails}</span>}
+        {personality.trim() && <p className="teacher-verbatim">{personality.trim()}</p>}
+      </div>
+    </section>
+    <section className="teacher-panel teacher-builder-editor" aria-labelledby="new-case">
+      <h2 id="new-case">Create a patient case</h2>
+      {connectionError && <div className="teacher-builder-notice">
+        <p role="alert">{connectionError} You can keep working on the draft here.</p>
+        <button className="secondary" type="button" onClick={loadBuilder}>Retry connection</button>
+      </div>}
+      {error && <p role="alert">{error}</p>}
+      {published && <p role="status">{published.patient_name} is available in Student mode.</p>}
+      <form onSubmit={advanceOrPublish} noValidate>
+        <ol className="teacher-step-progress" aria-label="Case builder steps" role="list">
+          {BUILDER_STEPS.map((label, index) => <li key={label}
+            aria-current={index === step ? 'step' : undefined} data-complete={index < step}>
+            <span className="teacher-step-number" aria-hidden="true">{index < step ? '✓' : index + 1}</span>
+            <span>{label}{index < step && <span className="teacher-step-status">Completed</span>}</span>
+          </li>)}
+        </ol>
+        <div className="teacher-step-header">
+          <h3 tabIndex={-1} ref={stepHeading} id="teacher-step-title">{BUILDER_STEPS[step]}</h3>
+          <span className="t-label">Step {step + 1} of {BUILDER_STEPS.length}</span>
+        </div>
+        <div className="teacher-step-viewport" ref={stepViewport} aria-labelledby="teacher-step-title"
+          data-transition={nextStep === null ? 'in' : 'out'} inert={nextStep !== null}
+          onAnimationEnd={event => {
+            if (event.target !== event.currentTarget || event.animationName !== 'teacher-step-out' || nextStep === null) return;
+            setStep(nextStep);
+            setNextStep(null);
+          }}>
+        <fieldset disabled={saving} hidden={step !== 0} className="teacher-form teacher-step" aria-label="Patient profile">
+          <label className="teacher-field">Patient name<input name="patient_name" value={patientName} onChange={event => setPatientName(event.target.value)} required maxLength={160} /></label>
+          <label className="teacher-field">Nationality<input name="nationality" value={nationality} onChange={event => setNationality(event.target.value)} maxLength={160} placeholder="Optional" /></label>
+          <label className="teacher-field">Gender identity
+            <select name="gender" value={gender} onChange={event => setGender(event.target.value)}>
+              <option value="">Not specified</option>
+              <option>Woman</option>
+              <option>Man</option>
+              <option>Nonbinary</option>
+              <option>Another gender identity</option>
+            </select>
+          </label>
+          <label className="teacher-field">Age<input name="age" type="number" min={18} max={120} defaultValue={35} required /></label>
+          <label className="teacher-field">3D body model<select name="template_id" value={model} onChange={event => setModel(event.target.value)}>
+            {personas.map(template => <option value={template.id} key={template.id}>{template.name} model</option>)}
+          </select></label>
+          <label className="teacher-field">Speaking style<select name="style">
+            <option value="direct">Direct</option><option value="reserved">Reserved</option>
+            <option value="anxious">Anxious</option><option value="talkative">Talkative</option>
+          </select></label>
+          <label className="teacher-field teacher-wide">Custom personality<GrowingTextarea name="personality" value={personality} onChange={event => setPersonality(event.target.value)} maxLength={2000} placeholder="Type here… describe the patient’s manner, worries, and how they communicate." /></label>
+          <label className="teacher-field teacher-wide">Response to reassurance<input name="reassurance_reply" maxLength={2000} placeholder="Optional. Write what the patient says when the student reassures them." /></label>
+        </fieldset>
+        <fieldset disabled={saving} hidden={step !== 1} className="teacher-form teacher-step" aria-label="Condition">
+          <div className="teacher-wide teacher-fields">
+            <label className="teacher-field">Case ideas by anatomy
+              <select value={anatomy} onChange={event => setAnatomy(event.target.value as typeof anatomy)}>
+                <option value="">Choose relevant anatomy (optional)</option>
+                {Object.keys(ANATOMY_EXAMPLES).map(option => <option key={option}>{option}</option>)}
+              </select>
+            </label>
+            {anatomy && <button type="button" className="secondary" disabled={!!diagnosis.trim()} onClick={() => setDiagnosis(ANATOMY_EXAMPLES[anatomy])}>
+              Use example: {ANATOMY_EXAMPLES[anatomy]}
+            </button>}
+            <label className="teacher-field">Relevant anatomy or reproductive history
+              <GrowingTextarea name="clinical_context" maxLength={2000} placeholder="Type here… write what the patient would say if asked. Leave blank if irrelevant to the case." />
+            </label>
+          </div>
+          <label className="teacher-field">Case title<input name="title" required maxLength={160} placeholder="Use a title that keeps the diagnosis private" /></label>
+          <label className="teacher-field">Pain at rest (0–10)<input name="resting_pain" type="number" min={0} max={10} defaultValue={0} required /></label>
+          <label className="teacher-field teacher-wide">Expected diagnosis<GrowingTextarea name="diagnosis" required maxLength={2000} value={diagnosis} onChange={event => setDiagnosis(event.target.value)} /></label>
+          <div className="teacher-wide teacher-fields">
+            <label className="teacher-field">Sourced condition
+              <select value={symptomPattern?.id ?? ''} disabled={!patterns.length}
+                onChange={event => setDiagnosis(patterns.find(item => item.id === event.target.value)?.diagnosis ?? '')}>
+                <option value="">Choose a condition to use its symptom areas</option>
+                {patterns.map(item => <option value={item.id} key={item.id}>{item.diagnosis}</option>)}
+              </select>
+            </label>
+            {symptomPattern && <fieldset key={symptomPattern.id} className="teacher-fields teacher-symptom-areas">
+              <legend>Symptom areas</legend>
+              <p><a href={symptomPattern.source_url} target="_blank" rel="noreferrer">{symptomPattern.source_name}</a></p>
+              {Object.entries(symptomPattern.areas).map(([id, label]) => <label key={id}>
+                <input type="checkbox" name="symptom_area_ids" value={id} defaultChecked /> {label}
+              </label>)}
+              {Object.keys(symptomPattern.areas).length > 1 && <label className="teacher-field">How to use selected areas
+                <select name="symptom_area_mode">
+                  <option value="all">All selected areas in the same patient</option>
+                  <option value="one">One selected area per consultation</option>
+                </select>
+              </label>}
+              <label><input name="expected-areas" type="checkbox" defaultChecked /> Check in debrief</label>
+            </fieldset>}
+          </div>
+          <label className="teacher-field">Chief complaint<input name="complaint" required maxLength={2000} /></label>
+        </fieldset>
+        <fieldset disabled={saving} hidden={step !== 2} className="teacher-form teacher-step" aria-label="Interview responses">
+          <label className="teacher-field teacher-wide">Opening line<input name="opening" defaultValue="Hello." required maxLength={2000} /></label>
+          <div className="teacher-wide teacher-fields">
+            <p>Write what the patient says when asked. Mark facts students should uncover for the debrief.</p>
+            <div className="teacher-fields">
+              <label className="teacher-field">Symptom start date<input type="date" name="symptom_onset" /></label>
+              <label className="teacher-field">How well does the patient remember?
+                <select name="onset_precision">
+                  <option value="exact">Remembers the exact date</option>
+                  <option value="approximate">Gives a rough estimate</option>
+                  <option value="unsure">Unsure but gives their best guess</option>
+                </select>
+              </label>
+              <label className="teacher-field">Time of day (optional, for exact recall)<input type="time" name="symptom_onset_time" /></label>
+              <label><input name="expected-onset" type="checkbox" defaultChecked /> Check symptom onset in debrief</label>
+            </div>
+            {history.map(key => <div className="teacher-fields" key={key}>
+              <label className="teacher-field teacher-topic">{topicLabel(key)}<GrowingTextarea name={'history-' + key} maxLength={2000} /></label>
+              <label><input name={'expected-' + key} type="checkbox" defaultChecked /> Expected fact</label>
+              <button type="button" className="secondary" onClick={() => setHistory(items => items.filter(item => item !== key))}>Remove {topicLabel(key)}</button>
+            </div>)}
+            <label className="teacher-field">Add interview topic<select value="" disabled={!options} onChange={event => setHistory([...history, event.target.value])}>
+              <option value="" disabled>Choose a topic</option>
+              {options?.topics.filter(key => !['timing', 'location', 'radiation'].includes(key) && !history.includes(key)).map(key => <option key={key} value={key}>{topicLabel(key)}</option>)}
+            </select></label>
+          </div>
+        </fieldset>
+        <fieldset disabled={saving} hidden={step !== 3} className="teacher-form teacher-step" aria-label="Examination findings">
+          <div className="teacher-wide teacher-fields">
+            {exams.map(key => <div className="teacher-fields" key={key}>
+              <label className="teacher-field">{options?.exams.find(exam => exam.id === key)?.label}<GrowingTextarea name={'exam-' + key} maxLength={2000} required /></label>
+              <button type="button" className="secondary" onClick={() => setExams(items => items.filter(item => item !== key))}>Remove finding</button>
+            </div>)}
+            <label className="teacher-field">Add examination<select value="" disabled={!options} onChange={event => setExams([...exams, event.target.value])}>
+              <option value="" disabled>Choose an exam</option>
+              {options?.exams.filter(exam => !exams.includes(exam.id)).map(exam => <option key={exam.id} value={exam.id}>{exam.region} · {exam.label}</option>)}
+            </select></label>
+          </div>
+          <details className="teacher-wide"><summary>Vital signs</summary>
+            <div className="teacher-form">
+              {[['pulse', 'Pulse', 'bpm'], ['blood_pressure', 'Blood pressure', 'mmHg'], ['oxygen', 'Oxygen saturation', '%'], ['temperature', 'Temperature', '°C']].map(([id, label, unit]) =>
+                <label className="teacher-field" key={id}>{label}<input name={'vital-' + id} maxLength={160} placeholder={unit} /></label>)}
+            </div>
+          </details>
+        </fieldset>
+        </div>
+        <div className="teacher-step-actions">
+          {step > 0 && <button className="secondary" type="button" disabled={saving || nextStep !== null}
+            onClick={() => goToStep(step - 1)}>Back</button>}
+          <button className="teacher-primary" type="submit" disabled={nextStep !== null || saving || (lastStep && !options)}>
+            {lastStep ? (saving ? 'Publishing…' : 'Publish patient case') : 'Next'}
+          </button>
+        </div>
+      </form>
+    </section>
+    </div>
+    <section className="teacher-panel" aria-labelledby="published-cases">
+      <h2 id="published-cases">Teacher-created cases</h2>
+      {options && !catalog.length && <p>Published cases appear in the student patient picker.</p>}
+      {!!catalog.length && <ul className="teacher-list">{catalog.map(item => <li className="teacher-row" key={item.id}>
+        <span><strong>{item.patient_name}</strong><br />{item.title}</span>
+        <span><a href={caseLink(item.id, true)} target="_blank" rel="noreferrer">Preview</a> · <a href={caseLink(item.id)}>Student link</a></span>
+      </li>)}</ul>}
+    </section>
+  </div>;
+}

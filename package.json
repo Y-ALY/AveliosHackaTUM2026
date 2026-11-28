@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs --reload\"",
     "dev:case": "node scripts/run-case.mjs --reload",
+    "seed:teaching": "node scripts/seed-teaching.mjs",
     "test:ui": "playwright test",
     "dev:web": "vite",
     "dev:server": "node --watch server/index.js",
@@ -21,6 +22,7 @@
     "@huggingface/transformers": "3.8.1",
     "dotenv": "^17.0.0",
     "express": "^5.1.0",
+    "jspdf": "^4.2.1",
     "kokoro-js": "1.2.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

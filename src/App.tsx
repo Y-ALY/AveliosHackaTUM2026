@@ -21,6 +21,7 @@ import InterviewControls from './components/InterviewControls';
 import { getPatientAsset } from './patientAssets';
 import { personas, type Persona } from './personas';
 import TeacherDashboard from './teaching/TeacherDashboard';
+import StudentReview from './teaching/StudentReview';
 import TeachingSubmission from './teaching/TeachingSubmission';
 import './workflow.css';
 
@@ -32,6 +33,8 @@ const explicit = requested === 'live' || requested === 'local' || requested === 
 const requestedPatient = query.get('patient');
 const requestedCustom = requestedPatient?.startsWith('custom-') ?? false;
 const teacherPreview = requestedCustom && query.get('teacherPreview') === '1';
+/** A teacher's review sent to the student: ?review=<consultation id>. */
+const studentReviewId = query.get('review');
 
 export default function App() {
   const [engine, setEngine] = useState<Engine | undefined>(requestedCustom ? 'local' : explicit);
@@ -247,6 +250,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     ] : [{ id: 'Settings', label: 'Settings', panel: settings }]}
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
 
+  if (studentReviewId) return <StudentReview id={studentReviewId} onBack={() => { location.href = '?engine=local'; }} />;
   if (caseLinkStatus) return <main className="app-checking"><p role="status">{caseLinkStatus}</p>{caseLinkStatus !== 'Loading patient…' && <a href="?engine=local">Back to patient picker</a>}</main>;
   if (showEntry && teacher) return <TeacherDashboard onExit={() => setTeacher(false)} />;
   if (showEntry) return <EntryScreen persona={persona} personas={teacherPreview ? [persona] : [...personas, ...customPatients]} onPersona={next => {

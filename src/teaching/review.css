@@ -1,106 +1,202 @@
-/* Teacher review of one submitted consultation. Reuses .teacher-panel and the clinical notes look (.notes-panel). */
-.teacher-content:has(.review) { width: min(1640px, 96%); }
+/* Teacher review of one submitted consultation, set out as a report document: title block, summary box,
+   speaker-labelled transcript with margin notes, written work, grade and the teacher's critique.
+   The page is always paper white with dark ink, whichever theme the app uses, like a printed report. */
+.teacher-content:has(.review) { width: min(1320px, 96%); margin-top: 16px; }
+/* An open review is the whole page: no dashboard heading, notice or tabs above it. */
+.teacher-content:has(.review) > :is(h1, .t-label, .teacher-tabs) { display: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .review { display: grid; gap: 16px; }
-.review-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.review-head h2 { font: 600 var(--t-title)/1.3 var(--font-serif); margin: 0; }
-.review-head > div { flex: 1; min-width: 240px; }
-.review-status { font-size: var(--t-label); color: var(--muted); }
 
-.review-stats { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
-.review-stats li { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-card); font-size: var(--t-label); }
+/* Sticky toolbar: back, annotation tools, grade, save status. Uses the app's theme. */
+.review-toolbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px;
+  background: color-mix(in srgb, var(--paper-card) 94%, transparent); backdrop-filter: blur(8px); box-shadow: var(--shadow);
+}
+.review-transcript-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-inline: auto; }
+.review-transcript-tools button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: var(--t-label); }
+.review-transcript-tools button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.review-tool-swatch { inline-size: 14px; block-size: 14px; border-radius: 3px; border: 1px solid currentColor; }
+[data-kind="highlight"] > .review-tool-swatch { background: #f6d860; border-color: #b58d12; }
+[data-kind="strike"] > .review-tool-swatch { background: linear-gradient(transparent 44%, #b3261e 44% 60%, transparent 60%); border-color: #b3261e; }
+[data-kind="comment"] > .review-tool-swatch { border-width: 0 0 3px; border-radius: 0; border-color: currentColor; }
+.review-jump { font-size: var(--t-label); }
+.review-status { font-size: var(--t-label); color: var(--muted); min-inline-size: 130px; text-align: right; }
 
-.review-grid {
-  display: grid;
-  grid-template-columns: minmax(250px, 0.8fr) minmax(360px, 1.4fr) minmax(340px, 1.1fr);
-  gap: 16px;
-  align-items: start;
+/* The page. Local colours keep it a white document in both themes. */
+.review-doc {
+  color-scheme: light;
+  --ink: #1c1c1a; --text: #1c1c1a; --muted: #5b5e58; --line: #d4d7d1; --rule: #e6e8e3;
+  --paper: #f5f6f3; --paper-card: #ffffff; --surface: #ffffff;
+  --accent: #1d6157; --on-accent: #ffffff; --success: #1d6b3a; --warning: #8a5a00; --danger: #b3261e; --selected: #e1eee9;
+  display: block; padding: clamp(28px, 4vw, 64px) clamp(24px, 4.5vw, 72px) clamp(32px, 4vw, 56px);
+  background: #ffffff; color: var(--ink); border-radius: 6px;
+  box-shadow: 0 1px 2px #0000001f, 0 12px 40px #00000033;
+  font: 400 15.5px/1.6 Arial, "Helvetica Neue", var(--font-sans);
 }
-.review-patient, .review-feedback { position: sticky; top: 16px; }
-.review-patient h3, .review-dialogue h3 { font: 600 var(--t-title)/1.3 var(--font-serif); margin: 0; }
-.review-patient h4 { margin: 18px 0 8px; font-size: var(--t-label); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.review-model {
-  display: flex; height: clamp(240px, 38vh, 420px); margin: 12px 0; overflow: hidden;
-  border: 1px solid var(--line); border-radius: 12px;
-  background: radial-gradient(ellipse at 50% 36%, var(--paper-card), var(--paper-base));
-}
-.review-model > * { flex: 1; }
-.review-diagnosis { display: grid; gap: 4px; margin: 0; }
-.review-diagnosis dt { font-size: var(--t-label); color: var(--muted); margin-top: 6px; }
-.review-diagnosis dd { margin: 0; }
-.review-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.review-facts li { display: flex; gap: 8px; align-items: center; }
-.review-facts .found span:first-child { color: var(--success); font-weight: 700; }
-.review-facts .missed { color: var(--muted); }
-.review-facts .missed span:first-child { color: var(--danger); font-weight: 700; }
+.review-doc :is(h2, h3, h4, p, dt, dd, legend, label) { color: var(--ink); }
+.review-doc-head { padding-bottom: 18px; border-bottom: 1px solid var(--ink); }
+.review-doc-head h2 { margin: 0; font: 700 29px/1.2 Arial, "Helvetica Neue", var(--font-sans); letter-spacing: -.01em; }
+.review-doc-head h2:focus { outline: none; }
+.review-doc .review-case { margin: 4px 0 10px; font-size: 18px; }
+.review-meta { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; font-size: 13.5px; }
+.review-meta > div { display: flex; gap: 5px; }
+.review-meta dt { font-weight: 700; }
+.review-meta dd { margin: 0; }
 
-.review-dialogue { display: grid; gap: 10px; }
-.review-help { font-size: var(--t-label); color: var(--muted); margin: 0 0 4px !important; }
-.review-turn { padding: 12px 14px; border-radius: 4px 12px 12px; background: var(--patient-bubble); color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
-.review-turn .speaker { margin-bottom: 4px; color: var(--muted); }
-.review-turn--student { background: var(--student-bubble); border-radius: 12px 4px 12px 12px; margin-left: 8%; }
-.review-exchange { display: grid; gap: 6px; padding: 8px; border-radius: 14px; border: 2px solid transparent; }
-.review-exchange--good { border-color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); }
-.review-exchange--improve { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, var(--surface)); }
-.review-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.review-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--selected); color: var(--text); }
-.review-chip--key { background: var(--surface); color: var(--warning); margin-left: 6px; }
-.review-hint { font-style: italic; font-size: 14px; color: var(--warning); margin: 0 !important; padding-left: 8%; }
-.review-marks { display: flex; gap: 6px; flex-wrap: wrap; padding-left: 8%; }
-.review-marks button {
-  padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-card);
-  color: var(--ink); font-size: var(--t-label);
-}
-.review-marks button[aria-pressed="true"]:first-child { background: var(--success); border-color: var(--success); color: var(--surface); }
-.review-marks button[aria-pressed="true"]:nth-child(2) { background: var(--warning); border-color: var(--warning); color: var(--surface); }
-.review-turn-note {
-  margin-left: 8%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; resize: vertical;
-  font-size: 15px; line-height: 1.6; color: var(--text);
-  background: var(--surface) repeating-linear-gradient(transparent, transparent 23px, var(--rule) 23px, var(--rule) 24px);
-}
-.review-exam { display: grid; gap: 2px; padding: 8px 12px; border-left: 3px solid var(--sage); background: var(--paper); font-size: 14px; }
-.review-section { margin-top: 14px !important; font-size: 17px !important; }
-.review-missed, .review-tips { margin: 0; padding-left: 18px; display: grid; gap: 10px; }
-.review-missed li { display: grid; gap: 2px; }
-.review-missed li > .review-chip { justify-self: start; margin-left: 0; }
-.review-would { color: var(--muted); font-size: 14px; }
+/* Summary box, like a paper's abstract. */
+.review-abstract { margin: 20px 0 6px; padding: 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; }
+.review-abstract p, .review-doc-section > p, .review-notes { max-width: 75ch; }
+.review-abstract h3 { margin: 0 0 6px; font: 700 17px/1.3 Arial, var(--font-sans); }
+.review-abstract p { margin: 0 0 6px; color: var(--ink); }
+.review-abstract p:last-child { margin-bottom: 0; }
 
-/* The feedback panel uses .notes-panel, so its ruled textareas match the clinical notes. */
-.review-feedback { min-height: 520px; max-height: calc(100vh - 32px); }
-.review-feedback .panel-heading { flex-wrap: wrap; }
-.review-notes { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
-.review-notes label { padding: 12px 22px 0; font-size: var(--t-label); font-weight: 600; color: var(--muted); letter-spacing: .03em; text-transform: uppercase; }
-.notes-panel.review-feedback .review-notes textarea { flex: none; min-height: 140px; resize: vertical; font-size: 17px; }
-.review-board { padding: 0 16px 12px; overflow-y: auto; }
+.review-doc-section { padding: 22px 0 6px; min-width: 0; }
+.review-doc-section > h3 { margin: 0 0 12px; font: 700 18px/1.3 Arial, var(--font-sans); scroll-margin-top: 96px; }
+.review-doc-section h4 { margin: 14px 0 4px; font: 700 15px/1.3 Arial, var(--font-sans); }
+.review-doc-section > p { margin: 0 0 8px; color: var(--ink); }
 
-.whiteboard { display: grid; gap: 10px; }
-.whiteboard-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.whiteboard-group { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
-.whiteboard-group button, .whiteboard-group select {
-  padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-card); color: var(--ink); font-size: var(--t-label);
+/* Transcript: "Student [2]: words", with teacher notes in the right margin of the same line. */
+.review-script { --margin: minmax(200px, 300px); display: grid; gap: 0; }
+.review-script:not(:has(.review-margin-card, .review-inline-note)) { --margin: 0px; }
+.review-margin:empty, .review-margin:not(:has(*)) { visibility: hidden; border-left-color: transparent; }
+.review-line { display: grid; grid-template-columns: minmax(0, 1fr) var(--margin); column-gap: 24px; align-items: start; background: #ffffff; color: var(--ink); }
+.review-line-text { margin: 0; padding: 2px 0 2px 1.6em; text-indent: -1.6em; color: var(--ink); overflow-wrap: anywhere; }
+/* Override the app's chat-bubble .speaker label: here it runs inline, like 'Student [2]:' in a printed transcript. */
+.review-line .speaker { display: inline; margin: 0; font: 700 15.5px/1.6 Arial, "Helvetica Neue", var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.review-line-number { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.review-quote { white-space: pre-wrap; }
+.review-annotated-text { cursor: pointer; }
+.review-annotated-text[data-highlight="true"] { background: #f9e27d; }
+.review-annotated-text[data-strike="true"] { text-decoration: line-through 2px var(--danger); color: var(--muted); }
+.review-annotated-text[data-comment="true"] { background: #d7ebe5; border-bottom: 2px solid var(--accent); }
+.review-annotated-text[data-active="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Suggested wording after a strikethrough, like a tracked change. inline-block keeps the line-through off it,
+   and it is drawn by CSS so it never becomes part of the selectable transcript. */
+.review-annotated-text[data-insert]::after {
+  content: attr(data-insert); display: inline-block; margin-left: .3em; text-indent: 0; white-space: pre-wrap;
+  color: var(--success); font-weight: 700; text-decoration: underline 1px; text-underline-offset: 3px;
 }
-.whiteboard-group button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.whiteboard-group .whiteboard-swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); }
-.whiteboard-group .whiteboard-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
-.whiteboard-surface {
-  position: relative; aspect-ratio: 3 / 4; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
-  background: #fffefb linear-gradient(#f3eee4 1px, transparent 1px) 0 0 / 100% 24px;
-}
-.body-diagram { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.body-diagram path, .body-diagram rect, .body-diagram ellipse { fill: #fffdf8; stroke: #9aa7a0; stroke-width: 1.4; stroke-linejoin: round; }
-.body-diagram .body-diagram-detail { fill: none; stroke: #c3ccc6; stroke-width: 1; stroke-dasharray: 3 3; }
-.body-diagram-labels text { font: 600 11px var(--font-sans); fill: #53645a; text-anchor: middle; }
-.whiteboard-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
-.whiteboard-canvas--eraser { cursor: cell; }
 
-.teacher-list .review-badge { justify-self: start; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--selected); color: var(--text); }
+.review-exchange { padding: 2px 0 2px 12px; margin: 4px 0 4px -15px; border-left: 3px solid transparent; }
+.review-exchange--good { border-left-color: var(--success); }
+.review-exchange--improve { border-left-color: var(--warning); }
+/* Line controls trail the patient's reply: faint until the exchange is hovered or focused, never over the text. */
+.review-marks { display: inline-flex; flex-wrap: wrap; gap: 12px; margin-left: 14px; text-indent: 0; opacity: .0; transition: opacity 120ms ease; }
+.review-exchange:hover .review-marks, .review-marks:focus-within, .review-exchange--good .review-marks, .review-exchange--improve .review-marks { opacity: 1; }
+@media (hover: none) { .review-marks { opacity: 1; } }
+.review-marks button { padding: 0; border: 0; background: none; color: var(--muted); font: 600 12.5px/1.4 Arial, var(--font-sans); text-decoration: underline 1px; text-underline-offset: 3px; }
+.review-marks button:hover { color: var(--ink); }
+.review-marks button[aria-pressed="true"]:first-child { color: var(--success); }
+.review-marks button[aria-pressed="true"]:nth-child(2) { color: var(--warning); }
+.review-doc .review-exam { margin: 4px 0; padding: 2px 0; color: var(--muted); }
+.review-doc .review-exam b { color: var(--ink); }
 
-@media (max-width: 1250px) {
-  .review-grid { grid-template-columns: minmax(240px, 1fr) minmax(0, 1.6fr); }
-  .review-feedback { grid-column: 1 / -1; position: static; max-height: none; }
+/* Margin notes. */
+.review-margin { display: grid; gap: 8px; min-width: 0; padding: 4px 0 4px 16px; border-left: 1px solid var(--rule); align-self: stretch; }
+.review-margin-card {
+  display: grid; gap: 3px; width: 100%; padding: 8px 10px; text-align: left;
+  border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px;
+  background: #fbfbf9; color: var(--ink); font: 400 13px/1.45 Arial, var(--font-sans);
 }
-@media (max-width: 800px) {
-  .review-grid { grid-template-columns: 1fr; }
-  .review-patient { position: static; }
+.review-margin-card:hover { border-color: var(--accent); }
+.review-margin-card[data-kind="highlight"] { border-left-color: #d7a90f; }
+.review-margin-card[data-kind="strike"] { border-left-color: var(--danger); }
+.review-margin-card q { color: var(--muted); font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.review-margin-said b { color: var(--success); }
+
+/* Annotation editor, in the margin. */
+.review-inline-note {
+  display: grid; gap: 9px; padding: 12px; border: 1px solid var(--accent); border-radius: 6px; background: #ffffff;
+  box-shadow: 0 6px 22px #0000001f; font: 400 14px/1.45 Arial, var(--font-sans);
+  animation: review-note-in 150ms ease-out both;
 }
+.review-inline-note[data-closing="true"] { animation: review-note-out 150ms ease-in both; }
+.review-note-kind { display: flex; gap: 3px; padding: 3px; border-radius: 6px; border: 1px solid var(--line); }
+.review-note-kind button { flex: 1; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 12px; }
+.review-note-kind button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.review-inline-note blockquote { margin: 0; padding-left: 10px; border-left: 3px solid var(--accent); color: var(--muted); font-style: italic; }
+.review-inline-note blockquote[data-kind="strike"] { text-decoration: line-through; border-left-color: var(--danger); }
+.review-inline-note blockquote[data-kind="highlight"] { border-left-color: #d7a90f; }
+.review-note-field { display: grid; gap: 4px; }
+.review-note-field > span { font-weight: 700; font-size: 13px; }
+.review-suggest { justify-self: start; }
+.review-suggestion { display: grid; gap: 6px; padding: 10px; border-radius: 6px; border: 1px dashed var(--accent); background: var(--paper); }
+.review-suggestion p { margin: 0; }
+.review-suggestion-source { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.review-note-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.review-doc button.secondary, .review-doc .teacher-primary { padding: 6px 12px; border-radius: 6px; font: 600 13px/1.3 Arial, var(--font-sans); }
+.review-doc button.secondary { border: 1px solid var(--line); background: #ffffff; color: var(--ink); }
+.review-doc .teacher-primary { border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+.review-remove { margin-left: auto; color: var(--danger) !important; }
+@keyframes review-note-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes review-note-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Fixed-size text boxes that grow with their text, never a resize handle (see GrowingTextarea). */
+.review textarea.review-ruled-input {
+  display: block; width: 100%; min-height: 64px; resize: none; overflow: hidden; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 4px; background: #ffffff; color: var(--ink);
+  font: 400 15px/1.55 Arial, var(--font-sans);
+}
+.review textarea.review-ruled-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.review textarea.review-turn-note { min-height: 40px; font-size: 14px; }
+
+/* Grade: a rubric table and the overall grade. */
+.review-rubric { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+.review-rubric :is(th, td) { padding: 9px 12px; border: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.review-rubric thead th { background: var(--paper); font-size: 13px; }
+.review-rubric tbody th { font-weight: 700; }
+.review-rubric tbody th span { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.review-rubric tfoot :is(th, td) { font-weight: 700; background: var(--paper); }
+.review-scale { display: flex; gap: 4px; margin: 0; padding: 0; border: 0; }
+.review-scale label { position: relative; cursor: pointer; }
+.review-scale input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.review-scale span:not(.visually-hidden) {
+  display: grid; place-items: center; inline-size: 34px; block-size: 34px; border: 1px solid var(--line); border-radius: 4px;
+  font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.review-scale label:hover span:not(.visually-hidden) { border-color: var(--accent); }
+.review-scale input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.review-scale input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.review-doc .review-overall { margin: 0 0 8px; font-size: 16px; }
+.review-overall strong { color: var(--grade, var(--ink)); }
+.review-bands { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 13px; }
+.review-bands li { padding: 3px 10px; border: 1px solid var(--line); border-left: 3px solid var(--grade); border-radius: 3px; color: var(--muted); }
+.review-bands li span { font-variant-numeric: tabular-nums; }
+.review-bands li[aria-current="true"] { background: var(--grade); border-color: var(--grade); color: #ffffff; font-weight: 700; }
+.review-doc [data-rating="excellent"] { --grade: #1d6b3a; }
+.review-doc [data-rating="good"] { --grade: #1d6157; }
+.review-doc [data-rating="pass"] { --grade: #3d4a45; }
+.review-doc [data-rating="borderline"] { --grade: #8a5a00; }
+.review-doc [data-rating="fail"] { --grade: #b3261e; }
+
+/* Teacher's critique. */
+.review-notes { display: grid; gap: 6px; max-width: 900px; }
+.review-notes label { margin-top: 10px; font-weight: 700; }
+.review-notes label:first-child { margin-top: 0; }
+
+@media (max-width: 1000px) {
+  .review-line { grid-template-columns: minmax(0, 1fr); }
+  .review-margin { padding: 0 0 6px 16px; }
+  .review-margin:empty { display: none; }
+}
+@media print {
+  .review-toolbar, .review-marks, .review-note-actions, .review-suggest, .teacher-bar, .teacher-tabs, .teacher-content > h1, .teacher-content > .t-label { display: none !important; }
+  .review-doc { box-shadow: none; padding: 0; }
+}
+
+/* Sharing: PDF download and sending the review to the student. */
+.review-share { display: flex; gap: 8px; }
+.review-share button { padding: 7px 14px; font-size: var(--t-label); }
+
+/* The student's read-only copy uses one heading level higher (its title is the page's h1). */
+.review--student .review-doc h1 { margin: 0; font: 700 29px/1.2 Arial, "Helvetica Neue", var(--font-sans); color: var(--ink); }
+.review--student .review-abstract h2 { margin: 0 0 6px; font: 700 17px/1.3 Arial, var(--font-sans); }
+.review--student .review-doc-section > h2 { margin: 0 0 12px; font: 700 18px/1.3 Arial, var(--font-sans); color: var(--ink); }
+.review--student .review-doc-section h3 { margin: 14px 0 4px; font: 700 15px/1.3 Arial, var(--font-sans); color: var(--ink); }
+.review--student .review-toolbar { justify-content: space-between; }
+.review--student .review-margin-card { cursor: default; }
+.review-doc .review-mark-label { margin: 0 0 2px; font-size: 13px; color: var(--muted); }
+.review-doc .review-exchange--good .review-mark-label { color: var(--success); }
+.review-doc .review-exchange--improve .review-mark-label { color: var(--warning); }
