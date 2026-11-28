@@ -141,6 +141,8 @@ export function medicationLine(label) {
   return `Medication: ${label}.`;
 }
 
+export const PRESCRIPTION_PREFIX = "Prescription: ";
+
 /** Appends a line to a plan field unless it is already there. */
 export function appendLine(text, line) {
   const current = String(text ?? "").trimEnd();
@@ -148,12 +150,34 @@ export function appendLine(text, line) {
   return current ? `${current}\n${line}` : line;
 }
 
-/** The medications currently picked in the management text. */
+/** Picked medications and signed prescriptions, in Management order. */
 export function medicationsIn(management) {
   return String(management ?? "")
     .split("\n")
     .map(line => line.trim())
-    .filter(line => line.startsWith("Medication: "));
+    .filter(line => line.startsWith("Medication: ") || line.startsWith(PRESCRIPTION_PREFIX));
+}
+
+export function examChartRows(history, log) {
+  const exams = history.filter(turn => turn.kind === "exam");
+  const reactions = log.filter(event =>
+    (event.speaker === "patient" && event.turn === 0 && event.delivery === "text") ||
+    (event.speaker === "system" && event.delivery));
+  return exams.map(turn => {
+    // Reactions lack exam IDs. Pair repeated replies in order only when every occurrence is accounted for.
+    const repeats = exams.filter(exam => exam.reply.text === turn.reply.text);
+    const matches = reactions.filter(event => event.text === turn.reply.text);
+    const recorded = log.find(event => event.caseSequence === turn.sequence);
+    const time = recorded?.t ?? (repeats.length === matches.length ? matches[repeats.indexOf(turn)].t : undefined);
+    const action = [turn.action?.replace(/^measure_/, ""), turn.maneuver].filter(Boolean).join(" · ").replaceAll("_", " ");
+    const label = action.charAt(0).toUpperCase() + action.slice(1);
+    const finding = turn.finding || `Patient: “${turn.reply.text}”`;
+    return {
+      sequence: turn.sequence, time,
+      site: [turn.side, turn.region].filter(Boolean).join(" "),
+      description: [label, finding].filter(Boolean).join(": "),
+    };
+  });
 }
 
 /**

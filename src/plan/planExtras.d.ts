@@ -1,4 +1,6 @@
 import type { Plan } from '../screens/PlanScreen';
+import type { EncounterTurn } from '../encounter/api';
+import type { LogEvent } from '../voice/types';
 
 export declare const SPECIALTIES: string[];
 export declare const TIMINGS: string[];
@@ -19,6 +21,10 @@ export interface PlanChoice extends PickOption { kind: 'medication' | 'referral'
 export declare const PICK_LISTS: Record<string, PickList>;
 export declare function pickList(caseId: string): PickList;
 export declare function medicationLine(label: string): string;
+export declare const PRESCRIPTION_PREFIX: string;
 export declare function appendLine(text: string, line: string): string;
 export declare function medicationsIn(management: string): string[];
+export declare function examChartRows(history: EncounterTurn[], log: LogEvent[]): {
+  sequence: number; time?: number; site: string; description: string;
+}[];
 export declare function planChoices(caseId: string | undefined, planText: string): PlanChoice[];

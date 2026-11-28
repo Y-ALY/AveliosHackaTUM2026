@@ -15,6 +15,9 @@
 .plan-type-differential { background: #895a17; }
 .plan-type-investigations { background: #765990; }
 .plan-type-management { background: #3d6980; }
+.plan-type-exam { background: #456853; }
+.plan-type-medication { background: var(--teal); }
+.plan-record { overflow-wrap: anywhere; }
 .plan-row label, .plan-form label { display: grid; gap: 3px; font: 600 var(--t-label)/1.4 var(--font-sans); color: var(--muted); }
 .plan-screen :is(textarea, input, select) {
   display: block;
@@ -41,9 +44,8 @@
 .plan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .plan-form .secondary, .plan-dialogue .secondary { border: 1px solid var(--line); background: var(--paper-card); color: var(--ink); }
 .plan-form button:hover:enabled, .plan-dialogue button:hover:enabled { filter: brightness(.95); }
-.plan-bookings, .plan-appointment ul { margin: 0; padding: 0 0 6px 28px; }
+.plan-appointment ul { margin: 0; padding: 0 0 6px 18px; }
 .plan-appointment:not(:empty) { padding: 8px 10px; border-top: 1px solid var(--line); }
-.plan-appointment ul { padding-left: 18px; }
 .plan-review dl { margin: 8px 0; }
 .plan-review dt { color: var(--muted); font-size: var(--t-label); font-weight: 600; }
 .plan-review dd { margin: 0 0 6px; }

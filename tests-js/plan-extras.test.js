@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBooking, appendLine, appointmentsIn, bookingsIn, medicationLine, medicationsIn, pickList, planChoices, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
+import { addBooking, appendLine, appointmentsIn, bookingsIn, examChartRows, medicationLine, medicationsIn, pickList, planChoices, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
 import { CASE_KEYS } from "../src/debrief/caseKeys.js";
 import { scorePlan } from "../src/debrief/analyze.js";
 
@@ -97,6 +97,20 @@ test("prescribing adds one line and never duplicates it", () => {
   const once = appendLine("Splint.", medicationLine("Paracetamol"));
   assert.equal(appendLine(once, medicationLine("Paracetamol")), once);
   assert.deepEqual(medicationsIn(once), ["Medication: Paracetamol."]);
+});
+
+test("chart medications follow the signed and picked lines in Management order", () => {
+  const management = "Splint.\nPrescription: Student's draft\nReferral booked: Hand clinic, today.\nMedication: Ibuprofen (NSAID).";
+  assert.deepEqual(medicationsIn(management), ["Prescription: Student's draft", "Medication: Ibuprofen (NSAID)."]);
+});
+
+test("repeated exams take distinct reaction times, with no guessed time for ambiguous history", () => {
+  const exam = { kind: "exam", reply: { text: "Just pressure." }, action: "palpation", side: "left", region: "wrist" };
+  const history = [{ ...exam, sequence: 1 }, { kind: "dialogue" }, { ...exam, sequence: 3 }];
+  const reaction = { speaker: "system", delivery: "played", text: "Just pressure." };
+  const log = [{ ...reaction, t: 10 }, { ...reaction, speaker: "patient", caseSequence: 2, t: 20 }, { ...reaction, t: 30 }];
+  assert.deepEqual(examChartRows(history, log).map(row => row.time), [10, 30]);
+  assert.deepEqual(examChartRows(history, log.slice(0, 1)).map(row => row.time), [undefined, undefined]);
 });
 
 test("planChoices judges picks, wrong first, and explains them", () => {
