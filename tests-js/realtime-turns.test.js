@@ -36,14 +36,19 @@ test("student turns require the case lookup before success or failure can produc
     if (url === "/api/tools/answer_student") {
       lookups.push(JSON.parse(init.body));
       assert.equal(init.headers["X-Patient-Session-Id"], sessionId);
-      return Response.json(toolResult);
+      return Response.json(await toolResult);
     }
     if (url === "/api/log") log.push(JSON.parse(init.body).event);
     return Response.json({});
   });
 
   const sent = [];
-  const channel = { readyState: "open", send(data) { sent.push(JSON.parse(data)); } };
+  let commitAudio;
+  const channel = { readyState: "open", send(data) {
+    const event = JSON.parse(data);
+    sent.push(event);
+    if (event.type === "input_audio_buffer.commit") commitAudio?.();
+  } };
   globalThis.document = { createElement: () => ({ paused: false, volume: 1 }) };
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
     mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [{}] }) },
@@ -110,4 +115,68 @@ test("student turns require the case lookup before success or failure can produc
     assert.equal(patient.caseSequence, failed ? undefined : 7);
     assert.equal(patient.trustAtDisclosure, 50);
   }
+
+  function startLookup(id) {
+    emit("input_audio_buffer.committed", { item_id: id });
+    emit("response.created", { response: { id, metadata: response().metadata } });
+    emit("response.function_call_arguments.done", { response_id: id, call_id: id, name: "answer_student", arguments: JSON.stringify({ text: question }) });
+  }
+  const finishLookup = (id, status) => emit("response.done", { response: { id, status } });
+  async function releaseMic() {
+    const committed = new Promise(resolve => { commitAudio = resolve; });
+    voice.holdToTalk(false);
+    await committed;
+  }
+  const approved = { text: answer, caseSequence: 8, factsRevealed: ["location"] };
+  const responsesSince = index => sent.slice(index).filter(event => event.type === "response.create");
+
+  for (const status of ["cancelled", "completed", "failed", "incomplete"]) {
+    const id = "silent-" + status;
+    let resolveLookup;
+    toolResult = new Promise(resolve => { resolveLookup = resolve; });
+    startLookup(id);
+    const before = sent.length;
+    if (status === "cancelled") {
+      voice.holdToTalk(true);
+      assert.ok(sent.slice(before).some(e => e.type === "response.cancel"));
+    }
+    finishLookup(id, status);
+    if (status === "completed") voice.holdToTalk(true);
+    resolveLookup(approved);
+    await setImmediate();
+    assert.equal(responsesSince(before).length, 0, id + " must not start speech");
+    const evidence = log.findLast(e => e.speaker === "patient" && e.exchangeId === id);
+    assert.equal(evidence.delivery, "unconfirmed");
+    assert.deepEqual(evidence.factsApproved, ["location"]);
+    assert.deepEqual(evidence.factsRevealed, []);
+    if (status === "cancelled" || status === "completed") await releaseMic();
+  }
+
+  let resolveOld, resolveNew;
+  toolResult = new Promise(resolve => { resolveOld = resolve; });
+  startLookup("old");
+  finishLookup("old", "completed");
+  voice.holdToTalk(true);
+  await releaseMic();
+  toolResult = new Promise(resolve => { resolveNew = resolve; });
+  startLookup("next");
+  finishLookup("next", "completed");
+  const before = sent.length;
+  voice.sendExamReaction(sessionId, { text: "Ow, there.", pain_score: 6 });
+  resolveOld(approved);
+  await setImmediate();
+  assert.equal(responsesSince(before).length, 0, "the older lookup cannot release the queued exam ahead of the next answer");
+  resolveNew(approved);
+  await setImmediate();
+  const next = response();
+  assert.equal(next.metadata.exchangeId, "next");
+  assert.ok(next.instructions.endsWith(JSON.stringify(answer)));
+  emit("response.created", { response: { id: "next-audio", metadata: next.metadata } });
+  emit("output_audio_buffer.started", { response_id: "next-audio" });
+  emit("response.output_audio_transcript.done", { response_id: "next-audio", item_id: "next-line", transcript: answer });
+  emit("response.done", { response: { id: "next-audio", status: "completed", output: [{ content: [{ type: "audio" }] }] } });
+  emit("output_audio_buffer.stopped", { response_id: "next-audio" });
+  assert.equal(response().metadata.purpose, "system");
+  assert.ok(response().instructions.includes('"Ow, there."'));
+  assert.deepEqual(log.findLast(e => e.speaker === "patient" && e.exchangeId === "next").factsRevealed, ["location"]);
 });
