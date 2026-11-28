@@ -141,7 +141,7 @@ class DialogueTurn(TurnBase):
     facts_revealed: list[str] = Field(default_factory=list)
     trust_at_disclosure: int | None = None
     unconfirmed_topics: list[str] = Field(default_factory=list)
-    interpreter: Literal["semantic", "local", "improvised"] = "local"
+    interpreter: Literal["semantic", "local", "improvised", "generated"] = "local"
     exam_event_id: UUID | None = None
 
 
@@ -166,6 +166,7 @@ class SessionView(BaseModel):
     opening: Reply
     revision: Version = 1
     selection: SelectionView | None = None
+    generated_dialogue: bool = False
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
 
 

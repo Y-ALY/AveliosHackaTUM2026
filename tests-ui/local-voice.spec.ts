@@ -14,10 +14,13 @@ declare global {
 }
 
 test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted provider', async ({ page }) => {
+  test.setTimeout(300000);
   const microphoneFixture = execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { speakKokoro } from './server/patient/localVoice.js';
     process.stdout.write(await speakKokoro('When did the pain start?', 'am_michael'));
   `]);
+  const generated = Boolean(process.env.PATIENT_DIALOGUE_PROVIDER &&
+    process.env.PATIENT_DIALOGUE_PROVIDER !== 'authored');
   await page.route(/^https?:\/\//, route => new URL(route.request().url()).hostname === '127.0.0.1'
     ? route.continue() : route.abort());
   await page.addInitScript(() => {
@@ -58,13 +61,21 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   await expect(latest).toContainText('Hello.');
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 15000 });
 
-  const typedAudio = page.waitForResponse(response => /\/speech\/1\/1$/.test(response.url()));
-  await question.fill("What's your issue?");
+  const typedAudio = page.waitForResponse(response => /\/speech\/1\/1$/.test(response.url()), { timeout: 140000 });
+  const typedTurn = page.waitForResponse(response => response.url().endsWith('/answer_student'), { timeout: 120000 });
+  await question.fill(generated ? 'What about when you turn a key?' : "What's your issue?");
   await question.press('Enter');
-  await expect(latest).toContainText('My wrist hurts.');
+  const reply = await (await typedTurn).json();
+  if (generated) {
+    expect(reply.interpreter).toBe('generated');
+    expect(reply.facts_revealed).toContain('function');
+    expect(reply.reply.text).toMatch(/\b(?:key|lock)\b/i);
+  }
+  await expect(latest).toContainText(generated ? reply.reply.text : 'My wrist hurts.', { timeout: 35000 });
   const wav = await typedAudio;
   expect(wav.ok()).toBe(true);
   expect(wav.headers()['content-type']).toBe('audio/wav');
+  if (generated) expect(wav.headers()['x-patient-speech']).toBe('synthesized');
   const bytes = await wav.body();
   expect(bytes.subarray(0, 4).toString()).toBe('RIFF');
   expect(bytes.length).toBeGreaterThan(48000);
@@ -76,7 +87,8 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   const talk = page.getByRole('button', { name: 'Hold to talk' });
   await expect(talk).toBeEnabled({ timeout: 15000 });
   const recording = page.waitForResponse(response => response.url().endsWith('/recording'));
-  const spokenAudio = page.waitForResponse(response => /\/speech\/1\/2$/.test(response.url()));
+  const spokenTurn = page.waitForResponse(response => response.url().endsWith('/answer_student'), { timeout: 135000 });
+  const spokenAudio = page.waitForResponse(response => /\/speech\/1\/2$/.test(response.url()), { timeout: 155000 });
   await talk.focus();
   await page.keyboard.down('Space');
   await page.evaluate(base64 => window.playTestQuestion(base64), microphoneFixture.toString('base64'));
@@ -84,13 +96,19 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   const recorded = await recording;
   expect(recorded.ok()).toBe(true);
   expect((await recorded.json()).text).toMatch(/when did the pain start/i);
+  if (generated) {
+    const reply = await (await spokenTurn).json();
+    expect(reply.interpreter).toBe('generated');
+    expect(reply.facts_revealed).toContain('timing');
+    expect(reply.reply.text).toMatch(/yesterday|last (?:night|evening)/i);
+  }
   const silence = await page.request.post(recorded.url(), {
     headers: { 'Content-Type': 'audio/wav' }, data: monoPcmWav(Buffer.alloc(32000), 16000),
   });
   expect(await silence.json()).toEqual({ text: '' });
   expect((await spokenAudio).ok()).toBe(true);
   await page.getByRole('button', { name: 'Transcript', exact: true }).click();
-  await expect(latest).toContainText(/yesterday/i);
+  await expect(latest).toContainText(/yesterday|last (?:night|evening)/i, { timeout: 20000 });
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 20000 });
   await expect(page.getByLabel('Response delay')).toContainText('speech');
 });

@@ -72,6 +72,29 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const [quoted, setQuoted] = useState('');
   const voice = useVoice();
   const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
+  const checkDialogue = !useMock && !sampleReview && persona.id === 'wrist-fall';
+  const [dialogueStatus, setDialogueStatus] = useState('');
+  useEffect(() => {
+    if (!checkDialogue) return;
+    const controller = new AbortController();
+    const check = async () => {
+      try {
+        const result = await fetch('/case-api/api/v1/dialogue-health', {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
+        });
+        if (!result.ok) throw new Error('Case service unavailable');
+        const { status, model } = await result.json();
+        if (!controller.signal.aborted) setDialogueStatus(status === 'ready' ? `Dialogue model ready · ${model}`
+          : status === 'authored' ? 'Authored dialogue enabled' : `Dialogue model unavailable · ${model}`);
+      } catch {
+        if (!controller.signal.aborted) setDialogueStatus('Dialogue model status unavailable');
+      }
+    };
+    void check();
+    const timer = setInterval(check, 10000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [checkDialogue]);
+  const modelStatus = checkDialogue ? dialogueStatus || 'Checking dialogue model…' : undefined;
   const [mood, setMoodState] = useState<Mood>(() => query.get('mood') === 'irritated' ? 'irritated' : 'calm');
   // The URL keeps the mood, so engine links and a reload start the same consultation.
   const setMood = (next: Mood) => {
@@ -262,7 +285,7 @@ function Consultation({ selectedEngine, useVoice, notice }: {
     else setPersona(next);
   }} mood={mood} onMood={setMood}
     engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} inputMode={voice.mode} engineHref={engineHref} settings={settings}
-    busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
+    busy={voice.status === 'connecting'} modelStatus={modelStatus} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
     onBegin={onStart} onTeacher={() => setTeacher(true)} preview={teacherPreview} />;
 
   return <>{teacher && <TeacherDashboard onExit={() => setTeacher(false)} />}
@@ -273,12 +296,13 @@ function Consultation({ selectedEngine, useVoice, notice }: {
         {voice.retryMicrophone && <button onClick={voice.retryMicrophone}>Retry microphone</button>}</div>}
       {voice.audioError && <div className="error-banner" role="alert">{voice.audioError}
         {voice.retryAudio && <button onClick={voice.retryAudio}>Retry audio</button>}</div>}
+      {phase === 'exam' && voice.error && <div className="error-banner" role="alert">{voice.error}</div>}
       {sessionError && <div className="error-banner" role="alert">{sessionError}<button onClick={refreshSession}>Refresh session</button></div>}
       {asset ? (
         <>
           <div className="scene-talk-wrap" hidden={phase !== 'interview'}>
             <InterviewScreen voice={voice} persona={persona} asset={asset} active={phase === 'interview'}
-              settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
+              modelStatus={modelStatus} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
           </div>
           <div hidden={phase !== 'exam'}>
             <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? ''}`}

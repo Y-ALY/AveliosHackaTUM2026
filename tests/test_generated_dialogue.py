@@ -1,0 +1,189 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.dialogue_provider import ChatProvider, ProviderUnavailable
+from backend.generated_dialogue import Draft, Verdict
+from backend.main import create_app
+
+
+class StubProvider:
+    kind = "ollama"
+    model = "test-model"
+
+    def __init__(self):
+        self.drafts = []
+        self.verdicts = []
+        self.inputs = []
+        self.available = True
+
+    def ready(self):
+        return self.available
+
+    def generate(self, system, data, schema, *, timeout, tokens):
+        kind = schema["title"]
+        self.inputs.append((kind, data))
+        if not self.available:
+            raise ProviderUnavailable
+        output = (self.drafts if kind == Draft.__name__ else self.verdicts).pop(0)
+        if kind == Verdict.__name__ and isinstance(output, dict) and "fact_ids" not in output:
+            output = {**output, "fact_ids": list(data["cited_facts"])}
+        return json.dumps(output) if isinstance(output, dict) else output
+
+
+@pytest.fixture
+def encounter(monkeypatch, tmp_path):
+    provider = StubProvider()
+    monkeypatch.setattr(ChatProvider, "from_env", lambda: provider)
+    client = TestClient(create_app(teaching_path=tmp_path / "teacher.db"))
+    state = client.post("/api/v1/sessions", json={"case_id": "wrist-fall", "case_version": 2}).json()
+    path = "/api/v1/sessions/" + state["session_id"]
+    return client, provider, path
+
+
+def request(text, trust=50, **extra):
+    return dict(text=text, request_id=str(uuid4()), revision=1, case_version=2, trust_score=trust, **extra)
+
+
+def draft(reply, ids=(), exam=None):
+    return {"reply": reply, "fact_ids": list(ids), "exam_event_id": exam}
+
+
+def audit(supported=True):
+    return {"verdict": "accept", "issue": ""} if supported else {"verdict": "reject", "issue": "Unsupported clinical claim"}
+
+
+def test_generation_uses_trust_and_only_eligible_encounter_context(encounter):
+    client, provider, path = encounter
+    provider.drafts.extend([
+        draft("I'm worried about getting through tomorrow's shift.", ["concern"]),
+        draft("I'd rather keep that to myself for now."),
+        draft("It was my right.", ["mechanism"]),
+    ])
+    provider.verdicts.extend([audit()] * 3)
+    for score, text in [(55, "What's on your mind?"), (54, "Earlier you said you feared missing work."),
+                        (50, "Which one took the impact?")]:
+        response = client.post(path + "/utterances", json=request(text, score))
+        assert response.status_code == 200, response.text
+    first, second, third = [data for kind, data in provider.inputs if kind == Draft.__name__]
+    assert first["facts"]["concern"]
+    assert "concern" not in second["facts"]
+    assert "household" not in second["facts"] and "substances" not in second["facts"]
+    assert "dreading" not in second["facts"]["function"]
+    assert "scaphoid" not in json.dumps(second).lower()
+    assert "shift" not in json.dumps(second["recent_patient_turns"])
+    assert "Earlier you said" not in json.dumps(third["recent_patient_turns"])
+    assert third["learner"] == "Which one took the impact?"
+    assert third["facts"]["timing"] and third["facts"]["function"]
+    turns = client.get(path).json()["history"]
+    assert [turn["sequence"] for turn in turns] == [1, 2, 3]
+    assert [turn["facts_revealed"] for turn in turns] == [["concern"], [], ["mechanism"]]
+    assert turns[0]["trust_at_disclosure"] == 55
+
+
+@pytest.mark.parametrize(("output", "verdict"), [
+    ('{"reply":', None),
+    (draft("I live with my sister.", ["household"]), None),
+    (draft("It hurt right away."), None),
+    (draft("I landed on my left hand.", ["mechanism"]), None),
+    (draft("Honestly, closer to an eight out of ten.", ["rest"]), None),
+    (draft("It goes up to my arm.", ["radiation"]), False),
+    (draft("It took a few hours before I felt it.", ["timing"]), False),
+    (draft("I've got pins and needles now.", ["sensation"]), None),
+    (draft("I had some ibuprofen last night.", ["medications"]), False),
+    (draft("I had 250mg of paracetamol.", ["medications"]), None),
+    (draft("I landed right on my palm.", ["mechanism"]), None),
+    (draft("I could barely turn the key this morning. It feels stiff now.", ["function"]), None),
+    (draft("I can turn the front-door key now.", ["function"]), None),
+    (draft("I landed on my right wrist.", ["mechanism", "location"]), None),
+    (draft("I didn't feel pain when it was touched.", ["rest"]), None),
+    (draft("That press hurt.", exam=str(uuid4())), None),
+    (draft("It hurt right away.", ["timing"]), "malformed"),
+])
+def test_rejected_turns_never_commit_and_request_can_be_retried(encounter, output, verdict):
+    client, provider, path = encounter
+    body = request("So your left wrist felt tingly after the exam?")
+    provider.drafts.append(output)
+    if verdict is not None:
+        provider.verdicts.append(audit(verdict) if isinstance(verdict, bool) else verdict)
+    response = client.post(path + "/utterances", json=body)
+    assert response.status_code == 502
+    assert response.headers["X-Patient-Dialogue-Error"] == "1"
+    assert client.get(path).json()["history"] == []
+    provider.drafts.append(draft("I haven't had any tingling.", ["sensation"]))
+    provider.verdicts.append(audit())
+    assert client.post(path + "/utterances", json=body).json()["sequence"] == 1
+
+
+def test_provider_failure_and_concurrent_duplicate(encounter):
+    client, provider, path = encounter
+    body = request("Which palm broke the fall?")
+    provider.available = False
+    assert client.get("/api/v1/dialogue-health").json()["status"] == "unavailable"
+    assert client.post(path + "/utterances", json=body).status_code == 503
+    assert client.get(path).json()["history"] == []
+    provider.available = True
+    provider.drafts.append(draft("My right hand took it.", ["mechanism"]))
+    provider.verdicts.append(audit())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: client.post(path + "/utterances", json=body), range(2)))
+    assert [res.status_code for res in responses] == [200, 200]
+    assert responses[0].json() == responses[1].json() == client.get(path).json()["history"][0]
+    assert [kind for kind, _ in provider.inputs] == [Draft.__name__, Draft.__name__, Verdict.__name__]
+    assert client.post(path + "/utterances", json={**body, "text": "Different question"}).status_code == 409
+    assert client.get("/api/v1/dialogue-health").json()["status"] == "ready"
+
+
+def test_exhausted_turn_deadline_does_not_commit(encounter, monkeypatch):
+    client, provider, path = encounter
+    times = iter([0, 0, 10**9])
+    monkeypatch.setattr("backend.generated_dialogue.monotonic", lambda: next(times))
+    provider.drafts.append(draft("My right hand.", ["mechanism"]))
+    response = client.post(path + "/utterances", json=request("Which hand?"))
+    assert response.status_code == 503
+    assert client.get(path).json()["history"] == []
+
+
+def test_audit_omits_unused_disclosures(encounter):
+    client, provider, path = encounter
+    provider.drafts.append(draft("My right hand.", ["mechanism", "pain_quality"]))
+    provider.verdicts.append({**audit(), "fact_ids": ["mechanism"]})
+    response = client.post(path + "/utterances", json=request("Which hand caught you?"))
+    assert response.json()["facts_revealed"] == ["mechanism"]
+
+
+def test_exam_context_uses_the_record_and_honors_explicit_reference(encounter):
+    client, provider, path = encounter
+    asset = client.get(path).json()["case"]["asset"]
+    provider.drafts.append(draft("You haven't pressed it yet."))
+    provider.verdicts.append(audit())
+    assert client.post(path + "/utterances", json=request("How did it feel when I pressed?")).status_code == 200
+    events = [client.post(path + "/exams", json={
+        "action": "regional", "option_id": f"palpate-{side}-wrist", "asset": asset,
+    }).json() for side in ("right", "left")]
+    event_id = events[0]["event_id"]
+    provider.drafts.extend([draft("About a seven out of ten.", exam=event_id),
+                           draft("It still felt like a seven.", exam=event_id),
+                           draft("Which time do you mean?")])
+    provider.verdicts.extend([audit()] * 3)
+    result = client.post(path + "/utterances", json=request("How much did that hurt?", exam_event_id=event_id))
+    assert result.status_code == 200, result.text
+    assert result.json()["exam_event_id"] == event_id
+    assert result.json()["reply"]["pain_score"] == 7
+    assert set(provider.inputs[2][1]["recorded_exams"]) == {event_id}
+    assert provider.inputs[2][1]["recent_patient_turns"] == []
+    recall = client.post(path + "/utterances", json=request("How much did that hurt?"))
+    assert recall.json()["exam_event_id"] == event_id
+    assert set(provider.inputs[4][1]["recorded_exams"]) == {event_id}
+    # Two matching left-wrist events require clarification.
+    client.post(path + "/exams", json={"action": "regional", "option_id": "palpate-left-wrist", "asset": asset})
+    result = client.post(path + "/utterances", json=request("How did the left wrist feel when you pressed?"))
+    assert result.status_code == 200
+    assert provider.inputs[6][1]["recorded_exams"] == {}
+    assert provider.inputs[6][1]["exam_hint"]
+    provider.drafts.append(draft("It was a seven when I press there.", exam=event_id))
+    result = client.post(path + "/utterances", json=request("How much did it hurt?", exam_event_id=event_id))
+    assert result.status_code == 502

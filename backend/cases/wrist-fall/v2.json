@@ -8,7 +8,7 @@
     "version": 2
   },
   "opening": "Hello.",
-  "personality": "Nora is practical and wry. She tries to get on with her day, but is worried about missing a bakery shift. She speaks plainly and is more guarded when the wrist is provoked.",
+  "personality": "Nora is practical and wry. She tries to get on with her day, speaks plainly, and is more guarded when the wrist is provoked.",
   "resting_pain": 3,
   "measurements": {
     "pulse": "78 bpm",
@@ -60,6 +60,11 @@
     "work_capacity": "I can still take orders at the bakery, but I don't see myself lifting a tray right now.",
     "pain_quality": "It's a dull ache when I leave it alone. If I bend it back, it turns sharp.",
     "radiation": "It stays by the wrist, mostly on the thumb side. It doesn't run up my arm."
+  },
+  "patient_history": {
+    "mechanism": "Landing hand: right. Slipped on wet steps and braced with the hand held flat out in front. Exact contact point on the hand unknown.",
+    "timing": "Slipped yesterday evening. The pain started right away on impact and was still aching this morning.",
+    "function": "Could barely turn the front-door key this morning. Has no further information about turning it since then. Unsure she can lift trays."
   },
   "instructor_diagnosis": "Suspected scaphoid fracture following acute trauma. No imaging result is part of the encounter.",
   "simulation_note": "The identity, acute fall narrative, function, scores, and dialogue are authored simulation data. The cited paper describes repetitive loading in a shot-putter with no preceding acute trauma. It informs exam anatomy only.",

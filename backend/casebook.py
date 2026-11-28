@@ -58,6 +58,7 @@ class Case(CaseSummary):
     opening: str
     personality: str
     history: dict[str, str]
+    patient_history: dict[str, str] = Field(default_factory=dict)
     overview: list[str]
     resting_pain: PainScore
     instructor_diagnosis: str
@@ -89,6 +90,8 @@ class Case(CaseSummary):
             available_topics.add("location")
         if not (set(self.overview) | self.history_source_ids.keys()) <= available_topics:
             raise ValueError("Overview and citations must refer to authored history topics")
+        if not self.patient_history.keys() <= self.history.keys():
+            raise ValueError("Patient history overrides must refer to authored history topics")
         asides = [aside for entries in self.asides.values() for aside in entries]
         if not (self.asides.keys() | {fact for aside in asides for fact in aside.after}) <= self.history.keys():
             raise ValueError("Asides must belong to and refer to authored history topics")

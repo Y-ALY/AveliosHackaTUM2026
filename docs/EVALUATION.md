@@ -27,7 +27,7 @@ Use Node 24 or Node 22.18+, Python 3.11+, and the repository’s Python requirem
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+PATIENT_DIALOGUE_PROVIDER=authored .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
 Run the pilot and main campaign with two distinct output filenames. The Apple student requires macOS 26+, Swift and enabled Apple Intelligence. The seed governs question sampling, and model or OS updates may change the dialogue. The archived transcripts replay without a model, key or running service.
@@ -63,6 +63,81 @@ node scripts/eval/report.mjs docs/eval/contextual/interviews.jsonl.gz --voice-ex
 The earlier isolated-turn mock rubric produced median final trust of 50 for each style across 100 sessions. It covered the same three API cases plus the former Maria and Thomas previews. The 240 API round trips had a median of 1.85 ms. Changes in case mix, prompts and rubric limit comparisons. The original [trace](eval/interviews.jsonl.gz), [report](eval/report.json) and [14 controlled gate checks](eval/gate-boundaries.jsonl) remain available.
 
 
-## Virtual patient upgrade checks
+## Nora’s generated dialogue
 
-Run `node scripts/eval/upgrade.mjs` with the FastAPI service running. This small suite uses 24 authored-case prompts and controlled pre-turn trust values. It compares sanctioned fact IDs and exact authored wording, checks selected leading or off-topic prompts, checks numeric rest ratings and repeated-topic consistency, and times real HTTP requests. The [upgrade verification](verification/README.md) links the observed rows and explains which paths used provider stubs.
+The rollout covers wrist-fall v2. With generated dialogue enabled, keyboard input in Case text and both keyboard and Whisper input in Live voice use the same FastAPI utterance endpoint. A successful versioned request is recorded once under its request ID, and the live speech route reads its text from that record for Kokoro.
+
+### Run the local comparison
+
+The CPU verification uses llama.cpp **b7742** with **Qwen3-4B-Instruct-2507 Q4_K_M**. These commands use the same Docker Model Runner GGUF blob on Linux x86-64. The weights and runtime stay in the ignored `.local-models` directory. Install the [ORAS CLI](https://oras.land/docs/installation) to fetch the public blob.
+
+```sh
+mkdir -p .local-models
+curl -fL https://github.com/ggml-org/llama.cpp/releases/download/b7742/llama-b7742-bin-ubuntu-x64.tar.gz \
+  | tar -xz -C .local-models
+oras blob fetch --output .local-models/qwen3-4b.gguf \
+  docker.io/ai/qwen3@sha256:3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
+.local-models/llama-b7742/llama-server --model .local-models/qwen3-4b.gguf \
+  --alias qwen3-4b-instruct --host 127.0.0.1 --port 8080 -t 2 -c 4096 -np 1
+```
+
+Use separate terminals for the app and authored comparison service.
+
+```sh
+curl -fsS http://127.0.0.1:8080/health
+curl -fsS http://127.0.0.1:8080/v1/models
+OPENAI_API_KEY= GEMINI_API_KEY= PATIENT_DIALOGUE_API_KEY= VOICE_PROVIDER=local \
+  PATIENT_DIALOGUE_PROVIDER=openai-compatible PATIENT_DIALOGUE_URL=http://127.0.0.1:8080/v1 \
+  PATIENT_DIALOGUE_MODEL=qwen3-4b-instruct PATIENT_DIALOGUE_TIMEOUT=105 npm run dev
+```
+
+```sh
+PATIENT_DIALOGUE_PROVIDER=authored PATIENT_LLM_BASE_URL= PATIENT_LLM_MODEL= \
+  CASE_PORT=8002 node scripts/run-case.mjs
+```
+
+```sh
+curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health
+curl -fsS http://127.0.0.1:8002/api/v1/dialogue-health
+node scripts/eval/upgrade.mjs
+.venv/bin/python -m pytest -q tests/test_generated_dialogue.py
+```
+
+The comparison runs the same questions, trust values and recorded exam through separate HTTP encounters. Clue counts require supported metadata and wording that expresses the requested meaning. Checks cover extra disclosures, selected unsupported claims and contradictions, restricted disclosures, failures, and latency including inference and validation. The report includes every reply for manual assessment of relevance, naturalness and unsupported wording beyond the automated probes. Set `AVELIOS_BASELINE_CASE_API_URL` or `AVELIOS_CASE_API_URL` to change either service port. Use `EVAL_PROGRESS=1` to see each reply as it arrives.
+
+Pass `--assert` to make the evaluator exit with a failure status on missed clues, failed conversation checks, unsupported claims, contradictions, restricted disclosures, or failed turns. With the dialogue provider variables exported and the local audio models installed, use `TEST_VOICE_PROVIDER=local npm run test:ui -- local-voice.spec.ts -g 'Kokoro speaks typed'` for the browser microphone and audio test. It injects a recording into the browser’s microphone stream and runs Whisper.cpp, the configured dialogue model, and Kokoro.
+
+### Observed CPU results
+
+The full paired interview used 17 turns per adapter. It ran before the final checks for unsupported stiffness, key-turning recovery, and claims about exams. The clue score requires both a recognizable clue in the reply and its supporting ID.
+
+| Measure | Authored adapter | Local model |
+| --- | ---: | ---: |
+| Requested clues | 7/15 | 11/15 |
+| Turns with extra material flagged by the evaluator | 2 | 5 |
+| Turns with unsupported details found on manual review | 0 | 6 |
+| Turns with a case contradiction found on manual review | 0 | 2 |
+| Restricted disclosures | 0 | 0 |
+| Failed turns | 0 | 3 |
+| Median response | 7.5 ms | 28.3 s |
+| 95th percentile response | 40.1 ms | 83.5 s |
+
+The model sometimes repeated the fall after giving the correct side. The manual review also found invented stiffness and ability to turn the key later in the day, an invented work contingency, a pain report for an unrecorded touch, and two replies that implied Nora landed on her wrist. The final application adds checks for stiffness, key-turning recovery, landing-site errors, and unrecorded exam claims. Other unsupported phrasing can still escape the validator.
+
+| Learner asks | Authored adapter | Local model |
+| --- | --- | --- |
+| Did it hurt right away or later? | Honestly, no idea. | It hurt right away when I landed. |
+| Did the ache wait a bit before it kicked in? | Hm? How do you mean? | No, the pain started right away when I landed. It didn’t wait. |
+| Right away? | Sorry, what do you mean? | Yes, the pain started right away when I landed. No delay. |
+
+In a focused retest with the stricter checks, “What about when you turn a key?” returned “I could barely turn the front-door key this morning. I don’t know if I can do it now.” The encounter records `function` for that reply. A Chromium smoke test confirmed that a generated right-hand reply appeared in the app and matched the stored encounter text.
+
+The recorded right-wrist palpation probes reached the model with the correct event and pain score of seven. The model repeatedly described the press as its own action. The final guard rejected that draft in the live repro, so a clinically valid generated exam recall remains unverified with this model. Stub tests pass for valid event recall, wrong-event rejection and context reset after a recorded exam. The microphone and Kokoro checks require audio model downloads, which were blocked in the verification environment.
+
+### Validation and limits
+
+FastAPI filters the case facts against frozen pre-turn trust before inference. The existing irritated-patient gate bonus applies. The case supplies Nora’s fixed style and patient-known evidence. The model receives recent validated patient replies whose evidence remains eligible. Prior learner guesses and instructions stay out of that history. The current learner text is passed as untrusted conversation data. A pointer supplies visual location only. The existing reference resolver restricts explicit and recognizable exam references to events recorded in this encounter.
+
+The provider returns structured speech, fact IDs and an optional exam event ID. FastAPI checks the schema and eligibility, then screens the draft for unsupported quantities and obvious clinical cues. A fresh model call receives only the proposed speech, its cited evidence and the current selection. It checks paraphrased claims, polarity and the recorded exam, and returns the fact IDs it found relevant. FastAPI checks that those IDs are a subset of the draft’s eligible references and that the remaining evidence still supports the clinical cues. Both checks must pass before FastAPI records the turn. Model output and the verifier remain fallible. Short forms, indirect implications and medical synonyms can escape lexical checks, and the verifier can accept a subtle error or reject a valid paraphrase. This is simulation validation with a case-specific evaluation set.
+
+An unavailable provider, timeout, malformed response or rejected draft returns a retryable error outside the dialogue. A failed generation creates no patient turn, fact disclosure, or audio. Health checks verify that the configured endpoint lists the model. The readiness check does not generate a test reply.

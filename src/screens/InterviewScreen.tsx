@@ -16,13 +16,14 @@ interface InterviewScreenProps {
   settingsOpen: boolean;
   quoted: string;
   notesSaved?: boolean;
+  modelStatus?: string;
   onQuote(line: TranscriptLine): void;
   onNew(): void;
   onRetry(): void;
 }
 
 export default function InterviewScreen({
-  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, onQuote, onNew, onRetry,
+  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, modelStatus, onQuote, onNew, onRetry,
 }: InterviewScreenProps) {
   const live = voice.status === 'live';
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
@@ -35,6 +36,7 @@ export default function InterviewScreen({
       <div className="scene-corner"><LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
       <div className="scene-card">
         <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : 'Listening'}</span></div>
+        {modelStatus && <small className="t-label" role="status">{modelStatus}</small>}
         {(voice.error || voice.status === 'error') && <div className="error-banner" role="alert">
           <span>{voice.error || 'The connection was interrupted.'}</span>
           {!live && <button type="button" onClick={onRetry} disabled={voice.status === 'connecting'}>Retry</button>}
