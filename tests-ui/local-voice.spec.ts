@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { monoPcmWav } from '../server/patient/wav.js';
-import { readSpeechFrames } from '../shared/speechFrames.js';
 import { voiceBrowser } from './helpers/voiceBrowser';
 
 test.use(voiceBrowser);
@@ -68,9 +67,6 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   expect(wav.headers()['content-type']).toBe('audio/wav');
   const bytes = await wav.body();
   expect(bytes.subarray(0, 4).toString()).toBe('RIFF');
-  const mouth = readSpeechFrames(Uint8Array.from(bytes).buffer);
-  expect(mouth?.some((weight, index) => index % 4 === 1 && weight > 40)).toBe(true);
-  expect(mouth?.some((weight, index) => index % 4 === 2 && weight > 40)).toBe(true);
   expect(bytes.length).toBeGreaterThan(48000);
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 35000 });
   await expect(page.getByLabel('Response delay')).toContainText('keyboard');

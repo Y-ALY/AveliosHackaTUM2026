@@ -183,7 +183,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           <PatientModel asset={asset} view="body" name={persona.name} pins={pins}
             marker={reference.selection_id && spot?.selection_id === reference.selection_id ? spot.point : undefined}
             expression={expression}
-            speaking={voice.patientSpeaking} mouthPose={voice.activeReply?.mouthPose} onHit={session && !selecting ? hitPatient : undefined} />
+            speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined} />
         </div>
         <div className="exam-summary">
           <p className="exam-hint t-label">Select a body area to examine</p>
@@ -231,7 +231,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
             <div className="exam-exchange">
               {active && session && <div className="exam-expression" hidden={expression === 'neutral'}>
                 <PatientModel asset={asset} view="face" name={persona.name} expression={expression}
-                  speaking={voice.patientSpeaking} mouthPose={voice.activeReply?.mouthPose} />
+                  speaking={voice.patientSpeaking} />
               </div>}
               <div aria-live="polite">{patientLine ? <p className="exam-reply">“{patientLine}”</p>
                 : <p>{session ? 'No examination actions yet.' : mock ? 'The mock preview has no exam session.' : 'Start the interview to record exam findings.'}</p>}

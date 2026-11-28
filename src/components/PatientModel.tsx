@@ -16,11 +16,7 @@ import { speechLevel } from '../voice/speechLevel';
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
 export type PatientExpression = PatientAffect;
-const speechMorphs = ['jawOpen', 'lipRound', 'lipSpread', 'lipClose'] as const;
-const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'annoyed', ...speechMorphs, 'blink', 'blink_left', 'blink_right'] as const;
-const speechChannels = new Map<string, number>(speechMorphs.map((name, index) => [name, index]));
-const mouthAtRest = [0, 0, 0, 0];
-const speakingWithoutTrack = [.12, 0, .07, 0];
+const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'annoyed', 'jawOpen', 'blink', 'blink_left', 'blink_right'] as const;
 const expressions: Record<PatientExpression, Partial<Record<typeof morphTargets[number], number>>> = {
   neutral: {}, guarded: { guarded: 1 }, open: { open: 1 }, wince: { wince: 1 },
   distressed: { distressed: .75, wince: .26 },
@@ -40,7 +36,6 @@ interface PatientModelProps {
   name: string;
   expression?: PatientExpression;
   speaking?: boolean;
-  mouthPose?: () => readonly number[];
   /** A persistent marker in model space, e.g. the spot selected for the next question. */
   marker?: [number, number, number];
   onHit?: (hit: PatientModelHit) => void;
@@ -91,7 +86,7 @@ function raycastable(object: Object3D, root: Object3D) {
   return false;
 }
 
-export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, mouthPose, marker: selected, onHit, pins }: PatientModelProps) {
+export default function PatientModel({ asset, view, name, expression = 'neutral', speaking = false, marker: selected, onHit, pins }: PatientModelProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   const cameraControl = useRef<((view: View, preset: PatientCamera) => void) | null>(null);
@@ -103,8 +98,6 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
   const markerControl = useRef<((point: PatientModelHit['point'] | undefined) => void) | null>(null);
   const selectedPoint = useRef(selected);
   selectedPoint.current = selected;
-  const speechPose = useRef(mouthPose);
-  speechPose.current = mouthPose;
   const protocol = asset.protocol ?? 1;
   const [status, setStatus] = useState<LoadStatus>('loading');
 
@@ -193,7 +186,6 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     let headTilt = 0;
     let headTurn = 0;
     let talking = false;
-    const speechWeights = [...mouthAtRest];
     let jawLevel = 0;
     let breathStart = -Infinity;
     let lastFrame = 0;
@@ -231,38 +223,29 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
           const flinch = idle && painful && age < 460 ? Math.sin(Math.PI * age / 460) : 0;
           const nod = idle && pose === 'open' && age < 730 ? Math.sin(Math.PI * age / 730) : 0;
           const settle = Math.min(1, (now - lastFrame) / 250);
-          headTilt = idle ? MathUtils.lerp(headTilt, pose === 'annoyed' ? -.055 : pose === 'guarded' ? -.023 : 0, settle) : 0;
-          headTurn = idle ? MathUtils.lerp(headTurn, pose === 'annoyed' ? .11 : 0, settle) : 0;
+          headTilt = idle ? MathUtils.lerp(headTilt, pose === 'annoyed' ? -.028 : pose === 'guarded' ? -.023 : 0, settle) : 0;
+          headTurn = idle ? MathUtils.lerp(headTurn, pose === 'annoyed' ? .06 : 0, settle) : 0;
           model.scale.y = 1 + .0025 * breath;
           model.rotation.y = idle ? headTurn + .035 * breath + Math.sin(now / 1700) * .022 : 0;
           model.rotation.z = headTilt - .030 * flinch;
-          model.rotation.x = .026 * nod;
+          model.rotation.x = .018 * nod;
           model.position.y = idle ? .0011 * breath : 0;
         }
         let moving = idle;
         const elapsed = MathUtils.clamp(now - lastFrame, 0, 65);
         const step = reduced ? 1 : elapsed / 180;
-        // Use phoneme-timed poses when available (local voice); cloud and scripted speech use its measured loudness.
+        // Follow the measured loudness of the patient's voice; without a meter (browser speech, scripted preview)
+        // or with reduced motion, keep the generic talking motion.
         const level = talking && !reduced ? speechLevel() : undefined;
         if (level !== undefined) jawLevel += (.85 * level - jawLevel) * (.85 * level > jawLevel ? .6 : .3);
         else jawLevel = 0;
-        const measuredPose = level === undefined ? undefined : [Math.max(.12, .85 * jawLevel), 0, .07, 0];
-        const mouth = talking && !reduced ? speechPose.current?.() ?? measuredPose ?? speakingWithoutTrack : mouthAtRest;
-        const transition = 1 - Math.exp(-elapsed / 27);
-        for (let channel = 0; channel < speechWeights.length; channel++) {
-          const target = mouth[channel];
-          const weight = speechWeights[channel];
-          speechWeights[channel] = reduced || Math.abs(target - weight) < .005
-            ? target : MathUtils.lerp(weight, target, transition);
-          moving ||= !reduced && (talking || speechWeights[channel] !== target);
-        }
+        const jaw = level !== undefined ? jawLevel : reduced ? .4 : .45 + .30 * Math.sin(now * .017) + .15 * Math.sin(now * .031);
         lastFrame = now;
         for (const morph of morphs) {
           const { name, weights, index } = morph;
-          const speechChannel = speechChannels.get(name);
-          if (speechChannel !== undefined) {
-            const weight = speechWeights[speechChannel];
-            weights[index] = speechChannel === 0 ? weight * (1 - .78 * speechWeights[3]) : weight;
+          if (name === 'jawOpen') {
+            weights[index] = talking ? jaw : 0;
+            moving ||= talking && !reduced;
           } else if (blinkTargets.has(name)) {
             weights[index] = blink;
           } else {

@@ -16,22 +16,27 @@ for (const id of cases) {
     loader.register(() => ({ name: 'noTextures', loadTexture: () => Promise.resolve(null) }));
     const { scene } = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
     const skin = scene.getObjectByName('Skin');
-    const initialCount = skin.geometry.attributes.position.count;
-    const triangleCount = skin.geometry.index.count;
-    addPatientFaceMorphs(scene);
     const positions = skin.geometry.attributes.position;
-    assert.equal(positions.count, initialCount + 13, 'the lips have separate vertices along the seam');
-    assert.equal(skin.geometry.index.count, triangleCount);
-    const seam = new Vector3().fromBufferAttribute(positions, initialCount + 6);
-    assert.equal(seam.y, positions.getY(474), 'the split is on the textured lip contact line');
-    const ray = new Raycaster(new Vector3(seam.x, seam.y - .004, seam.z + .08), new Vector3(0, 0, -1));
-    scene.updateMatrixWorld(true);
-    const closed = ray.intersectObject(skin)[0];
-    skin.morphTargetInfluences[skin.morphTargetDictionary.jawOpen] = .77;
-    const open = ray.intersectObject(skin)[0];
-    assert.ok(closed && (!open || closed.point.z - open.point.z > .002), 'the spoken vowel reveals the recessed mouth interior');
-    skin.morphTargetInfluences[skin.morphTargetDictionary.jawOpen] = 0;
-    for (const name of ['annoyed', 'guarded', 'open', 'distressed', 'wince', 'jawOpen', 'lipRound', 'lipSpread', 'lipClose']) {
+    const indices = skin.geometry.index;
+    const nodes = [];
+    const authoredJaws = [];
+    scene.traverse(node => {
+      nodes.push(node);
+      const index = node.morphTargetDictionary?.jawOpen;
+      if (index !== undefined) authoredJaws.push([node, index, node.geometry.morphAttributes.position[index]]);
+    });
+    assert.ok(authoredJaws.some(([node]) => node === skin), 'the model ships a speaking jaw');
+    addPatientFaceMorphs(scene);
+    assert.equal(skin.geometry.attributes.position, positions);
+    assert.equal(skin.geometry.index, indices);
+    let count = 0;
+    scene.traverse(() => { count++; });
+    assert.equal(count, nodes.length, 'the face does not gain a separate mouth mesh');
+    for (const [node, index, target] of authoredJaws) {
+      assert.equal(node.morphTargetDictionary.jawOpen, index);
+      assert.equal(node.geometry.morphAttributes.position[index], target);
+    }
+    for (const name of ['annoyed', 'guarded', 'open', 'distressed', 'wince', 'jawOpen']) {
       const index = skin.morphTargetDictionary[name];
       const delta = skin.geometry.morphAttributes.position[index];
       assert.equal(skin.morphTargetInfluences[index], 0);

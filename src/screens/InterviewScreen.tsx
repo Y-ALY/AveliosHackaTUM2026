@@ -29,7 +29,6 @@ export default function InterviewScreen({
 
   return <section className="talk-scene" aria-label="Interview with your patient">
     {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking}
-      mouthPose={voice.activeReply?.mouthPose}
       expression={live ? voice.activeReply?.affect ?? patientExpression(voice.log, undefined, pendingQuestion(voice)) : 'neutral'}
       listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} />}
     <div className="scene-dialogue">

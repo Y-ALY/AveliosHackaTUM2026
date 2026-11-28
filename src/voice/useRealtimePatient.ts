@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SpokenExamReply } from '../../shared/patient-voice.js';
 import { affectDelivery, dialogueAffect, examAffect, type PatientAffect } from '../../shared/patient-affect.js';
-import { readSpeechFrames, speechPoseAt } from '../../shared/speechFrames.js';
 import type { EncounterContext, EncounterTurn, Session } from '../encounter/api';
 import type { ConnectionStatus, InputMode, LogEvent, PatientVoice, TranscriptLine, TurnLatency } from './types';
 import { heardFacts, type AudioDelivery } from './patientPlayback.js';
@@ -150,12 +149,9 @@ export function useRealtimePatient(): PatientVoice {
     };
     state.playing = playing;
     const audio = new Audio();
-    let frames: Uint8Array | undefined;
-    let objectUrl: string | undefined;
     const load = new AbortController();
-    const local = state.session?.voice_provider === 'local';
-    setActiveReply({ sequence, affect: line.affect, mouthPose: local ? () =>
-      frames && !audio.paused ? speechPoseAt(frames, audio.currentTime) : [0, 0, 0, 0] : undefined });
+    let objectUrl: string | undefined;
+    setActiveReply({ sequence, affect: line.affect });
     mark(lineId, 'pending');
     const active = () => isCurrent(state) && state.playing === playing;
     const finish = (complete: boolean) => {
@@ -240,27 +236,26 @@ export function useRealtimePatient(): PatientVoice {
       audio.removeAttribute('src');
       audio.load();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
-      frames = undefined;
     };
     audio.onplaying = () => { clearTimeout(timeout); paceWithAudio(audio); started(); };
     audio.onended = () => playing.started ? finish(true) : fallback();
     audio.onerror = fallback;
-    if (local) {
+    const playAudio = (source: string) => {
+      audio.src = source;
+      meterSpeech(audio);
+      return audio.play();
+    };
+    if (state.session?.voice_provider === 'local') {
       void fetch(url, { signal: load.signal }).then(response => {
         if (!response.ok) throw new Error('Patient audio could not load.');
-        return response.arrayBuffer();
-      }).then(buffer => {
+        return response.blob();
+      }).then(blob => {
         if (!active() || !providerActive) return;
-        frames = readSpeechFrames(buffer);
-        objectUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
-        audio.src = objectUrl;
-        meterSpeech(audio);
-        return audio.play();
+        objectUrl = URL.createObjectURL(blob);
+        return playAudio(objectUrl);
       }).catch(fallback);
     } else {
-      audio.src = url;
-      meterSpeech(audio); // lets the 3D face follow loudness when phoneme frames are unavailable
-      void audio.play().catch(fallback);
+      void playAudio(url).catch(fallback);
     }
   };
 

@@ -63,7 +63,7 @@ export interface PatientVoice {
   transcript: TranscriptLine[];
   latencies: TurnLatency[];
   patientSpeaking: boolean;
-  activeReply?: { sequence?: number; affect?: PatientAffect; mouthPose?: () => readonly number[] };
+  activeReply?: { sequence?: number; affect?: PatientAffect };
   studentSpeaking: boolean;
   log: LogEvent[];
   connect(personaId: string): Promise<void>;

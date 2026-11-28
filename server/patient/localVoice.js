@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { monoPcmWav } from './wav.js';
 import { affectDelivery } from '../../shared/patient-affect.js';
-import { buildSpeechFrames, SPEECH_FRAME_SECONDS } from '../../shared/speechFrames.js';
 
 const run = promisify(execFile);
 const modelId = 'onnx-community/Kokoro-82M-v1.0-ONNX';
@@ -60,22 +59,13 @@ export async function speakKokoro(text, voice, signal, { rate, pitch, gain, paus
   sentences.push(text);
   sentences.close();
   const chunks = [];
-  const tracks = [];
   let sampleRate;
-  for await (const { audio, phonemes } of model.stream(sentences, { voice, speed: rate / pitch })) {
+  for await (const { audio } of model.stream(sentences, { voice, speed: rate / pitch })) {
     signal?.throwIfAborted();
     // Adjust pitch with the WAV sample rate, compensating the model speed to keep the intended pace.
     sampleRate = Math.round(audio.sampling_rate * pitch);
-    const frameSize = Math.round(sampleRate * SPEECH_FRAME_SECONDS);
-    if (pause && chunks.length) {
-      const pauseFrames = Math.round(pause / (SPEECH_FRAME_SECONDS * 1000));
-      chunks.push(Buffer.alloc(pauseFrames * frameSize * 2));
-      tracks.push(Buffer.alloc(pauseFrames * 4));
-    }
-    const frames = buildSpeechFrames(audio.audio, sampleRate, phonemes);
-    tracks.push(frames);
-    // Keep sentence audio on the same frame grid as its mouth track.
-    const pcm = Buffer.alloc(frames.length / 4 * frameSize * 2);
+    if (pause && chunks.length) chunks.push(Buffer.alloc(Math.round(sampleRate * pause / 1000) * 2));
+    const pcm = Buffer.alloc(audio.audio.length * 2);
     for (let i = 0; i < audio.audio.length; i++) {
       const sample = Math.max(-1, Math.min(1, audio.audio[i] * gain));
       pcm.writeInt16LE(Math.round(sample * (sample < 0 ? 32768 : 32767)), i * 2);
@@ -83,7 +73,7 @@ export async function speakKokoro(text, voice, signal, { rate, pitch, gain, paus
     chunks.push(pcm);
   }
   if (!chunks.length) throw new Error('Kokoro returned no audio.');
-  return monoPcmWav(Buffer.concat(chunks), sampleRate, Buffer.concat(tracks));
+  return monoPcmWav(Buffer.concat(chunks), sampleRate);
 }
 
 function hasSignal(audio) {
