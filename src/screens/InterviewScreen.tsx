@@ -1,4 +1,5 @@
 import type { PatientVoice, TranscriptLine } from '../voice/types';
+import { visibleText } from '../voice/visibleText';
 import type { Persona } from '../personas';
 import type { PatientAsset } from '../patientAssets';
 import PatientPortrait from '../components/PatientPortrait';
@@ -40,8 +41,8 @@ export default function InterviewScreen({
         </div>}
         <div className="scene-turn">
           {live ? <div className="scene-line" aria-live="polite" aria-busy={Boolean(line && !line.final)}>
-            {line?.text ? <button type="button" className="transcript-line patient current-utterance" title="Add this quote to clinical notes"
-              onClick={() => onQuote(line)}>{line.text}</button> : <p>Waiting for {persona.name.split(' ')[0]}…</p>}
+            {visibleText(line) ? <button type="button" className="transcript-line patient current-utterance" title="Add this quote to clinical notes"
+              onClick={() => onQuote(line!)}>{visibleText(line)}</button> : <p>Waiting for {persona.name.split(' ')[0]}…</p>}
           </div> : voice.status === 'idle' && <button type="button" className="primary" onClick={onNew}>New consultation</button>}
           <InterviewControls voice={voice} visible={active && !settingsOpen} />
         </div>

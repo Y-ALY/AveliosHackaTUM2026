@@ -5,6 +5,8 @@ import type { ConnectionStatus, InputMode, LogEvent, PatientVoice, TranscriptLin
 import { heardFacts, type AudioDelivery } from './patientPlayback.js';
 import { TranscriptionTurns } from './transcription';
 import { createQuestionRecorder } from './questionRecorder';
+import { revealedChars } from './visibleText';
+import { meterSpeech, primeSpeechMeter, releaseSpeech } from './speechLevel';
 
 const calls = 'https://api.openai.com/v1/realtime/calls';
 const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
@@ -102,7 +104,13 @@ export function useRealtimePatient(): PatientVoice {
   const isCurrent = (state: Runtime) => runtime.current === state && !state.abort.signal.aborted;
   const appendLog = (event: LogEvent) => setLog(items => [...items, event]);
   const mark = useCallback((id: string, delivery: TranscriptLine['delivery']) => {
-    setTranscript(items => items.map(line => line.id === id ? { ...line, delivery } : line));
+    // Once a line is no longer waiting on or playing audio, show all of it.
+    setTranscript(items => items.map(line => line.id === id
+      ? { ...line, delivery, revealed: delivery === 'pending' ? line.revealed : undefined } : line));
+  }, []);
+
+  const reveal = useCallback((id: string, revealed: number | undefined) => {
+    setTranscript(items => items.map(line => line.id === id && line.revealed !== revealed ? { ...line, revealed } : line));
   }, []);
 
   const updateDelivery = useCallback((exchangeId: string, delivery: AudioDelivery) => {
@@ -153,6 +161,22 @@ export function useRealtimePatient(): PatientVoice {
         setAudioError('Patient audio could not play. Retry audio to hear the last reply.');
       }
     };
+    // The reply text follows the voice: hidden until speech starts, then revealed as it plays.
+    let revealTimer: ReturnType<typeof setInterval> | undefined;
+    // If speech never starts (slow generation, blocked autoplay), do not hide the reply for long.
+    const revealFallback = setTimeout(() => { if (active() && !playing.started) reveal(lineId, undefined); }, 8000);
+    const stopReveal = () => { clearInterval(revealTimer); clearTimeout(revealFallback); };
+    const advance = (chars: number) => setTranscript(items => items.map(item =>
+      item.id !== lineId || item.revealed === undefined || chars <= item.revealed ? item : { ...item, revealed: chars }));
+    const paceWithAudio = (audio: HTMLAudioElement) => {
+      stopReveal();
+      // Without a known length there is nothing to pace against: show the line as the voice starts.
+      if (!(Number.isFinite(audio.duration) && audio.duration > 0)) return reveal(lineId, undefined);
+      revealTimer = setInterval(() => {
+        if (!active()) return clearInterval(revealTimer);
+        if (audio.duration > 0) advance(revealedChars(text, audio.currentTime / audio.duration));
+      }, 80);
+    };
     const started = () => {
       if (!active()) return;
       if (!playing.started && questionEnded !== undefined && sequence !== undefined) {
@@ -173,12 +197,18 @@ export function useRealtimePatient(): PatientVoice {
       utterance.lang = 'en';
       let began = false;
       const timeout = setTimeout(() => finish(false), 8000);
-      utterance.onstart = () => { clearTimeout(timeout); began = true; started(); };
+      let boundaries = false;
+      utterance.onboundary = event => { boundaries = true; advance(revealedChars(text, (event.charIndex + (event.charLength || 1)) / text.length)); };
+      utterance.onstart = () => {
+        clearTimeout(timeout); stopReveal(); began = true; started();
+        revealTimer = setTimeout(() => { if (active() && !boundaries) reveal(lineId, undefined); }, 600);
+      };
       utterance.onend = () => finish(began);
       utterance.onerror = () => finish(false);
       playing.cancel = () => {
         clearTimeout(timeout);
-        utterance.onstart = utterance.onend = utterance.onerror = null;
+        stopReveal();
+        utterance.onstart = utterance.onend = utterance.onerror = utterance.onboundary = null;
         synth.cancel();
       };
       try { synth.speak(utterance); } catch { finish(false); }
@@ -187,15 +217,18 @@ export function useRealtimePatient(): PatientVoice {
     playing.cancel = () => {
       providerActive = false;
       clearTimeout(timeout);
+      stopReveal();
       audio.onplaying = audio.onended = audio.onerror = null;
+      releaseSpeech(audio);
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
     };
-    audio.onplaying = () => { clearTimeout(timeout); started(); };
+    audio.onplaying = () => { clearTimeout(timeout); paceWithAudio(audio); started(); };
     audio.onended = () => playing.started ? finish(true) : fallback();
     audio.onerror = fallback;
     audio.src = url;
+    meterSpeech(audio); // lets the 3D face move its jaw with this line's loudness
     void audio.play().catch(fallback);
   };
 
@@ -204,8 +237,9 @@ export function useRealtimePatient(): PatientVoice {
     const t = Date.now();
     const exchangeId = event.exchangeId ?? id;
     const interrupted = snapshot && snapshot.generation !== state.channelGeneration;
+    // Text appears with the voice: hidden until playback starts, then revealed in step with it.
     setTranscript(items => [...items, { id, speaker: 'patient', text, t, final: true,
-      delivery: interrupted ? 'interrupted' : 'pending' }]);
+      delivery: interrupted ? 'interrupted' : 'pending', revealed: interrupted ? undefined : 0 }]);
     appendLog({ speaker: 'patient', text, t, turn: event.caseSequence ?? 0, ...event, exchangeId,
       delivery: 'unconfirmed', factsRevealed: [] });
     if (!interrupted) play(state, { text, url, lineId: id, exchangeId, sequence: event.caseSequence,
@@ -445,6 +479,7 @@ export function useRealtimePatient(): PatientVoice {
   useEffect(() => () => close(false), [close]);
 
   const connect = async (id: string) => {
+    primeSpeechMeter(); // still inside the Begin click, so the browser lets the audio context start
     close(true);
     const state = runtime.current;
     setStatus('connecting');
@@ -474,6 +509,7 @@ export function useRealtimePatient(): PatientVoice {
   };
 
   const holdToTalk = useCallback(function hold(held: boolean) {
+    primeSpeechMeter();
     const state = runtime.current;
     const mic = state.mic;
     const track = mic?.stream?.getAudioTracks()[0];
@@ -564,6 +600,7 @@ export function useRealtimePatient(): PatientVoice {
       if (state.retry) play(state, { ...state.retry, questionEnded: undefined });
     },
     sendText: raw => {
+      primeSpeechMeter();
       const state = runtime.current;
       const text = raw.trim();
       if (!state.session || !text || text.length > 4000 || state.pending || state.mic?.turns?.active || state.mic?.held || (state.mic?.recorder && state.mic.manual)) {

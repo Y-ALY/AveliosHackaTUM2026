@@ -50,25 +50,40 @@ const speechFallbacks = [
   { model: 'gemini-3.1-flash-tts-preview', style: false },
   { model: 'gemini-2.5-flash-preview-tts', style: false },
 ];
-const speechCache = new Map(); // same line, voice and style -> WAV (opening line, Retry audio)
+// Same line, voice and style -> in-flight or finished WAV. Lets the server start speech as soon as a reply is
+// known (prefetch) and lets the browser's later request, the opening line and Retry audio reuse that one job.
+const speechCache = new Map();
 const speechCacheLimit = 64;
 
-export async function speakGemini(text, voiceName, instructions, signal) {
+export function speakGemini(text, voiceName, instructions, signal) {
   const key = `${voiceName}\u0000${instructions}\u0000${text}`;
-  const cached = speechCache.get(key);
-  if (cached) return cached;
+  let job = speechCache.get(key);
+  if (!job) {
+    // Runs without the caller's signal: a request that gives up must not cancel speech another caller awaits.
+    job = synthesizeGemini(text, voiceName, instructions);
+    job.catch(() => { if (speechCache.get(key) === job) speechCache.delete(key); });
+    if (speechCache.size >= speechCacheLimit) speechCache.delete(speechCache.keys().next().value);
+    speechCache.set(key, job);
+  }
+  if (!signal) return job;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    job.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+async function synthesizeGemini(text, voiceName, instructions) {
   const primary = process.env.GEMINI_SPEECH_MODEL || 'gemini-3.8-flash-lite-tts';
   const chain = [{ model: primary, style: true }, ...speechFallbacks.filter(entry => entry.model !== primary)];
   let lastError;
   for (const { model, style } of chain) {
     try {
-      const wav = await speakGeminiModel(model, style, text, voiceName, instructions, signal);
-      if (speechCache.size >= speechCacheLimit) speechCache.delete(speechCache.keys().next().value);
-      speechCache.set(key, wav);
-      return wav;
+      return await speakGeminiModel(model, style, text, voiceName, instructions);
     } catch (error) {
       lastError = error;
-      if (error.upstreamStatus !== 429 || signal?.aborted) throw error;
+      if (error.upstreamStatus !== 429) throw error;
       console.warn(`[gemini] speech quota reached on ${model}, trying next model`);
     }
   }

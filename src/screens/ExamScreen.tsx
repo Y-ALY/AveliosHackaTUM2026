@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PatientAsset } from '../patientAssets';
 import type { Persona } from '../personas';
 import type { PatientVoice } from '../voice/types';
+import { visibleText } from '../voice/visibleText';
 import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Selection, type Session } from '../encounter/api';
 import PatientModel, { type PatientModelHit } from '../components/PatientModel';
 import { patientExpression } from '../encounter/patientExpression';
@@ -157,8 +158,9 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const sounds = [...new Set(exams.flatMap(turn => turn.sound ? [turn.sound] : []))];
   const latest = reaction ?? exams.at(-1);
   // In a consultation, show the patient's latest line, whether it answered a question or reacted to an exam.
-  const patientLine = (voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1)?.text : undefined)
-    ?? latest?.reply.text;
+  const lastPatient = voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1) : undefined;
+  // A live line follows its audio, so it may still be (partly) hidden; only fall back when there is no live line.
+  const patientLine = lastPatient ? visibleText(lastPatient) : latest?.reply.text;
   const spot = selection ?? session?.selection ?? null;
   const referredExam = exams.find(turn => turn.event_id === reference.exam_event_id);
   const referenceText = referredExam ? `${[referredExam.side, referredExam.region].filter(Boolean).join(' ')} · ${(referredExam.maneuver || referredExam.action || 'exam').replaceAll('_', ' ')}`

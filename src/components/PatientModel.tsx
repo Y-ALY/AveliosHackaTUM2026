@@ -9,6 +9,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { PatientAsset, PatientCamera } from '../patientAssets';
 import './PatientModel.css';
+import { speechLevel } from '../voice/speechLevel';
 
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
@@ -174,6 +175,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     }[] = [];
     let pose: PatientExpression = 'neutral';
     let talking = false;
+    let jawLevel = 0;
     let breathStart = -Infinity;
     let lastFrame = 0;
     let blinkAt = performance.now() + 2500;
@@ -211,7 +213,12 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         }
         let moving = idle;
         const step = reduced ? 1 : MathUtils.clamp(now - lastFrame, 0, 50) / 180;
-        const jaw = reduced ? .4 : .45 + .30 * Math.sin(now * .017) + .15 * Math.sin(now * .031);
+        // Follow the measured loudness of the patient's voice; without a meter (browser speech, scripted preview)
+        // or with reduced motion, keep the generic talking motion.
+        const level = talking && !reduced ? speechLevel() : undefined;
+        if (level !== undefined) jawLevel += (.85 * level - jawLevel) * (.85 * level > jawLevel ? .6 : .3);
+        else jawLevel = 0;
+        const jaw = level !== undefined ? jawLevel : reduced ? .4 : .45 + .30 * Math.sin(now * .017) + .15 * Math.sin(now * .031);
         lastFrame = now;
         for (const morph of morphs) {
           const { name, weights, index } = morph;
@@ -475,7 +482,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         model = gltf.scene;
         model.traverse(object => {
           if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
-          const hasBlink = object.morphTargetDictionary?.blink !== undefined;
+          // V2 splits its blinks across two lids and its expression across skin, brows and mouth details.
+          const hasBlink = asset.protocol === 2 || object.morphTargetDictionary?.blink !== undefined;
           for (const name of morphTargets) {
             const index = object.morphTargetDictionary?.[name];
             if (index !== undefined) morphs.push({
