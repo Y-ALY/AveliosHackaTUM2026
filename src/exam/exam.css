@@ -57,6 +57,16 @@
 .exam-dialogue { margin-bottom: 16px; }
 .exam-dialogue .scene-card { padding-block: 14px; }
 .exam-dialogue .scene-turn { align-items: start; }
+.exam-exchange { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.exam-exchange > [aria-live] { flex: 1 1 12rem; min-width: 0; }
+.exam-expression {
+  flex: 0 0 106px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.exam-expression .patient-model { min-height: 112px; }
 .exam-dialogue .exam-reply { margin: 0; color: var(--ink); font-size: var(--t-dialog); overflow-wrap: anywhere; }
 .exam-dialogue .scene-nametag h1 { color: var(--teal); }
 .exam-mute { display: flex; align-items: center; gap: 6px; margin-block: 12px; }

@@ -1,4 +1,6 @@
+from datetime import date, time
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
@@ -66,13 +68,26 @@ class Case(CaseSummary):
     findings: list[Finding]
     measurements: dict[Vital, str]
     asides: dict[str, list[Aside]] = Field(default_factory=dict)
+    dialogue_style: str | None = None
+    reassurance_reply: str | None = None
+    symptom_onset: date | None = None
+    symptom_onset_time: time | None = None
+    onset_precision: Literal["exact", "approximate", "unsure"] = "exact"
+    symptom_areas: list[str] = Field(default_factory=list)
+    symptom_area_mode: Literal["all", "one"] = "all"
+    regional_findings: dict[Identifier, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def verify_references(self):
         source_ids = {source.id for source in self.sources}
         if len(source_ids) != len(self.sources) or len({item.id for item in self.findings}) != len(self.findings):
             raise ValueError("Case source and finding IDs must be unique")
-        if not (set(self.overview) | self.history_source_ids.keys()) <= self.history.keys():
+        available_topics = set(self.history)
+        if self.symptom_onset:
+            available_topics.add("timing")
+        if self.symptom_areas:
+            available_topics.add("location")
+        if not (set(self.overview) | self.history_source_ids.keys()) <= available_topics:
             raise ValueError("Overview and citations must refer to authored history topics")
         asides = [aside for entries in self.asides.values() for aside in entries]
         if not (self.asides.keys() | {fact for aside in asides for fact in aside.after}) <= self.history.keys():

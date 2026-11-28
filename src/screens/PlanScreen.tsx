@@ -6,6 +6,7 @@ import { TIMINGS, NO_FOLLOW_UP, addFollowUp, addReferral, appendLine, appointmen
 
 /** Referral priority maps onto the existing booking timings. */
 const PRIORITY_TIMING = { Urgent: 'today', Soon: 'within 1 week', Routine: 'routine' } as const;
+const PATIENT_ADVICE = 'Patient explanation for ';
 import PrescriptionReview from '../plan/PrescriptionReview';
 import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
@@ -53,6 +54,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const referralOptions = options.referral.filter(o => o.label !== NO_FOLLOW_UP);
   const [referral, setReferral] = useState(referralOptions[0]?.label ?? '');
   const [priority, setPriority] = useState<keyof typeof PRIORITY_TIMING>('Soon');
+  const [referralExplanation, setReferralExplanation] = useState('');
   const [specialty, setSpecialty] = useState(options.referral[0].label);
   const [timing, setTiming] = useState(TIMINGS[1]);
   const [medicationTimes, setMedicationTimes] = useState(() => new Map<string, number>());
@@ -70,6 +72,8 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const followUps = entries.filter(entry => !isReferral(entry));
   const bookings = appointmentsIn(plan.management, caseId);
   const reactionLine = planReactions(caseId, plan, 1, revealedFacts)[0];
+  const patientAdvice = plan.management.split('\n').filter(line => line.startsWith(PATIENT_ADVICE))
+    .map(line => line.slice(PATIENT_ADVICE.length));
   const sameService = followUps.some(booking => booking.service === specialty);
   const due = specialty === 'Emergency department today' ? 'today' : timing;
   const withBooking = addFollowUp(plan.management, specialty, due, caseId, referralLines);
@@ -136,10 +140,18 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
           <PrescriptionReview caseId={caseId} management={plan.management}
             heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
             onAdd={management => updateField('management', management)} />
-          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => { e.preventDefault(); if (!canRefer) return; setReferralLines(lines => [...lines, bookingLine(referral, referralDue)]); updateField('management', withReferral); }}>
+          <form className="plan-form" aria-labelledby="plan-referral-title" onSubmit={e => {
+            e.preventDefault();
+            if (!canRefer) return;
+            setReferralLines(lines => [...lines, bookingLine(referral, referralDue)]);
+            const explanation = referralExplanation.replace(/\s+/g, ' ').trim();
+            updateField('management', explanation ? appendLine(withReferral, `${PATIENT_ADVICE}${referral}: ${explanation}`) : withReferral);
+            setReferralExplanation('');
+          }}>
             <header id="plan-referral-form" tabIndex={-1}><h2 id="plan-referral-title">Referral</h2>
               <button type="submit" disabled={!canRefer}>Send referral</button>
             </header>
+            <p className="plan-referral-guidance">If the diagnosis is uncertain, explain what you suspect and what needs checking. Arrange review or referral when indicated. If there are red flags, arrange urgent assessment and explain when to seek help.</p>
             <div className="plan-fields plan-inline-fields">
               <label>Refer to<select id="plan-referral" value={referral} onChange={e => setReferral(e.target.value)}>
                 {referralOptions.map(o => <option key={o.id}>{o.label}</option>)}
@@ -148,6 +160,12 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
                 disabled={referral === 'Emergency department today'} onChange={e => setPriority(e.target.value as keyof typeof PRIORITY_TIMING)}>
                 {Object.keys(PRIORITY_TIMING).map(p => <option key={p}>{p}</option>)}
               </select></label>
+            </div>
+            <div className="plan-fields">
+              <label>What will you tell the patient?
+                <textarea rows={2} value={referralExplanation} onChange={e => setReferralExplanation(e.target.value)}
+                  placeholder="Explain why they need review, how soon, and what to do if symptoms worsen." />
+              </label>
             </div>
             <div className="plan-referrals" role="status">
               {referralsSent.length > 0 && <>
@@ -180,7 +198,7 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
         </div>
       </div>
     </ChartWindow>
-    <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName}
+    <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName} patientAdvice={patientAdvice}
       live={live} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} onDebrief={onDebrief} />
   </div>;
 }

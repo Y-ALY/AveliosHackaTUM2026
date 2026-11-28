@@ -167,3 +167,18 @@ def test_every_case_has_a_harmless_persona_card(case_id):
     # The card says nothing the guard would stop the patient from saying.
     assert not any(pattern.search(background) for pattern in UNSAFE.values()), background
     assert not re.search(r"\b(?:bakery|sister|sound tech\w*|drum\w*|library|shelv\w*|show)\b", background)
+
+
+def test_a_case_without_a_persona_card_keeps_the_authored_line(model):
+    from pathlib import Path
+
+    from backend.casebook import Casebook
+    from backend.improvise import ImproviseRequest
+    from backend.sessions import SessionStore
+
+    improviser = PatientImproviser("http://llm.test/v1", "patient-model", transport=httpx.MockTransport(model))
+    custom = Casebook(Path("backend/cases")).get("wrist-fall").model_copy(update={"id": "custom-demo"})
+    request = ImproviseRequest(custom, "calm", frozenset(), (), "Where did you grow up?", ("where did you grow up",), ())
+    assert improviser(request) is None and model.requests == []
+    # A teacher-built case has no irritated lines either, so it arrives calm.
+    assert SessionStore().start(custom, "irritated").mood == "calm"

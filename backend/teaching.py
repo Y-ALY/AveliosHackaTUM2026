@@ -1,0 +1,166 @@
+import json
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime, time, timezone
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, HTTPException
+from pydantic import Field, StringConstraints
+
+from .casebook import Case, Casebook
+from .dialogue import SPECIFIC, TOPICS
+from .models import Identifier, Input, PainScore, Vital
+from .sessions import SessionStore, UnknownSessionError
+from .symptoms import SYMPTOM_PATTERNS
+
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+CaseText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class CaseDraft(Input):
+    patient_name: ShortText
+    nationality: ShortText | None = None
+    gender: ShortText | None = None
+    clinical_context: CaseText | None = None
+    symptom_onset: date | None = None
+    symptom_onset_time: time | None = None
+    onset_precision: Literal["exact", "approximate", "unsure"] = "exact"
+    symptom_pattern: Identifier | None = None
+    symptom_area_ids: list[Identifier] = Field(default_factory=list)
+    symptom_area_mode: Literal["all", "one"] = "all"
+    age: Annotated[int, Field(ge=18, le=120)]
+    title: ShortText
+    template_id: Identifier
+    diagnosis: CaseText
+    opening: CaseText
+    complaint: CaseText
+    style: Literal["direct", "reserved", "anxious", "talkative"]
+    personality: CaseText | None = None
+    reassurance_reply: CaseText | None = None
+    resting_pain: PainScore
+    history: dict[str, CaseText]
+    expected_facts: list[str]
+    regional_findings: dict[Identifier, CaseText]
+    measurements: dict[Vital, ShortText]
+
+
+class Submission(Input):
+    student: ShortText
+    notes: Annotated[str, Field(max_length=40000)]
+    plan: Annotated[str, Field(max_length=40000)]
+    diagnosis: Annotated[str, Field(max_length=20000)]
+
+
+class TeachingStore:
+    def __init__(self, path: Path):
+        self.path = path
+
+    def connect(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.path, isolation_level=None)
+        db.execute("CREATE TABLE IF NOT EXISTS teaching_cases (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        return db
+
+    def cases(self) -> list[Case]:
+        if not self.path.exists():
+            return []
+        with closing(self.connect()) as db:
+            return [Case.model_validate_json(data) for (data,) in db.execute("SELECT data FROM teaching_cases ORDER BY rowid")]
+
+    def case(self, case_id: str, version: int | None) -> Case | None:
+        if version not in (None, 1) or not case_id.startswith("custom-") or not self.path.exists():
+            return None
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT data FROM teaching_cases WHERE id = ?", (case_id,)).fetchone()
+            return Case.model_validate_json(row[0]) if row else None
+
+
+def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionStore) -> APIRouter:
+    router = APIRouter(prefix="/api/v1")
+    topics = sorted((TOPICS.keys() | SPECIFIC.keys()) - {"chief_complaint", "identity", "nationality", "gender", "clinical_context"})
+
+    @router.get("/teaching/builder")
+    def builder():
+        return {
+            "templates": [casebook.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in casebook.cases)],
+            "topics": [topic for topic in topics if topic not in {"timing", "location", "radiation"}],
+            "symptom_patterns": [{"id": key, **pattern} for key, pattern in SYMPTOM_PATTERNS.items()],
+            "exams": [{"id": option.id, "label": option.label, "region": option.region}
+                      for option in casebook.procedures.values() if not option.vital],
+        }
+
+    @router.post("/teaching/cases", status_code=201)
+    def publish(draft: CaseDraft):
+        template = casebook.get(draft.template_id)
+        if template is None:
+            raise HTTPException(422, "Select an available 3D model.")
+        if not draft.history.keys() <= set(topics):
+            raise HTTPException(422, "Select supported interview topics.")
+        if draft.symptom_onset and draft.symptom_onset > date.today():
+            raise HTTPException(422, "Symptom onset must be today or earlier.")
+        selected_areas = []
+        if draft.symptom_area_ids:
+            pattern = SYMPTOM_PATTERNS.get(draft.symptom_pattern)
+            if not pattern or draft.diagnosis.casefold() != pattern["diagnosis"].casefold():
+                raise HTTPException(422, "Choose symptom areas for the case's expected diagnosis.")
+            if not set(draft.symptom_area_ids) <= pattern["areas"].keys():
+                raise HTTPException(422, "Choose areas listed for the selected condition.")
+            selected_areas = [pattern["areas"][key] for key in dict.fromkeys(draft.symptom_area_ids)]
+        available_facts = draft.history.keys() | {"chief_complaint"}
+        if draft.symptom_onset:
+            available_facts.add("timing")
+        if selected_areas:
+            available_facts.add("location")
+        if not set(draft.expected_facts) <= available_facts:
+            raise HTTPException(422, "Expected facts need a patient response.")
+        if any(key not in casebook.procedures or casebook.procedures[key].vital for key in draft.regional_findings):
+            raise HTTPException(422, "Select supported examination options.")
+        history = {"chief_complaint": draft.complaint,
+                   "identity": f"I'm {draft.patient_name}. I'm {draft.age}.", **draft.history}
+        if draft.nationality:
+            history["nationality"] = f"My nationality is {draft.nationality}."
+        if draft.gender:
+            history["gender"] = f"I identify as {draft.gender}."
+        if draft.clinical_context:
+            history["clinical_context"] = draft.clinical_context
+        case = Case(
+            id=f"custom-{uuid4().hex}", version=1, title=draft.title, patient_name=draft.patient_name,
+            asset=template.asset, opening=draft.opening, personality=draft.personality or draft.style,
+            dialogue_style=draft.style, reassurance_reply=draft.reassurance_reply, history=history,
+            overview=list(dict.fromkeys(draft.expected_facts)), resting_pain=draft.resting_pain,
+            instructor_diagnosis=draft.diagnosis, simulation_note="Teacher-authored fictional case.",
+            mentor_review=[], sources=[], findings=[], regional_findings=draft.regional_findings,
+            symptom_onset=draft.symptom_onset, onset_precision=draft.onset_precision,
+            symptom_onset_time=draft.symptom_onset_time if draft.symptom_onset and draft.onset_precision == "exact" else None,
+            symptom_areas=selected_areas, symptom_area_mode=draft.symptom_area_mode,
+            measurements={key: draft.measurements.get(key, "Not recorded") for key in template.measurements},
+        )
+        with closing(store.connect()) as db:
+            db.execute("INSERT INTO teaching_cases VALUES (?, ?)", (case.id, case.model_dump_json()))
+        return case.summary()
+
+    @router.post("/sessions/{session_id}/submission", status_code=201)
+    def submit(session_id: UUID, submission: Submission):
+        try:
+            with sessions.access(session_id) as session:
+                if not session.history and not any(text.strip() for text in (submission.notes, submission.plan, submission.diagnosis)):
+                    raise HTTPException(422, "Add interview, examination, or written work before submitting.")
+                evidence = session.view().model_dump(mode="json")
+                expected = session.case.instructor_diagnosis
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
+        record = {**submission.model_dump(), "submitted_at": datetime.now(timezone.utc).isoformat(),
+                  "session": evidence, "expected_diagnosis": expected}
+        with closing(store.connect()) as db:
+            saved = db.execute("INSERT OR IGNORE INTO submissions VALUES (?, ?)", (str(session_id), json.dumps(record)))
+        return {"session_id": session_id, "already_submitted": saved.rowcount == 0}
+
+    @router.get("/teaching/submissions")
+    def submissions():
+        with closing(store.connect()) as db:
+            return [json.loads(data) for (data,) in db.execute("SELECT data FROM submissions ORDER BY rowid DESC")]
+
+    return router

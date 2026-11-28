@@ -6,9 +6,10 @@ import { Readable } from 'node:stream';
 import { scoreTrust } from '../trust/index.js';
 import { TrustSession } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
+import { affectDelivery, dialogueAffect, examAffect } from '../../shared/patient-affect.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
 import { caseApi, isInterviewCase } from './cases.js';
-import { authoredSpeech, createSpeechCache, kokoroSpeed, withoutLeadingSilence } from './speechCache.js';
+import { authoredSpeech, createSpeechCache, withoutLeadingSilence } from './speechCache.js';
 
 const voices = {
   'wrist-fall': { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart',
@@ -122,7 +123,7 @@ async function interpret(text, state, context, voiceProvider) {
 export function createTurnState(evaluate = scoreTrust) {
   const ratings = new Map();
   const ledger = new TrustSession(evaluate, event => ratings.set(event.exchangeId, event));
-  return { ledger, ratings, tail: Promise.resolve(), turns: new Map() };
+  return { ledger, ratings, tail: Promise.resolve(), turns: new Map(), affects: new Map() };
 }
 
 export function enqueueTurn(session, request, execute) {
@@ -137,7 +138,9 @@ export function enqueueTurn(session, request, execute) {
     await session.ledger.patient(id, result.reply.text);
     const trust = session.ratings.get(id);
     session.ratings.delete(id);
-    return { ...result, trust };
+    const affect = dialogueAffect(request.text, trust?.feedbackFlag, trust?.trustAfter);
+    session.affects.set(result.sequence, affect);
+    return { ...result, trust, affect };
   });
   session.tail = promise.catch(() => {});
   session.turns.set(request.request_id, { signature, promise });
@@ -323,14 +326,17 @@ export function installLiveRoutes(app) {
     if (!text) return res.sendStatus(404);
     const { openai, gemini, kokoro, style } = voices[state.case.id];
     const pain = turn?.kind === 'exam' ? turn.reply.pain_score : null;
-    const delivery = speechDelivery(pain);
+    const affect = turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence);
+    const prosody = affectDelivery(affect);
+    const delivery = pain >= 4 ? speechDelivery(pain) : prosody.direction || speechDelivery(pain);
     const abort = new AbortController();
     res.once('close', () => abort.abort());
     try {
       if (session.provider === 'local') {
-        const speed = kokoroSpeed(pain);
-        const recorded = speech.compose(kokoro, speed, text);
-        const wav = recorded ?? withoutLeadingSilence(await speech.live(() => speakKokoro(text, kokoro, abort.signal, speed)));
+        // A neutral reply plays from the recorded lines when it can. Any other affect is synthesized with its prosody.
+        const neutral = prosody === affectDelivery();
+        const recorded = neutral ? speech.compose(kokoro, 1, text) : undefined;
+        const wav = recorded ?? withoutLeadingSilence(await speech.live(() => speakKokoro(text, kokoro, abort.signal, prosody)));
         return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
           'X-Patient-Speech': recorded ? 'recorded' : 'synthesized' }).send(wav);
       }

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { authoredSpeech, createSpeechCache, kokoroSpeed, readMonoPcm, withoutLeadingSilence } from "../server/patient/speechCache.js";
+import { authoredSpeech, createSpeechCache, readMonoPcm, withoutLeadingSilence } from "../server/patient/speechCache.js";
 import { monoPcmWav } from "../server/patient/wav.js";
 
 const RATE = 24000;
@@ -90,19 +90,17 @@ test("live speech starts without Kokoro's leading silence", () => {
   assert.equal(audio[Math.round(RATE * 0.03)], 5000);
 });
 
-test("strong pain is spoken slightly faster, as in the live route", () => {
-  assert.deepEqual([null, 0, 6, 7, 10].map(kokoroSpeed), [1, 1, 1, 1.08, 1.08]);
-});
-
 test("the authored inventory covers every case reply, exam reaction and plan line", async () => {
   const inventory = await authoredSpeech();
   const texts = new Set(inventory.map(line => `${line.caseId}|${line.speed}|${line.text}`));
   for (const expected of [
-    "wrist-fall|1|Hello.", "wrist-fall|1|No allergies that I know of.", "wrist-fall|1.08|Ow, right there.",
+    "wrist-fall|1|Hello.", "wrist-fall|1|No allergies that I know of.",
     "wrist-fall|1|Like I said,", "ankle-twist|1|Very graceful, I know.", "shoulder-overhead|1|It's probably nothing much.",
     "wrist-fall|1|About a seven.", "ankle-twist|1|I felt you pressing on my left ankle.",
   ]) assert.ok(texts.has(expected), expected);
   assert.ok(inventory.filter(line => line.caseId === "wrist-fall").length > 100);
+  // A painful exam reaction is spoken with its affect's prosody, never from a neutral recording.
+  assert.ok(![...texts].some(text => text.endsWith("|Ow, right there.")));
 });
 
 test("the voice server records in a separate process and learns each finished line", async () => {

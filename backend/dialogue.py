@@ -159,6 +159,9 @@ TOPICS = {
 }
 TOPICS = {key: re.compile(pattern) for key, pattern in TOPICS.items()}
 SPECIFIC = {
+    "nationality": r"\b(?:nationality|citizenship)\b",
+    "gender": r"\b(?:gender(?: identity)?|how do you identify)\b",
+    "clinical_context": r"\b(?:(?:relevant|reproductive) anatomy|reproductive history|pregnancy (?:possible|potential)|could you be pregnant)\b",
     "regular_medications": r"\b(?:(?:regular|daily|usual) (?:meds?|medications?|medicines?|prescriptions?)|"
                            r"(?:take|taking) (?:anything|meds?|medications?|medicines?) (?:regularly|every day))\b",
     "work_capacity": r"\b(?:(?:can|could) you (?:still )?(?:go to )?work|(?:are|were) you able to (?:go to )?work|"
@@ -495,6 +498,12 @@ class LocalDialogueAdapter:
             improvisable.append((line, clause))
             return line
 
+        def conversation_reply(topic: str) -> str:
+            # A teacher-built case may author its own reply to reassurance and empathy.
+            if topic in {"reassurance", "empathy"} and context.case.reassurance_reply:
+                return context.case.reassurance_reply
+            return pick(topic)
+
         def reveal(topics: list[str]) -> None:
             for key in topics:
                 if key not in context.case.history and BROADER.get(key) in context.case.history:
@@ -530,6 +539,8 @@ class LocalDialogueAdapter:
                 replies.append(pick("spot_which"))
             elif EXAM_REFERENCE.search(clause) or re.search(r"\b(?:press|touch)\w*\b", clause):
                 replies.append(pick("spot_not_pressed"))
+            elif context.case.dialogue_style:
+                reveal(["location"])
             elif not applicable_spot_history(context):
                 replies.append(pick("spot_no"))
             elif clause.startswith(("where", "which spot")):
@@ -597,7 +608,7 @@ class LocalDialogueAdapter:
                     unconfirmed.append("diagnosis")
                     replies.append(pick("diagnosis"))
                 elif topic in RESPONSES:
-                    replies.append(pick(topic))
+                    replies.append(conversation_reply(topic))
                     if topic == "personal":
                         improvisable.append((replies[-1], " ".join(question_like)))
                 else:
@@ -629,7 +640,7 @@ class LocalDialogueAdapter:
                 continue
             conversation = small_talk(clause)
             if conversation:
-                replies.append(pick(conversation))
+                replies.append(conversation_reply(conversation))
                 if conversation == "personal":  # "Where did you grow up?" can be answered from the persona card.
                     improvisable.append((replies[-1], clause))
                 continue
@@ -715,8 +726,12 @@ class LocalDialogueAdapter:
                            if reply not in fallback or reply == first]
                 interpreter = "improvised"
         pain = scores[0] if scores and len(set(scores)) == 1 else None
+        reply_text = " ".join(dict.fromkeys(replies))
+        style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
+        if revealed and context.case.dialogue_style in style_prefix:
+            reply_text = style_prefix[context.case.dialogue_style] + reply_text
         return DialogueResult(
-            Reply(text=" ".join(dict.fromkeys(replies)), pain_score=pain),
+            Reply(text=reply_text, pain_score=pain),
             next(iter(referenced)) if len(referenced) == 1 else None,
             tuple(dict.fromkeys(revealed)),
             interpreter,

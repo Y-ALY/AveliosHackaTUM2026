@@ -16,4 +16,8 @@ export const personas = [
   },
 ] as const;
 
-export type Persona = typeof personas[number];
+export interface Persona {
+  id: string;
+  name: string;
+  asset?: { id: string; version: number };
+}

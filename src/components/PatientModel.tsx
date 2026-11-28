@@ -8,13 +8,20 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { PatientAsset, PatientCamera } from '../patientAssets';
+import type { PatientAffect } from '../../shared/patient-affect.js';
+import { addPatientFaceMorphs } from '../encounter/patientFaceMorphs.js';
 import './PatientModel.css';
 import { speechLevel } from '../voice/speechLevel';
 
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
-export type PatientExpression = 'neutral' | 'guarded' | 'open' | 'distressed' | 'wince';
-const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'jawOpen', 'blink', 'blink_left', 'blink_right'] as const;
+export type PatientExpression = PatientAffect;
+const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'annoyed', 'jawOpen', 'blink', 'blink_left', 'blink_right'] as const;
+const expressions: Record<PatientExpression, Partial<Record<typeof morphTargets[number], number>>> = {
+  neutral: {}, guarded: { guarded: 1 }, open: { open: 1 }, wince: { wince: 1 },
+  distressed: { distressed: .75, wince: .26 },
+  annoyed: { guarded: .92, wince: .38 },
+};
 const blinkTargets = new Set<string>(['blink', 'blink_left', 'blink_right']);
 const BREATH_MS = 3800;
 
@@ -153,7 +160,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = false;
-    controls.zoomToCursor = true;
+    controls.zoomToCursor = false;
+    controls.enablePan = false;
     controls.minDistance = .18;
     controls.maxDistance = 8;
     controls.maxTargetRadius = 2;
@@ -171,9 +179,13 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       weights: number[];
       index: number;
       hasBlink: boolean;
+      hasAnnoyed: boolean;
       poseWeight: number;
     }[] = [];
     let pose: PatientExpression = 'neutral';
+    let poseStarted = -Infinity;
+    let headTilt = 0;
+    let headTurn = 0;
     let talking = false;
     let jawLevel = 0;
     let breathStart = -Infinity;
@@ -206,13 +218,23 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         const periodic = idle && now > blinkAt ? Math.sin(Math.PI * Math.min((now - blinkAt) / 190, 1)) : 0;
         const blink = Math.max(periodic, breathing ? (1 - Math.cos(2 * Math.PI * blinkPhase)) / 2 : 0);
         if (model) {
-          const breath = breathing ? (1 - Math.cos(phase * 2 * Math.PI)) / 2 : 0;
+          const breath = idle ? (1 - Math.cos(now / BREATH_MS * 2 * Math.PI)) / 2 : 0;
+          const age = now - poseStarted;
+          const painful = pose === 'wince' || pose === 'distressed';
+          const flinch = idle && painful && age < 460 ? Math.sin(Math.PI * age / 460) : 0;
+          const nod = idle && pose === 'open' && age < 730 ? Math.sin(Math.PI * age / 730) : 0;
+          const settle = Math.min(1, (now - lastFrame) / 250);
+          headTilt = idle ? MathUtils.lerp(headTilt, pose === 'annoyed' ? -.028 : pose === 'guarded' ? -.023 : 0, settle) : 0;
+          headTurn = idle ? MathUtils.lerp(headTurn, pose === 'annoyed' ? .06 : 0, settle) : 0;
           model.scale.y = 1 + .0025 * breath;
-          model.rotation.y = idle ? .035 * breath + Math.sin(now / 1700) * .022 : 0;
-          model.position.y = idle ? Math.sin(now / 560) * .0017 * (talking ? 1.8 : 1) : 0;
+          model.rotation.y = idle ? headTurn + .035 * breath + Math.sin(now / 1700) * .022 : 0;
+          model.rotation.z = headTilt - .030 * flinch;
+          model.rotation.x = .018 * nod;
+          model.position.y = idle ? .0011 * breath : 0;
         }
         let moving = idle;
-        const step = reduced ? 1 : MathUtils.clamp(now - lastFrame, 0, 50) / 180;
+        const elapsed = MathUtils.clamp(now - lastFrame, 0, 65);
+        const step = reduced ? 1 : elapsed / 180;
         // Follow the measured loudness of the patient's voice; without a meter (browser speech, scripted preview)
         // or with reduced motion, keep the generic talking motion.
         const level = talking && !reduced ? speechLevel() : undefined;
@@ -228,7 +250,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
           } else if (blinkTargets.has(name)) {
             weights[index] = blink;
           } else {
-            const target = name === pose ? 1 : 0;
+            const target = pose === 'annoyed' && morph.hasAnnoyed ? Number(name === 'annoyed') : expressions[pose][name] ?? 0;
             morph.poseWeight += MathUtils.clamp(target - morph.poseWeight, -step, step);
             // Crossfade the eye pose into closed lids so a blink cannot invert a squint.
             weights[index] = morph.poseWeight * (morph.hasBlink ? 1 - blink : 1);
@@ -269,6 +291,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     };
     poseControl.current = (nextPose, nextTalking) => {
       if (talking && !nextTalking && activeView === 'face') breathStart = performance.now();
+      if (pose !== nextPose) poseStarted = performance.now();
       pose = nextPose;
       talking = nextTalking;
       draw();
@@ -297,6 +320,14 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     let holdTimer: ReturnType<typeof setTimeout> | undefined;
     let home: { position: Vector3; target: Vector3 } | null = null;
     const stopZoom = () => { cancelAnimationFrame(tween); tween = 0; clearTimeout(holdTimer); home = null; };
+    const restoreHome = () => {
+      if (!home) return;
+      const { position, target } = home;
+      stopZoom();
+      camera.position.copy(position);
+      controls.target.copy(target);
+      controls.update();
+    };
     const glide = (toPosition: Vector3, toTarget: Vector3, ms: number, done?: () => void) => {
       cancelAnimationFrame(tween);
       const fromPosition = camera.position.clone();
@@ -325,18 +356,20 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       const direction = new Vector3().subVectors(back.position, back.target);
       const distance = Math.max(.55, Math.min(direction.length() * .4, 1.1));
       glide(world.clone().add(direction.normalize().multiplyScalar(distance)), world, 650, () => {
-        holdTimer = setTimeout(() => { if (home === back) { home = null; glide(back.position, back.target, 750); } }, 1600);
+        holdTimer = setTimeout(() => {
+          if (home === back) glide(back.position, back.target, 750, () => { home = null; });
+        }, 1600);
       });
     };
     controls.addEventListener('change', () => {
       if (tweening) return;
-      if (tween || home) stopZoom();
+      restoreHome();
       hideMarker();
     });
     const changeMotion = () => {
       if (motionPreference?.matches) {
         breathStart = -Infinity;
-        stopZoom();
+        restoreHome();
       }
       draw();
     };
@@ -396,7 +429,12 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       }
     };
     const stopContact = () => { contact = null; };
-    canvas.addEventListener('wheel', stopContact, { passive: true });
+    const onWheel = () => { stopContact(); restoreHome(); };
+    const onPinchStart = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' && !event.isPrimary) restoreHome();
+    };
+    canvas.addEventListener('wheel', onWheel, { capture: true, passive: true });
+    canvas.addEventListener('pointerdown', onPinchStart, true);
     canvas.addEventListener('contextmenu', stopContact);
     const hitBody = (event: PointerEvent) => {
       const start = contact;
@@ -449,6 +487,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
     canvas.addEventListener('pointerleave', stopContact);
     const handleKeyboard = (event: KeyboardEvent) => {
       if (activeView !== 'body') return;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-'].includes(event.key)) return;
+      restoreHome();
       const offset = new Vector3().subVectors(camera.position, controls.target);
       const orbit = new Spherical().setFromVector3(offset);
       switch (event.key) {
@@ -480,14 +520,15 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
           return;
         }
         model = gltf.scene;
+        addPatientFaceMorphs(model);
         model.traverse(object => {
           if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
-          // V2 splits its blinks across two lids and its expression across skin, brows and mouth details.
-          const hasBlink = asset.protocol === 2 || object.morphTargetDictionary?.blink !== undefined;
+          const hasBlink = asset.protocol === 2 || [...blinkTargets].some(name => object.morphTargetDictionary?.[name] !== undefined);
+          const hasAnnoyed = object.morphTargetDictionary?.annoyed !== undefined;
           for (const name of morphTargets) {
             const index = object.morphTargetDictionary?.[name];
             if (index !== undefined) morphs.push({
-              name, weights: object.morphTargetInfluences, index, hasBlink,
+              name, weights: object.morphTargetInfluences, index, hasBlink, hasAnnoyed,
               poseWeight: object.morphTargetInfluences[index],
             });
           }
@@ -518,7 +559,8 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       selectionMarker.removeFromParent();
       selectionMarker.geometry.dispose();
       selectionMarker.material.dispose();
-      canvas.removeEventListener('wheel', stopContact);
+      canvas.removeEventListener('wheel', onWheel, true);
+      canvas.removeEventListener('pointerdown', onPinchStart, true);
       canvas.removeEventListener('contextmenu', stopContact);
       motionPreference?.removeEventListener('change', changeMotion);
       sizeObserver.disconnect();

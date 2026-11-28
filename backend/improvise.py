@@ -199,6 +199,8 @@ class PatientImproviser:
                    float(env.get("PATIENT_LLM_TIMEOUT", "4") or 4), float(env.get("PATIENT_LLM_TEMPERATURE", "0.6") or 0.6))
 
     def __call__(self, request: ImproviseRequest) -> str | None:
+        if not isinstance(CARDS.get(request.case.id), dict):
+            return None  # A teacher-built case has no persona card yet, so it keeps the authored line.
         # The same question in the same state gets the same answer, so the persona doesn't drift.
         key = (request.case.id, request.case.version, request.mood, request.known_facts,
                request.utterance.lower().strip(), request.targets, request.other_replies)

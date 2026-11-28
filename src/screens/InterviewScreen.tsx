@@ -3,7 +3,7 @@ import { visibleText } from '../voice/visibleText';
 import type { Persona } from '../personas';
 import type { PatientAsset } from '../patientAssets';
 import PatientPortrait from '../components/PatientPortrait';
-import { patientExpression } from '../encounter/patientExpression';
+import { patientExpression, pendingQuestion } from '../encounter/patientExpression';
 import InterviewControls from '../components/InterviewControls';
 import LatencyBadge from '../components/LatencyBadge';
 import './talk.css';
@@ -29,7 +29,7 @@ export default function InterviewScreen({
 
   return <section className="talk-scene" aria-label="Interview with your patient">
     {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking}
-      expression={live ? patientExpression(voice.log) : 'neutral'}
+      expression={live ? voice.activeReply?.affect ?? patientExpression(voice.log, undefined, pendingQuestion(voice)) : 'neutral'}
       listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} />}
     <div className="scene-dialogue">
       <div className="scene-corner"><LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>

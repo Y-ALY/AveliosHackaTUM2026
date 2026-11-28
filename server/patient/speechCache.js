@@ -10,7 +10,6 @@ import { monoPcmWav } from './wav.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 // Kokoro speaks a strongly painful exam reaction slightly faster, as the live route does.
-export const kokoroSpeed = pain => (pain ?? 0) >= 7 ? 1.08 : 1;
 // Kokoro pads each line with about 0.35 s of silence before and 0.45 s after. Replies trim that and use
 // pauses of a natural length between lines instead.
 const WORKER = fileURLToPath(new URL('./speechWorker.js', import.meta.url));
@@ -59,8 +58,8 @@ export function readMonoPcm(wav) {
 }
 
 /**
- * Every authored patient line (scripts/voice/segments.py) and plan reaction, with the Kokoro speed that the
- * live route would use for it.
+ * Every authored patient line (scripts/voice/segments.py) and plan reaction that the live route speaks with
+ * neutral prosody. A painful exam reaction gets its affect's pitch and pace, so it is always synthesized live.
  */
 export async function authoredSpeech() {
   const local = join(ROOT, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
@@ -70,8 +69,7 @@ export async function authoredSpeech() {
   const byCase = JSON.parse(stdout);
   const lines = [];
   for (const [caseId, segments] of Object.entries(byCase)) {
-    // Severe and extreme reactions are the ones with a verified pain score of 7 or more.
-    for (const { text, delivery } of segments) lines.push({ caseId, text, speed: ['severe', 'extreme'].includes(delivery) ? 1.08 : 1 });
+    for (const { text, delivery } of segments) if (delivery === 'neutral') lines.push({ caseId, text, speed: 1 });
     for (const text of authoredPlanLines(caseId)) lines.push({ caseId, text, speed: 1 });
   }
   return lines;
