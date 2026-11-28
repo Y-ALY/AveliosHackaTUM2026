@@ -16,7 +16,18 @@ from .exam import ExamRecord
 from .improvise import ImproviseRequest, Turn
 from .models import DialogueTurn, ExamTurn, FactDecision, Reply, SelectionView, Utterance
 
-FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
+SHARED = Path(__file__).resolve().parents[1] / "shared"
+FACT_THRESHOLDS = json.loads((SHARED / "fact-trust.json").read_text())
+TRUST_LEVELS = json.loads((SHARED / "trust-levels.json").read_text())
+WITHHELD_FACTS = set(TRUST_LEVELS["withheldFacts"])
+RELATED_FACTS = {
+    "timing": ("mechanism", "progress"),
+    "mechanism": ("timing", "function"),
+    "location": ("aggravation", "radiation"),
+    "aggravation": ("relief", "function"),
+    "function": ("concern", "work_capacity"),
+    "progress": ("relief", "function"),
+}
 
 # Split on a new interrogative while keeping lists such as "work and hobbies" intact.
 CLAUSE = re.compile(
@@ -359,6 +370,8 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None, refusal: str 
     if fact_id not in case.history:
         return FactDecision(text=UNKNOWN_HISTORY.get(fact_id, UNKNOWN_FACT))
     gate = FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0)
+    if fact_id in WITHHELD_FACTS:
+        gate = max(gate, TRUST_LEVELS["withdrawnBelow"])
     if trust_score is not None and gate and trust_score < gate + gate_bonus:
         return FactDecision(text=refusal, withheld_id=fact_id)
     return FactDecision(text=case.history[fact_id], id=fact_id)
@@ -417,6 +430,20 @@ def mentioned_again(lead_in: str, fact: str) -> str:
 def first_aside(case: Case, fact_id: str, known: set[str]) -> str | None:
     """A personality aside for a newly revealed fact, once the facts it refers to are already out."""
     return next((aside.text for aside in case.asides.get(fact_id, []) if set(aside.after) <= known), None)
+
+
+def volunteer_fact(context: DialogueContext, revealed: list[str], trust_score: int) -> FactDecision | None:
+    known = set(revealed)
+    for turn in context.history:
+        if isinstance(turn, DialogueTurn):
+            known.update(turn.facts_revealed)
+    for anchor in revealed:
+        for candidate in RELATED_FACTS.get(anchor, ()):
+            if candidate not in known:
+                fact = decide_fact(context.case, candidate, trust_score)
+                if fact.id and fact.text.casefold() not in opening_text(context.case, context.mood).casefold():
+                    return fact
+    return None
 
 
 def patient_declined(turn: DialogueTurn | ExamTurn) -> bool:
@@ -725,10 +752,18 @@ class LocalDialogueAdapter:
                 replies = [improvised if reply == first else reply for reply in replies
                            if reply not in fallback or reply == first]
                 interpreter = "improvised"
+        trust = utterance.trust_score
+        if not guarded and trust is not None and trust >= TRUST_LEVELS["volunteersAt"] and revealed and not unconfirmed and not referenced:
+            volunteered = volunteer_fact(context, revealed, trust)
+            if volunteered and volunteered.id:
+                replies.append(f"One more thing. {volunteered.text}")
+                revealed.append(volunteered.id)
         pain = scores[0] if scores and len(set(scores)) == 1 else None
         reply_text = " ".join(dict.fromkeys(replies))
         style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
-        if revealed and context.case.dialogue_style in style_prefix:
+        if revealed and trust is not None and trust < TRUST_LEVELS["withdrawnBelow"]:
+            reply_text = "I'll keep it brief. " + reply_text
+        elif revealed and context.case.dialogue_style in style_prefix:
             reply_text = style_prefix[context.case.dialogue_style] + reply_text
         return DialogueResult(
             Reply(text=reply_text, pain_score=pain),

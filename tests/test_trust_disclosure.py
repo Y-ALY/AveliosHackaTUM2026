@@ -95,3 +95,32 @@ def test_unknown_followup_remains_distinct_from_a_confirmed_fact(client):
         assert turn["unconfirmed_topics"] == [topic]
         assert turn["student_text"] == question
         assert client.get(url + "/debrief").json()["history"][-1] == turn
+
+
+def test_withdrawn_patient_holds_back_history_and_relaxed_patient_volunteers_it(client):
+    session = client.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+    url = f"/api/v1/sessions/{session['session_id']}"
+    authored = client.get(url + "/debrief").json()["facts"]
+
+    held_back = client.post(url + "/utterances", json={"text": "What happened?", "trust_score": 39}).json()
+    assert held_back["facts_revealed"] == []
+    assert held_back["unconfirmed_topics"] == ["mechanism"]
+    assert authored["mechanism"] not in held_back["reply"]["text"]
+
+    question = {"text": "When did it start?"}
+    withdrawn = client.post(url + "/utterances", json={**question, "trust_score": 39}).json()
+    assert withdrawn["facts_revealed"] == ["timing"]
+    assert withdrawn["reply"]["text"].startswith("I'll keep it brief.")
+
+    open_reply = client.post(url + "/utterances", json={**question, "trust_score": 64}).json()
+    assert open_reply["facts_revealed"] == ["timing"]
+
+    relaxed = client.post(url + "/utterances", json={**question, "trust_score": 65}).json()
+    assert relaxed["facts_revealed"] == ["timing", "mechanism"]
+    assert relaxed["trust_at_disclosure"] == 65
+    assert authored["mechanism"] in relaxed["reply"]["text"]
+
+    repeated = client.post(url + "/utterances", json={**question, "trust_score": 65}).json()
+    assert repeated["facts_revealed"] == ["timing", "progress"]
+    small_talk = client.post(url + "/utterances", json={"text": "Nice weather today!", "trust_score": 100}).json()
+    assert small_talk["facts_revealed"] == []

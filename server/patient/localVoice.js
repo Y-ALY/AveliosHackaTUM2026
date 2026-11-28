@@ -89,7 +89,7 @@ function hasSignal(audio) {
 }
 
 /** prompt: words this interview is likely to contain, which steers Whisper's spelling. */
-export async function transcribeWhisper(audio, signal, prompt) {
+export async function transcribeWhisper(audio, signal, prompt, runWhisper = run) {
   if (!hasSignal(audio)) return '';
   const binary = findWhisper();
   if (!binary || !accessible(whisperModelPath(), constants.R_OK)) {
@@ -101,7 +101,7 @@ export async function transcribeWhisper(audio, signal, prompt) {
     const input = join(directory, 'question.wav');
     const output = join(directory, 'transcript');
     await writeFile(input, audio, { signal });
-    await run(binary, ['-m', whisperModelPath(), '-f', input, '-l', 'en', '-otxt', '-of', output, '-np',
+    await runWhisper(binary, ['-m', whisperModelPath(), '-f', input, '-l', 'en', '-otxt', '-of', output, '-np',
       ...(prompt ? ['--prompt', prompt] : [])], {
       signal, timeout: 18000, windowsHide: true,
     });

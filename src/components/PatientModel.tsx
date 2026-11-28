@@ -16,12 +16,15 @@ import { speechLevel } from '../voice/speechLevel';
 type View = 'face' | 'body';
 type LoadStatus = 'loading' | 'ready' | 'failed';
 export type PatientExpression = PatientAffect;
-const morphTargets = ['guarded', 'open', 'distressed', 'wince', 'annoyed', 'jawOpen', 'blink', 'blink_left', 'blink_right'] as const;
+const morphTargets = ['guarded', 'withdrawn', 'open', 'relaxed', 'distressed', 'wince', 'annoyed', 'jawOpen', 'blink', 'blink_left', 'blink_right'] as const;
 const expressions: Record<PatientExpression, Partial<Record<typeof morphTargets[number], number>>> = {
   neutral: {}, guarded: { guarded: 1 }, open: { open: 1 }, wince: { wince: 1 },
   distressed: { distressed: .75, wince: .26 },
   annoyed: { guarded: .92, wince: .38 },
+  withdrawn: { guarded: .64, distressed: .36 },
+  relaxed: { open: 1.45 },
 };
+const directPoses = new Set<PatientExpression>(['annoyed', 'withdrawn', 'relaxed']);
 const blinkTargets = new Set<string>(['blink', 'blink_left', 'blink_right']);
 const BREATH_MS = 3800;
 
@@ -179,7 +182,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       weights: number[];
       index: number;
       hasBlink: boolean;
-      hasAnnoyed: boolean;
+      dictionary: Record<string, number> | undefined;
       poseWeight: number;
     }[] = [];
     let pose: PatientExpression = 'neutral';
@@ -222,10 +225,10 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
           const age = now - poseStarted;
           const painful = pose === 'wince' || pose === 'distressed';
           const flinch = idle && painful && age < 460 ? Math.sin(Math.PI * age / 460) : 0;
-          const nod = idle && pose === 'open' && age < 730 ? Math.sin(Math.PI * age / 730) : 0;
+          const nod = idle && (pose === 'open' || pose === 'relaxed') && age < 730 ? Math.sin(Math.PI * age / 730) : 0;
           const settle = Math.min(1, (now - lastFrame) / 250);
           headTilt = idle ? MathUtils.lerp(headTilt, pose === 'annoyed' ? -.028 : pose === 'guarded' ? -.023 : 0, settle) : 0;
-          headTurn = idle ? MathUtils.lerp(headTurn, pose === 'annoyed' ? .06 : 0, settle) : 0;
+          headTurn = idle ? MathUtils.lerp(headTurn, pose === 'withdrawn' ? .12 : pose === 'annoyed' ? .06 : 0, settle) : 0;
           model.scale.y = 1 + .0025 * breath;
           model.rotation.y = idle ? headTurn + .035 * breath + Math.sin(now / 1700) * .022 : 0;
           model.rotation.z = headTilt - .030 * flinch;
@@ -250,7 +253,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
           } else if (blinkTargets.has(name)) {
             weights[index] = blink;
           } else {
-            const target = pose === 'annoyed' && morph.hasAnnoyed ? Number(name === 'annoyed') : expressions[pose][name] ?? 0;
+            const target = directPoses.has(pose) && morph.dictionary?.[pose] !== undefined ? Number(name === pose) : expressions[pose][name] ?? 0;
             morph.poseWeight += MathUtils.clamp(target - morph.poseWeight, -step, step);
             // Crossfade the eye pose into closed lids so a blink cannot invert a squint.
             weights[index] = morph.poseWeight * (morph.hasBlink ? 1 - blink : 1);
@@ -524,11 +527,11 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         model.traverse(object => {
           if (!(object instanceof Mesh) || !object.morphTargetInfluences) return;
           const hasBlink = asset.protocol === 2 || [...blinkTargets].some(name => object.morphTargetDictionary?.[name] !== undefined);
-          const hasAnnoyed = object.morphTargetDictionary?.annoyed !== undefined;
+          const dictionary = object.morphTargetDictionary;
           for (const name of morphTargets) {
-            const index = object.morphTargetDictionary?.[name];
+            const index = dictionary?.[name];
             if (index !== undefined) morphs.push({
-              name, weights: object.morphTargetInfluences, index, hasBlink, hasAnnoyed,
+              name, weights: object.morphTargetInfluences, index, hasBlink, dictionary,
               poseWeight: object.morphTargetInfluences[index],
             });
           }

@@ -15,7 +15,7 @@ test('engine links keep the selected patient and other URL settings', async ({ p
   await page.goto('/?engine=local&patient=ankle-twist&lang=en');
   await expect(page.getByRole('heading', { name: 'Lena Ortiz' })).toBeVisible();
   const voice = new URL(await page.getByRole('link', { name: 'Voice' }).getAttribute('href') ?? '', page.url());
-  expect(Object.fromEntries(voice.searchParams)).toEqual({ engine: 'live', patient: 'ankle-twist', lang: 'en' });
+  expect(Object.fromEntries(voice.searchParams)).toEqual({ engine: 'live', patient: 'ankle-twist', lang: 'en', input: 'voice' });
   await page.getByRole('button', { name: 'Settings' }).click();
   const mock = new URL(await page.getByRole('link', { name: 'Scripted preview' }).getAttribute('href') ?? '', page.url());
   expect(Object.fromEntries(mock.searchParams)).toEqual({ engine: 'mock', patient: 'ankle-twist', lang: 'en' });

@@ -60,6 +60,25 @@
   box-shadow: 0 2px 10px #33291813;
 }
 .scene-tools > button { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.scene-tools > .trust-toggle[aria-pressed="true"] { border-color: var(--teal); }
+.trust-meter {
+  display: grid;
+  gap: 4px;
+  min-width: 120px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--t-label);
+  font-variant-numeric: tabular-nums;
+  text-transform: capitalize;
+}
+.trust-meter[hidden] { display: none; }
+.trust-meter meter { width: 100%; height: 8px; }
+.trust-meter meter::-webkit-meter-bar { border: 0; background: var(--line); }
+.trust-meter meter::-webkit-meter-optimum-value { background: var(--teal); }
+.trust-meter[data-level="withdrawn"] meter::-webkit-meter-optimum-value { background: var(--danger); }
 .scene-tool-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .scene-tools { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .scene-tools .timer { flex-direction: row; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }

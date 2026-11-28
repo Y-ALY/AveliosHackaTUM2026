@@ -33,7 +33,7 @@ test('the live bridge requires a case decision before speech and records withhel
     if (path === '/v1/chat/completions') {
       const input = JSON.parse(body.messages[1].content);
       if (body.response_format.json_schema.name === 'encounter_intents') {
-        assert.equal(input.text, 'What worries you?');
+        assert.ok(['What worries you?', 'Stop complaining.'].includes(input.text));
         assert.doesNotMatch(body.messages[1].content, /scaphoid|bakery|tenderness/i);
         return Response.json({ choices: [{ message: { content: JSON.stringify({ intents: [{ topic: 'concern', exam_event_id: null }] }) } }] });
       }
@@ -91,4 +91,12 @@ test('the live bridge requires a case decision before speech and records withhel
   assert.equal(synthesized[0].input, answer.reply.text);
   assert.match(synthesized[0].instructions, /steady, conversational pace/);
   assert.equal((await post(endpoint, { ...question, exam_event_id: examId, request_id: crypto.randomUUID() })).status, 422);
+  const rude = await (await post(endpoint, {
+    ...question, text: 'Stop complaining.', request_id: crypto.randomUUID(),
+  })).json();
+  assert.equal(rude.trust.trustAfter, 45);
+  assert.equal(rude.affect, 'annoyed');
+  await (await nativeFetch(`${base}/api/voice/${id}/speech/1/${rude.sequence}`)).text();
+  assert.equal(synthesized.at(-1).input, rude.reply.text);
+  assert.match(synthesized.at(-1).instructions, /irritated but controlled/);
 });
