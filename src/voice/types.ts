@@ -55,6 +55,8 @@ export interface PatientVoice {
   sendText(text: string): void;
   sendSystemEvent(text: string): void;
   sendExamReaction(sessionId: string, reply: SpokenExamReply): void;
+  /** Resolves true when the complete authored plan line was played in this session. */
+  sendPlanReaction?(sessionId: string, line: string): Promise<boolean>;
   updateInstructions(instructions: string): void;
   /** Push-to-talk (live voice only): the mic is open only while `holdToTalk(true)`. Optional so other engines can omit it. */
   pushToTalk?: boolean;
