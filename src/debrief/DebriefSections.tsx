@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ExamAnalysis, FactAnalysis, FactItem, NotesAnalysis, PlanScore, TrustTimeline } from './analyze.js';
+import type { ComparisonRow, Delivery, ExamAnalysis, FactAnalysis, FactItem, PlanScore, TrustPoint, TrustTimeline } from './analyze.js';
 import type { CaseKey } from './caseKeys.js';
 import PlanChoices from '../plan/PlanChoices';
 import { askHint } from './askHints.js';
@@ -7,6 +7,7 @@ import type { CommunicationAnalysis } from './communication.js';
 
 const topicLabel = (topic: string) => topic.replaceAll('_', ' ').replace(/^\w/, c => c.toUpperCase());
 const maneuverLabel = (maneuver: string | null) => maneuver ? maneuver.replaceAll('_', ' ') : 'palpation';
+const deliveryLabel: Record<Delivery, string> = { played: 'spoken aloud', text: 'shown as text', cut_off: 'audio cut off', unconfirmed: 'audio unconfirmed' };
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="debrief-empty" role="status"><strong>{title}</strong>{children && <p>{children}</p>}</div>;
@@ -22,73 +23,102 @@ function Section({ id, eyebrow, title, badge, wide, children }: { id: string; ey
 export const Tag = ({ tone = 'neutral', children }: { tone?: 'good' | 'bad' | 'warn' | 'neutral'; children: ReactNode }) =>
   <span className={`debrief-tag ${tone}`}>{children}</span>;
 
-const viaLabel: Record<string, string> = { backend: 'case service', 'reply-text': 'matched reply', log: 'voice log' };
+/** Leads the debrief: the case's actual diagnosis, then (on View review) the student's submission verbatim beside it. */
+export function DiagnosisLead({ caseDiagnosis, submitted, open, onToggle, unavailable }: {
+  caseDiagnosis: string | null; submitted: string; open: boolean; onToggle: () => void; unavailable?: ReactNode;
+}) {
+  return <section className="panel debrief-lead" aria-labelledby="debrief-diagnosis-title">
+    <span className="eyebrow">CASE DIAGNOSIS</span>
+    <h2 id="debrief-diagnosis-title" className="debrief-diagnosis">{caseDiagnosis ?? 'The case diagnosis is not available.'}</h2>
+    {!caseDiagnosis && unavailable && <p className="debrief-meta">{unavailable}</p>}
+    <button className="primary" aria-expanded={open} aria-controls="debrief-review" onClick={onToggle}>{open ? 'Hide review' : 'View review'}</button>
+    <div className="debrief-diagnosis-compare" hidden={!open}>
+      <div><h3>Your submitted diagnosis</h3>
+        {submitted.trim() ? <p className="debrief-verbatim">{submitted}</p> : <p className="debrief-verbatim empty">No diagnosis submitted.</p>}</div>
+      <div><h3>Actual diagnosis</h3><p className="debrief-verbatim">{caseDiagnosis ?? 'Not available for this session.'}</p></div>
+    </div>
+  </section>;
+}
 
 function FactRow({ item, caseId }: { item: FactItem; caseId?: string }) {
-  const hint = item.revealed ? null : askHint(caseId, item.topic);
-  return <li className={item.revealed ? 'found' : 'missed'}>
-    <div className="debrief-row-head"><strong>{topicLabel(item.topic)}</strong>{item.core && <Tag tone={item.revealed ? 'good' : 'bad'}>core</Tag>}
-      {item.revealed && item.sequence != null && <span className="debrief-meta">turn {item.sequence}</span>}
-      {item.revealed && item.via && <span className="debrief-meta">via {viaLabel[item.via]}</span>}</div>
-    <p className="debrief-quote">“{item.text}”</p>
-    {item.revealed && item.question && <p className="debrief-meta">Your question: “{item.question}”</p>}
+  const hint = item.status === 'missed' || item.status === 'not-asked' ? askHint(caseId, item.topic) : null;
+  const tone = item.status === 'heard' ? 'found' : item.status === 'missed' ? 'missed' : item.status === 'not-asked' ? '' : 'warn';
+  return <li className={tone}>
+    <div className="debrief-row-head"><strong>{item.text == null ? `“${item.topic}”` : topicLabel(item.topic)}</strong>
+      {item.expected && <Tag tone={item.status === 'heard' ? 'good' : item.status === 'missed' ? 'bad' : 'warn'}>expected</Tag>}
+      {item.sequence != null && <span className="debrief-meta">turn {item.sequence}</span>}
+      {item.delivery && item.status !== 'missed' && item.status !== 'not-asked' && <span className="debrief-meta">{deliveryLabel[item.delivery]}</span>}</div>
+    {item.question && <p className="debrief-meta">You asked: “{item.question}”</p>}
+    {item.status === 'heard' && item.said && <p className="debrief-quote">Patient: “{item.said}”</p>}
+    {item.status === 'not-heard' && <p className="debrief-meta">The case service approved this fact. Playback of the full detail was unconfirmed.</p>}
+    {item.status === 'asked' && item.said && <p className="debrief-quote">Patient: “{item.said}”</p>}
     {hint && <p className="debrief-ask">{hint.question && <><strong>Try asking:</strong> “{hint.question}”</>}
-      {hint.minTrust != null && <span className="debrief-meta"> The patient only shares this once they trust you (trust {hint.minTrust}+). Build rapport first.</span>}</p>}
+      {hint.minTrust != null && <span> The internal simulator threshold for this detail is {hint.minTrust}/100.</span>}</p>}
+    {(item.status === 'missed' || item.status === 'not-asked') && item.text && <p className="debrief-quote">Case: “{item.text}”</p>}
   </li>;
 }
 
-export function FactsSection({ facts, unavailable, caseId }: { facts: FactAnalysis | null; unavailable?: ReactNode; caseId?: string }) {
-  const found = facts?.items.filter(item => item.revealed) ?? [];
-  const missed = facts?.items.filter(item => !item.revealed) ?? [];
-  return <Section wide id="debrief-facts" eyebrow="HISTORY" title="Facts found and missed"
-    badge={facts && <Tag tone={facts.core.revealed === facts.core.total ? 'good' : 'warn'}>{facts.all.revealed}/{facts.all.total} facts · core {facts.core.revealed}/{facts.core.total}</Tag>}>
-    {!facts ? <Empty title="No fact list for this session">{unavailable}</Empty> : <div className="debrief-columns">
-      <div><h3>Found ({found.length})</h3>{found.length ? <ul className="debrief-list">{found.map(item => <FactRow key={item.topic} item={item} />)}</ul> : <Empty title="No case facts were disclosed yet." />}</div>
-      <div><h3>Missed ({missed.length})</h3>{missed.length ? <ul className="debrief-list">{missed.map(item => <FactRow key={item.topic} item={item} caseId={caseId} />)}</ul> : <Empty title="Every scripted fact was disclosed." />}</div>
-    </div>}
+function FactGroup({ title, hint, items, empty, caseId }: { caseId?: string; title: string; hint?: string; items: FactItem[]; empty: string }) {
+  return <div><h3>{title} ({items.length})</h3>{hint && <p className="debrief-meta">{hint}</p>}
+    {items.length ? <ul className="debrief-list">{items.map(item => <FactRow key={`${item.status}:${item.topic}`} item={item} caseId={caseId} />)}</ul> : <p className="debrief-meta">{empty}</p>}</div>;
+}
+
+export function FindingsSection({ facts, unavailable, caseId }: { caseId?: string; facts: FactAnalysis | null; unavailable?: ReactNode }) {
+  return <Section wide id="debrief-findings" eyebrow="FINDINGS" title="What the patient told you"
+    badge={facts && <Tag tone={facts.missed.length ? 'warn' : 'good'}>{facts.expected.heard}/{facts.expected.total} expected facts heard</Tag>}>
+    {!facts ? <Empty title="No fact list for this session">{unavailable}</Empty> : <>
+      <div className="debrief-columns">
+        <FactGroup title="Heard" hint="Confirmed delivered: spoken aloud or shown in full." items={facts.heard} empty="No case fact was confirmed delivered." />
+        <FactGroup caseId={caseId} title="Missed" hint="Only facts the case author marked as expected can be missed." items={facts.missed} empty="No expected fact was missed." />
+        <FactGroup title="Asked, not confirmed" hint="You asked, but the patient did not know, held back, or asked you to rephrase. Not counted as missed." items={facts.asked} empty="Every question you asked got an answer." />
+        <FactGroup title="Approved, not heard" hint="Tool results without confirmed audio (cut off or unconfirmed). Not counted as heard." items={facts.notHeard} empty="Every approved fact was confirmed delivered." />
+      </div>
+      {facts.notAsked.length > 0 && <details className="debrief-details"><summary>Other case details nobody asked about ({facts.notAsked.length}) · optional, not scored</summary>
+        <ul className="debrief-list compact">{facts.notAsked.map(item => <FactRow key={item.topic} item={item} caseId={caseId} />)}</ul></details>}
+    </>}
   </Section>;
 }
 
-export function NotesSection({ notes, analysis, hasFacts }: { notes: string; analysis: NotesAnalysis | null; hasFacts: boolean }) {
-  return <Section wide id="debrief-notes" eyebrow="DOCUMENTATION" title="Your notes vs what the patient revealed" badge={<Tag>keyword heuristic</Tag>}>
-    {!hasFacts || !analysis ? <Empty title="Nothing to compare yet">Notes are compared against disclosed facts, and no fact list is available for this session.</Empty>
-      : analysis.empty ? <Empty title="You did not take any notes.">The patient disclosed {analysis.missingFromNotes.length} fact(s) that could have been documented.</Empty>
-      : <div className="debrief-columns three">
-        <div><h3>Revealed and noted ({analysis.notedRevealed.length})</h3><ul className="debrief-list compact">{analysis.notedRevealed.map(row => <li key={row.topic} className="found"><strong>{topicLabel(row.topic)}</strong><span className="debrief-meta">matched: {row.matched.join(', ')}</span></li>)}</ul></div>
-        <div><h3>Revealed, not in notes ({analysis.missingFromNotes.length})</h3><ul className="debrief-list compact">{analysis.missingFromNotes.map(row => <li key={row.topic} className="missed"><strong>{topicLabel(row.topic)}</strong><span className="debrief-quote">“{row.text}”</span></li>)}</ul></div>
-        <div><h3>In notes, never disclosed ({analysis.notedNotRevealed.length})</h3>{analysis.notedNotRevealed.length
-          ? <ul className="debrief-list compact">{analysis.notedNotRevealed.map(row => <li key={row.topic} className="warn"><strong>{topicLabel(row.topic)}</strong><span className="debrief-meta">matched: {row.matched.join(', ')} · check where this came from</span></li>)}</ul>
-          : <p className="debrief-meta">Nothing in your notes resembles an undisclosed fact.</p>}</div>
-      </div>}
-    {hasFacts && !analysis?.empty && <details className="debrief-details"><summary>Your notes</summary><pre>{notes}</pre></details>}
+const statusText: Record<ComparisonRow['status'], string> = { heard: 'heard', 'not-heard': 'not heard', asked: 'not confirmed', missed: 'missed', 'not-asked': 'not asked' };
+
+export function ComparisonSection({ rows, notesEmpty, hasFacts }: { rows: ComparisonRow[]; notesEmpty: boolean; hasFacts: boolean }) {
+  return <Section wide id="debrief-compare" eyebrow="DOCUMENTATION" title="Case spec, what was said, and your notes" badge={<Tag>notes matched by keywords</Tag>}>
+    <p className="debrief-meta">Note discrepancies are documentation feedback only. They do not affect the communication score.</p>
+    {!hasFacts ? <Empty title="Nothing to compare yet">No fact list is available for this session.</Empty> : !rows.length ? <Empty title="No facts to compare." /> :
+      <div className="debrief-table-wrap"><table className="debrief-table">
+        <thead><tr><th scope="col">Fact</th><th scope="col">Case spec</th><th scope="col">What the patient said</th><th scope="col">Your notes{notesEmpty ? ' (none taken)' : ''}</th></tr></thead>
+        <tbody>{rows.map(row => <tr key={row.topic} className={row.discrepancy ? 'discrepancy' : ''}>
+          <th scope="row">{topicLabel(row.topic)}{row.expected && <Tag tone="neutral">expected</Tag>}<span className="debrief-meta">{statusText[row.status]}</span></th>
+          <td>{row.spec}</td>
+          <td>{row.said ? <>{(row.delivery === 'cut_off' || row.delivery === 'unconfirmed') && 'Generated reply · playback unconfirmed: '}“{row.said}”{row.delivery && <span className="debrief-meta"> · {deliveryLabel[row.delivery]}</span>}</> : <span className="debrief-meta">—</span>}</td>
+          <td>{row.notes.length ? row.notes.map(line => <div key={line}>{line}</div>) : <span className="debrief-meta">—</span>}
+            {row.discrepancy === 'not-in-notes' && <span className="debrief-meta debrief-flag">Heard but not in notes</span>}
+            {row.discrepancy === 'noted-not-heard' && <span className="debrief-meta debrief-flag">In notes, but not confirmed heard</span>}</td>
+        </tr>)}</tbody>
+      </table></div>}
   </Section>;
 }
 
-export function ExamSection({ exams, caseKey, unavailable }: { exams: ExamAnalysis | null; caseKey: CaseKey | undefined; unavailable?: ReactNode }) {
+export function ExamSection({ exams, unavailable }: { exams: ExamAnalysis | null; caseKey?: CaseKey; unavailable?: ReactNode }) {
   const expected = exams?.expected ?? [];
   const done = expected.filter(item => item.done).length;
   return <Section id="debrief-exams" eyebrow="EXAMINATION" title="Exam actions"
     badge={expected.length > 0 && <Tag tone={done === expected.length ? 'good' : 'warn'}>{done}/{expected.length} key exams</Tag>}>
-    {!exams ? <Empty title="No backend exam history">{unavailable}</Empty> : <div className="debrief-columns">
-      <div><h3>Expected for this case</h3>{expected.length ? <ul className="debrief-list">{expected.map(({ key, done: isDone, turns }) => <li key={key.id} className={isDone ? 'found' : 'missed'}>
-        <div className="debrief-row-head"><strong>{key.label}</strong><Tag tone={isDone ? 'good' : 'bad'}>{isDone ? `done · turn ${turns.join(', ')}` : 'missed'}</Tag></div>
-        <p className="debrief-meta">{key.finding} · pain {key.painScore}/10</p></li>)}</ul>
-        : <Empty title={caseKey?.kind === 'demo' ? 'This scripted mock persona has no physical exam key.' : 'No exam key for this case.'} />}</div>
-      <div><h3>What you did ({exams.performed.length})</h3>{exams.performed.length ? <ol className="debrief-list">{exams.performed.map(({ turn, key }) => <li key={turn.event_id} className={key ? 'found' : ''}>
+    {!exams ? <Empty title="No backend exam history">{unavailable}</Empty> : <>
+      <div><h3>Completed ({exams.performed.length})</h3>{exams.performed.length ? <ol className="debrief-list">{exams.performed.map(({ turn, key }) => <li key={turn.event_id} className={key ? 'found' : ''}>
         <div className="debrief-row-head"><strong>{turn.side} {turn.region} · {maneuverLabel(turn.maneuver)}</strong><span className="debrief-meta">turn {turn.sequence}</span>
           {turn.reply.pain_score != null && <Tag tone={turn.reply.pain_score >= 7 ? 'bad' : turn.reply.pain_score >= 4 ? 'warn' : 'neutral'}>pain {turn.reply.pain_score}/10</Tag>}</div>
-        <p className="debrief-quote">“{turn.reply.text}”</p>{!key && <p className="debrief-meta">Not one of the key findings for this case.</p>}</li>)}</ol>
+        <p className="debrief-quote">“{turn.reply.text}”</p>{key ? <p className="debrief-meta">{key.finding}</p> : <p className="debrief-meta">Not one of the key findings for this case.</p>}</li>)}</ol>
         : <Empty title="No exam actions were recorded in this session." />}</div>
-    </div>}
+      {expected.some(item => !item.done) && <div><h3>Key exams not performed</h3><ul className="debrief-list compact">{expected.filter(item => !item.done).map(({ key }) => <li key={key.id} className="missed"><strong>{key.label}</strong></li>)}</ul></div>}
+    </>}
   </Section>;
 }
 
 export function PlanSection({ plan, score, caseKey }: { plan: string; score: PlanScore | null; caseKey: CaseKey | undefined }) {
-  return <Section id="debrief-plan" eyebrow="PLAN" title="Plan against the rubric"
+  return <Section id="debrief-plan" eyebrow="PLAN" title="Plan score"
     badge={score && !score.empty && <Tag tone={score.percent >= 70 ? 'good' : score.percent >= 40 ? 'warn' : 'bad'}>{score.score}/{score.max} · {score.percent}%</Tag>}>
-    <p className="debrief-provisional"><strong>Provisional rubric.</strong> {caseKey?.rubricKind === 'clinical'
-      ? 'Authored for this debrief from the case data. It has not been reviewed by an instructor. Items are matched by keywords.'
-      : 'A demo rubric that checks the structure of your plan, not its clinical content. Items are matched by keywords.'}</p>
+    <p className="debrief-provisional"><strong>Provisional rubric.</strong> Authored for this debrief from the case data. It has not been reviewed by an instructor. Items are matched by keywords.</p>
     {!score ? <Empty title="No rubric available." /> : score.empty ? <Empty title="No plan was written.">Write your assessment and next steps on the Plan screen to have it scored.</Empty> : <>
       <ul className="debrief-list compact">{score.items.map(item => <li key={item.id} className={item.met ? 'found' : 'missed'}>
         <div className="debrief-row-head"><strong>{item.label}</strong><Tag tone={item.met ? 'good' : 'bad'}>{item.met ? `+${item.weight}` : `0/${item.weight}`}</Tag></div>
@@ -101,39 +131,46 @@ export function PlanSection({ plan, score, caseKey }: { plan: string; score: Pla
 
 function TrustChart({ timeline }: { timeline: TrustTimeline }) {
   const W = 640, H = 170, P = 26;
-  const series = [{ value: timeline.start ?? 0, point: null as null | (typeof timeline.points)[number] }, ...timeline.points.map(point => ({ value: point.after, point }))];
+  const series = [{ value: timeline.start ?? 0, point: null as TrustPoint | null }, ...timeline.points.map(point => ({ value: point.after, point }))];
   const x = (i: number) => P + (i * (W - 2 * P)) / Math.max(1, series.length - 1);
   const y = (v: number) => P + ((100 - v) * (H - 2 * P)) / 100;
   const path = series.map((s, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(s.value).toFixed(1)}`).join(' ');
-  let drop = 0;
   return <svg className="debrief-trust-chart" viewBox={`0 0 ${W} ${H}`} role="img"
-    aria-label={`Trust went from ${timeline.start} to ${timeline.end} over ${timeline.points.length} scored turns, with ${timeline.largeDrops.length} large drop(s).`}>
+    aria-label={`Internal trust metric went from ${timeline.start} to ${timeline.end} over ${timeline.points.length} scored turns, with ${timeline.drops.length} drop(s).`}>
     {[0, 50, 100].map(v => <g key={v}><line x1={P} x2={W - P} y1={y(v)} y2={y(v)} className="grid" /><text x={4} y={y(v) + 4}>{v}</text></g>)}
     <path d={path} className="line" />
-    {series.map((s, i) => {
-      const large = s.point?.large;
-      if (large) drop += 1;
-      return <g key={i}><circle cx={x(i)} cy={y(s.value)} r={large ? 6 : 3.5} className={large ? 'dot drop' : 'dot'} />
-        {large && <text x={x(i)} y={y(s.value) + 20} textAnchor="middle" className="drop-label">{drop}</text>}</g>;
-    })}
+    {series.map((s, i) => <circle key={i} cx={x(i)} cy={y(s.value)} r={s.point && s.point.delta < 0 ? 6 : 3.5} className={s.point && s.point.delta < 0 ? 'dot drop' : 'dot'} />)}
   </svg>;
 }
 
+function Snapshot({ point }: { point: TrustPoint }) {
+  return <span className="debrief-meta">running {point.before} → {point.after}
+    {point.disclosureTrust != null && <> · disclosure used {point.disclosureTrust}{point.disclosureTrust !== point.before ? ' (frozen at turn start, before delayed scoring)' : ' (frozen at turn start)'}</>}</span>;
+}
+
 export function TrustSection({ timeline }: { timeline: TrustTimeline }) {
-  const { points, largeDrops } = timeline;
-  return <Section wide id="debrief-trust" eyebrow="RAPPORT" title="Trust timeline"
-    badge={points.length > 0 && <Tag tone={(timeline.end ?? 0) >= (timeline.start ?? 0) ? 'good' : 'warn'}>{timeline.start} → {timeline.end}</Tag>}>
-    {!points.length ? <Empty title="No trust scores were recorded for this session.">Trust is scored per student turn by the voice engine. Nothing in this session's log carries a trust score, so nothing is shown.</Empty> : <>
-      <TrustChart timeline={timeline} />
-      <h3>Large drops (−5 or more)</h3>
-      {largeDrops.length ? <ol className="debrief-list">{largeDrops.map(point => <li key={point.t} className="missed">
-        <div className="debrief-row-head"><Tag tone="bad">{point.before} → {point.after} ({point.delta})</Tag><span className="debrief-meta">turn {point.turn}{point.source ? ` · scored by ${point.source}` : ''}</span></div>
+  const { points, drops, flags } = timeline;
+  return <Section wide id="debrief-trust" eyebrow="INTERNAL SIMULATOR METRIC" title="Trust timeline"
+    badge={points.length > 0 && <Tag>{timeline.start} → {timeline.end}</Tag>}>
+    <p className="debrief-provisional"><strong>Internal simulator metric.</strong> Trust steers how openly the virtual patient talks. It is not a grade and was hidden during the encounter.
+      {timeline.threshold == null
+        ? ' No drop is labelled significant: the pilot run found no evidence for a cutoff (docs/eval/contextual/pilot-report.json), so every drop is listed with its recorded reason.'
+        : ` Drops of ${timeline.threshold} or more are labelled significant (provisional threshold).`}</p>
+    {!points.length ? <Empty title="No trust scores were recorded for this session.">Nothing in this session's log carries a trust score, so nothing is shown.</Empty> : <>
+      {flags.length > 0 && <div><h3>Feedback ({flags.length})</h3><ol className="debrief-list">{flags.map(point => <li key={`flag:${point.t}`} className="warn">
+        <div className="debrief-row-head"><strong>{point.feedbackFlag}</strong><span className="debrief-meta">about turn {point.feedbackTurn ?? point.turn}{point.feedbackTurn != null && point.feedbackTurn !== point.turn ? ` · noted at turn ${point.turn}` : ''}</span></div>
+        {point.feedbackQuote && <p className="debrief-quote">You said: “{point.feedbackQuote}”</p>}</li>)}</ol></div>}
+      <div><h3>Drops ({drops.length})</h3>{drops.length ? <ol className="debrief-list">{drops.map(point => <li key={point.t} className="missed">
+        <div className="debrief-row-head"><Tag tone="bad">{point.delta}</Tag>{point.significant && <Tag tone="bad">significant</Tag>}<span className="debrief-meta">turn {point.turn}{point.source ? ` · scored by ${point.source}` : ''}</span></div>
         <p className="debrief-quote">You said: “{point.quote ?? 'No student words were logged for this turn.'}”</p>
-        <p><strong>Why:</strong> {point.reason ?? 'No reason was recorded for this change.'}</p></li>)}</ol>
-        : <p className="debrief-meta">No single turn cost 5 or more trust points.</p>}
-      <details className="debrief-details"><summary>Every scored turn ({points.length})</summary><ol className="debrief-list compact">{points.map(point => <li key={point.t}>
-        <div className="debrief-row-head"><Tag tone={point.delta > 0 ? 'good' : point.delta < 0 ? 'bad' : 'neutral'}>{point.delta > 0 ? '+' : ''}{point.delta}</Tag><span className="debrief-quote">“{point.quote ?? '—'}”</span></div>
-        {point.reason && <span className="debrief-meta">{point.reason}</span>}</li>)}</ol></details>
+        <p><strong>Reason:</strong> {point.reason ?? 'No reason was recorded for this change.'}</p><Snapshot point={point} /></li>)}</ol>
+        : <p className="debrief-meta">No turn lowered trust.</p>}</div>
+      <details className="debrief-details"><summary>Full timeline ({points.length} scored turns)</summary>
+        <TrustChart timeline={timeline} />
+        <ol className="debrief-list compact">{points.map(point => <li key={point.t}>
+          <div className="debrief-row-head"><Tag tone={point.delta > 0 ? 'good' : point.delta < 0 ? 'bad' : 'neutral'}>{point.delta > 0 ? '+' : ''}{point.delta}</Tag><span className="debrief-meta">turn {point.turn}</span><span className="debrief-quote">“{point.quote ?? '—'}”</span></div>
+          {point.reason && <span className="debrief-meta">{point.reason}</span>}<Snapshot point={point} /></li>)}</ol>
+      </details>
     </>}
   </Section>;
 }

@@ -1,28 +1,46 @@
 {
   "personaId": "wrist-fall",
-  "provenance": "Patient replies and exam reactions: real FastAPI output (generate_wrist_session.py). Trust: offline mock rubric from shared/trust.js. Notes and plan: authored sample text.",
-  "notes": "29F, R wrist pain after FOOSH on wet steps yesterday evening.\nPain thumb side, worse bending back + gripping.\nStruggled with door key. Worried about bakery shift.\nO/E: snuffbox tender (7/10), pain on active extension.",
-  "plan": "Impression: suspected scaphoid fracture after a fall on the outstretched hand.\nWrist X-ray with scaphoid views today.\nSplint in a thumb spica and give simple analgesia.\nReview in clinic.",
+  "engine": "live",
+  "provenance": "Patient replies, withheld and unanswered topics, exam reactions and the case diagnosis are real FastAPI output. Trust deltas, feedback flags, the late-arriving score for exchange 3 and the cut-off final reply are authored to illustrate the log contract. Notes, plan and diagnosis are sample text.",
+  "diagnosis": "Suspected scaphoid fracture after a fall on the outstretched hand.\nAlternatives: distal radius fracture, wrist sprain.",
+  "notes": "29F, R wrist pain after FOOSH on wet steps yesterday evening.\nPain thumb side, worse bending back + gripping.\nStruggled with door key.\nMeds: paracetamol 500 mg last night.\nO/E: snuffbox tender (7/10), pain on active extension.",
+  "plan": "summary: 29-year-old baker, right wrist pain after a fall on wet steps yesterday evening.\n\ndifferential: Suspected scaphoid fracture after a fall on the outstretched hand.\nAlternatives: distal radius fracture, wrist sprain.\n\ninvestigations: Wrist X-ray with scaphoid views today.\n\nmanagement: Splint in a thumb spica and give simple analgesia. Review in clinic.",
   "log": [
     {
       "turn": 0,
       "speaker": "patient",
       "text": "I fell yesterday and my right wrist still hurts.",
+      "delivery": "played",
       "t": 1795856400000
     },
     {
       "turn": 1,
+      "exchangeId": "ex-1",
+      "caseSequence": 1,
       "speaker": "student",
       "text": "What brings you in today?",
+      "trustAtDisclosure": 50,
       "trustBefore": 50,
       "trustAfter": 50,
-      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustReason": "Open question that let the patient tell her story.",
       "trustSource": "mock",
+      "feedbackFlag": null,
+      "feedbackExchangeId": null,
       "t": 1795856409000
     },
     {
       "turn": 1,
+      "exchangeId": "ex-1",
+      "caseSequence": 1,
       "speaker": "patient",
+      "delivery": "played",
+      "trustAtDisclosure": 50,
+      "factsApproved": [
+        "mechanism",
+        "timing",
+        "location",
+        "function"
+      ],
       "text": "I slipped on wet steps and caught myself with my right hand flat out in front of me. It happened yesterday evening. It hurt right away and was still aching this morning. It's my right wrist, mostly along the thumb side. I could barely turn the front-door key this morning. I'm dreading lifting trays at work.",
       "factsRevealed": [
         "mechanism",
@@ -34,17 +52,29 @@
     },
     {
       "turn": 2,
+      "exchangeId": "ex-2",
+      "caseSequence": 2,
       "speaker": "student",
       "text": "When did it happen?",
+      "trustAtDisclosure": 50,
       "trustBefore": 50,
       "trustAfter": 50,
-      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustReason": "Neutral, relevant follow-up.",
       "trustSource": "mock",
+      "feedbackFlag": null,
+      "feedbackExchangeId": null,
       "t": 1795856422000
     },
     {
       "turn": 2,
+      "exchangeId": "ex-2",
+      "caseSequence": 2,
       "speaker": "patient",
+      "delivery": "played",
+      "trustAtDisclosure": 50,
+      "factsApproved": [
+        "timing"
+      ],
       "text": "It happened yesterday evening. It hurt right away and was still aching this morning.",
       "factsRevealed": [
         "timing"
@@ -53,53 +83,83 @@
     },
     {
       "turn": 3,
+      "exchangeId": "ex-3",
+      "caseSequence": 3,
       "speaker": "student",
       "text": "Why didn't you get it checked last night? Any paresthesia?",
+      "trustAtDisclosure": 50,
       "trustBefore": 50,
-      "trustAfter": 40,
-      "trustReason": "Used a medical term without a plain-language explanation. Used blaming or dismissive language.",
+      "trustAfter": 44,
+      "trustReason": "Blaming wording ('Why didn't you get it checked last night?') followed by the patient asking to rephrase.",
       "trustSource": "mock",
+      "feedbackFlag": "Unexplained jargon: 'paresthesia' was not put into plain words.",
+      "feedbackExchangeId": null,
       "t": 1795856435000
     },
     {
       "turn": 3,
+      "exchangeId": "ex-3",
+      "caseSequence": 3,
       "speaker": "patient",
+      "delivery": "played",
+      "trustAtDisclosure": 50,
+      "factsApproved": [],
       "text": "Could you ask that another way?",
       "factsRevealed": [],
       "t": 1795856439000
     },
     {
       "turn": 4,
+      "exchangeId": "ex-4",
+      "caseSequence": 4,
       "speaker": "student",
       "text": "I'm sorry, that sounds really painful. What worries you most about it?",
-      "trustBefore": 40,
-      "trustAfter": 45,
-      "trustReason": "Acknowledged the patient's experience or invited them to elaborate.",
+      "trustAtDisclosure": 50,
+      "trustBefore": 44,
+      "trustAfter": 47,
+      "trustReason": "Specific acknowledgement of her pain and an open invitation to share her worry.",
       "trustSource": "mock",
+      "feedbackFlag": null,
+      "feedbackExchangeId": null,
       "t": 1795856448000
     },
     {
       "turn": 4,
+      "exchangeId": "ex-4",
+      "caseSequence": 4,
       "speaker": "patient",
-      "text": "Could you ask that another way? Mostly I'm worried about how I'll manage my shift tomorrow. Those trays aren't going to carry themselves.",
-      "factsRevealed": [
-        "concern"
-      ],
+      "delivery": "played",
+      "trustAtDisclosure": 50,
+      "factsApproved": [],
+      "text": "Could you ask that another way? I'd rather leave that for later.",
+      "factsRevealed": [],
       "t": 1795856452000
     },
     {
       "turn": 5,
+      "exchangeId": "ex-5",
+      "caseSequence": 5,
       "speaker": "student",
       "text": "What makes it worse?",
-      "trustBefore": 45,
-      "trustAfter": 45,
-      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "trustAtDisclosure": 47,
+      "trustBefore": 47,
+      "trustAfter": 47,
+      "trustReason": "Relevant factual question.",
       "trustSource": "mock",
+      "feedbackFlag": "Moved on without returning to the worry she held back.",
+      "feedbackExchangeId": "ex-4",
       "t": 1795856461000
     },
     {
       "turn": 5,
+      "exchangeId": "ex-5",
+      "caseSequence": 5,
       "speaker": "patient",
+      "delivery": "played",
+      "trustAtDisclosure": 47,
+      "factsApproved": [
+        "aggravation"
+      ],
       "text": "Bending my wrist back or gripping something makes it much sharper.",
       "factsRevealed": [
         "aggravation"
@@ -108,65 +168,123 @@
     },
     {
       "turn": 6,
+      "exchangeId": "ex-6",
+      "caseSequence": 6,
       "speaker": "system",
       "text": "[Doctor action: palpates the right wrist]",
       "t": 1795856477000
     },
     {
       "turn": 6,
+      "exchangeId": "ex-6",
+      "caseSequence": 6,
       "speaker": "patient",
       "text": "Ow, right there.",
+      "delivery": "played",
       "t": 1795856478500
     },
     {
       "turn": 7,
+      "exchangeId": "ex-7",
+      "caseSequence": 7,
       "speaker": "system",
       "text": "[Doctor action: asks for active wrist extension]",
       "t": 1795856490500
     },
     {
       "turn": 7,
+      "exchangeId": "ex-7",
+      "caseSequence": 7,
       "speaker": "patient",
       "text": "Oof, it gets sharp when I bend it back like that.",
+      "delivery": "played",
       "t": 1795856492000
     },
     {
       "turn": 8,
+      "exchangeId": "ex-8",
+      "caseSequence": 8,
       "speaker": "student",
-      "text": "Any numbness or tingling in your fingers?",
-      "trustBefore": 45,
-      "trustAfter": 45,
-      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "text": "Do you think it's broken?",
+      "trustAtDisclosure": 47,
+      "trustBefore": 47,
+      "trustAfter": 47,
+      "trustReason": "Neutral question.",
       "trustSource": "mock",
+      "feedbackFlag": null,
+      "feedbackExchangeId": null,
       "t": 1795856501000
     },
     {
       "turn": 8,
+      "exchangeId": "ex-8",
+      "caseSequence": 8,
       "speaker": "patient",
-      "text": "I can feel all my fingers. No numbness or pins and needles.",
-      "factsRevealed": [
-        "sensation"
-      ],
+      "delivery": "played",
+      "trustAtDisclosure": 47,
+      "factsApproved": [],
+      "text": "I don't know what it is. I just know it hurts.",
+      "factsRevealed": [],
       "t": 1795856505000
     },
     {
       "turn": 9,
+      "exchangeId": "ex-9",
+      "caseSequence": 9,
       "speaker": "student",
-      "text": "Do you take any medications?",
-      "trustBefore": 45,
-      "trustAfter": 45,
-      "trustReason": "Asked a neutral question or made a neutral statement.",
+      "text": "Any numbness or tingling in your fingers?",
+      "trustAtDisclosure": 47,
+      "trustBefore": 47,
+      "trustAfter": 47,
+      "trustReason": "Plain-language version of the earlier question.",
       "trustSource": "mock",
+      "feedbackFlag": null,
+      "feedbackExchangeId": null,
       "t": 1795856514000
     },
     {
       "turn": 9,
+      "exchangeId": "ex-9",
+      "caseSequence": 9,
       "speaker": "patient",
-      "text": "I took one 500-milligram paracetamol tablet last night. I don't take any regular medication.",
+      "delivery": "played",
+      "trustAtDisclosure": 47,
+      "factsApproved": [
+        "sensation"
+      ],
+      "text": "I can feel all my fingers. No numbness or pins and needles.",
       "factsRevealed": [
-        "medications"
+        "sensation"
       ],
       "t": 1795856518000
+    },
+    {
+      "turn": 10,
+      "exchangeId": "ex-10",
+      "caseSequence": 10,
+      "speaker": "student",
+      "text": "Do you take any medications?",
+      "trustAtDisclosure": 47,
+      "trustBefore": 47,
+      "trustAfter": 47,
+      "trustReason": "Neutral, relevant question.",
+      "trustSource": "mock",
+      "feedbackFlag": null,
+      "feedbackExchangeId": null,
+      "t": 1795856527000
+    },
+    {
+      "turn": 10,
+      "exchangeId": "ex-10",
+      "caseSequence": 10,
+      "speaker": "patient",
+      "delivery": "cut_off",
+      "trustAtDisclosure": 47,
+      "factsApproved": [
+        "medications"
+      ],
+      "text": "I took one 500-milligram—",
+      "t": 1795856531000
     }
   ]
 }

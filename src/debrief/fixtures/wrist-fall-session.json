@@ -1,5 +1,5 @@
 {
-  "session_id": "c13135ea-474e-4151-9474-279b0a2b9fc4",
+  "session_id": "fc47b5ab-bd58-4e48-bbb5-4c7d2b630432",
   "case": {
     "id": "wrist-fall",
     "version": 1,
@@ -31,6 +31,8 @@
         "location",
         "function"
       ],
+      "trust_at_disclosure": 50,
+      "unconfirmed_topics": [],
       "exam_event_id": null
     },
     {
@@ -45,6 +47,8 @@
       "facts_revealed": [
         "timing"
       ],
+      "trust_at_disclosure": 50,
+      "unconfirmed_topics": [],
       "exam_event_id": null
     },
     {
@@ -57,18 +61,26 @@
       "kind": "dialogue",
       "student_text": "Why didn't you get it checked last night? Any paresthesia?",
       "facts_revealed": [],
+      "trust_at_disclosure": null,
+      "unconfirmed_topics": [
+        "why didn't you get it checked last night",
+        "any paresthesia"
+      ],
       "exam_event_id": null
     },
     {
       "sequence": 4,
       "reply": {
-        "text": "Could you ask that another way? Mostly I'm worried about how I'll manage my shift tomorrow. Those trays aren't going to carry themselves.",
+        "text": "Could you ask that another way? I'd rather leave that for later.",
         "expression": "neutral",
         "pain_score": null
       },
       "kind": "dialogue",
       "student_text": "I'm sorry, that sounds really painful. What worries you most about it?",
-      "facts_revealed": [
+      "facts_revealed": [],
+      "trust_at_disclosure": null,
+      "unconfirmed_topics": [
+        "i'm sorry, that sounds really painful",
         "concern"
       ],
       "exam_event_id": null
@@ -85,6 +97,8 @@
       "facts_revealed": [
         "aggravation"
       ],
+      "trust_at_disclosure": 47,
+      "unconfirmed_topics": [],
       "exam_event_id": null
     },
     {
@@ -95,7 +109,7 @@
         "pain_score": 7
       },
       "kind": "exam",
-      "event_id": "bdbbb86e-7bb4-4baa-83f6-2918d54ea02f",
+      "event_id": "ae730022-a1fa-4340-af41-b7c5a105ec0e",
       "action": "palpation",
       "maneuver": null,
       "side": "right",
@@ -109,7 +123,7 @@
         "pain_score": 6
       },
       "kind": "exam",
-      "event_id": "37a67bc8-bd79-44dc-a2e4-38bcbd19a7ec",
+      "event_id": "c8808add-863c-408d-a74f-905fe8831c1b",
       "action": "movement",
       "maneuver": "wrist_extension",
       "side": "right",
@@ -117,6 +131,22 @@
     },
     {
       "sequence": 8,
+      "reply": {
+        "text": "I don't know what it is. I just know it hurts.",
+        "expression": "neutral",
+        "pain_score": null
+      },
+      "kind": "dialogue",
+      "student_text": "Do you think it's broken?",
+      "facts_revealed": [],
+      "trust_at_disclosure": null,
+      "unconfirmed_topics": [
+        "diagnosis"
+      ],
+      "exam_event_id": null
+    },
+    {
+      "sequence": 9,
       "reply": {
         "text": "I can feel all my fingers. No numbness or pins and needles.",
         "expression": "neutral",
@@ -127,10 +157,12 @@
       "facts_revealed": [
         "sensation"
       ],
+      "trust_at_disclosure": 47,
+      "unconfirmed_topics": [],
       "exam_event_id": null
     },
     {
-      "sequence": 9,
+      "sequence": 10,
       "reply": {
         "text": "I took one 500-milligram paracetamol tablet last night. I don't take any regular medication.",
         "expression": "neutral",
@@ -141,8 +173,17 @@
       "facts_revealed": [
         "medications"
       ],
+      "trust_at_disclosure": 47,
+      "unconfirmed_topics": [],
       "exam_event_id": null
     }
+  ],
+  "case_diagnosis": "Suspected scaphoid fracture following acute trauma. No imaging result is part of the encounter.",
+  "expected_facts": [
+    "mechanism",
+    "timing",
+    "location",
+    "function"
   ],
   "facts": {
     "identity": "I'm Nora Weber. I'm 29.",

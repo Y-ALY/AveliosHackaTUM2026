@@ -3,6 +3,10 @@ import type { DebriefLogEvent, DebriefView } from './analyze.js';
 export interface DebriefFixture {
   personaId: string;
   provenance: string;
+  /** Engine the sample imitates; "live" means voice delivery rules apply. */
+  engine: string;
+  /** Submitted working diagnosis (Plan > Working diagnosis & alternatives), verbatim. */
+  diagnosis: string;
   notes: string;
   plan: string;
   log: DebriefLogEvent[];
