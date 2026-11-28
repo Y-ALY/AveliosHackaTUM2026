@@ -151,7 +151,7 @@ app.get("/api/health", (_req, res) => {
 app.use((error, _req, res, next) => {
   if (res.headersSent) return next(error);
   const status = Number.isInteger(error.status) ? error.status : 502;
-  res.status(status).json({ error: status < 500 ? error.message : "The voice or case service is unavailable. Try again or use Case text." });
+  res.status(status).json({ error: status < 500 || error.dialogueError ? error.message : "The voice or case service is unavailable. Try again or use Case text." });
 });
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`[server] listening on http://localhost:${PORT}  model=${REALTIME_MODEL}  vad=${TURN_DETECTION}`);

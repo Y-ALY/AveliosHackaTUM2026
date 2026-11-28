@@ -53,10 +53,32 @@ npm run dev
 On Windows, use `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`. The dev command starts Vite, the Express voice bridge, and the FastAPI case service. Open the URL Vite prints. In a second terminal, run `npm run preflight` to check the services and whether a key is configured.
 
 - **Live voice** defaults to local Kokoro speech and Whisper.cpp transcription once the models are installed. After installing `whisper-cli` (on macOS, `brew install whisper-cpp`), run `npm run setup:voice` to download the models. Set `VOICE_PROVIDER=local` in `.env` and start the dev services. Choose **Voice** for hold-to-talk or **Text** to type and hear the patient’s reply.
-- **Case text** in Settings uses the authored case and exam service via keyboard. It is the default when the voice bridge is unavailable or has no configured provider.
+- **Case text** in Settings uses the case and exam service via keyboard. Nora’s current wrist case uses local text generation in both Case text and Live voice. Set up the dialogue model below. Case text is the default when the voice bridge has no configured provider.
 - **Scripted preview** shows the 3D views and a fixed text exchange. It can run with `npm run dev:web` alone.
 
 Open **Examine** while the interview is active. **Ask about this spot** marks a body contact for the next question. **Palpate** and the movement actions create exam events. Use **Ask about this exam** beside any finding to refer back to that action. Notes, dialogue, findings, and the plan remain associated with the consultation across views. Export the session before switching modes or restarting services.
+
+### Local dialogue for Nora
+
+Use the [verified llama.cpp and Qwen3 setup](docs/EVALUATION.md#run-the-local-comparison) for the configuration used in the local interview. The default adapter also supports [Ollama](https://ollama.com/download) with the smaller Qwen2.5 model. After installing Ollama, run the second command only if the installer hasn't already started the service.
+
+```sh
+ollama --version
+ollama serve
+```
+
+In another terminal, download the model and check that the service lists it.
+
+```sh
+ollama pull qwen2.5:3b
+curl -fsS http://127.0.0.1:11434/api/tags
+cp -n .env.example .env
+npm run dev
+```
+
+Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"ready"`. The model and status also appear on Nora’s consultation screen. Choose **Case text** for keyboard-only use. For local audio, run `npm run setup:voice` after installing `whisper-cli`. Once models are downloaded, both modes can run using loopback services and empty hosted credentials.
+
+Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. See [the evaluation runbook](docs/EVALUATION.md#noras-generated-dialogue) for the measured local configuration and comparison commands.
 
 ## Verify
 
@@ -69,7 +91,7 @@ npm run test:ui
 npm run validate:assets
 ```
 
-Set `PW_EXECUTABLE` or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an installed Chromium browser. The default is Microsoft Edge. Set `PW_WEB_PORT`, `PW_CASE_PORT` and `PW_VOICE_PORT` to run suites from multiple worktrees. After local voice setup, run `TEST_VOICE_PROVIDER=local npm run test:ui -- local-voice.spec.ts` to verify both input modes with the real local models and hosted providers disabled.
+Set `PW_EXECUTABLE` or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an installed Chromium browser. The default is Microsoft Edge. Set `PW_WEB_PORT`, `PW_CASE_PORT` and `PW_VOICE_PORT` to run suites from multiple worktrees. After local voice setup, run `TEST_VOICE_PROVIDER=local npm run test:ui -- local-voice.spec.ts` to verify Whisper.cpp and Kokoro. Export the dialogue settings to include the local LLM in that test. [Verification commands](docs/EVALUATION.md#run-the-local-comparison)
 
 - [Verification matrix and screenshots](docs/verification/README.md)
 - [Live voice runbook](docs/VOICE_RUNBOOK.md)

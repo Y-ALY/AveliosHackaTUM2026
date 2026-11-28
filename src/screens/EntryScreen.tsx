@@ -12,6 +12,7 @@ interface EntryScreenProps {
   engine: 'local' | 'live' | 'mock';
   inputMode: InputMode;
   busy: boolean;
+  modelStatus?: string;
   error?: string;
   onBegin(): void;
   onTeacher(): void;
@@ -28,7 +29,7 @@ const LINES = patientLines as unknown as Record<string, Record<string, string[]>
 /** What the station brief tells the student about an irritated patient, from the patient's own lines. */
 export const moodBrief = (personaId: string) => LINES[`${personaId}:irritated`]?.brief?.[0];
 
-export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, error, onBegin, onTeacher, preview, settings, engineHref, mood, onMood }: EntryScreenProps) {
+export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, modelStatus, error, onBegin, onTeacher, preview, settings, engineHref, mood, onMood }: EntryScreenProps) {
   const brief = moodBrief(persona.id);
   const [drawer, setDrawer] = useState<'Patients' | 'Settings' | null>(null);
   const active = drawer ?? 'Settings';
@@ -59,6 +60,7 @@ export default function EntryScreen({ persona, personas, onPersona, engine, inpu
               onClick={() => onMood(value)}>{label}</button>)}
         </div>}
         {brief && mood === 'irritated' && <span className="t-label entry-brief">{brief}</span>}
+        {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
         {error && <p className="entry-error" role="alert">{error}</p>}
         <div className="entry-actions">
           <nav className="entry-modes" aria-label="Consultation mode">

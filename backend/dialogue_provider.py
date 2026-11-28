@@ -1,0 +1,91 @@
+"""Structured text generation. Providers know nothing about the patient or encounter."""
+
+import json
+import os
+from dataclasses import dataclass
+from typing import Protocol
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+
+class ProviderUnavailable(RuntimeError):
+    pass
+
+
+class InvalidOutput(ValueError):
+    pass
+
+
+class TextProvider(Protocol):
+    def generate(self, system: str, data: dict, schema: dict, *, timeout: float, tokens: int) -> str: ...
+
+    def ready(self) -> bool: ...
+
+
+@dataclass(frozen=True)
+class ChatProvider:
+    kind: str
+    endpoint: str
+    model: str
+    api_key: str = ""
+
+    @classmethod
+    def from_env(cls) -> "ChatProvider":
+        kind = os.getenv("PATIENT_DIALOGUE_PROVIDER", "ollama")
+        if kind not in {"ollama", "openai-compatible", "authored"}:
+            raise ValueError("Unsupported PATIENT_DIALOGUE_PROVIDER")
+        return cls(
+            kind,
+            os.getenv("PATIENT_DIALOGUE_URL", "http://127.0.0.1:11434" if kind == "ollama"
+                      else "http://127.0.0.1:8080/v1").rstrip("/"),
+            os.getenv("PATIENT_DIALOGUE_MODEL", "qwen2.5:3b"),
+            os.getenv("PATIENT_DIALOGUE_API_KEY", ""),
+        )
+
+    def _request(self, path: str, timeout: float, body: dict | None = None) -> dict:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = "Bearer " + self.api_key
+        request = Request(self.endpoint + path, headers=headers,
+                          data=json.dumps(body).encode() if body is not None else None)
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                return json.loads(response.read(1_000_000))
+        except (OSError, URLError) as error:
+            raise ProviderUnavailable from error
+        except (ValueError, UnicodeError) as error:
+            raise InvalidOutput from error
+
+    def ready(self) -> bool:
+        try:
+            if self.kind == "ollama":
+                names = [item["name"] for item in self._request("/api/tags", 1.5)["models"]]
+                name = self.model if ":" in self.model.rsplit("/", 1)[-1] else self.model + ":latest"
+            else:
+                names = [item["id"] for item in self._request("/models", 1.5)["data"]]
+                name = self.model
+            return name in names
+        except (ProviderUnavailable, InvalidOutput, KeyError, TypeError):
+            return False
+
+    def generate(self, system: str, data: dict, schema: dict, *, timeout: float, tokens: int) -> str:
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps(data, ensure_ascii=False, separators=(",", ":"))},
+        ]
+        try:
+            if self.kind == "ollama":
+                response = self._request("/api/chat", timeout, {
+                    "model": self.model, "messages": messages, "stream": False, "think": False, "format": schema,
+                    "options": {"temperature": 0, "num_ctx": 4096, "num_predict": tokens},
+                })
+                return response["message"]["content"]
+            response = self._request("/chat/completions", timeout, {
+                "model": self.model, "messages": messages, "temperature": 0, "max_tokens": tokens,
+                "response_format": {"type": "json_schema", "json_schema": {
+                    "name": "patient_output", "strict": True, "schema": schema,
+                }},
+            })
+            return response["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as error:
+            raise InvalidOutput from error

@@ -455,7 +455,7 @@ def test_local_frontend_preflight_and_timing_header(client, wrist):
     })
     assert preflight.is_success and preflight.headers["Access-Control-Allow-Origin"] == origin
     actual = client.post(endpoint, json={"text": "When?"}, headers={"Origin": origin})
-    assert actual.is_success and actual.headers["Access-Control-Expose-Headers"] == "Server-Timing"
+    assert actual.is_success and "Server-Timing" in actual.headers["Access-Control-Expose-Headers"].split(", ")
 
 
 def test_ankle_twist_bilateral_comparison(client, assets):

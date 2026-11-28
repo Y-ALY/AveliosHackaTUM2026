@@ -24,7 +24,8 @@ export default defineConfig({
     },
   },
   webServer: [
-    { command: 'node scripts/run-case.mjs', env: { CASE_PORT: casePort }, url: `http://127.0.0.1:${casePort}/api/v1/cases`,
+    { command: 'node scripts/run-case.mjs', env: { CASE_PORT: casePort,
+      PATIENT_DIALOGUE_PROVIDER: process.env.PATIENT_DIALOGUE_PROVIDER ?? 'authored' }, url: `http://127.0.0.1:${casePort}/api/v1/cases`,
       reuseExistingServer: !process.env.CI, timeout: 120000 },
     // Cloud providers are stubbed. The local test uses real models with outbound fetch disabled.
     { command: 'node --import ./tests-ui/provider-stub.mjs server/index.js', url: `http://127.0.0.1:${voicePort}/api/health`,
