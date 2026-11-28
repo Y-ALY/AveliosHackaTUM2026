@@ -35,7 +35,7 @@ interface ExamScreenProps {
 
 export default function ExamScreen({ session, voice, persona, asset, active, mock, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, children }: ExamScreenProps) {
   const [hit, setHit] = useState<PatientModelHit | null>(null);
-  const [sites, setSites] = useState<Record<number, { region: ExamRegion; hit: PatientModelHit | null }>>({});
+  const [sites, setSites] = useState<Record<number, { region: ExamRegion; point?: PatientModelHit['point'] }>>({});
   const trigger = useRef<HTMLElement | null>(null);
   const [region, setRegion] = useState<ExamRegion | null>(null);
   const [options, setOptions] = useState<ExamOption[] | null>(null);
@@ -64,13 +64,13 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return () => { current = false; };
   }, [active, id, attempt]);
 
-  const examine = async (input: ExamInput) => {
+  const examine = async (input: ExamInput & { point?: PatientModelHit['point'] }) => {
     if (!session || !region || pending.current || blocked) return;
     pending.current = true; setBusy(true); setError('');
     const playback = audio.prepare();
     try {
       const result = await caseRequest<EncounterTurn>(`${sessionPath(session.session_id)}/exams`, input);
-      setSites(previous => ({ ...previous, [result.sequence]: { region, hit } }));
+      setSites(previous => ({ ...previous, [result.sequence]: { region, point: input.point } }));
       setReaction(result);
       voice.sendExamReaction(session.session_id, result.reply);
       onRefresh();
@@ -98,7 +98,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const latest = reaction ?? exams.at(-1);
   const regionalResult = exams.filter(turn => (sites[turn.sequence]?.region ?? turn.region) === region).at(-1);
   const pins = exams.flatMap((turn, index) => {
-    const point = sites[turn.sequence]?.hit?.point;
+    const point = sites[turn.sequence]?.point;
     return point ? [{ id: String(index + 1), label: [turn.side, turn.region].filter(Boolean).join(' '), point }] : [];
   });
 
@@ -130,7 +130,9 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           {region && session && <ExamPopover region={region} hit={hit} disabled={blocked}
             options={options?.filter(option => option.region === region) ?? []} result={regionalResult}
             onOption={option_id => void examine({ action: 'regional', option_id, asset: session.case.asset })}
-            onPalpateHit={() => { if (hit) void examine({ action: 'palpation', ...hit, asset: session.case.asset }); }}
+            onPointExam={(site, maneuver) => void examine({
+              ...site, asset: session.case.asset, action: maneuver ? 'movement' : 'palpation', maneuver,
+            })}
             onClose={closeActions}>
             {optionsError ? <div className="error-banner" role="alert">{optionsError}
               <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry exam options</button></div>
