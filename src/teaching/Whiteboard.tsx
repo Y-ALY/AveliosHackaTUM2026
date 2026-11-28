@@ -113,8 +113,8 @@ export default function Whiteboard({ value, onChange, disabled = false }: { valu
           onClick={() => { setColor(item.value); if (tool === 'eraser') setTool('pen'); }} disabled={disabled} />)}
       </div>
       <div className="whiteboard-group" role="group" aria-label="Board">
-        <button type="button" onClick={() => onChange({ ...value, strokes: value.strokes.slice(0, -1) })} disabled={disabled || !value.strokes.length}>Undo</button>
-        <button type="button" onClick={() => { if (confirm('Clear the whole drawing?')) onChange({ ...value, strokes: [] }); }} disabled={disabled || !value.strokes.length}>Clear</button>
+        <button type="button" onClick={() => onChange({ ...value, strokes: value.strokes.slice(0, -1) })} disabled={disabled || !value.strokes.length}>Undo stroke</button>
+        <button type="button" onClick={() => { if (confirm('Clear the whole drawing?')) onChange({ ...value, strokes: [] }); }} disabled={disabled || !value.strokes.length}>Clear drawing</button>
         <select aria-label="Background" value={value.background} disabled={disabled}
           onChange={event => onChange({ ...value, background: event.target.value as Board['background'] })}>
           <option value="body">Body diagram</option>

@@ -83,11 +83,11 @@ function Progress() {
   return <section className="teacher-panel" aria-labelledby="teacher-progress">
     <div className="teacher-row">
       <h2 id="teacher-progress">Submitted consultations</h2>
-      <button type="button" className="secondary" onClick={refresh}>Refresh</button>
+      <button type="button" className="secondary" onClick={refresh}>Refresh submissions</button>
     </div>
     {error && <p role="alert">{error}</p>}
     {!submissions && !error && <p role="status">Loading consultations…</p>}
-    {submissions?.length === 0 && <p>When a student submits from Debrief, their consultation appears here.</p>}
+    {submissions?.length === 0 && <p>Student consultations appear here after submission from the report card.</p>}
     {!!submissions?.length && <>
       <label className="teacher-field">Student
         <select value={student} onChange={event => { setStudent(event.target.value); setAttempt(''); }}>

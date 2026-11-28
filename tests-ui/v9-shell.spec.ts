@@ -68,6 +68,13 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300,
         await chart.getByRole('tab', { name: tab }).click();
         await expectClean(page, `Prescribe · ${tab}`);
       }
+      await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
+      const transcript = page.getByRole('dialog', { name: 'Transcript' });
+      await expect(transcript).toBeVisible();
+      await expect.poll(async () => (await chart.boundingBox())!.x + (await chart.boundingBox())!.width
+        <= (await transcript.boundingBox())!.x + 1).toBe(true);
+      await expectClean(page, 'Prescribe with Transcript open');
+      await page.getByRole('button', { name: 'Close transcript' }).click();
       await finishConsultation(page);
       await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
       await expectClean(page, 'Report card');

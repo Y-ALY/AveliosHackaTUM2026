@@ -40,8 +40,8 @@ test('a teacher reviews a consultation with marks, written feedback and a drawin
   }
 
   const first = review.locator('.review-exchange').first();
-  await first.getByRole('button', { name: '✓ Good' }).click();
-  await first.getByRole('button', { name: 'Comment' }).click();
+  await first.getByRole('button', { name: '✓ Mark as good' }).click();
+  await first.getByRole('button', { name: 'Add comment' }).click();
   await first.getByRole('textbox').fill('Good open question.');
   await review.getByLabel('What to improve').fill('Ask about timing and function.');
   await review.getByRole('tab', { name: 'Whiteboard' }).click();
@@ -54,7 +54,7 @@ test('a teacher reviews a consultation with marks, written feedback and a drawin
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.55, { steps: 8 });
   await page.mouse.up();
-  await expect(review.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await expect(review.getByRole('button', { name: 'Undo stroke' })).toBeEnabled();
   await savedStroke;
   await expect(review.locator('.panel-footer')).toHaveText(/^Saved \d/);
 
@@ -67,7 +67,7 @@ test('a teacher reviews a consultation with marks, written feedback and a drawin
   await expect(page.locator('.review-exchange--good')).toHaveCount(1);
   await expect(page.getByRole('textbox', { name: /Comment on: How did you hurt it/ })).toHaveValue('Good open question.');
   await page.getByRole('tab', { name: 'Whiteboard' }).click();
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Undo stroke' })).toBeEnabled();
 });
 
 async function expectCenteredZoom(page: Page, viewer: Locator) {

@@ -155,7 +155,7 @@ test('a typed question is spoken when the speech provider rejects audio', async 
   await page.evaluate(() => { (window as any).__live.browserSpeech = true; });
   await page.route(/\/speech\/1\/1$/, route => route.fulfill({ status: 502, body: 'Bad Gateway' }));
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   await question.fill('What were you doing just before you put your hand out?');
   await question.press('Enter');
   const reply = page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient').last();

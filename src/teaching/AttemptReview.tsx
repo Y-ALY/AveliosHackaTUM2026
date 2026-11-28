@@ -151,7 +151,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
 
   return <section className="review" aria-labelledby="review-title">
     <header className="review-head">
-      <button type="button" className="secondary" onClick={onBack}>← All submissions</button>
+      <button type="button" className="secondary" onClick={onBack}>Return to submissions</button>
       <div>
         <h2 id="review-title">{item.student} · {item.session.case.title}</h2>
         <p className="t-label">Submitted {new Date(item.submitted_at).toLocaleString()} · Patient {item.session.case.patient_name}</p>
@@ -213,10 +213,10 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
             {hint && <p className="review-hint">{hint}</p>}
             <div className="review-marks" role="group" aria-label={`Feedback on: ${turn.student_text}`}>
               <button type="button" aria-pressed={own?.mark === 'good'}
-                onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'good' ? null : 'good' })}>✓ Good</button>
+                onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'good' ? null : 'good' })}>✓ Mark as good</button>
               <button type="button" aria-pressed={own?.mark === 'improve'}
-                onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'improve' ? null : 'improve' })}>✎ To improve</button>
-              {!showComment && <button type="button" onClick={() => setCommenting(set => new Set(set).add(turn.sequence))}>Comment</button>}
+                onClick={() => updateTurn(turn.sequence, { mark: own?.mark === 'improve' ? null : 'improve' })}>✎ Mark for improvement</button>
+              {!showComment && <button type="button" onClick={() => setCommenting(set => new Set(set).add(turn.sequence))}>Add comment</button>}
             </div>
             {showComment && <textarea className="review-turn-note" aria-label={`Comment on: ${turn.student_text}`} rows={2} maxLength={4000}
               placeholder="Your comment for the student…" value={own?.note ?? ''} autoFocus={!own?.note}
