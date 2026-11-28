@@ -91,7 +91,8 @@ export function addFollowUp(management, service, timing, caseId, referralLines =
 
 /** Which booking lines are still referrals after Management is edited by hand.
  *  A kept line stays; a referral whose line was edited follows the new same-service line that appeared in
- *  that edit; anything else (cleared, or a later identical booking) is no longer a referral. */
+ *  that edit, and survives incomplete text while it is being typed; a cleared referral is forgotten, so a
+ *  later identical booking is a follow-up. */
 export function reconcileReferrals(previous, next, referralLines) {
   const split = text => String(text ?? "").split("\n").map(line => line.trim()).filter(Boolean);
   const before = new Set(split(previous));
@@ -101,11 +102,24 @@ export function reconcileReferrals(previous, next, referralLines) {
   const result = [];
   for (const line of referralLines) {
     if (after.includes(line)) { if (!result.includes(line)) result.push(line); continue; }
-    if (!before.has(line)) continue;
     const edited = added.find(candidate => service(candidate) === service(line) && !result.includes(candidate));
-    if (edited) result.push(edited);
+    if (edited) { result.push(edited); continue; }
+    // Mid-edit (e.g. typing a new timing key by key) the line is briefly incomplete: keep the referral
+    // while an incomplete line for the same service is still there; forget it once that line is gone.
+    const prefix = `Referral booked: ${service(line)},`;
+    if (after.some(text => text.startsWith(prefix) && !service(text))) result.push(line);
   }
   return result;
+}
+
+/** Each booking with its kind, for the session export (the plan text itself stays unchanged). */
+export function planActions(management, referralLines, caseId) {
+  const actions = bookingEntries(management, caseId).map(({ service, timing }) => ({
+    kind: referralLines.includes(bookingLine(service, timing)) ? "referral" : "follow-up", service, timing,
+  }));
+  const lines = String(management ?? "").split("\n").map(line => line.trim());
+  if (lines.includes(noFollowUpDecision)) actions.push({ kind: "follow-up-decision", service: NO_FOLLOW_UP, timing: null });
+  return actions;
 }
 
 export function bookingsIn(management) {

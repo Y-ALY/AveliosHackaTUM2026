@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import type { Session } from '../encounter/api';
 import { personas } from '../personas';
 import { ChartWindow } from '../v9/ChartWindow';
@@ -39,9 +39,12 @@ export interface PlanScreenProps {
   onSpeakPlan?: (line: string) => Promise<boolean>;
   onPlanExplained?: (line: string, delivery: PlanDelivery) => void;
   revealedFacts?: string[];
+  /** Booking lines sent from the Referral form (owned by App so the export can record each action's kind). */
+  referralLines?: string[];
+  onReferralLinesChange?: Dispatch<SetStateAction<string[]>>;
 }
 
-export default function PlanScreen({ plan, onChange, onDebrief, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [] }: PlanScreenProps) {
+export default function PlanScreen({ plan, onChange, onDebrief, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange }: PlanScreenProps) {
   const persona = personas.find(p => p.id === caseId);
   const options = pickList(caseId);
   const [code, setCode] = useState('');
@@ -60,7 +63,9 @@ export default function PlanScreen({ plan, onChange, onDebrief, session, caseId 
   const noFollowUp = specialty === NO_FOLLOW_UP;
   const hasNoFollowUp = planChoices(caseId, plan.management).some(choice => choice.id === 'no-follow-up');
   // Lines sent from the Referral form, so each form keeps its own status and duplicate checks.
-  const [referralLines, setReferralLines] = useState<string[]>([]);
+  const [localReferralLines, setLocalReferralLines] = useState<string[]>([]);
+  const referralLines = sharedReferralLines ?? localReferralLines;
+  const setReferralLines = onReferralLinesChange ?? setLocalReferralLines;
   const entries = bookingEntries(plan.management, caseId);
   const isReferral = (entry: { service: string; timing: string }) => referralLines.includes(bookingLine(entry.service, entry.timing));
   const referralsSent = entries.filter(isReferral);

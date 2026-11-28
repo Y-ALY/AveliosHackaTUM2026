@@ -16,7 +16,7 @@ import ThemeToggle from './components/ThemeToggle';
 import { useCasePatient } from './encounter/useCasePatient';
 import { caseRequest, sessionPath, type Session } from './encounter/api';
 import { emptyPlan, type Plan } from './screens/PlanScreen';
-import { planToText } from './plan/planExtras.js';
+import { planActions, planToText } from './plan/planExtras.js';
 import InterviewControls from './components/InterviewControls';
 import { getPatientAsset } from './patientAssets';
 import { personas, type Persona } from './personas';
@@ -43,6 +43,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [sessionError, setSessionError] = useState('');
   const [plan, setPlan] = useState<Plan>(emptyPlan);
+  const [referralLines, setReferralLines] = useState<string[]>([]);
   const [patientSessionId, setPatientSessionId] = useState<string>();
   useEffect(() => {
     if (voice.patientSessionId) setPatientSessionId(voice.patientSessionId);
@@ -101,6 +102,7 @@ export default function App() {
     setSession(null);
     setSessionError('');
     setPlan(emptyPlan);
+    setReferralLines([]);
     setChartEvents([]);
     setStartedAt(null);
     setEndedAt(null);
@@ -109,7 +111,7 @@ export default function App() {
   };
   const exportSession = () => {
     const log = [...voice.log, ...chartEvents].sort((a, b) => a.t - b.t);
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, planActions: planActions(plan.management, referralLines, consultationPersonaId), phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const changePhase = (next: Phase) => {
@@ -193,7 +195,7 @@ export default function App() {
       ) : (phase === 'interview' || phase === 'exam') && (
         <p role="alert">There is no 3D model assigned to this patient.</p>
       )}
-      <div hidden={phase !== 'plan'}><PlanScreen key={encounterId ?? startedAt ?? 'preview'} session={session} plan={plan} onChange={setPlan} onDebrief={() => changePhase('debrief')}
+      <div hidden={phase !== 'plan'}><PlanScreen key={encounterId ?? startedAt ?? 'preview'} session={session} plan={plan} referralLines={referralLines} onReferralLinesChange={setReferralLines} onChange={setPlan} onDebrief={() => changePhase('debrief')}
         caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? personas.find(p => p.id === consultationPersonaId)?.name}
         revealedFacts={voice.log.filter(e => e.speaker === 'patient' && (e.delivery === 'played' || e.delivery === 'text')).flatMap(e => e.factsRevealed ?? [])}
         onSpeakPlan={voice.status === 'live' && voice.patientSessionId

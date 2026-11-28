@@ -217,3 +217,26 @@ test("plan choices keep every booked timing in plan order and score the service 
   assert.deepEqual(physio[0].timings, ["routine", "within 1 week"]);
   assert.equal(physio[0].timing, "routine");
 });
+
+test("a referral edited key by key keeps its identity through partial text", async () => {
+  const { reconcileReferrals } = await import("../src/plan/planExtras.js");
+  const start = "Referral booked: Radiology (wrist X-ray), today.";
+  const states = [start];
+  for (let n = 1; n <= "today.".length; n++) states.push(start.slice(0, -n));
+  for (const ch of "routine.") states.push(states.at(-1) + ch);
+  let lines = [start];
+  for (let i = 1; i < states.length; i++) lines = reconcileReferrals(states[i - 1], states[i], lines);
+  assert.deepEqual(lines, ["Referral booked: Radiology (wrist X-ray), routine."]);
+  assert.deepEqual(reconcileReferrals(start, "", [start]), [], "deleting the whole line still forgets it");
+});
+
+test("plan actions record whether each booking was a referral or a follow-up", async () => {
+  const { planActions } = await import("../src/plan/planExtras.js");
+  const management = "Referral booked: Fracture clinic, today.\nReferral booked: Fracture clinic, within 6 weeks.\nFollow-up decision: No follow-up needed.";
+  assert.deepEqual(planActions(management, ["Referral booked: Fracture clinic, today."], "wrist-fall"), [
+    { kind: "referral", service: "Fracture clinic", timing: "today" },
+    { kind: "follow-up", service: "Fracture clinic", timing: "within 6 weeks" },
+    { kind: "follow-up-decision", service: "No follow-up needed", timing: null },
+  ]);
+  assert.deepEqual(planActions("", [], "wrist-fall"), []);
+});

@@ -32,3 +32,4 @@ export declare function bookingEntries(management: string, caseId?: string): { s
 export declare function addReferral(management: string, service: string, timing: string, caseId?: string, referralLines?: string[]): string;
 export declare function addFollowUp(management: string, service: string, timing: string, caseId?: string, referralLines?: string[]): string;
 export declare function reconcileReferrals(previous: string, next: string, referralLines: string[]): string[];
+export declare function planActions(management: string, referralLines: string[], caseId?: string): { kind: 'referral' | 'follow-up' | 'follow-up-decision'; service: string; timing: string | null }[];

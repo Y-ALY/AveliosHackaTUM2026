@@ -151,3 +151,34 @@ test('the debrief lists every booked timing for a service in plan order', async 
   await page.getByRole('button', { name: 'Debrief', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Booked: Physiotherapy (routine; within 1 week)');
 });
+
+test('typing a new referral timing key by key keeps it a referral, and the export records each kind', async ({ page }, testInfo) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.locator('.scene-line')).toContainText('right wrist');
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
+  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Urgent');
+  await page.getByRole('button', { name: 'Send referral' }).click();
+  const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
+  await management.focus();
+  await page.keyboard.press('End');
+  for (let i = 0; i < 'today.'.length; i++) await page.keyboard.press('Backspace');
+  await page.keyboard.type('routine.');
+  await expect(management).toHaveValue('Referral booked: Radiology (wrist X-ray), routine.');
+  await expect(page.locator('.plan-referrals')).toContainText('Radiology (wrist X-ray) · routine');
+  await expect(page.locator('.plan-appointment')).not.toContainText('Simulated appointment');
+
+  await page.getByRole('combobox', { name: 'Follow-up clinic' }).selectOption('Fracture clinic');
+  await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
+  await page.getByRole('button', { name: 'Debrief', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
+  const path = testInfo.outputPath('plan-actions.json');
+  await (await download).saveAs(path);
+  const saved = JSON.parse(await readFile(path, 'utf8'));
+  expect(saved.planActions).toEqual([
+    { kind: 'referral', service: 'Radiology (wrist X-ray)', timing: 'routine' },
+    { kind: 'follow-up', service: 'Fracture clinic', timing: 'within 1 week' },
+  ]);
+});
