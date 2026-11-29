@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { Phase } from '../voice/types';
 import CueHomeLink from '../components/CueHomeLink';
 import './shell.css';
@@ -78,6 +78,12 @@ export function SceneDrawer({ open, title, tabs, active, onActive, onClose }: Sc
   const dialog = useRef<HTMLDialogElement>(null);
   const prefix = useId();
   const label = tabs.find(tab => tab.id === active)?.label ?? title;
+  useLayoutEffect(() => {
+    // An action can replace the focused control by switching drawer views.
+    if (open && dialog.current?.open && document.activeElement === document.body) {
+      document.getElementById(`${prefix}-tab-${active}`)?.focus();
+    }
+  }, [active, open, prefix]);
   useEffect(() => {
     if (open) dialog.current?.show();
     else dialog.current?.close();

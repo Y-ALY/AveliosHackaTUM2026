@@ -59,7 +59,7 @@
 :is(input, textarea, select):focus-visible { border-color: var(--input-border-focus); }
 :is(input, textarea, select)[aria-invalid="true"] { border-color: var(--input-border-invalid); }
 
-.notes-panel textarea {
+.notes-panel > textarea {
   flex: 1;
   min-height: calc(var(--notes-row) * 4);
   width: calc(100% - var(--space-8));
