@@ -422,6 +422,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     return destination(path, params);
   };
   const draftPatient = encounterId && !finished && !expired && !restorePending.current ? persona : undefined;
+  const handoffPatient = step === 'handoff' || reviewsOpen ? draftPatient : undefined;
   const pinnedEngineCase = requestedPatient ?? chosenId ?? draftPatient?.id;
   const canUseMock = !pinnedEngineCase || personas.some(item => item.id === pinnedEngineCase);
   const goToStep = (next: Phase | 'handoff', continueChart = false) => {
@@ -564,6 +565,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     {settingsButton}
     {!showEntry && !showStats && <ThemeToggle />}
   </>;
+  const notionConnection = drawer === 'Settings' && !teacherPreview && <NotionExport />;
   const settings = <div className="scene-settings">
     <div className="settings-engines" role="group" aria-label="Session engine">
       {([['local', 'Case text'], ['live', 'Live voice'], ...(canUseMock ? [['mock', 'Scripted preview']] : [])]).map(([value, label]) =>
@@ -575,8 +577,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
         }}>{label}</button>)}
     </div>
     <p>{notice ? `${notice} ` : ''}This mode applies to your next consultation.</p>
+    {notionConnection}
     {!teacherPreview && import.meta.env.VITE_PRESENTATION_MODE !== 'openai' && <ConnectionSettings />}
-    {!teacherPreview && <NotionExport />}
     {(startedAt !== null || sampleReview) && <button className="secondary" onClick={exportSession}>Export session ↗</button>}
     {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && !showStats && phase === 'interview' && asset && <>
@@ -641,8 +643,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       mood={mood} onMood={value => setVisitOption('mood', value === 'calm' ? null : value)} followUp={followUp}
       companionName={companionName} companion={companion} onCompanion={withCompanion => setVisitOption('company', withCompanion ? 'with' : 'alone')}
       onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}
-      engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
-      draftPatient={step === 'handoff' || reviewsOpen ? draftPatient : undefined} onContinue={() => goToStep(lastPhase, true)}
+      engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={handoffPatient ? notionConnection : settings}
+      draftPatient={handoffPatient} onContinue={() => goToStep(lastPhase, true)}
       busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
       onBegin={onStart} onStats={() => navigateTo(destination('/student/statistics'))} />}
 

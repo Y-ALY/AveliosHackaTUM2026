@@ -2,6 +2,13 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 
 const route = '/api/notion';
 const tabKey = 'cue.notion.session';
+const connectionLabels = {
+  disconnected: 'Not connected.',
+  checking: 'Checking Notion connection…',
+  unavailable: 'Could not check the Notion connection.',
+  pending: 'Waiting for Notion approval. Finish connecting in the Notion tab, then return here.',
+  connected: 'Connected in this tab.',
+};
 let tab = '';
 try { tab = sessionStorage.getItem(tabKey) ?? ''; } catch { /* This connection can still last until reload. */ }
 
@@ -15,7 +22,8 @@ function remember(value: string) {
 
 export default function NotionExport({ notes }: { notes?: string }) {
   const id = useId();
-  const [connected, setConnected] = useState(false);
+  const [connection, setConnection] = useState<keyof typeof connectionLabels>(tab ? 'checking' : 'disconnected');
+  const [check, setCheck] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -30,50 +38,55 @@ export default function NotionExport({ notes }: { notes?: string }) {
         if (res.status !== 401 && !res.ok) throw new Error();
         const authorized = res.ok && (await res.json()).connected;
         if (session !== tab || controller.signal.aborted) return;
-        setConnected(authorized);
         setError('');
-        if (authorized) setMessage('');
-        else if (res.status === 401) {
+        if (res.status === 401) {
           remember('');
+          setConnection('disconnected');
           setMessage('Notion is disconnected. Connect again to export.');
+        } else {
+          setConnection(authorized ? 'connected' : 'pending');
         }
       } catch {
-        if (!controller.signal.aborted) setError('Could not check the Notion connection. Return to this tab to try again.');
+        if (!controller.signal.aborted && session === tab) {
+          setConnection('unavailable');
+          setMessage('');
+        }
       }
     }
     void refresh();
     window.addEventListener('focus', refresh);
     return () => { controller.abort(); window.removeEventListener('focus', refresh); };
-  }, []);
+  }, [check]);
 
   function connect(event: FormEvent<HTMLFormElement>) {
     remember(crypto.randomUUID());
     (event.currentTarget.elements.namedItem('tab') as HTMLInputElement).value = tab;
     setExported(undefined);
     setError('');
-    setMessage('Finish connecting in the Notion tab, then return here.');
+    setConnection('pending');
+    setMessage('');
   }
 
-  async function submit() {
+  async function submit(reviewedNotes?: string) {
     if (busy) return;
+    const sending = reviewedNotes !== undefined;
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const sending = notes !== undefined;
       const response = await fetch(route + (sending ? '/export' : '/connection'), {
         method: sending ? 'POST' : 'DELETE',
         headers: { Authorization: 'Bearer ' + tab, 'Content-Type': 'application/json' },
-        ...(sending ? { body: JSON.stringify({ notes }) } : {}),
+        ...(sending ? { body: JSON.stringify({ notes: reviewedNotes }) } : {}),
       });
       if (response.status === 401 || (!sending && response.ok)) {
         remember('');
-        setConnected(false);
+        setConnection('disconnected');
         setExported(undefined);
-        setMessage(response.status === 401 ? 'Your connection expired. Reconnect to export.' : 'Disconnected from Notion.');
+        setMessage(sending ? 'Your connection expired. Reconnect to export.' : 'Disconnected from Notion.');
       } else if (response.ok && sending) {
         const { url } = await response.json();
-        setExported({ text: notes, url });
+        setExported({ text: reviewedNotes, url });
         setMessage('Private page created.');
       } else if (response.status === 413) {
         setError('These notes are too long to export. Shorten them and try again.');
@@ -81,20 +94,25 @@ export default function NotionExport({ notes }: { notes?: string }) {
         setError((await response.json()).error || 'Notion is unavailable.');
       }
     } catch {
-      setError(notes === undefined ? 'Could not confirm disconnection. Try again.' : 'Could not confirm the export. Check Notion before retrying.');
+      setError(sending ? 'Could not confirm the export. Check Notion before retrying.' : 'Could not confirm disconnection. Try again.');
     } finally { setBusy(false); }
   }
 
   return <section className={notes === undefined ? 'connection-settings' : 'discussion-draft'} aria-labelledby={id}>
     <h3 id={id}>Notion</h3>
-    <p>{connected ? 'Connected in this tab. ' : ''}{notes === undefined
+    <p>{notes === undefined
       ? 'Export reviewed clinical notes from the Notes drawer.' : 'Export the clinical notes above to a new private page.'}</p>
-    {!connected ? <form action={route + '/connect'} method="post" target="_blank" rel="noopener" onSubmit={connect}>
+    <small role="status">{message || connectionLabels[connection]}</small>
+    {/* Keep the form mounted while the browser submits it to the consent tab. */}
+    <form hidden={connection !== 'disconnected'} action={route + '/connect'} method="post" target="_blank" rel="noopener" onSubmit={connect}>
       <input type="hidden" name="tab" />
       <button type="submit" className="secondary">Connect Notion (opens new tab)</button>
-    </form> : <button type="button" className="secondary" disabled={busy || (notes !== undefined && (!notes.trim() || exported?.text === notes))}
-      onClick={submit}>{notes === undefined ? 'Disconnect Notion' : 'Export reviewed notes'}</button>}
-    <small role="status">{message}</small>
+    </form>
+    {(connection === 'pending' || connection === 'unavailable') && <button type="button" className="secondary" disabled={busy}
+      onClick={() => setCheck(value => value + 1)}>Check connection</button>}
+    {connection === 'pending' && <button type="button" className="text-button" disabled={busy} onClick={() => submit()}>Cancel connection</button>}
+    {connection === 'connected' && <button type="button" className="secondary" disabled={busy || (notes !== undefined && (!notes.trim() || exported?.text === notes))}
+      onClick={() => submit(notes)}>{notes === undefined ? 'Disconnect Notion' : 'Export reviewed notes'}</button>}
     {exported && <a href={exported.url} target="_blank" rel="noopener noreferrer">Open exported page ↗</a>}
     {error && <p role="alert">{error}</p>}
   </section>;

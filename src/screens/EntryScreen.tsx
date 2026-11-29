@@ -149,14 +149,14 @@ export default function EntryScreen({
       {!preview && <SceneTool label="View my stats" icon="M4 20h16M6 16v-4m6 4V5m6 11V9" disabled={busy} onClick={onStats}>Stats</SceneTool>}
       {!preview && <SceneTool label="My reviews" icon="M7 3h10l3 3v15H5V3zM9 10h7m-7 4h7" disabled={busy}
         onClick={onReviews}>Reviews</SceneTool>}
-      {(!draftPatient || modelStatus) && <SceneTool className="session-tool" label="Open settings" aria-haspopup="dialog"
+      {(!preview || !draftPatient || modelStatus) && <SceneTool className="session-tool" label="Open settings" aria-haspopup="dialog"
         icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
         onClick={() => onSettings(true)}>Settings</SceneTool>}
       <ThemeToggle />
     </>}
     drawer={<SceneDrawer open={settingsOpen} active="Settings" title="Settings" tabs={[{
       id: 'Settings', label: 'Settings', panel: <div className="entry-settings">
-        {!draftPatient && settings}
+        {settings}
         {!preview && !draftPatient && (assigned || selectedId) && practiceControls}
         {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
       </div>,

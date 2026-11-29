@@ -7,6 +7,8 @@ test.use(voiceBrowser);
 test('a student connects Notion and explicitly exports only the reviewed chart text to a private page', async ({ page, context, playwright }) => {
   await page.goto('/student?engine=local&patient=wrist-fall');
   await page.getByRole('button', { name: 'Open settings' }).click();
+  const connector = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Notion' });
+  await expect(connector.getByRole('status')).toHaveText('Not connected.');
   // Intercept the local form POST so Chromium never follows the redirect to a real workspace.
   let authorization = '';
   await context.route('**/api/notion/connect', async route => {
@@ -19,6 +21,7 @@ test('a student connects Notion and explicitly exports only the reviewed chart t
   await page.getByRole('button', { name: /Connect Notion/ }).click();
   const consent = await popup;
   await expect(consent).toHaveTitle('Notion consent');
+  await expect(connector.getByRole('status')).toContainText('Waiting for Notion');
   expect(new URL(authorization).origin).toBe('https://mcp.notion.com');
   const params = new URL(authorization).searchParams;
   expect(params.get('code_challenge_method')).toBe('S256');
@@ -30,6 +33,9 @@ test('a student connects Notion and explicitly exports only the reviewed chart t
   await consent.goto(callback.href);
   await expect(consent.locator('body')).toContainText('Notion connected.');
   expect((await consent.request.get(callback.href)).status()).toBe(400);
+  // The tabs can stay side by side without sending Cue a focus event.
+  await connector.getByRole('button', { name: 'Check connection' }).click();
+  await expect(connector.getByRole('status')).toHaveText('Connected in this tab.');
   await consent.close();
   await page.bringToFront();
   await page.getByRole('button', { name: 'Close settings' }).click();
@@ -48,9 +54,16 @@ test('a student connects Notion and explicitly exports only the reviewed chart t
   await expect(page.getByRole('link', { name: 'Open exported page' })).toHaveAttribute('href', 'https://www.notion.so/12345678000040008000000000000001');
   await expect(send).toBeDisabled();
   await page.getByRole('button', { name: 'Close notes' }).click();
+  await page.getByRole('button', { name: 'View case handoff' }).click();
   await page.getByRole('button', { name: 'Open settings' }).click();
-  await page.getByRole('button', { name: 'Disconnect Notion' }).click();
+  await expect(connector.getByRole('status')).toHaveText('Connected in this tab.');
+  await connector.getByRole('button', { name: 'Disconnect Notion' }).click();
   await expect(page.getByText('Disconnected from Notion.')).toBeVisible();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: /Continue consultation/ }).click();
+  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+  await expect(chart).toHaveValue('Student reviewed this note.');
+  await expect(send).toHaveCount(0);
   expect((await page.request.post('/api/notion/export', { data: { notes: 'Private' } })).status()).toBe(401);
 });
 
@@ -80,4 +93,20 @@ test('declining consent leaves the chart intact and the student can reconnect', 
   await expect(chart).toHaveValue('Keep my notes here.');
   await expect(page.getByRole('button', { name: /Connect Notion/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Export reviewed notes' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Close notes' }).click();
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  const retry = context.waitForEvent('page');
+  await page.getByRole('button', { name: /Connect Notion/ }).click();
+  const pendingConsent = await retry;
+  await expect(pendingConsent).toHaveTitle('Notion consent');
+  await page.route('**/api/notion/status', route => route.fulfill({ status: 503 }));
+  await page.reload();
+  await expect(page.getByText('Could not check the Notion connection.')).toBeVisible();
+  await page.unroute('**/api/notion/status');
+  await page.getByRole('button', { name: 'Check connection' }).click();
+  await page.getByRole('button', { name: 'Cancel connection' }).click();
+  await expect(page.getByRole('button', { name: /Connect Notion/ })).toBeEnabled();
+  await pendingConsent.goto(callback);
+  await expect(pendingConsent.locator('body')).toContainText('connection request has expired');
 });
