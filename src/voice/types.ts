@@ -42,7 +42,7 @@ export interface LogEvent {
   trustBefore?: number;
   trustAfter?: number;
   trustReason?: string;
-  trustSource?: "model" | "mock";
+  trustSource?: "model" | "mock" | "rule";
   exchangeId?: string;
   feedbackFlag?: string | null;
   feedbackExchangeId?: string | null;
@@ -54,6 +54,8 @@ export interface LogEvent {
   factsRevealed?: string[];
   interpreter?: string;
   latencyMs?: number;
+  /** How the patient looked and sounded saying this line, when the reply set it (e.g. taking in bad news). */
+  affect?: import('../../shared/patient-affect.js').PatientAffect;
   t: number;
 }
 
@@ -88,6 +90,8 @@ export interface PatientVoice {
   sendText(text: string): void;
   sendSystemEvent(text: string): void;
   sendExamReaction(sessionId: string, reply: SpokenExamReply, sequence?: number): void;
+  /** Record a trust deduction when an exam turn was rough technique (pressing on after the patient's pain). */
+  noteExamTurn?(sessionId: string, turn: ExamTurnForTrust): void;
   /** Resolves true when the complete authored plan line was played in this session. */
   sendPlanReaction?(sessionId: string, line: string): Promise<boolean>;
   updateInstructions(instructions: string): void;
@@ -95,4 +99,11 @@ export interface PatientVoice {
   pushToTalk?: boolean;
   setPushToTalk?(on: boolean): void;
   holdToTalk?(held: boolean): void;
+}
+
+/** The parts of a case-service exam turn that the trust ledger needs. */
+export interface ExamTurnForTrust {
+  event_id?: string; sequence: number; side?: string; region?: string; rough?: boolean; reply: { text: string };
+  /** Set by the live voice server when it already applied the deduction. */
+  trust?: LogEvent;
 }

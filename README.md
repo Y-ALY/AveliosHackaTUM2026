@@ -30,7 +30,7 @@ The student consultation has three phases:
   follow-up, then **Explain to the patient** to hear their reaction.
   **Finish consultation** records the visit and opens the report card.
 
-Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, only the patient speaks. Companion remarks appear in a floating text bubble and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
+Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, the companion speaks after the patient in a distinct voice. Their remarks also appear in a floating bubble, the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
 
 **Open settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
@@ -89,6 +89,7 @@ Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"re
 
 Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. Match `PATIENT_DIALOGUE_CONTEXT` to the runtime context size. See [the evaluation runbook](docs/EVALUATION.md#generated-patient-dialogue) for the local configuration and comparison commands.
 
+Without a running model, patients' questions fail with "Patient dialogue is unavailable". For a demo, `npm run demo` starts the same app with every patient answering from authored lines and without file watching; `.env` stays untouched.
 ### Consultation coaching and teacher review
 
 In **Patient case builder → Interview responses**, write two to four cues and the follow-up each one invites. Select where the patient says each cue, or mark a phrase already present in a patient or companion line. The debrief uses delivered dialogue to show cues, jargon and ICE coverage. A separate reasoning field in the chart travels with the student's submission.

@@ -17,12 +17,14 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
+from .conversation import APOLOGY
 from .counseling import assess_counseling, counseling_reply
 from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
 from .dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable, TextProvider
 from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
+from .results_visit import ResultsVisit
 from .evaluator import Evaluator
 from .models import (CaseSummary, DebriefView, DialogueSource, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn,
                      FactDecision, FactRequest, Reply, SelectionRequest, SelectionView, SessionView, StartSession, Utterance,
@@ -57,6 +59,13 @@ def previous_write(session: Session, operation: str, request: EncounterWrite):
     return result
 
 
+def exam_mood(session: Session) -> str:
+    """An irritated patient stays curt during the exam until the student has apologised for the wait."""
+    calmed = any(isinstance(turn, DialogueTurn) and APOLOGY.search(turn.student_text.lower().replace("’", "'"))
+                 for turn in session.history)
+    return "calm" if calmed else session.mood
+
+
 def record_write(session: Session, operation: str, request: EncounterWrite, result):
     if request.request_id is not None:
         session.writes[(operation, request.request_id)] = (request, result)
@@ -87,6 +96,7 @@ def create_app(
     generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "145")),
                                    direct_provider=direct_provider)
                  if dialogue_adapter is None and provider.kind != "authored" else None)
+    results = ResultsVisit()
     dialogue = DialogueSource(mode="generated", provider=provider.kind, model=provider.model) if generated else DialogueSource()
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
@@ -244,7 +254,7 @@ def create_app(
                 previous = previous_write(session, "exam", request)
                 if previous is not None:
                     return previous
-                record = exam.resolve(session.case, request, len(session.history) + 1)
+                record = exam.resolve(session.case, request, len(session.history) + 1, session.exams, exam_mood(session))
                 session.exams[record.turn.event_id] = record
                 session.history.append(record.turn)
                 return record_write(session, "exam", request, record.turn)
@@ -281,6 +291,13 @@ def create_app(
                     raise HTTPException(422, "Selected spot is unavailable in this encounter")
                 if request.revision is not None and request.exam_event_id and request.exam_event_id not in session.exams:
                     raise HTTPException(422, "Exam event is unavailable in this encounter")
+                if session.results is not None:
+                    # The results visit: the student is breaking the news, so the patient reacts to it.
+                    sequence = len(session.history) + 1
+                    reply = results.reply(session.case.id, session.mood, session.results, request.text, sequence)
+                    turn = DialogueTurn(sequence=sequence, student_text=request.text, reply=reply, visit="results")
+                    session.history.append(turn)
+                    return record_write(session, "dialogue", request, turn)
                 context = DialogueContext(
                     session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood, session.persona,
                 )
@@ -316,6 +333,7 @@ def create_app(
                     unconfirmed_topics=[topic for topic in result.unconfirmed_topics if topic != companion_fact],
                     communication_incident=incident, communication_warning_sequence=warning_sequence,
                     withheld_facts=list(result.refused_topics), companion_line=companion_line,
+                    volunteered_fact=result.volunteered,
                     conduct_quote=result.conduct_quote,
                 )
                 if result.refused_topics:
@@ -333,6 +351,29 @@ def create_app(
         except DialogueRejected:
             raise HTTPException(502, "The patient reply could not be verified. Try your question again.",
                                 headers={"X-Patient-Dialogue-Error": "1"}) from None
+
+    @app.post("/api/v1/sessions/{session_id}/results")
+    def start_results(session_id: UUID) -> SessionView:
+        """The imaging result is back: the next questions are the conversation in which the student breaks the news."""
+        try:
+            with sessions.access(session_id) as session:
+                if not results.available(session.case.id):
+                    raise HTTPException(404, "This case has no result to give")
+                if session.results is None:
+                    session.results = results.start(len(session.history))
+                return session.view()
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
+
+    @app.get("/api/v1/sessions/{session_id}/results-review")
+    def results_review(session_id: UUID):
+        try:
+            with sessions.access(session_id) as session:
+                if session.results is None:
+                    raise HTTPException(404, "The results visit has not started")
+                return results.review(session.case.id, session.results)
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
 
     return app
 

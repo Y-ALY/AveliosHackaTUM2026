@@ -4,7 +4,7 @@
     "greeting": ["Hello.", "Hi."],
     "introduction": ["Hi, nice to meet you."],
     "wellbeing": ["I'm doing all right, thanks for asking."],
-    "weather": ["I haven't been paying much attention to the weather today."],
+    "weather": ["Haven't really noticed the weather, to be honest.", "No idea, I've been stuck in here a while."],
     "thanks": ["You're welcome.", "No problem."],
     "reassurance": ["Thanks, I appreciate that.", "Thanks."],
     "farewell": ["Bye. Thanks for your time."],
@@ -50,7 +50,14 @@
     "call_me": ["Sure, that's fine."],
     "pregnancy": ["Pregnant? Does that matter for this?", "I'd rather not get into that right now."],
     "other_side": ["No, the other one, actually.", "Other side, actually."],
-    "side_yes": ["Yes, that's the one.", "Yes."]
+    "side_yes": ["Yes, that's the one.", "Yes."],
+    "light_tender": ["Mm. Careful there.", "Hm, careful."],
+    "show_where": ["Just here.", "Here."],
+    "nothing_more": ["That's about it, really.", "Not much else to say, honestly."],
+    "volunteer_lead": ["Oh, and another thing.", "I should probably mention this too."],
+    "questions_done": ["Okay, thanks.", "Okay."],
+    "tender_near": ["That's a bit sore.", "Mm, a bit sore there."],
+    "pressed_too_hard": ["Ow! Okay, okay, please stop.", "Ow, please, that really hurts!"]
   },
   "wrist-fall": {
     "wellbeing": ["Been better, honestly. Thanks for asking.", "Getting by, thanks."],
@@ -68,7 +75,14 @@
     "feedback": ["Ha, you're doing fine.", "You're fine, honestly."],
     "jargon": ["Sorry, {term}? You'll have to put that in normal words for me.", "{term}? What's that?"],
     "empathy": ["Yeah, it's not much fun.", "Yeah. Thanks."],
-    "call_me": ["Sure, Nora's fine."]
+    "call_me": ["Sure, Nora's fine."],
+    "light_tender": ["Mm. Careful there.", "Hm. Careful."],
+    "show_where": ["Just here.", "Here."],
+    "nothing_more": ["That's about it, really. It just hurts.", "Not much else to tell, honestly."],
+    "volunteer_lead": ["Oh, and another thing.", "I should probably mention this too."],
+    "questions_done": ["Okay. Thanks.", "Sure."],
+    "tender_near": ["Mm. That's a bit sore.", "A bit sore there, yeah."],
+    "pressed_too_hard": ["Ow! Okay, okay, you can stop pressing now.", "Ow, please, that's enough!"]
   },
   "wrist-fall:irritated": {
     "opening": ["Finally."],
@@ -99,7 +113,13 @@
     "bear_with": ["Mm.", "Fine."],
     "student_nervous": ["It's fine."],
     "other_side": ["No. The other one."],
-    "side_yes": ["Yes."]
+    "side_yes": ["Yes."],
+    "light_tender": ["Careful."],
+    "show_where": ["Here."],
+    "nothing_more": ["That's it. It hurts."],
+    "questions_done": ["Fine."],
+    "tender_near": ["That's sore."],
+    "pressed_too_hard": ["Ow! Stop. That hurts."]
   },
   "ankle-twist": {
     "greeting": ["Hello.", "Hi!"],
@@ -139,7 +159,14 @@
     "call_me": ["Sure, Lena's fine!"],
     "pregnancy": ["Pregnant? Whoa, why, does that matter for this?", "Um, I'd rather not get into that right now."],
     "other_side": ["Ha, no, the other one!", "Other one!"],
-    "side_yes": ["Yep, that one!", "Yep."]
+    "side_yes": ["Yep, that one!", "Yep."],
+    "light_tender": ["Ooh, careful, careful.", "Ooh, gently!"],
+    "show_where": ["Right here!", "Here, this bit."],
+    "nothing_more": ["Honestly, that's pretty much it. It just hurts!", "That's about all, I think!"],
+    "volunteer_lead": ["Oh, and another thing!", "Oh, I should say."],
+    "questions_done": ["Cool, thanks!", "Okay!"],
+    "tender_near": ["Ooh, that's tender. Not the worst bit, but tender.", "Mm, a bit sore there."],
+    "pressed_too_hard": ["Ow, ow, ow! Okay, stop, stop!", "Ow! Seriously, that hurts!"]
   },
   "ankle-twist:irritated": {
     "opening": ["Oh, finally!"],
@@ -169,7 +196,13 @@
     "bear_with": ["Okay...", "Sure."],
     "student_nervous": ["It's okay."],
     "other_side": ["No, the other one!"],
-    "side_yes": ["Yeah."]
+    "side_yes": ["Yeah."],
+    "light_tender": ["Careful!"],
+    "show_where": ["Here."],
+    "nothing_more": ["That's it, really."],
+    "questions_done": ["Okay."],
+    "tender_near": ["That's sore!"],
+    "pressed_too_hard": ["Ow! Stop it!"]
   },
   "shoulder-overhead": {
     "introduction": ["Hello. Nice to meet you."],
@@ -204,7 +237,14 @@
     "student_nervous": ["That's quite all right. You're doing fine.", "No need to apologise."],
     "call_me": ["Sam is fine, thank you."],
     "other_side": ["No, the other one, I'm afraid.", "The other side, actually."],
-    "side_yes": ["Yes, that's right.", "Yes."]
+    "side_yes": ["Yes, that's right.", "Yes."],
+    "light_tender": ["Hm. Gently, please.", "Gently, please."],
+    "show_where": ["Just here.", "This area here."],
+    "nothing_more": ["I think that's everything, really.", "There isn't much more to it, I'm afraid."],
+    "volunteer_lead": ["I should also mention something.", "One other thing, if it helps."],
+    "questions_done": ["All right. Thank you.", "Of course."],
+    "tender_near": ["Hm. A little tender there.", "Slightly sore, yes."],
+    "pressed_too_hard": ["Ah! Could you ease off, please? That's quite sore.", "Please stop. That really hurts."]
   },
   "shoulder-overhead:irritated": {
     "opening": ["Hello. I've been waiting quite some time."],
@@ -235,7 +275,13 @@
     "bear_with": ["Mm.", "Very well."],
     "student_nervous": ["That's all right."],
     "other_side": ["The other one."],
-    "side_yes": ["Yes."]
+    "side_yes": ["Yes."],
+    "light_tender": ["Gently."],
+    "show_where": ["Here."],
+    "nothing_more": ["That's all."],
+    "questions_done": ["Very well."],
+    "tender_near": ["A bit sore."],
+    "pressed_too_hard": ["Stop. That hurts."]
   },
   "default:returning": {
     "opening": [

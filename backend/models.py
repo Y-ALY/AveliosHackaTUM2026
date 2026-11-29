@@ -121,8 +121,15 @@ class SelectionView(BaseModel):
     region_id: str
 
 
+# How hard the student pressed. "firm" is examination pressure, where a tender spot gives its authored reaction.
+# "excessive" means the student kept pressing after that reaction, so it refers to the painful press in `after`.
+Pressure = Literal["light", "firm", "excessive"]
+
+
 class Palpation(Contact):
     action: Literal["palpation"]
+    pressure: Pressure = "firm"
+    after: UUID | None = None
 
 
 class Movement(Contact):
@@ -203,10 +210,14 @@ class DialogueTurn(TurnBase):
     unconfirmed_topics: list[str] = Field(default_factory=list)
     interpreter: Literal["semantic", "local", "improvised", "generated"] = "local"
     exam_event_id: UUID | None = None
+    # "results" for the visit where the student breaks the news of the imaging result.
+    visit: Literal["history", "results"] = "history"
     communication_incident: CommunicationIncident | None = None
     communication_warning_sequence: int | None = None
     # Facts the patient held back on this turn because trust was too low (the debrief links them to trust drops).
     withheld_facts: list[str] = Field(default_factory=list)
+    # The fact the patient offered unasked on this turn, if any.
+    volunteered_fact: str | None = None
     companion_line: CompanionLine | None = None
 
 
@@ -226,6 +237,17 @@ class ExamTurn(TurnBase):
     finding: str | None = None
     vital: Vital | None = None
     sound: Sound | None = None
+    pressure: Pressure | None = None
+    # The painful press this one continued, and whether it was rough technique.
+    after: UUID | None = None
+    rough: bool = False
+
+
+class ResultsReport(BaseModel):
+    """The imaging result the student brings back. Only the student sees it; the patient never states it."""
+    test: str
+    finding: str
+    teaching: str
 
 
 class DialogueSource(BaseModel):
@@ -242,6 +264,9 @@ class SessionView(BaseModel):
     revision: Version = 1
     selection: SelectionView | None = None
     generated_dialogue: bool = False
+    visit: Literal["history", "results"] = "history"
+    results: ResultsReport | None = None
+    results_available: bool = False
     dialogue: DialogueSource = Field(default_factory=DialogueSource)
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
     withdrawal: Withdrawal | None = None

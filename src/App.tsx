@@ -30,6 +30,8 @@ import { getPatientAsset } from './patientAssets';
 import { personas, type Persona } from './personas';
 import TeacherDashboard from './teaching/TeacherDashboard';
 import StudentReview from './teaching/StudentReview';
+import ResultsBrief from './results/ResultsBrief';
+import { useAvatarSession } from './avatar/useAvatarSession';
 import { latestTrustTurn } from './encounter/patientExpression';
 import { INITIAL_TRUST } from '../shared/trust.js';
 import './workflow.css';
@@ -211,6 +213,22 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const [newConsultation, setNewConsultation] = useState(false);
   const [connectError, setConnectError] = useState('');
   const consultationPersonaId = persona.id;
+  // A background tab is not looking at the patient, so its video session can close like a hidden Talk view.
+  const [pageVisible, setPageVisible] = useState(() => document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const update = () => setPageVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  // The video patient (AVATAR_PROVIDER): Live voice on a built-in patient only. Otherwise the 3D patient as always.
+  const avatar = useAvatarSession({
+    caseId: consultationPersonaId,
+    available: selectedEngine === 'live' && !consultationPersonaId.startsWith('custom-'),
+    // Connect alongside the consultation, so the video is ready for the patient's opening line.
+    live: voice.status === 'live' || voice.status === 'connecting',
+    visible: phase === 'interview' && pageVisible,
+    activity: `${voice.transcript.length}:${voice.studentSpeaking}:${voice.patientSpeaking}`,
+  });
   const [session, setSession] = useState<Session | null>(null);
   const source = session ? session.dialogue : dialogueHealth;
   const readiness = !healthError && dialogueHealth?.provider === source?.provider && dialogueHealth?.model === source?.model
@@ -315,6 +333,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     onSignOut();
   }} />;
   const onStart = async () => {
+    // Still inside the click: let the video patient's voice play once its stream arrives.
+    avatar.unlock();
     const patient = showEntry ? nextPersona : persona;
     if (!patient || voice.status === 'connecting' || (showEntry && draftPatient)) return;
     pendingAppointment.current = showEntry && queueOwner ? patient.id : undefined;
@@ -346,6 +366,22 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     const log = [...voice.log, ...chartEvents].sort((a, b) => a.t - b.t);
     const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, planActions: planActions(plan.management, referralLines, consultationPersonaId), phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  // The imaging result is back: the student goes back in to tell the patient (the results visit).
+  const [resultsBusy, setResultsBusy] = useState(false);
+  const startResults = async () => {
+    const id = voice.patientSessionId;
+    if (!id || resultsBusy) return;
+    setResultsBusy(true);
+    try {
+      setSession(await caseRequest<Session>(`${sessionPath(id, selectedEngine === 'live')}/results`, {}));
+      setSessionError('');
+      changePhase('interview');
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : 'The result could not be loaded.');
+    } finally {
+      setResultsBusy(false);
+    }
   };
   const changePhase = (next: ActivePhase) => {
     setDrawer(null);
@@ -478,8 +514,10 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
         {asset ? (
           <>
             <div className="scene-talk-wrap" hidden={phase !== 'interview'}>
+              {session?.visit === 'results' && session.results && session.session_id === voice.patientSessionId
+                && <ResultsBrief report={session.results} patientName={session.case.patient_name} />}
               <InterviewScreen voice={voice} persona={persona} asset={asset} active={!showEntry && phase === 'interview'}
-                settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
+                avatar={avatar} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
             </div>
             <div hidden={phase !== 'exam'}>
               <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? ''}`}
@@ -511,7 +549,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
             t: Date.now(), turn: voice.latencies.at(-1)?.turn ?? 0, speaker: 'system',
             text: `Plan explained (${delivery}): ${line}`,
           }])}
-          voice={voice} live={selectedEngine === 'live'} /></div>}
+          voice={voice} live={selectedEngine === 'live'} onResults={startResults} resultsBusy={resultsBusy} /></div>}
         {phase === 'debrief' && <DebriefScreen checkupOnly={checkupOnly} log={voice.log} transcript={voice.transcript} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
           key={encounterId ?? 'sample'} patientSessionId={patientSessionId} submissionId={teacherPreview ? undefined : encounterId}
           diagnosis={plan.differential} clinicalReasoning={plan.clinical_reasoning} chartPlan={chartToText(plan)}

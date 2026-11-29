@@ -24,9 +24,11 @@ SMALL_TALK = {
     "empathy": r"(?:oh(?: no| dear)?,? |aw,? |ouch,? )?(?:i(?:'m| am) (?:so |really |very )?sorry(?: to hear (?:that|about that|it))?|"
                r"that (?:must (?:be|have been)|sounds|looks) (?:really |so |very |quite |pretty )?(?:painful|sore|awful|horrible|"
                r"rough|nasty|uncomfortable|unpleasant|scary|frightening|hard|tough)(?: for you)?|"
+               r"(?:i(?:'m| am) )?(?:so |really |very )?sorry (?:that )?you(?:'re| are|'ve been| have been) "
+               r"(?:going through|dealing with|in|having) (?:this|that|all this|so much pain|pain|such a (?:hard|rough) time)|"
+               r"that sounds (?:really |so |very |quite |pretty )?(?:hard|rough|tough|difficult)(?: for you)?|"
                r"(?:oh no|ouch|oh dear|poor you|you poor thing))",
-    "reassurance": r"(?:that sounds (?:really )?(?:hard|rough|frustrating)|"
-                   r"(?:you can |please )?take your time|(?:there(?:'s| is) )?no rush)",
+    "reassurance": r"(?:(?:you can |please )?take your time|(?:there(?:'s| is) )?no rush)",
     # The student needs a moment: "Bear with me, let me just write that down."
     "bear_with": r"(?:(?:okay|ok|right|sorry),? )?(?:bear with me|(?:give me|just) (?:a|one) (?:sec(?:ond)?|moment|minute)|"
                  r"one (?:sec(?:ond)?|moment|minute)|hold on|hang on)(?:,? (?:one|a) (?:sec(?:ond)?|moment))?"
@@ -61,6 +63,22 @@ REPEAT_REQUEST = re.compile(
     r"(?:sorry,? )?(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
     r"(?:can|could) you say that one more time|what did you (?:just )?say|(?:sorry|pardon)(?: me)?|come again|"
     r"i didn't (?:quite )?(?:catch|hear) (?:that|you|what you said))"
+)
+
+# An open prompt to keep talking: "Can you tell me more about that?", "Go on.", "And then what?"
+TELL_MORE = re.compile(
+    r"(?:(?:can|could|would) you )?(?:tell me|say) (?:a (?:bit|little) )?more(?: about (?:that|it|this|what happened))?|"
+    r"(?:can|could) you (?:elaborate|expand)(?: (?:on|a bit on) (?:that|it|this))?|talk me through (?:it|that|this|what happened)|"
+    r"(?:okay,? |and )?(?:go on|carry on|keep going|and then(?: what)?|what happened (?:next|then|after that)|"
+    r"what else|anything more|is there more)"
+)
+# Asking the patient to point: "Can you show me where?", "Point to where it hurts."
+SHOW_WHERE = re.compile(r"\b(?:show me|point (?:to|at|out)|put your finger on)\b")
+# The student has run out of questions for now, which needs no more than an "Okay, thanks."
+QUESTIONS_DONE = re.compile(
+    r"(?:okay,? |right,? |great,? )?(?:that(?:'s| is| was) (?:all|everything)(?: (?:i (?:wanted|needed) to ask|"
+    r"(?:my|the) questions|for (?:the|my) questions))?|i think that(?:'s| is) (?:all|everything)(?: i need(?:ed)?)?|"
+    r"no more questions|those are all my questions)(?: for now)?(?:,? thank(?:s| you))?"
 )
 
 # Telling the patient what comes next, e.g. "Okay, I'm going to examine your wrist now."
@@ -169,7 +187,7 @@ APOLOGY = re.compile(
     r"\b(?:(?:i(?:'m| am) )?(?:so |really |very )?sorry (?:about|for|that) (?:the |your |such a |this )?(?:long )?"
     r"(?:wait|delay|waiting|you (?:had|have) (?:had )?to wait|you(?:'ve| have) been waiting|we kept you|to keep you)|"
     r"(?:i(?:'m| am) )?sorry (?:to have|for having) kept you|apologi[sz]e for (?:the |your )?(?:wait|delay)|"
-    r"thank(?:s| you) for (?:your )?(?:patience|waiting)|"
+    r"thank(?:s| you) for (?:your )?(?:patience|waiting)|thank(?:s| you) for being (?:so |very )?patient|"
     r"i (?:can )?(?:see|understand|imagine|get) (?:that |why |how )?(?:you(?:'re| are| must be) )?"
     r"(?:frustrat\w*|annoy\w*|upset|fed up|tired of waiting)|"
     r"(?:that|it|this|waiting that long) (?:must (?:be|have been)|sounds?) (?:really |so |very )?(?:frustrating|annoying)|"
