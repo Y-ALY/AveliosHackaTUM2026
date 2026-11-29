@@ -227,7 +227,7 @@ export function groundedModelRating(input, result) {
 }
 
 export class TrustSession {
-  score = INITIAL_TRUST;
+  score;
   #pending = new Map();
   #seen = new Set();
   #history = [];
@@ -236,9 +236,10 @@ export class TrustSession {
   #working = false;
   #closed = false;
 
-  constructor(evaluate, record) {
+  constructor(evaluate, record, initialScore = INITIAL_TRUST) {
     this.#evaluate = evaluate;
     this.#record = record;
+    this.score = initialScore;
   }
 
   start(exchangeId, turn, previousPatientText, voiceOverlap = false, conductQuote = null) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { finishConsultation, signInStudent, startConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { auditLayout } from './helpers/layoutAudit';
 
 const SIZES = [13, 16, 20, 24, 36];
@@ -32,11 +32,11 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300,
   test.describe(`${width}px ${theme}`, () => {
     test.use({ viewport: { width, height: 900 }, colorScheme: theme });
 
-    test('the entry handoff keeps the five sizes and its text inside its boxes', async ({ page }) => {
+    test('the chooser and waiting room keep their text inside their boxes', async ({ page }) => {
       await page.goto('/?engine=local');
-      await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-      await expectClean(page, 'Entrance');
-      await signInStudent(page);
+      await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Student and teacher modes' })).toBeInViewport({ ratio: 1 });
+      await page.getByRole('link', { name: 'Student mode', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
       await expectClean(page, 'Entry');
     });
@@ -83,8 +83,9 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300,
       await page.getByRole('button', { name: 'View my stats' }).click();
       await expect(page.getByRole('region', { name: 'Consultations' })).toContainText('Nora Weber');
       await expectClean(page, 'Stats');
-      await page.getByText('Show activity as a table').click();
-      await expectClean(page, 'Stats with activity table open');
+      const activity = page.getByRole('region', { name: 'Practice activity' });
+      await expect(activity.getByRole('img')).toBeVisible();
+      await expect(activity.getByRole('table')).toHaveCount(0);
       await page.goto('/?role=teacher');
       await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
       await expectClean(page, 'Teacher dashboard');

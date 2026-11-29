@@ -85,7 +85,7 @@ export default function StudentReview({ id, onBack }: { id: string; onBack(): vo
         <p><b>Your diagnosis:</b> {submission.diagnosis || 'none entered'}</p>
         <p><b>Case diagnosis:</b> {review.diagnosis}</p>
         <p><b>Case checklist ({facts.found.length} of {facts.expected.length} captured):</b> {list(facts.found.map(topicLabel))}.
-          {!!facts.missed.length && <> <b>Missed:</b> {list(facts.missed.map(topicLabel))}.</>}</p>
+          {facts.checklistDetails.map(({ label, topics }) => <span key={label}> <b>{label}:</b> {topics.map(topicLabel).join(', ')}.</span>)}</p>
         {!!facts.skippedExams.length && <p><b>Examinations not performed:</b> {list(facts.skippedExams.map(exam => exam.label))}.</p>}
         {penalties.points > 0 && <p><b>Communication deductions:</b> {penalties.points} point{penalties.points === 1 ? '' : 's'} off your grade. See the marked lines below.</p>}
         {withdrawal && <p><b>The patient ended the consultation:</b> “{withdrawal.closing_line}”</p>}

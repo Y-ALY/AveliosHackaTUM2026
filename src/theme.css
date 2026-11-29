@@ -7,6 +7,44 @@
 }
 .theme-toggle svg { flex: none; }
 
+.theme-toggle-auto:is([data-label-visible], :focus-visible) {
+  --theme-label-display: block;
+  --theme-toggle-width: auto;
+  --theme-toggle-padding: var(--space-3);
+}
+@media (any-hover: hover) {
+  .theme-toggle-auto:hover {
+    --theme-label-display: block;
+    --theme-toggle-width: auto;
+    --theme-toggle-padding: var(--space-3);
+  }
+}
+.theme-toggle-label { display: var(--theme-label-display, none); }
+.scene-toolbar button.theme-toggle-auto {
+  inline-size: var(--theme-toggle-width, var(--control-size));
+  padding-inline: var(--theme-toggle-padding, 0);
+}
+@media (max-width: 48rem) {
+  .scene-toolbar button.theme-toggle-auto { inline-size: var(--control-size); padding-inline: 0; }
+  .scene-toolbar .theme-toggle-label {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    z-index: 1;
+    padding: var(--space-1) var(--space-2);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-overlay);
+    color: var(--color-text-on-overlay);
+    font: var(--font-label);
+  }
+  .scene-toolbar .scene-tools[data-hint-dismissed] .theme-toggle-label { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .theme-toggle-label { animation: theme-label-in var(--duration-fast) var(--ease-out); }
+  @keyframes theme-label-in { from { opacity: 0; } }
+}
+
 :is(input:not([type="checkbox"], [type="radio"]), textarea, select) {
   min-width: 0;
   max-width: 100%;

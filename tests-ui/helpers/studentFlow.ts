@@ -1,10 +1,5 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function signInStudent(page: Page, name = 'Alex Student') {
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByRole('button', { name: 'Sign in as student' }).click();
-}
-
 export async function finishConsultation(page: Page) {
   await page.getByRole('button', { name: 'Finish consultation', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Finish consultation?' });

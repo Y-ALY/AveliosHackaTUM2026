@@ -1,4 +1,4 @@
-import { signInStudent, startConsultation } from './helpers/studentFlow';
+import { startConsultation } from './helpers/studentFlow';
 import { expect, test } from '@playwright/test';
 import { personas } from '../src/personas';
 import { voiceBrowser } from './helpers/voiceBrowser';
@@ -6,71 +6,68 @@ import { voiceBrowser } from './helpers/voiceBrowser';
 test.use(voiceBrowser);
 
 for (const width of [1280, 320]) {
-  test(`the sign-in fields, role buttons and student streak fit at ${width}px`, async ({ page }) => {
+  test(`the mode chooser fits at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/?engine=mock');
-    const form = page.getByRole('form', { name: 'Sign in' });
-    await expect(form.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    await expect(form).toBeInViewport({ ratio: 1 });
-    expect((await form.boundingBox())!.width).toBeLessThanOrEqual(512);
-    for (const name of ['Name', 'Password']) {
-      const label = form.getByText(name, { exact: true });
-      await expect(label).toBeVisible();
-      const labelBox = (await label.boundingBox())!;
-      const fieldBox = (await form.getByLabel(name, { exact: true }).boundingBox())!;
-      expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(fieldBox.y);
-    }
-
-    const student = (await form.getByRole('button', { name: 'Sign in as student' }).boundingBox())!;
-    const teacher = (await form.getByRole('button', { name: 'Sign in as teacher' }).boundingBox())!;
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+    const studentLink = page.getByRole('link', { name: 'Student mode', exact: true });
+    const teacherLink = page.getByRole('link', { name: 'Teacher mode', exact: true });
+    await expect(studentLink).toBeInViewport({ ratio: 1 });
+    await expect(teacherLink).toBeInViewport({ ratio: 1 });
+    const student = (await studentLink.boundingBox())!;
+    const teacher = (await teacherLink.boundingBox())!;
     expect(student.width).toBeCloseTo(teacher.width, 0);
-    expect(student.height).toBeCloseTo(teacher.height, 0);
     if (width === 320) {
-      const field = (await form.getByLabel('Name', { exact: true }).boundingBox())!;
-      expect(student.x).toBeCloseTo(field.x, 0);
-      expect(student.width).toBeCloseTo(field.width, 0);
       expect(teacher.x).toBeCloseTo(student.x, 0);
       expect(teacher.y).toBeGreaterThan(student.y + student.height);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     } else {
       expect(teacher.y).toBeCloseTo(student.y, 0);
       expect(teacher.x).toBeGreaterThan(student.x + student.width);
     }
-
-    const practice = form.getByRole('region', { name: 'Student practice streak' });
-    await expect(practice.getByRole('heading', { name: 'Student practice streak' })).toBeVisible();
-    await expect(practice.getByText('No active streak', { exact: true })).toBeVisible();
-    expect((await practice.boundingBox())!.y).toBeGreaterThanOrEqual(teacher.y + teacher.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
 
-test('student sign-in shows the practice streak and sign-out survives a reload', async ({ page }) => {
+test('the Student mode link opens the waiting room and browser Back returns to the chooser', async ({ page }) => {
   await page.goto('/?engine=mock');
-  await signInStudent(page);
+  const studentLink = page.getByRole('link', { name: 'Student mode', exact: true });
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(studentLink).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/student\?engine=mock$/);
   await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
   await expect(page.locator('.entry-card .streak-badge')).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+  await page.reload();
+  await expect(studentLink).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
 });
 
-test('teacher sign-in opens the dashboard without a streak', async ({ page }) => {
-  await page.goto('/?engine=mock');
-  await page.getByLabel('Name', { exact: true }).fill('Alex Teacher');
-  await page.getByRole('button', { name: 'Sign in as teacher' }).click();
+test('the Teacher mode link opens the dashboard without a streak', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Teacher mode', exact: true }).click();
+  await expect(page).toHaveURL(/\/teacher$/);
   await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+  await page.reload();
   await expect(page.locator('.streak-badge')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Patient case builder' })).toBeVisible();
 });
 
 for (const [role, heading] of [['student', 'Waiting room'], ['teacher', 'Teacher dashboard']]) {
-  test(`the ${role} query bypasses sign-in and sign-out clears it`, async ({ page }) => {
+  test(`the legacy ${role} URL opens its mode and the Cue logo returns to the chooser`, async ({ page }) => {
     await page.goto(`/?engine=mock&role=${role}`);
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    expect(new URL(page.url()).searchParams.has('role')).toBe(false);
+    await expect(page).toHaveURL(new RegExp(`/${role}\\?engine=mock$`));
+    await page.getByRole('link', { name: 'Cue: choose student or teacher mode' }).click();
+    await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+    const url = new URL(page.url());
+    expect(url.pathname).toBe('/');
+    expect(url.searchParams.has('role')).toBe(false);
   });
 }
 
@@ -106,7 +103,7 @@ test('Waiting room header controls align on desktop and fit on a phone', async (
   await page.goto('/?role=student&engine=mock');
   const header = page.locator('header');
   const controls = [header.getByRole('link', { name: 'Virtual Interview Patient' }),
-    ...['View my stats', 'My reviews', 'Open settings', 'Sign out'].map(name => header.getByRole('button', { name, exact: true }))];
+    ...['View my stats', 'My reviews', 'Open settings', /^Switch to (light|dark) mode$/].map(name => header.getByRole('button', { name, exact: true }))];
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
     await expect(header).toBeInViewport({ ratio: 1 });
@@ -157,8 +154,7 @@ test('a failed start keeps the chosen patient across reload and Voice or Text', 
   await page.route(sessions, route => route.fulfill({
     status: 503, json: { detail: 'Cannot load shoulder pain for Sam Idris.' },
   }), { times: 1 });
-  await page.goto('/?engine=local');
-  await signInStudent(page, 'First student');
+  await page.goto('/student?engine=local');
   await page.getByRole('list', { name: 'Patients' }).getByRole('button', { name: /Sam Idris/ }).click();
   const start = page.getByRole('button', { name: 'Begin consultation', exact: true });
   const first = page.waitForRequest(sessions);

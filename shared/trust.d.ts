@@ -44,6 +44,7 @@ export class TrustSession {
   constructor(
     evaluate: (input: TrustInput) => TrustRating | Promise<TrustRating>,
     record: (event: { turn: number; t: number; speaker: "student" | "system"; text: string; trustAtDisclosure: number } & ReturnType<typeof trustChange>) => void,
+    initialScore?: number,
   );
   start(exchangeId: string, turn: number, previousPatientText: string, voiceOverlap?: boolean, conductQuote?: string | null): boolean;
   student(id: string, text: string): Promise<void>;

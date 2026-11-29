@@ -20,4 +20,4 @@ export function rememberSubmission(item: SubmittedConsultation) {
   } catch { /* Private browsing or full storage: the teacher can still share the review link. */ }
 }
 
-export const reviewHref = (id: string) => `?engine=local&review=${encodeURIComponent(id)}`;
+export const reviewHref = (id: string) => `/student/reviews/${encodeURIComponent(id)}?engine=local`;

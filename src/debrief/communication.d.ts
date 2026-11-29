@@ -5,7 +5,7 @@ export interface CommunicationAnalysis {
   turns: number;
   questions: { open: number; closed: number; total: number; openRatio: number | null; openExamples: string[]; closedExamples: string[] };
   empathy: { count: number; examples: string[] };
-  jargon: { count: number; terms: { term: string; quote: string }[] };
+  jargon: { count: number; terms: { term: string; quote: string; plain?: string }[] };
   judging: { count: number; examples: string[] };
   stacked: { count: number; examples: string[] };
   tips: string[];

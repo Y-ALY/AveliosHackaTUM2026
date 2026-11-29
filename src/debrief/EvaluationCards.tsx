@@ -42,26 +42,35 @@ export default function EvaluationCards({ evaluation, error, retry, sessionId, c
   }) ?? [];
 
   return <div className="debrief-cards">
-    <section className="debrief-card" aria-labelledby="debrief-cues">
-      <h2 id="debrief-cues">Cues caught vs. missed</h2>
-      {evaluation ? <CueOutcomes cues={evaluation.cues_analysis} /> : <p role="status">{status}
-        {error && <> <button type="button" className="text-button" onClick={retry}>Retry evaluation</button></>}</p>}
-    </section>
-    <section className="debrief-card" aria-labelledby="debrief-jargon">
-      <h2 id="debrief-jargon">Jargon &amp; empathy check</h2>
-      {evaluation ? evaluation.jargon_flags.length ? <ul>{evaluation.jargon_flags.map((flag, i) =>
-        <li key={i}><q>{flag.term_used}</q><p>Try <q>{flag.plain_language_alternative}</q>.</p></li>)}</ul>
-        : <p>No jargon was flagged in your recorded wording.</p> : <p>{status}</p>}
-    </section>
-    <section className="debrief-card" aria-labelledby="debrief-ice">
-      <h2 id="debrief-ice">ICE framework tracker</h2>
-      {evaluation ? <dl className="debrief-ice">{(['ideas', 'concerns', 'expectations'] as const).map(key => {
-        const finding = evaluation.ice_coverage[key];
-        return <div key={key}><dt>{key[0].toUpperCase() + key.slice(1)} <span className="cue-status" data-status={finding.covered ? 'caught' : 'missed'}>{finding.covered ? 'Covered' : 'Not covered'}</span></dt>
-          <dd>{finding.quote && <q>{finding.quote}</q>}</dd></div>;
-      })}</dl> : <p>{status}</p>}
-    </section>
-    <section className="debrief-card" aria-labelledby="debrief-attending">
+    {evaluation ? <>
+      <section className="debrief-card debrief-card--wide" aria-labelledby="debrief-evaluation-cues">
+        <h2 id="debrief-evaluation-cues">Cues from the conversation evaluation</h2>
+        <CueOutcomes cues={evaluation.cues_analysis} />
+      </section>
+      <section className="debrief-card" aria-labelledby="debrief-jargon">
+        <h2 id="debrief-jargon">Jargon &amp; empathy check</h2>
+        {evaluation.jargon_flags.length ? <ul>{evaluation.jargon_flags.map((flag, i) => {
+          const line = evidence[flag.transcript_index];
+          return <li key={i}>
+            {line?.ref.speaker === 'student' && <p className="debrief-quote"><span>Your words</span> <q>{line.text}</q></p>}
+            <p>Try <q>{flag.plain_language_alternative}</q> for <q>{flag.term_used}</q>.</p>
+          </li>;
+        })}</ul> : <p>No jargon was flagged in your recorded wording.</p>}
+      </section>
+      <section className="debrief-card" aria-labelledby="debrief-ice">
+        <h2 id="debrief-ice">ICE framework tracker</h2>
+        <dl className="debrief-ice">{(['ideas', 'concerns', 'expectations'] as const).map(key => {
+          const finding = evaluation.ice_coverage[key];
+          return <div key={key}><dt>{key[0].toUpperCase() + key.slice(1)} <span className="cue-status" data-status={finding.covered ? 'caught' : 'missed'}>{finding.covered ? 'Covered' : 'Not covered'}</span></dt>
+            {finding.quote && <dd><q>{finding.quote}</q></dd>}</div>;
+        })}</dl>
+      </section>
+    </> : <section className="debrief-card debrief-card--wide debrief-card--status" aria-labelledby="debrief-evaluation-status">
+      <h2 id="debrief-evaluation-status">Conversation evaluation</h2>
+      <p role="status">{status}</p>
+      {error && <button type="button" className="text-button" onClick={retry}>Retry evaluation</button>}
+    </section>}
+    <section className="debrief-card debrief-card--wide" aria-labelledby="debrief-attending">
       <h2 id="debrief-attending">Attending physician’s review</h2>
       {feedback ? <>
         {CRITERIA.map(({ key, label }) => feedback.grade?.scores?.[key] != null && <p key={key}><b>{label}</b> {feedback.grade.scores[key]}/{MAX_PER_CRITERION}</p>)}
