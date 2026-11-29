@@ -99,6 +99,34 @@ test('the Waiting room shows patient cards, and a card opens that patient before
   await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toBeVisible();
 });
 
+test('free practice shows one sliding card and starts the selected patient on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/student?engine=mock');
+  const picker = page.getByRole('region', { name: 'Choose a patient' });
+  const cards = picker.getByRole('listitem');
+  const first = cards.nth(0).getByRole('button');
+  const second = cards.nth(1).getByRole('button');
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(second).not.toBeInViewport();
+  await picker.getByRole('button', { name: 'Next patient' }).click();
+  await expect(second).toBeInViewport({ ratio: 1 });
+  await expect(first).not.toBeInViewport();
+  await second.press('ArrowLeft');
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport({ ratio: 1 });
+  const list = picker.getByRole('list');
+  const box = (await list.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(box.width, 0);
+  await expect(second).toBeInViewport({ ratio: 1 });
+  await expect(picker.getByText(`Patient 2 of ${personas.length}`)).toBeVisible();
+  const name = await second.locator('strong').innerText();
+  await second.click();
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await expect(page.getByRole('region', { name: 'Interview with your patient' }).getByRole('heading')).toHaveText(name);
+});
+
 test('Waiting room header controls align on desktop and fit on a phone', async ({ page }) => {
   await page.goto('/?role=student&engine=mock');
   const header = page.locator('header');
