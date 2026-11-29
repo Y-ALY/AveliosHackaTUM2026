@@ -19,7 +19,7 @@ test('the teacher review tags patient and companion cues with whether the studen
   await list.getByRole('searchbox', { name: 'Search' }).fill(student);
   await list.getByRole('row', { name: new RegExp(student) }).getByRole('button').first().click();
 
-  const summary = page.getByRole('region', { name: 'Summary' });
+  const summary = page.getByRole('region', { name: 'Summary', exact: true });
   await expect(summary).toContainText('Cue highlights');
   const cues = page.locator('.review-cue');
   await expect(cues.filter({ hasText: 'Rosa cue' })).toContainText('Picked up');
