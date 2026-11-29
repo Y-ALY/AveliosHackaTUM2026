@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { analyzeCommunication, classifyQuestion, studentLines } from "../src/debrief/communication.js";
+import { analyzeCommunication, classifyQuestion, possibleJargon, studentLines } from "../src/debrief/communication.js";
 import { ASK_HINTS, askHint } from "../src/debrief/askHints.js";
 import { mockTrustScore } from "../shared/trust.js";
 import factTrust from "../shared/fact-trust.json" with { type: "json" };
@@ -54,8 +54,16 @@ test("a bad interview flags jargon, judging, stacked and closed questions", () =
 });
 
 test("explained jargon does not count", () => {
-  const result = analyzeCommunication(lines("You may have a scaphoid fracture, which means a break in a small wrist bone."));
-  assert.equal(result.jargon.count, 0);
+  for (const text of [
+    "You may have a scaphoid fracture, which means a break in a small wrist bone.",
+    "The scaphoid, a small bone by your thumb, may be broken.",
+    "The small bone at the base of your thumb is called the scaphoid.",
+    "The scaphoid may be injured. It’s a small bone at the base of the thumb.",
+    "We need a radiograph. That's an X-ray.",
+    "By syncope I mean fainting.",
+  ]) assert.equal(analyzeCommunication(lines(text)).jargon.count, 0, text);
+  assert.deepEqual([...possibleJargon("The scaphoid (a small bone in your wrist) may be broken. Any Paresthesia?")],
+    [["paraesthesia", "Paresthesia"]]);
 });
 
 test("wording feedback remains independent of the contextual trust score", () => {

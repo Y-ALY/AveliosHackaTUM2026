@@ -30,10 +30,11 @@ export interface EncounterTurn {
 export type ExamPressure = 'light' | 'firm' | 'excessive';
 export interface CompanionLine extends CompanionIdentity { text: string; fact_id?: string | null }
 export interface Companion extends CompanionIdentity { intro: string }
-export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null }
+export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null; conduct_quote?: string | null }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
+export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }
 export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null;
   /** "results" once the student is back with the imaging result to break the news. */
   visit?: 'history' | 'results'; results?: ResultsReport | null; results_available?: boolean }
@@ -54,7 +55,7 @@ export class CaseRequestError extends Error {
 }
 export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
   const url = path.startsWith('/api/v1/') ? `/case-api${path}` : path;
-  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 175000 : 15000) });
+  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(/\/(utterances|evaluation)$/.test(path) ? 175000 : 15000) });
   if (!response.ok) {
     const data = await response.json().catch(() => undefined);
     const detail = data?.detail;

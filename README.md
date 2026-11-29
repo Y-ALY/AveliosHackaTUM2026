@@ -10,7 +10,7 @@ Interview a fictional patient, examine the 3D model, and review your practice in
 
 Once the app is running (below), it opens on a **sign-in screen**. Enter your name and choose a role. The password field is for the demo and is ignored.
 
-- **Sign in as student** opens the case handoff. Choose **Voice** or **Text** and press **Begin consultation**. Use **Choose another patient** to switch patients. The handoff offers **Continue consultation with <patient name>** if you have unfinished work in the current page session. Text mode needs no API credentials.
+- **Sign in as student** opens your waiting room. Choose **Voice** or **Text**, then **Accept next patient** to meet the patient and hear their concern. Each student’s numbered queue is saved in this browser. During an interview, **Handoff** lets you pause and return to the same consultation in the current page session.
 - **Sign in as teacher** opens the dashboard. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
 Use `?role=student` or `?role=teacher` to skip sign-in with a default name. Role and name survive reloads in the same tab. **Sign out** in the top-right tools returns to the entrance.
@@ -30,7 +30,7 @@ The student consultation has three phases:
   follow-up, then **Explain to the patient** to hear their reaction.
   **Finish consultation** records the visit and opens the report card.
 
-When a case has a companion, choose **Alone** or **With someone** at the handoff. The teacher's **Companion** step sets who can join, how they participate, and an optional case fact they can share. Their remarks appear in a floating text bubble and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
+Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, the companion speaks after the patient in a distinct voice. Their remarks also appear in a floating bubble, the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
 
 **Open settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
@@ -83,11 +83,20 @@ npm run dev
 
 With the settings above unset, the case service detects a running `qwen3-4b-instruct` server on loopback port 8080 at startup. Otherwise it uses the Ollama defaults. Reload the app and start a fresh consultation after changing providers. **Authored dialogue enabled** indicates the legacy evaluation mode.
 
+To use the team's two-model Ollama setup, run `ollama pull qwen3.5:4b` and `ollama pull qwen3.5:latest`. Set `PATIENT_DIALOGUE_PROVIDER=ollama`, `PATIENT_DIALOGUE_MODEL=qwen3.5:latest` and `PATIENT_DIALOGUE_DIRECT_MODEL=qwen3.5:4b` in your local `.env`, then restart the case service. The smaller model handles recognized single-fact history questions. The primary model handles broader questions and exam follow-ups.
+
 Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"ready"`. The consultation screen and session export show the provider and model used for the encounter. Choose **Case text** for keyboard-only use. For local audio, run `npm run setup:voice` after installing `whisper-cli`. Once models are downloaded, both modes can run using loopback services and empty hosted credentials.
 
 Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. Match `PATIENT_DIALOGUE_CONTEXT` to the runtime context size. See [the evaluation runbook](docs/EVALUATION.md#generated-patient-dialogue) for the local configuration and comparison commands.
 
 Without a running model, patients' questions fail with "Patient dialogue is unavailable". For a demo, `npm run demo` starts the same app with every patient answering from authored lines and without file watching; `.env` stays untouched.
+### Consultation coaching and teacher review
+
+In **Patient case builder → Interview responses**, write two to four cues and the follow-up each one invites. Select where the patient says each cue, or mark a phrase already present in a patient or companion line. The debrief uses delivered dialogue to show cues, jargon and ICE coverage. A separate reasoning field in the chart travels with the student's submission.
+
+In **Consultation review**, **Generate AI Draft** proposes four scores and written feedback. The physician can edit the draft, add feedback chips and send the review. **Student progress** counts missed clinical cues only in consultations where those cues were heard.
+
+The evaluator uses the configured dialogue model by default. To run it alongside authored patient dialogue, set `EVALUATION_PROVIDER`, `EVALUATION_MODEL` and the model's `EVALUATION_URL` in the case service environment. The browser acceptance test runs through publishing a case, student debrief and teacher release with a local model fixture: `TEST_CUE_EVALUATION=1 npm run test:ui -- cue-evaluation.spec.ts`.
 
 ## Verify
 

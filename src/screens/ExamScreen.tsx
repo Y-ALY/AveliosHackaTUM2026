@@ -39,7 +39,7 @@ interface ExamScreenProps {
   onFindingsOpenChange: (open: boolean) => void;
   /** The spot or exam the next question refers to. */
   reference: EncounterContext;
-  onReference: (context: EncounterContext) => void;
+  onReference: (context: EncounterContext, automatic?: boolean) => void;
   children?: ReactNode;
 }
 
@@ -111,7 +111,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
         const result = await caseRequest<T>(`${sessionPath(session.session_id, live)}/${path}`, body);
         if (!stillCurrent()) return;
         const context = apply(result);
-        onReference(context);
+        onReference(context, path === 'exams');
         complete(context);
         onRefresh();
       } catch (e) {
@@ -287,6 +287,17 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           </div>
           {region && session && !withdrawal && <ExamPopover region={region} spot={hit ? contactTitle(hit.contact) : undefined}
             movement={movement} disabled={blocked} selectDisabled={selecting}
+            movementId={regionalResult?.action === 'movement' && (!hit ||
+              (hit.contact.side === regionalResult.side && hit.contact.label === regionalResult.region)) ? regionalResult.event_id : undefined}
+            onSpeak={voice.status !== 'live' ? undefined : (text, movementId) => {
+              try {
+                if (movementId) onReference({ exam_event_id: movementId }, true);
+                voice.sendText(text);
+                setError('');
+              } catch (e) {
+                setError(e instanceof Error ? e.message : 'Wait for the current reply before speaking.');
+              }
+            }}
             options={options?.filter(option => option.region === region) ?? []} result={regionalResult}
             onOption={option_id => examine({ action: 'regional', option_id, asset: session.case.asset })}
             onPointExam={(isMovement, pressure) => hit && examine({

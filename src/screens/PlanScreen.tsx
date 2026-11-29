@@ -14,8 +14,8 @@ import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
 import '../prescribe/prescribe.css';
 
-export interface Plan { summary: string; differential: string; investigations: string; management: string }
-export const emptyPlan: Plan = { summary: '', differential: '', investigations: '', management: '' };
+export interface Plan { summary: string; differential: string; clinical_reasoning: string; investigations: string; management: string }
+export const emptyPlan: Plan = { summary: '', differential: '', clinical_reasoning: '', investigations: '', management: '' };
 
 const tabs = ['Chart entries', 'E-prescription', 'Follow-up'] as const;
 const fields = [
@@ -24,6 +24,7 @@ const fields = [
   ['investigations', 'Referral', 'Proposed investigations'],
   ['management', 'Treatment', 'Management & safety-netting'],
 ] as const;
+const diagnosisPrompt = 'If you considered an alternative, name it and explain which finding favors your working diagnosis.';
 
 const chartClock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -173,7 +174,14 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
               {fields.map(([key, badge, label]) => <div className="plan-row" key={key}>
                 <span className="plan-type">{badge}</span>
                 <div><label htmlFor={`plan-${key}`}>{label}</label>
-                  <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => updateField(key, e.target.value)} />
+                  <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => updateField(key, e.target.value)}
+                    aria-describedby={key === 'differential' ? 'plan-diagnosis-hint' : undefined} />
+                  {key === 'differential' && <>
+                    <label htmlFor="plan-clinical-reasoning">Differential &amp; reasoning</label>
+                    <small id="plan-diagnosis-hint">Why rule out alternatives? Which findings favor your working diagnosis?</small>
+                    <textarea id="plan-clinical-reasoning" rows={2} maxLength={20000} value={plan.clinical_reasoning}
+                      aria-describedby="plan-diagnosis-hint" onChange={e => updateField('clinical_reasoning', e.target.value)} />
+                  </>}
                 </div>
               </div>)}
             </section>
@@ -191,7 +199,11 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
                   <label>Category<select value={category} onChange={e => setCategory(e.target.value as keyof Plan)}>
                     {fields.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
                   </select></label>
-                  <label>Entry<textarea rows={3} value={entry} onChange={e => setEntry(e.target.value)} /></label>
+                  <div><label htmlFor="plan-entry">Entry</label>
+                    {category === 'differential' && <small id="plan-entry-hint">{diagnosisPrompt}</small>}
+                    <textarea id="plan-entry" rows={3} value={entry} onChange={e => setEntry(e.target.value)}
+                      aria-describedby={category === 'differential' ? 'plan-entry-hint' : undefined} />
+                  </div>
                   {category === 'differential' && <>
                     <label>ICD-10-GM code<input value={code} onChange={e => setCode(e.target.value)} /></label>
                     <label>Certainty<select value={certainty} onChange={e => setCertainty(e.target.value)}>

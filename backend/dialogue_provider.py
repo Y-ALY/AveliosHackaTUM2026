@@ -35,6 +35,24 @@ class ChatProvider:
     context_tokens: int = 4096
 
     @classmethod
+    def for_evaluation(cls, dialogue: TextProvider) -> TextProvider:
+        if not any(os.getenv("EVALUATION_" + key) for key in ("PROVIDER", "URL", "MODEL", "API_KEY", "CONTEXT")):
+            return dialogue
+        kind = os.getenv("EVALUATION_PROVIDER") or (dialogue.kind if dialogue.kind != "authored" else "ollama")
+        if kind not in {"authored", "ollama", "openai-compatible"}:
+            raise ValueError("Unsupported EVALUATION_PROVIDER")
+        if isinstance(dialogue, cls) and dialogue.kind == kind:
+            defaults = dialogue
+        else:
+            defaults = cls(kind, "http://127.0.0.1:11434" if kind == "ollama" else "http://127.0.0.1:8080/v1",
+                           "qwen2.5:3b" if kind == "ollama" else "qwen3-4b-instruct", context_tokens=8192)
+        endpoint = os.getenv("EVALUATION_URL", defaults.endpoint).rstrip("/")
+        # A changed destination must use its own credential.
+        key = os.getenv("EVALUATION_API_KEY", defaults.api_key if endpoint == defaults.endpoint else "")
+        return cls(kind, endpoint, os.getenv("EVALUATION_MODEL", defaults.model), key,
+                   int(os.getenv("EVALUATION_CONTEXT", str(defaults.context_tokens))))
+
+    @classmethod
     def from_env(cls) -> "ChatProvider":
         if not any(os.getenv(name) for name in (
             "PATIENT_DIALOGUE_PROVIDER", "PATIENT_DIALOGUE_URL", "PATIENT_DIALOGUE_MODEL",
@@ -84,6 +102,12 @@ class ChatProvider:
         except (ProviderUnavailable, InvalidOutput, KeyError, TypeError):
             return False
 
+    def preload(self) -> None:
+        """Load the configured Ollama model without sending any encounter data."""
+        self._request("/api/chat", 15, {
+            "model": self.model, "messages": [], "options": {"num_ctx": self.context_tokens},
+        })
+
     def generate(self, system: str, data: dict, schema: dict, *, timeout: float, tokens: int) -> str:
         messages = [
             {"role": "system", "content": system},
@@ -91,11 +115,22 @@ class ChatProvider:
         ]
         try:
             if self.kind == "ollama":
+                # Some local runners accept format but return free text unless the model also sees the schema.
+                messages[0]["content"] += (
+                    "\nReturn only compact JSON, with no Markdown. Include all required keys, even for null or an empty list. "
+                    "Match the types in this schema exactly:\n" + json.dumps(schema, separators=(",", ":"))
+                )
                 response = self._request("/api/chat", timeout, {
                     "model": self.model, "messages": messages, "stream": False, "think": False, "format": schema,
                     "options": {"temperature": 0, "num_ctx": self.context_tokens, "num_predict": tokens},
                 })
-                return response["message"]["content"]
+                content = response["message"]["content"]
+                if not isinstance(content, str):
+                    raise InvalidOutput
+                content = content.strip()
+                if content.startswith("```json\n") and content.endswith("\n```"):
+                    return content.removeprefix("```json\n").removesuffix("\n```")
+                return content
             body = {"model": self.model, "messages": messages, "temperature": 0, "max_tokens": tokens}
             try:
                 response = self._request("/chat/completions", timeout, {**body, "response_format": {

@@ -130,12 +130,17 @@ export function bookingsIn(management) {
   return appointmentsIn(management).map(({ service, timing }) => bookingLine(service, timing));
 }
 
-/** Flattens the plan the same way App does for the debrief. */
+/** Only the four plan sections drive patient reactions and plan scoring. */
 export function planToText(plan) {
   return Object.entries(plan ?? {})
-    .filter(([, value]) => typeof value === "string" && value.trim())
+    .filter(([key, value]) => key !== "clinical_reasoning" && typeof value === "string" && value.trim())
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n\n");
+}
+
+export function chartToText(plan) {
+  return [planToText(plan), plan?.clinical_reasoning?.trim() && `Differential & reasoning: ${plan.clinical_reasoning}`]
+    .filter(Boolean).join("\n\n");
 }
 
 // ---------------------------------------------------------------------------

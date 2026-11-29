@@ -1,15 +1,16 @@
-import { StreakBadge } from '../streak/StreakBadge';
-import { recordTeacherActivity } from '../stats/store';
 import { useEffect, useState } from 'react';
 import { caseRequest, type Session } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
-import CueHomeLink from '../components/CueHomeLink';
+import { SceneHeader, SceneTool } from '../v9/SceneShell';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
+import { CRITERIA } from './reviewDocument';
+import type { CueAnalysis } from '../encounter/evaluation';
 import './teaching.css';
 import './progress.css';
 
 interface Submission {
+  cue_outcomes?: (Pick<CueAnalysis, 'id' | 'cue_type' | 'quote' | 'status'> & { trigger?: string })[];
   student: string;
   submitted_at: string;
   session: Session;
@@ -25,17 +26,12 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   const [page, setPage] = useState<'progress' | 'cases'>('progress');
 
   return <main className="teacher">
-    <header className="teacher-bar">
-      <div className="cue-header-start">
-        <CueHomeLink />
-        <a className="entry-brand" href="/" onClick={event => { event.preventDefault(); onExit(); }}><span aria-hidden="true">V</span>Virtual Interview Patient</a>
-      </div>
-      <div className="teacher-row"><ThemeToggle /><button type="button" className="secondary" onClick={onExit}>Sign out</button></div>
-    </header>
+    <SceneHeader toolbar="entry-bar teacher-bar" onHome={onExit} tools={<>
+      <ThemeToggle compact />
+      <SceneTool className="session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={onExit} />
+    </>} />
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
-      <StreakBadge role="teacher" />
-      <p className="t-label">Demo workspace · Use fictional student and patient names.</p>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">
         <button type="button" aria-pressed={page === 'progress'} onClick={() => setPage('progress')}>Student progress</button>
         <button type="button" aria-pressed={page === 'cases'} onClick={() => setPage('cases')}>Patient case builder</button>
@@ -60,6 +56,43 @@ const lengthLabel = (turns: number) => turns <= 3 ? 'Short' : turns <= 9 ? 'Medi
 const turnCount = (item: Submission) => item.session.history.filter(turn => turn.kind === 'dialogue').length;
 const examCount = (item: Submission) => item.session.history.filter(turn => turn.kind === 'exam').length;
 
+function CohortInsights({ submissions, reviewed, pendingOnly, toggle }: { submissions: Submission[];
+  reviewed: Record<string, ReviewSummary>; pendingOnly: boolean; toggle(): void }) {
+  const clinical = new Map<string, { label: string; title: string; missed: number; total: number }>();
+  for (const { session, cue_outcomes } of submissions) {
+    for (const cue of cue_outcomes ?? []) {
+      if (cue.cue_type !== 'clinical') continue;
+      const key = JSON.stringify([session.case.id, session.case.version, cue.id]);
+      const count = clinical.get(key) ?? { label: cue.trigger ?? cue.quote, title: session.case.title, total: 0, missed: 0 };
+      count.total++;
+      if (cue.status === 'missed') count.missed++;
+      clinical.set(key, count);
+    }
+  }
+  const blindSpot = [...clinical.values()].filter(cue => cue.missed > 0)
+    .sort((a, b) => b.missed / b.total - a.missed / a.total || b.total - a.total)[0];
+  const recent = [...submissions].sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at))
+    .flatMap(item => reviewed[item.session.session_id]?.rubric_scores ?? []).filter(scores => Object.keys(scores).length).slice(0, 20);
+  const averages = CRITERIA.flatMap(({ key, label }) => {
+    const scores = recent.flatMap(grade => grade[key] ?? []);
+    return scores.length ? [{ label, average: scores.reduce((sum, n) => sum + n, 0) / scores.length, count: scores.length }] : [];
+  }).sort((a, b) => a.average - b.average);
+  const lowest = averages[0];
+  const pending = submissions.filter(item => !hasTeacherReview(reviewed[item.session.session_id])).length;
+  return <section className="cohort-insights" aria-label="Cohort insights">
+    <div><h3>Most missed clinical cue</h3>{blindSpot ? <p><strong>{Math.round(100 * blindSpot.missed / blindSpot.total)}%</strong> missed “{blindSpot.label}” in {blindSpot.title} ({blindSpot.missed} of {blindSpot.total}).</p>
+      : <p>{clinical.size ? 'Students followed up on every evaluated clinical cue.' : 'No evaluated clinical cues yet.'}</p>}</div>
+    <div><h3>Communication trend</h3>{lowest ? <p><strong>{averages.filter(item => item.average === lowest.average).map(item => item.label).join(' / ')}</strong> averaged {lowest.average.toFixed(1)}/5, the lowest across the latest {recent.length} graded {recent.length === 1 ? 'consultation' : 'consultations'}.</p>
+      : <p>No teacher rubric scores yet.</p>}</div>
+    <div><h3>Pending reviews</h3><p><strong>{pending}</strong> to review</p>
+      <button className="secondary" type="button" aria-pressed={pendingOnly} onClick={toggle}>Filter unreviewed</button></div>
+  </section>;
+}
+
+function hasTeacherReview(summary: ReviewSummary | undefined) {
+  return !!summary && !summary.ai_draft;
+}
+
 function Progress() {
   const [submissions, setSubmissions] = useState<Submission[]>();
   const [error, setError] = useState('');
@@ -71,22 +104,21 @@ function Progress() {
   const [reviewed, setReviewed] = useState<Record<string, ReviewSummary>>({});
   const refresh = () => {
     setError('');
-    void caseRequest<Submission[]>('/api/v1/teaching/submissions').then(setSubmissions, e => setError(teachingError(e)));
-    void caseRequest<Record<string, ReviewSummary>>('/api/v1/teaching/feedback').then(setReviewed, () => setReviewed({}));
+    void Promise.all([caseRequest<Submission[]>('/api/v1/teaching/submissions'),
+      caseRequest<Record<string, ReviewSummary>>('/api/v1/teaching/feedback')]).then(([list, feedback]) => {
+      setSubmissions(list);
+      setReviewed(feedback);
+    }, e => setError(teachingError(e)));
   };
   useEffect(refresh, []);
-  const openReview = (id: string) => {
-    recordTeacherActivity();
-    setReviewing(id);
-  };
   const open = submissions?.find(item => item.session.session_id === reviewing);
-  if (open) return <AttemptReview key={reviewing} item={open} onBack={() => setReviewing('')}
+  if (open) return <AttemptReview key={reviewing} item={open} onBack={() => { setReviewing(''); refresh(); }}
     onSaved={updated => setReviewed(items => ({ ...items, [reviewing]: updated }))} />;
 
   const students = new Map<string, string>();
   for (const item of submissions ?? []) students.set(item.student.toLowerCase(), item.student);
   const query = search.trim().toLowerCase();
-  const isReviewed = (item: Submission) => !!reviewed[item.session.session_id];
+  const isReviewed = (item: Submission) => hasTeacherReview(reviewed[item.session.session_id]);
   const visible = (submissions ?? []).filter(item => (!student || item.student.toLowerCase() === student)
     && (!status || (status === 'reviewed') === isReviewed(item))
     && (!query || [item.student, item.session.case.patient_name, item.session.case.title,
@@ -125,7 +157,9 @@ function Progress() {
     </div>
     {error && <p role="alert" className="progress-error">{error}</p>}
     {!submissions && !error && <p role="status">Loading consultations…</p>}
-    {submissions?.length === 0 && <p>When a student submits from Debrief, their consultation appears here. For demo data, run <code>npm run seed:teaching -- --reset</code>.</p>}
+    {submissions && <CohortInsights submissions={submissions} reviewed={reviewed} pendingOnly={status === 'pending'}
+      toggle={() => setStatus(status === 'pending' ? '' : 'pending')} />}
+    {submissions?.length === 0 && <p>No submissions yet.</p>}
     {!!submissions?.length && <>
       <div className="progress-filters">
         <label className="teacher-field">Search
@@ -160,10 +194,10 @@ function Progress() {
           const id = item.session.session_id;
           const turns = turnCount(item);
           const guest = item.session.companion;
-          return <tr key={id} onClick={() => openReview(id)}>
+          return <tr key={id} onClick={() => setReviewing(id)}>
             <th scope="row">{item.student}</th>
             <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span>
-              {guest && <span>With {guest.name} ? {guest.relation}</span>}
+              {guest && <span>With {guest.name} · {guest.relation}</span>}
             </td>
             <td>
               <span className="progress-length" data-length={lengthLabel(turns).toLowerCase()}>
@@ -186,7 +220,7 @@ function Progress() {
                 {summary.score != null && <span>{summary.score}/{summary.max_score} points</span>}
               </>;
             })()}</td>
-            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); openReview(id); }}>
+            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); setReviewing(id); }}>
               Open review<span className="visually-hidden"> of {item.student}, {item.session.case.patient_name}</span>
             </button></td>
           </tr>;

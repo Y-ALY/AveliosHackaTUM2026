@@ -6,6 +6,56 @@ async function openTeacherMode(page: Page) {
   await page.goto('/?role=teacher&engine=local');
 }
 
+test('teacher and student use the same compact header with keyboard-accessible controls', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/?role=student&engine=local');
+  const studentBar = (await page.locator('header.entry-bar').boundingBox())!;
+  await openTeacherMode(page);
+  const header = page.locator('header.teacher-bar');
+  const teacherBar = (await header.boundingBox())!;
+  expect(teacherBar).toEqual(studentBar);
+
+  const home = header.getByRole('link', { name: 'Cue: choose student or teacher mode' });
+  const brand = header.getByRole('link', { name: 'Virtual Interview Patient' });
+  const theme = header.getByRole('button', { name: 'Switch to dark mode' });
+  const signOut = header.getByRole('button', { name: 'Sign out' });
+  await expect(theme.locator('.scene-tool-label')).toBeHidden();
+  await expect(signOut.locator('.scene-tool-label')).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 700 });
+  const mobileHome = (await home.boundingBox())!;
+  const mobileTheme = (await theme.boundingBox())!;
+  const mobileSignOut = (await signOut.boundingBox())!;
+  expect(mobileHome.y).toEqual(mobileSignOut.y);
+  expect(mobileTheme).toMatchObject({ y: mobileSignOut.y, width: mobileSignOut.width, height: mobileSignOut.height });
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  const mobileBar = (await header.boundingBox())!;
+  for (const control of [home, brand, theme, signOut]) {
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(mobileBar.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(mobileBar.x + mobileBar.width);
+  }
+  await home.focus();
+  await page.keyboard.press('Tab');
+  await expect(brand).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(theme).toBeFocused();
+  await expect(theme.locator('.scene-tool-label')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(signOut).toBeFocused();
+  const focusLabel = signOut.locator('.scene-tool-label');
+  await expect(focusLabel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(focusLabel).toBeHidden();
+  await page.getByRole('button', { name: 'Patient case builder' }).click();
+  await brand.click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in as teacher' }).click();
+  await signOut.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toHaveCount(0);
+});
+
 test('teachers publish cases and review submitted student consultations', async ({ page }) => {
   const patient = `Demo Patient ${Date.now()}`;
   const student = `Demo Student ${Date.now()}`;
@@ -103,7 +153,8 @@ test('teachers publish cases and review submitted student consultations', async 
   await card.getByRole('link', { name: 'Preview' }).click();
   const preview = await popup;
   await expect(preview.getByText('Teacher preview', { exact: true })).toBeVisible();
-  await expect(preview.getByRole('radio', { name: 'With someone' })).toHaveAttribute('aria-checked', 'true');
+  await expect(preview.getByRole('heading', { name: patient })).toBeVisible();
+  await expect(preview.getByRole('radio', { name: /^With / })).toBeChecked();
   await preview.getByRole('radio', { name: 'Alone' }).click();
   const previewSession = preview.waitForResponse(response => response.url().endsWith('/sessions') && response.request().method() === 'POST');
   await preview.getByRole('button', { name: 'Begin consultation' }).click();
@@ -111,9 +162,10 @@ test('teachers publish cases and review submitted student consultations', async 
   await expect(preview.locator('.current-companion')).toHaveCount(0);
   await preview.close();
   await card.getByRole('link', { name: 'Student link' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await expect(page.getByText(patient, { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.getByRole('heading', { name: patient })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'With someone' })).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('When did it start?');
   await question.press('Enter');

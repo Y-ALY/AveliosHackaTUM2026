@@ -189,6 +189,7 @@ class Companion(CompanionIdentity):
 
 
 class DialogueTurn(TurnBase):
+    conduct_quote: str | None = None
     kind: Literal["dialogue"] = "dialogue"
     student_text: str
     facts_revealed: list[str] = Field(default_factory=list)

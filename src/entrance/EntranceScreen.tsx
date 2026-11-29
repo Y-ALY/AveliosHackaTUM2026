@@ -27,16 +27,14 @@ export default function EntranceScreen({ onSignIn, preferredRole }: { onSignIn(s
           <label htmlFor="entrance-password">Password</label>
           <input id="entrance-password" type="password" autoComplete="off" />
         </div>
-        <div className="entrance-actions" data-slot="streak">
-          {preferredRole !== 'teacher' && <div className="entrance-role">
-            <button type="submit" value="student" className="primary">Sign in as student</button>
-            <StreakBadge role="student" />
-          </div>}
-          {preferredRole !== 'student' && <div className="entrance-role">
-            <button type="submit" value="teacher" className="secondary">Sign in as teacher</button>
-            <StreakBadge role="teacher" />
-          </div>}
+        <div className="entrance-actions">
+          {preferredRole !== 'teacher' && <button type="submit" value="student" className="primary">Sign in as student</button>}
+          {preferredRole !== 'student' && <button type="submit" value="teacher" className="secondary">Sign in as teacher</button>}
         </div>
+        {preferredRole !== 'teacher' && <section className="entrance-practice" data-slot="streak" aria-labelledby="practice-title">
+          <h2 id="practice-title">Student practice streak</h2>
+          <StreakBadge />
+        </section>}
       </form>
     </div>
   </SceneShell>;

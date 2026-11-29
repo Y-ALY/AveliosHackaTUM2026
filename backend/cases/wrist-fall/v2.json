@@ -8,6 +8,10 @@
     "version": 2
   },
   "opening": "Hello.",
+  "hidden_cues": [
+    {"id": "wrist-thumb-side", "cue_type": "clinical", "trigger": "thumb side", "expected_follow_up": "Clarify exactly where the pain is and what movements bring it on."},
+    {"id": "wrist-work-shift", "cue_type": "patient", "trigger": "shift tomorrow", "expected_follow_up": "Ask how the injury affects the upcoming shift and what support the patient needs."}
+  ],
   "personality": "Nora is practical and wry. She tries to get on with her day, speaks plainly, and is more guarded when the wrist is provoked.",
   "resting_pain": 3,
   "measurements": {
@@ -64,7 +68,7 @@
   "patient_history": {
     "mechanism": "Wrist pain began after slipping on wet steps and catching the fall on the outstretched right hand. The exact point of contact on the hand is unknown.",
     "timing": "Slipped yesterday evening. The pain started right away on impact and was still aching this morning.",
-    "function": "Could barely turn the front-door key this morning. Has no further information about turning it since then. Unsure she can lift trays."
+    "function": "I could barely turn the front-door key this morning. I don't know if I could turn it more easily now. I'm not sure I could lift trays."
   },
   "instructor_diagnosis": "Suspected scaphoid fracture following acute trauma. No imaging result is part of the encounter.",
   "simulation_note": "The identity, acute fall narrative, function, scores, and dialogue are authored simulation data. The cited paper describes repetitive loading in a shot-putter with no preceding acute trauma. It informs exam anatomy only.",

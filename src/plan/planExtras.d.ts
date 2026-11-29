@@ -10,6 +10,7 @@ export declare function bookingLine(specialty: string, timing: string): string;
 export declare function addBooking(management: string, specialty: string, timing: string, caseId?: string): string;
 export declare function bookingsIn(management: string): string[];
 export declare function planToText(plan: Partial<Plan>): string;
+export declare function chartToText(plan: Partial<Plan>): string;
 export interface ReactionRule { patterns: string[]; line: string; socialLine?: string }
 export interface CaseReactions { rules: ReactionRule[]; concern: { patterns: string[]; addressed: string; missing: string } }
 export declare const PLAN_REACTIONS: Record<string, CaseReactions>;

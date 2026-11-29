@@ -5,8 +5,8 @@ test('one case remains shared through interview, examination, plan and export', 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line').getByText('Hello.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   const notes = page.getByRole('textbox', { name: 'Clinical notes', exact: true });
@@ -71,12 +71,13 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
   await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
   const theme = await page.locator('html').getAttribute('data-theme');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill('Saved fallback notes');
+  page.once('dialog', dialog => dialog.accept());
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme!);
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue('Saved fallback notes');
   await page.getByRole('button', { name: 'Open clinical notes fullscreen' }).click();
@@ -89,9 +90,9 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
 test('Talk opens at the face camera and shares the clinic room with Exam', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const room = page.waitForResponse(response => response.url().includes('daylight-room.webp'));
-  await page.goto('/?role=student&engine=local');
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
   expect((await room).ok()).toBe(true);
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const stage = page.locator('.portrait-stage');
   await expect(stage.locator('.patient-model')).toHaveCSS('animation-name', 'patient-arrive');
   await expect(page.getByRole('img', { name: /face view of Nora Weber/ })).toBeVisible();
@@ -104,11 +105,14 @@ test('Talk opens at the face camera and shares the clinic room with Exam', async
 });
 
 test('debrief gives one next step and prints a compact summary', async ({ page }, testInfo) => {
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
-  for (const text of ['Any paraesthesia distal to the injury?', 'Why didn\'t you come in yesterday?', 'Where does it hurt?']) {
+  const acknowledgment = "You're worried about lifting trays at work. Did I get that right?";
+  const translation = 'The scaphoid, a small bone by your thumb, may be broken.';
+  for (const text of ['What have you had trouble with?', acknowledgment, translation, 'Any paraesthesia distal to the injury?', "Why didn't you come in yesterday?", 'Where does it hurt?']) {
     await question.fill(text);
     await question.press('Enter');
     await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
@@ -124,6 +128,12 @@ test('debrief gives one next step and prints a compact summary', async ({ page }
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Key history');
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toBeHidden();
+  await page.getByText('View transcript', { exact: true }).click();
+  const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
+  await expect(transcript.locator('p').filter({ hasText: acknowledgment })).toContainText('You named the patient’s concern');
+  await expect(transcript.locator('p').filter({ hasText: translation })).not.toContainText('Possible jargon');
+  await expect(transcript.locator('p').filter({ hasText: 'Any paraesthesia distal' })).toContainText('Try explaining “paraesthesia”, “distal”');
+  await expect(transcript.getByText(/Patient audio was still playing/)).toHaveCount(0);
   const diagnosis = page.getByText('No diagnosis submitted.', { exact: true });
   await expect(diagnosis).toBeVisible();
   await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
@@ -135,11 +145,14 @@ test('debrief gives one next step and prints a compact summary', async ({ page }
 });
 
 test('printing keeps the summary compact when the transcript is open', async ({ page }, testInfo) => {
-  await page.goto('/?engine=local&debrief=fixture');
+  await page.goto('/?debrief=fixture');
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
   await page.getByText('View transcript', { exact: true }).click();
   const transcript = page.getByRole('region', { name: 'Transcript' });
   await expect(transcript).toContainText('Reply interrupted.');
+  await expect(transcript.locator('p').filter({ hasText: 'get it checked last night' })).toContainText('Try explaining “paresthesia”');
+  await expect(transcript.getByText(/Patient audio was still playing|You named the patient’s concern/)).toHaveCount(0);
+  await expect(transcript).not.toContainText('500-milligram');
   await page.emulateMedia({ media: 'print' });
   await expect(transcript).toBeHidden();
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
@@ -151,7 +164,7 @@ test('printing keeps the summary compact when the transcript is open', async ({ 
 
 test('a mock debrief shows empty states without flags', async ({ page }) => {
   await page.goto('/?role=student&engine=mock');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill('Yesterday evening. It hurt right away.');
   await page.getByRole('button', { name: 'Close notes' }).click();
@@ -164,8 +177,8 @@ test('a mock debrief shows empty states without flags', async ({ page }) => {
 
 test('a case service with history only leaves the fact comparison empty', async ({ page }) => {
   await page.route('**/sessions/*/debrief', route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
@@ -175,8 +188,8 @@ test('a case service with history only leaves the fact comparison empty', async 
 });
 
 test('exam camera zooms to the clicked spot and eases back', async ({ page }) => {
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const canvas = page.locator('.exam-model-panel canvas');
@@ -203,8 +216,8 @@ test('exam camera zooms to the clicked spot and eases back', async ({ page }) =>
 });
 
 test('case-text review keeps the unanswered question and student diagnosis with the encounter', async ({ page }) => {
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   const req = page.waitForRequest(request => request.url().endsWith('/utterances'));

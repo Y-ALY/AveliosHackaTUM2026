@@ -28,7 +28,7 @@ export function useCasePatient(): PatientVoice {
   useEffect(() => () => { generation.current++; connected.current = false; ledger.current?.close(); }, []);
   const line = (speaker: 'student' | 'patient', text: string, turn: number, extra: Partial<LogEvent> = {}) => {
     const t = Date.now();
-    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker, text, final: true, t, caseSequence: extra.caseSequence }]);
+    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker, text, final: true, t, caseSequence: extra.caseSequence, exchangeId: extra.exchangeId }]);
     if (speaker === 'patient') {
       lastPatient.current = text;
       setLog(items => [...items, { speaker, text, turn, t, delivery: 'text', ...extra }]);
@@ -55,7 +55,7 @@ export function useCasePatient(): PatientVoice {
       const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId, mood, companion });
       if (token !== generation.current) return;
       session.current = result; setSessionId(result.session_id);
-      connected.current = true; setStatus('live'); line('patient', result.opening.text, 0);
+      connected.current = true; setStatus('live'); line('patient', result.opening.text, 0, { caseSequence: 0 });
       if (result.companion) companionLine(result.companion.intro, `${result.companion.name}, ${result.companion.relation}`, 0);
     } catch (e) { if (token === generation.current) { setError(String(e instanceof Error ? e.message : e)); setStatus('error'); } }
     finally { if (token === generation.current) busy.current = false; }
@@ -76,7 +76,7 @@ export function useCasePatient(): PatientVoice {
     const requestId = crypto.randomUUID();
     const delivered_sequences = [...delivered.current];
     const previousPatient = lastPatient.current;
-    line('student', text, currentTurn);
+    line('student', text, currentTurn, { exchangeId: requestId });
     void (async () => {
       const reference = await settling.current ?? initialContext;
       if (token !== generation.current) return;
@@ -95,7 +95,7 @@ export function useCasePatient(): PatientVoice {
         session.current.withdrawal = result.withdrawal;
         setWithdrawal(result.withdrawal);
       }
-      score.start(requestId, currentTurn, previousPatient);
+      score.start(requestId, currentTurn, previousPatient, false, result.conduct_quote);
       void score.student(requestId, text);
       const patientFacts = result.facts_revealed?.filter(id => id !== result.companion_line?.fact_id);
       line('patient', result.reply.text, currentTurn, {

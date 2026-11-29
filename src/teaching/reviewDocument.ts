@@ -2,6 +2,7 @@
 // so both download the same document.
 import type { Board } from './Whiteboard';
 import type { EncounterTurn, Session } from '../encounter/api';
+import type { EvaluationPayload } from '../encounter/evaluation';
 import { overallGrade, bandRanges, type Criterion } from '../../shared/grading.js';
 import type { TranscriptAnnotation } from './TranscriptLine';
 
@@ -10,6 +11,7 @@ export interface ReviewSubmission {
   submitted_at: string;
   session: Session;
   diagnosis: string;
+  clinical_reasoning?: string;
   expected_diagnosis: string;
   notes: string;
   plan: string;
@@ -18,6 +20,7 @@ export interface TurnFeedback { mark: 'good' | 'improve' | null; note: string; q
 /** Only the rubric scores are stored. The overall grade follows from them (and, later, any penalty). */
 export interface Grade { scores: Partial<Record<Criterion, number>> }
 export interface Feedback {
+  ai_draft?: boolean;
   went_well: string; to_improve: string; notes: string; turns: Record<string, TurnFeedback>;
   board?: Board; annotations: TranscriptAnnotation[]; grade: Grade;
   /** Turns whose recorded communication deduction the teacher judged a false positive. */
@@ -46,6 +49,8 @@ export const withdrawalOf = (submission: ReviewSubmission) =>
   (submission.session as typeof submission.session & { withdrawal?: { sequence: number; closing_line: string } | null }).withdrawal ?? null;
 /** The case key the teacher compares against, with the saved feedback. */
 export interface Review {
+  evaluation?: EvaluationPayload | null;
+  unheard_cues?: { id: string; cue_type: 'clinical' | 'patient'; trigger: string }[];
   facts: Record<string, string>;
   expected_facts: string[];
   diagnosis: string;

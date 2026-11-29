@@ -146,6 +146,7 @@
 .review-rubric thead th { background: var(--paper); font-size: 13px; }
 .review-rubric tbody th { font-weight: 700; }
 .review-rubric tbody th span { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.review-rubric details { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
 .review-rubric tfoot :is(th, td) { font-weight: 700; background: var(--paper); }
 .review-scale { display: flex; gap: 4px; margin: 0; padding: 0; border: 0; }
 .review-scale label { position: relative; cursor: pointer; }
@@ -276,3 +277,9 @@
 .body-diagram-labels text { font: var(--font-label); fill: var(--color-text-muted); text-anchor: middle; }
 .whiteboard-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .whiteboard-canvas--eraser { cursor: cell; }
+.review-draft-actions, .review-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-block: .5rem; }
+.review-chips button { font-size: .85em; padding: .3em .65em; border-radius: 1em; }
+.review-draft-badge { font-size: .85em; color: var(--warning); }
+.review-draft-preview { border-inline-start: 3px solid var(--warning); padding: .5rem 1rem; margin-block: .5rem; }
+.review-draft-rationale { display: block; color: var(--muted); margin-block-start: .35rem; }
+@media print { .review-draft-actions, .review-chips, .review-draft-preview { display: none; } }

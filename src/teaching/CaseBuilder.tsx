@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { caseRequest, CaseRequestError, type CaseSummary } from '../encounter/api';
+import type { HiddenCue } from '../encounter/evaluation';
 import PatientModel from '../components/PatientModel';
 import { getPatientAsset } from '../patientAssets';
 import { personas } from '../personas';
@@ -63,6 +64,7 @@ export default function CaseBuilder() {
   }
   const [view, setView] = useState<'face' | 'body'>('body');
   const [history, setHistory] = useState<string[]>([]);
+  const [cueIds, setCueIds] = useState<string[]>([]);
   const [interviewError, setInterviewError] = useState(false);
   const [exams, setExams] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -161,6 +163,11 @@ export default function CaseBuilder() {
     }));
     const responses = optionalFields(history, 'history-');
     if (step === INTERVIEW_STEP) {
+      if (cueIds.length === 1) {
+        setError('Add a second hidden cue or remove the first to publish without cues.');
+        return;
+      }
+      setError('');
       if (!Object.keys(responses).length) {
         setInterviewError(true);
         interviewErrorMessage.current?.focus();
@@ -181,11 +188,24 @@ export default function CaseBuilder() {
     }
     const symptomOnset = String(data.get('symptom_onset') ?? '');
     const symptomAreas = data.getAll('symptom_area_ids');
+    let opening = String(data.get('opening')).trim();
+    let complaint = String(data.get('complaint')).trim();
+    const hiddenCues: HiddenCue[] = cueIds.map(id => {
+      const trigger = String(data.get(id + '-trigger')).trim();
+      const source = String(data.get(id + '-source'));
+      const append = (answer: string) => answer.includes(trigger) ? answer : [answer, trigger].filter(Boolean).join(' ');
+      if (source === 'opening') opening = append(opening);
+      else if (source === 'chief_complaint') complaint = append(complaint);
+      else if (source !== 'existing') responses[source] = append(responses[source] ?? '');
+      return { id, trigger, cue_type: data.get(id + '-type') as HiddenCue['cue_type'],
+        expected_follow_up: String(data.get(id + '-follow-up')).trim() };
+    });
     setError('');
     setSaving(true);
     try {
       const result = await caseRequest<CaseSummary>('/api/v1/teaching/cases', {
-        ...Object.fromEntries(['patient_name', 'title', 'template_id', 'opening', 'complaint'].map(key => [key, String(data.get(key)).trim()])),
+        ...Object.fromEntries(['patient_name', 'title', 'template_id'].map(key => [key, String(data.get(key)).trim()])),
+        opening, complaint, hidden_cues: hiddenCues,
         diagnosis: diagnosis.trim(),
         anatomy_example: diagnosisExample || null,
         nationality: nationality.trim() || null,
@@ -238,6 +258,7 @@ export default function CaseBuilder() {
       setCompanionPersonality('supportive');
       setCompanionTopic('');
       setHistory([]);
+      setCueIds([]);
       setInterviewError(false);
       setExams([]);
       setStep(0);
@@ -293,7 +314,7 @@ export default function CaseBuilder() {
             setStep(nextStep);
             setNextStep(null);
           }}>
-        <fieldset disabled={saving} hidden={step !== 0} className="teacher-form teacher-step" aria-label="Patient profile">
+        <fieldset disabled={saving} hidden={step !== 0} className="teacher-form teacher-step teacher-profile" aria-label="Patient profile">
           <label className="teacher-field">Patient name<input name="patient_name" value={patientName} onChange={event => setPatientName(event.target.value)} required maxLength={160} /></label>
           <label className="teacher-field">Nationality<input name="nationality" value={nationality} onChange={event => setNationality(event.target.value)} maxLength={160} placeholder="Optional" /></label>
           <label className="teacher-field">Gender identity
@@ -417,6 +438,27 @@ export default function CaseBuilder() {
               <option value="" disabled>Choose a topic</option>
               {options?.topics.filter(key => !['timing', 'location', 'radiation'].includes(key) && !history.includes(key)).map(key => <option key={key} value={key}>{topicLabel(key)}</option>)}
             </select></label>
+          </div>
+          <div className="teacher-wide teacher-fields">
+            <h3>Hidden Cues &amp; Triggers</h3>
+            <p>Add two to four cues to practice following up on what the patient or companion says.</p>
+            {cueIds.map((id, i) => <fieldset key={id} className="teacher-cue teacher-fields">
+              <legend>Cue {i + 1}</legend>
+              <label className="teacher-field">Cue text or trigger<input name={id + '-trigger'} required maxLength={2000} /></label>
+              <label className="teacher-field">Category<select name={id + '-type'}>
+                <option value="clinical">Clinical Cue</option><option value="patient">Patient/Social Cue</option>
+              </select></label>
+              <label className="teacher-field">Where the cue is heard<select name={id + '-source'} defaultValue="chief_complaint">
+                <option value="chief_complaint">When the patient describes the complaint</option>
+                <option value="opening">In the opening line</option>
+                {history.map(topic => <option key={topic} value={topic}>When asked about {topicLabel(topic)}</option>)}
+                <option value="existing">Already in a patient or companion line</option>
+              </select></label>
+              <label className="teacher-field">Expected student follow-up<GrowingTextarea name={id + '-follow-up'} required maxLength={2000} /></label>
+              <button type="button" className="secondary" onClick={() => { setCueIds(ids => ids.filter(key => key !== id)); setError(''); }}>Remove cue {i + 1}</button>
+            </fieldset>)}
+            <button type="button" className="secondary" disabled={cueIds.length >= 4}
+              onClick={() => { setCueIds(ids => [...ids, crypto.randomUUID()]); setError(''); }}>Add cue</button>
           </div>
         </fieldset>
         <fieldset disabled={saving} hidden={step !== 3} className="teacher-form teacher-step" aria-label="Examination findings">

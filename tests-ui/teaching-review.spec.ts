@@ -331,8 +331,8 @@ test('wheel zoom stays centered in teacher and student views', async ({ page }) 
   await openTeacherMode(page);
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   await expectCenteredZoom(page.getByRole('group', { name: '3D full body view of the draft patient' }));
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await expectCenteredZoom(page.getByRole('group', { name: '3D full body view of Nora Weber' }));
 });

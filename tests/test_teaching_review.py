@@ -49,7 +49,7 @@ def test_review_returns_the_case_key_and_round_trips_teacher_feedback(tmp_path):
         assert {key: stored[key] for key in feedback} == feedback
         # Not every criterion is scored yet, so there is no overall grade.
         assert saved.json() == {"updated_at": saved.json()["updated_at"], "rating": None, "score": None, "max_score": None,
-                                "penalty": 0, "sent_at": None}
+                                "penalty": 0, "sent_at": None, "rubric_scores": feedback["grade"]["scores"], "ai_draft": False}
         assert api.get("/api/v1/teaching/feedback").json() == {session_id: saved.json()}
 
 
@@ -68,7 +68,7 @@ def test_feedback_is_validated_and_needs_a_submission(tmp_path):
 
 
 def test_overall_grade_follows_the_rubric_points():
-    from backend.teaching_review import overall_grade
+    from backend.teaching_review import overall_grade, summary
     full = lambda *values: dict(zip(["history", "communication", "examination", "reasoning"], values))
     assert overall_grade(full(5, 3, 4, 3)) == {"rating": "good", "points": 15, "raw": 15, "penalty": 0, "max": 20}
     assert [overall_grade(full(*values))["rating"] for values in
@@ -77,6 +77,10 @@ def test_overall_grade_follows_the_rubric_points():
     assert overall_grade(full(5, 5, 4, 4), penalty=3)["rating"] == "good"
     assert overall_grade(full(1, 1, 1, 1), penalty=30)["points"] == 0
     assert overall_grade({"history": 5}) is None
+    draft = {"updated_at": "now", "grade": {"scores": full(4, 4, 4, 4)}, "ai_draft": True}
+    pending = summary(draft, {})
+    assert pending["rubric_scores"] == {} and pending["rating"] is None and pending["ai_draft"] is True
+    assert summary({**draft, "ai_draft": False}, {})["rubric_scores"] == full(4, 4, 4, 4)
 
 
 def test_students_see_a_review_only_after_the_teacher_sends_it(tmp_path):

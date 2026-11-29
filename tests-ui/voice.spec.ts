@@ -68,8 +68,8 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
     } });
     Object.assign(window, { __voiceTest: state });
   });
-  await page.goto('/?role=student&engine=live');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=live&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.getByRole('alert').filter({ hasText: /Microphone permission was denied/ })).toBeVisible();
   const keyboard = page.getByRole('textbox', { name: 'Your question to the patient' });
   await keyboard.fill('What were you doing just before you put your hand out?');
@@ -160,12 +160,21 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   expect(requests).toHaveLength(3);
 
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  const evaluation = page.waitForRequest(request => request.url().endsWith('/case/evaluation'));
   await finishConsultation(page);
   await page.getByText('View transcript', { exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toBeVisible();
+  const report = page.getByRole('region', { name: 'Transcript', exact: true });
+  const repeated = report.locator('p').filter({ hasText: 'What were you doing just before you put your hand out?' });
+  await expect(repeated).toHaveCount(2);
+  await expect(repeated.first()).not.toContainText('Patient audio was still playing');
+  await expect(repeated.last()).toContainText('Patient audio was still playing');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  const refs = (await evaluation).postDataJSON().transcript_refs;
+  const evaluatedPatients = refs.filter((ref: { speaker: string }) => ref.speaker === 'patient').map((ref: { sequence: number }) => ref.sequence);
+  const heard = (saved.log as LogEvent[]).filter(event => event.speaker === 'patient' && event.delivery === 'played').map(event => event.caseSequence);
+  expect(evaluatedPatients).toEqual(heard);
   const mechanisms = (saved.log as LogEvent[]).filter(e => e.speaker === 'patient' && e.text.includes('wet steps'));
   expect(mechanisms).toMatchObject([
     { delivery: 'played', factsRevealed: ['mechanism'] },
@@ -177,8 +186,8 @@ test('Gemini captures a held question and plays the grounded patient reply', asy
   test.skip(process.env.TEST_VOICE_PROVIDER !== 'gemini', 'Requires the Gemini provider');
   await context.grantPermissions(['microphone']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?role=student');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const talk = page.getByRole('button', { name: 'Hold to talk' });
   // The fake microphone and audio worklet can take longer than the default five-second assertion.
   await expect(talk).toBeEnabled({ timeout: 15000 });

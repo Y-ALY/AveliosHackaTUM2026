@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
-export async function signInStudent(page: Page) {
-  await page.getByLabel('Name', { exact: true }).fill('Alex Student');
+export async function signInStudent(page: Page, name = 'Alex Student') {
+  await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByRole('button', { name: 'Sign in as student' }).click();
 }
 

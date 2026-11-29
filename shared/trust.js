@@ -51,7 +51,7 @@ const conductPatterns = {
     /\b(?:we can|let's) leave (?:it|that) for later\b/,
   ],
 };
-export const TRUST_FLAGS = [...PAIRED_TRUST_FLAGS, ...Object.keys(conductPatterns)];
+export const TRUST_FLAGS = [...PAIRED_TRUST_FLAGS, ...Object.keys(conductPatterns), "unprofessional_conduct"];
 
 export function factTrustThreshold(caseId, fact) {
   const threshold = factTrust[caseId]?.[fact] ?? 0;
@@ -128,8 +128,12 @@ function rating(input, delta, reason, flag = null, origin = input.exchangeId) {
 
 export function communicationTrustScore(input) {
   const cue = communicationCue(input.text);
+  const positive = cue?.flag === "rapport" || cue?.flag === "repair";
+  const quote = input.conductQuote;
+  if ((!cue || positive) && quote?.trim() && input.text.includes(quote)) {
+    return { ...rating(input, -5, "Unprofessional wording: “" + quote + "”.", "unprofessional_conduct"), source: "model" };
+  }
   if (!cue) return;
-  const positive = cue.flag === "rapport" || cue.flag === "repair";
   if (positive && input.history?.some(turn => communicationCue(turn.text)?.phrase === cue.phrase)) {
     return rating(input, 0, "This reassurance or apology was already offered.");
   }
@@ -237,10 +241,10 @@ export class TrustSession {
     this.#record = record;
   }
 
-  start(exchangeId, turn, previousPatientText, voiceOverlap = false) {
+  start(exchangeId, turn, previousPatientText, voiceOverlap = false, conductQuote = null) {
     if (this.#closed || this.#seen.has(exchangeId)) return false;
     this.#seen.add(exchangeId);
-    this.#pending.set(exchangeId, { exchangeId, turn, previousPatientText, voiceOverlap, trustAtDisclosure: this.score, t: Date.now() });
+    this.#pending.set(exchangeId, { exchangeId, turn, previousPatientText, voiceOverlap, conductQuote, trustAtDisclosure: this.score, t: Date.now() });
     return true;
   }
 
@@ -258,7 +262,7 @@ export class TrustSession {
 
   #context(entry) {
     const { exchangeId, text, previousPatientText, patientReply = "", voiceOverlap } = entry;
-    return { exchangeId, text, previousPatientText, patientReply, voiceOverlap, history: this.#history.slice() };
+    return { exchangeId, text, previousPatientText, patientReply, voiceOverlap, conductQuote: entry.conductQuote, history: this.#history.slice() };
   }
 
   #apply(entry, result) {

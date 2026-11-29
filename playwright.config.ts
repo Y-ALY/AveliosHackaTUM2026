@@ -25,6 +25,8 @@ export default defineConfig({
   },
   webServer: [
     { command: 'node scripts/run-case.mjs', env: { CASE_PORT: casePort,
+      ...(process.env.TEST_CUE_EVALUATION === '1' ? { EVALUATION_PROVIDER: 'ollama', EVALUATION_MODEL: 'browser-fixture',
+        EVALUATION_URL: `http://127.0.0.1:${Number(webPort) + 10000}` } : {}),
       PATIENT_DIALOGUE_PROVIDER: process.env.PATIENT_DIALOGUE_PROVIDER ?? 'authored' }, url: `http://127.0.0.1:${casePort}/api/v1/cases`,
       reuseExistingServer: !process.env.CI, timeout: 120000 },
     // Cloud providers are stubbed. The local test uses real models with outbound fetch disabled.

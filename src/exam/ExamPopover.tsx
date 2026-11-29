@@ -6,6 +6,8 @@ interface ExamPopoverProps {
   /** The clicked spot, e.g. "Right wrist". Without one, the popover lists the area's exam options. */
   spot?: string;
   options: ExamOption[];
+  onSpeak?(text: string, movementId?: string): void;
+  movementId?: string;
   children?: ReactNode;
   movement?: { label: string };
   disabled: boolean;
@@ -22,8 +24,9 @@ interface ExamPopoverProps {
   onClose(): void;
 }
 
-export default function ExamPopover({ region, spot, options, movement, disabled, selectDisabled = disabled, result, children, onOption, onPointExam, onAskSpot, spots = [], spotId = '', onSpot, onClose }: ExamPopoverProps) {
+export default function ExamPopover({ region, spot, options, onSpeak, movementId, movement, disabled, selectDisabled = disabled, result, children, onOption, onPointExam, onAskSpot, spots = [], spotId = '', onSpot, onClose }: ExamPopoverProps) {
   const title = spot ?? region[0].toUpperCase() + region.slice(1);
+  const area = title.toLowerCase();
   return <section className="exam-popover" aria-label={`${title} examination`}>
     <header>
       <h2>{title}</h2>
@@ -34,6 +37,15 @@ export default function ExamPopover({ region, spot, options, movement, disabled,
         <option value="">{spot && !spotId ? spot : 'Choose a spot'}</option>
         {spots.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select></label>}
+    {onSpeak && <>
+      <p>Speak or type in your own words, or choose what to say.</p>
+      <div className="regional-actions" role="group" aria-label="Bedside communication">
+        <button type="button" disabled={disabled} onClick={() => onSpeak(`May I examine your ${area}?`)}>Ask permission to examine</button>
+        <button type="button" disabled={disabled} onClick={() => onSpeak(`I'll look at your ${area} first to check for swelling.`)}>Explain the exam step</button>
+        <button type="button" disabled={disabled} onClick={() => onSpeak(movementId
+          ? 'Did that movement bring on your usual pain?' : 'Does moving bring on your usual pain?', movementId)}>Ask if movement reproduces pain</button>
+      </div>
+    </>}
     <div className="regional-actions" role="group" aria-label={`${title} exam actions`}>
       {spot && onPointExam && <button type="button" disabled={disabled} onClick={() => onPointExam(false, 'light')}>Light touch here</button>}
       {spot && onPointExam && <button type="button" disabled={disabled} onClick={() => onPointExam(false)}>Palpate here</button>}

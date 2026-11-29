@@ -1,24 +1,19 @@
 .teacher {
+  display: flow-root;
   min-height: 100svh;
   background: var(--paper-base);
   color: var(--ink);
   padding-bottom: 40px;
 }
-.teacher-bar, .teacher-row {
+.teacher-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
 }
-.teacher-bar {
-  padding: 16px 3vw;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
-}
 .teacher-content { width: min(1120px, 92%); margin: 32px auto 0; }
 .teacher-content > h1 { font: var(--font-display); margin: 0; }
-.teacher-content > .streak-badge { width: fit-content; margin-block: var(--space-3); }
 .teacher-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 16px; }
 .teacher-tabs button, .teacher-primary { padding: var(--button-padding-md); }
 .teacher-tabs button, .teacher-list button, .teacher-primary {
@@ -121,7 +116,7 @@
 }
 .teacher-model-caption { display: grid; gap: 4px; overflow-wrap: anywhere; }
 .teacher-model-caption span { color: var(--muted); font-size: var(--t-label); }
-.teacher-model-caption p { margin: 4px 0 0; }
+.teacher-model-caption p { margin: 4px 0 0; white-space: break-spaces; }
 .teacher-personality-description { color: var(--muted); }
 .teacher-panel .teacher-interview-error { margin: 0; color: var(--danger); }
 .teacher-builder-notice { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
@@ -148,6 +143,11 @@
   border: 0;
 }
 .teacher-progress { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.teacher-profile { align-items: start; row-gap: var(--space-5); }
+.teacher-profile .teacher-field { gap: var(--space-1); }
+.teacher-profile :is(input, select) { block-size: var(--size-control); padding-block: var(--space-2); }
+.teacher-randomise { justify-self: start; margin-block-start: var(--space-2); }
+.teacher-profile .teacher-personality-description { margin: 0; }
 .teacher-wide { grid-column: 1 / -1; }
 .teacher-fields > .teacher-fields { background: var(--paper); border-radius: 8px; padding: 12px; }
 .teacher-symptom-areas { margin: 0; min-width: 0; border: 1px solid var(--line); }

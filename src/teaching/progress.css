@@ -6,10 +6,14 @@
 .progress code { font-size: var(--t-label); padding: 1px 5px; border-radius: 5px; background: var(--paper); }
 
 .progress-filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(150px, 1fr)); gap: 12px; }
+.cohort-insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; }
+.cohort-insights > div, .teacher-cue { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.cohort-insights h3 { font-size: var(--t-body); }
+.cohort-insights p { margin-block: .4rem; }
 
 .progress-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--t-body); }
 .progress-table th, .progress-table td { padding: 12px 10px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); }
-.progress-table thead th { padding: 0 4px 8px; border-bottom: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+.progress-table thead th { padding: 0 4px 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
 .progress-table thead button {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border: 0; border-radius: 8px;
   background: none; color: var(--muted); font: 600 var(--t-label)/1.2 var(--font-sans); letter-spacing: .04em; text-transform: uppercase;
@@ -18,6 +22,7 @@
 .progress-table th[aria-sort] button { color: var(--ink); }
 .progress-sort { font-size: var(--t-label); opacity: .55; }
 .progress-table th[aria-sort] .progress-sort { opacity: 1; }
+.progress-table tbody { overflow-wrap: anywhere; }
 .progress-table tbody tr { cursor: pointer; transition: background-color 120ms ease; }
 .progress-table tbody tr:hover, .progress-table tbody tr:focus-within { background: var(--paper); }
 .progress-table tbody th { font: 600 var(--t-body)/1.3 var(--font-sans); }

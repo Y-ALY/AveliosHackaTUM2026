@@ -224,6 +224,7 @@ class DialogueResult:
     refused_topics: tuple[str, ...] = ()
     # A fact the patient offered without being asked, so the next answers don't pile on more.
     volunteered: str | None = None
+    conduct_quote: str | None = None
 
 
 class DialogueAdapter(Protocol):
@@ -907,5 +908,5 @@ class LocalDialogueAdapter:
             interpreter,
             tuple(dict.fromkeys(unconfirmed)),
             tuple(dict.fromkeys(refused)),
-            offered,
+            volunteered=offered,
         )

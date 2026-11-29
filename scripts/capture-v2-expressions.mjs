@@ -3,14 +3,14 @@ import { chromium } from 'playwright';
 
 const output = 'docs/verification/expressions';
 const base = process.env.AVELIOS_WEB_URL || 'http://127.0.0.1:5173';
-const patients = { nora: 'Nora Weber · 29', lena: 'Lena Ortiz · 24', sam: 'Sam Idris · 42' };
+const patients = { nora: 'wrist-fall', lena: 'ankle-twist', sam: 'shoulder-overhead' };
 const poses = ['neutral', 'guarded', 'open', 'distressed', 'wince', 'jawOpen'];
 const browser = await chromium.launch({
   executablePath: process.env.PW_EXECUTABLE, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 try {
   await mkdir(output, { recursive: true });
-  for (const [patient, label] of Object.entries(patients)) {
+  for (const [patient, caseId] of Object.entries(patients)) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 950 }, reducedMotion: 'reduce' });
     await page.addInitScript(() => {
       // Observe the Talk renderer and camera through Three's devtools event in this browser only.
@@ -21,14 +21,8 @@ try {
         };
       });
     });
-    await page.goto(new URL('/?engine=local', base).href);
-    if (patient !== 'nora') {
-      await page.getByRole('button', { name: 'Choose another patient' }).click();
-      const drawer = page.getByRole('dialog', { name: 'Patients' });
-      await drawer.getByRole('radio', { name: label, exact: true }).check();
-      await drawer.getByRole('button', { name: 'Close Patients' }).click();
-    }
-    await page.getByRole('button', { name: 'Begin consultation' }).click();
+    await page.goto(new URL(`/?role=student&engine=local&patient=${caseId}`, base).href);
+    await page.getByRole('button', { name: 'Accept next patient' }).click();
     await page.waitForFunction(() => window.portrait);
     for (const pose of poses) {
       const image = await page.evaluate(pose => {

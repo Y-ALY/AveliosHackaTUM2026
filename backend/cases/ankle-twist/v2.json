@@ -8,6 +8,10 @@
     "version": 2
   },
   "opening": "Hello.",
+  "hidden_cues": [
+    {"id": "ankle-rolled-inward", "cue_type": "clinical", "trigger": "rolled inward", "expected_follow_up": "Ask about pain location and whether the patient could walk after the injury."},
+    {"id": "ankle-show", "cue_type": "patient", "trigger": "show Saturday", "expected_follow_up": "Explore what playing the show involves and what the patient is worried about."}
+  ],
   "personality": "Lena is energetic and impatient to get moving. She makes quick jokes when she's nervous and gets specific about her band's weekend show.",
   "history": {
     "chief_complaint": "My ankle hurts.",
