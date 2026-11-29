@@ -28,7 +28,6 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
     </header>
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
-      <p className="t-label">Demo workspace · Use fictional student and patient names.</p>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">
         <button type="button" aria-pressed={page === 'progress'} onClick={() => setPage('progress')}>Student progress</button>
         <button type="button" aria-pressed={page === 'cases'} onClick={() => setPage('cases')}>Patient case builder</button>
@@ -113,7 +112,7 @@ function Progress() {
     </div>
     {error && <p role="alert" className="progress-error">{error}</p>}
     {!submissions && !error && <p role="status">Loading consultations…</p>}
-    {submissions?.length === 0 && <p>When a student submits from Debrief, their consultation appears here. For demo data, run <code>npm run seed:teaching -- --reset</code>.</p>}
+    {submissions?.length === 0 && <p>No submissions yet.</p>}
     {!!submissions?.length && <>
       <div className="progress-filters">
         <label className="teacher-field">Search
