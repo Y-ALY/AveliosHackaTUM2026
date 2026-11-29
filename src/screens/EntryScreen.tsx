@@ -8,16 +8,14 @@ import { MyReviews } from '../teaching/StudentReview';
 import ThemeToggle from '../components/ThemeToggle';
 import PatientModel from '../components/PatientModel';
 import { getPatientAsset } from '../patientAssets';
+import PatientPicker, { type PatientCard } from './PatientPicker';
 import './entry.css';
-
-/** A waiting patient: their name, the reason for the visit and whether someone may come along. No portrait. */
-export interface PatientCard { persona: Persona; accompanied: boolean }
 
 interface EntryScreenProps {
   persona: Persona;
   /** Free practice: every patient as a card the student can choose. */
   patients?: readonly PatientCard[];
-  /** The patient whose page is open; the card grid shows while it is unset. */
+  /** The patient whose page is open; the card carousel shows while it is unset. */
   selectedId?: string;
   onSelect?(id: string | undefined): void;
   /** A teacher-assigned patient stays blind: one anonymous appointment. */
@@ -193,15 +191,7 @@ export default function EntryScreen({
                 <li><strong>Appointment 01</strong><span>Up next</span></li>
               </ol> : patients.length > 0 ? <>
                 <p className="entry-lead">Choose a patient to see.</p>
-                <ul className="entry-patients" role="list" aria-label="Patients">
-                  {patients.map(({ persona: patient, accompanied }) => <li key={patient.id}>
-                    <button type="button" className="entry-patient" disabled={busy} onClick={() => onSelect?.(patient.id)}>
-                      <strong>{patient.name}</strong>
-                      {patient.detail && <span className="entry-patient-detail">{patient.detail}</span>}
-                      {accompanied && <span className="entry-patient-guest">May come with someone</span>}
-                    </button>
-                  </li>)}
-                </ul>
+                <PatientPicker patients={patients} busy={busy} onSelect={id => onSelect?.(id)} />
               </> : !error && <p role="status">No patients are available.</p>}
             </>}
             {error && <p className="entry-error" role="alert">
