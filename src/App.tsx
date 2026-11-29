@@ -220,7 +220,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     const timer = setInterval(check, 10000);
     return () => { controller.abort(); clearInterval(timer); };
   }, [checkDialogue]);
-  const mood: Mood = query.get('mood') === 'irritated' ? 'irritated' : 'calm';
+  const requestedMood = query.get('mood');
+  const mood: Mood = requestedMood === 'irritated' || requestedMood === 'returning' || requestedMood === 'wary' ? requestedMood : 'calm';
   const setVisitOption = (key: 'mood' | 'company', value: string | null) => {
     const target = new URL(url);
     if (value === null) target.searchParams.delete(key); else target.searchParams.set(key, value);
@@ -622,7 +623,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       patients={requestedPatient ? [] : (catalog ?? []).map(patient => ({ persona: patient, accompanied: Boolean(companionFor(patient)) }))}
       selectedId={requestedPatient ? undefined : nextPersona?.id}
       onSelect={setChosenId}
-      mood={mood} onMood={value => setVisitOption('mood', value === 'irritated' ? value : null)} followUp={followUp}
+      mood={mood} onMood={value => setVisitOption('mood', value === 'calm' ? null : value)} followUp={followUp}
       companionName={companionName} companion={companion} onCompanion={withCompanion => setVisitOption('company', withCompanion ? 'with' : 'alone')}
       onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}
       engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
