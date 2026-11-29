@@ -12,22 +12,20 @@ dropped, and the authored line is used. Without PATIENT_LLM_BASE_URL and PATIENT
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
 from collections import OrderedDict
 from dataclasses import dataclass
-from pathlib import Path
 from threading import Lock
 
 import httpx
 
 from .casebook import Case
 from .conversation import line_options
+from .persona import CARDS
 
 LOG = logging.getLogger("avelios.improvise")
-CARDS = json.loads((Path(__file__).resolve().parents[1] / "shared/persona-cards.json").read_text(encoding="utf-8"))
 # Authored lines that show the model how this patient talks.
 STYLE_KEYS = ("greeting", "wellbeing", "confused", "thanks", "reassurance")
 

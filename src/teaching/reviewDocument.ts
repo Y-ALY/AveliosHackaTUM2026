@@ -198,6 +198,7 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
     if (incident) write(`The student ${incidentReason(incident.incident)}: "${incident.incident.quote}".${incident.dismissed ? ' Dismissed by the teacher.' : ' 1 point deducted.'}`,
       { label: 'Communication deduction:', size: 9, color: [179, 38, 30], indent: 18, after: 2 });
     line(turn.sequence, 'patient', turn.reply.text);
+    if (turn.companion_line) write(turn.companion_line.text, { label: turn.companion_line.name, color: muted, after: 2 });
     if (withdrawal?.sequence === turn.sequence) write('The patient ended the consultation here.', { size: 9, style: 'bold', color: muted, indent: 18, after: 2 });
     const mark = feedback.turns[turn.sequence]?.mark;
     if (mark) write(mark === 'good' ? 'Good' : 'To improve', { label: 'Teacher mark:', size: 9, color: mark === 'good' ? green : [138, 90, 0], indent: 18, after: 2 });

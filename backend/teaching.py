@@ -13,7 +13,7 @@ from pydantic import Field, StringConstraints, field_validator
 
 from .casebook import Case, Casebook
 from .dialogue import SPECIFIC, TOPICS
-from .models import Identifier, Input, PainScore, Vital
+from .models import Identifier, Input, PainScore, TrustScore, Vital
 from .sessions import SessionStore, UnknownSessionError
 from .symptoms import SYMPTOM_PATTERNS
 
@@ -58,6 +58,7 @@ class CaseDraft(Input):
     reassurance_reply: CaseText | None = None
     resting_pain: PainScore
     history: dict[str, CaseText] = Field(default_factory=dict)
+    disclosure_thresholds: dict[str, TrustScore] = Field(default_factory=dict)
     expected_facts: list[str]
     regional_findings: dict[Identifier, CaseText]
     measurements: dict[Vital, ShortText]
@@ -206,6 +207,8 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             history["gender"] = f"I identify as {draft.gender}."
         if draft.clinical_context:
             history["clinical_context"] = draft.clinical_context
+        if not draft.disclosure_thresholds.keys() <= history.keys() | available_facts:
+            raise HTTPException(422, "Disclosure thresholds must refer to patient facts.")
         case = Case(
             id=f"custom-{uuid4().hex}", version=1, title=draft.title, patient_name=draft.patient_name,
             asset=template.asset, opening=draft.opening,
@@ -213,6 +216,7 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             dialogue_style=preset["style"] if preset else draft.style,
             reassurance_reply=preset["reassurance_reply"] if preset else DEFAULT_REASSURANCE[draft.style],
             history=history,
+            disclosure_thresholds=draft.disclosure_thresholds,
             overview=list(dict.fromkeys(draft.expected_facts)), resting_pain=draft.resting_pain,
             instructor_diagnosis=draft.diagnosis, simulation_note="Teacher-authored fictional case.",
             mentor_review=[], sources=[], findings=[], regional_findings=draft.regional_findings,

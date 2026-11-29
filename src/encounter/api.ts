@@ -14,11 +14,18 @@ export interface EncounterTurn {
   event_id?: string; action?: string; region?: string; region_id?: string | null; side?: string; maneuver?: string;
   finding?: string | null; vital?: ExamVital | null; sound?: ExamSound | null;
   communication_incident?: CommunicationIncident | null;
+  /** Facts held back on this turn because trust was too low. */
+  withheld_facts?: string[];
+  companion_line?: CompanionLine | null;
 }
+export interface CompanionLine { name: string; relation: string; text: string; fact_id: string }
+export interface Companion { name: string; relation: string; intro: string }
 export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
-export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null }
+export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
+export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }
+export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null }
 /** Versioned writes carry the encounter revision and a request ID so a retry cannot apply twice. */
 type EncounterWrite = { revision?: number; request_id?: string };
 export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (
@@ -33,7 +40,7 @@ export class CaseRequestError extends Error {
 }
 export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
   const url = path.startsWith('/api/v1/') ? `/case-api${path}` : path;
-  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 120000 : 15000) });
+  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 175000 : 15000) });
   if (!response.ok) {
     const data = await response.json().catch(() => undefined);
     const detail = data?.detail;

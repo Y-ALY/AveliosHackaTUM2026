@@ -90,8 +90,6 @@
 .review-marks button:hover { color: var(--ink); }
 .review-marks button[aria-pressed="true"]:first-child { color: var(--success); }
 .review-marks button[aria-pressed="true"]:nth-child(2) { color: var(--warning); }
-.review-doc .review-exam { margin: 4px 0; padding: 2px 0; color: var(--muted); }
-.review-doc .review-exam b { color: var(--ink); }
 
 /* Margin notes. */
 .review-margin { display: grid; gap: 8px; min-width: 0; padding: 4px 0 4px 16px; border-left: 1px solid var(--rule); align-self: stretch; }
@@ -209,3 +207,25 @@
 .review-doc .review-incident[data-dismissed="true"] { border-left-color: var(--line); background: var(--paper); color: var(--muted); }
 .review-doc .review-incident button { margin-left: auto; padding: 3px 10px; font-size: 12.5px; }
 .review-doc .review-withdrawal { margin: 4px 0 4px 1.6em; font-weight: 700; color: var(--danger); }
+
+/* What can be annotated: spoken lines invite selection; examinations are separate boxes that cannot be selected. */
+.review-companion { color: var(--muted); user-select: none; }
+.review-companion strong { margin-right: 8px; }
+.review-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: -4px 0 12px; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.review-legend li { display: flex; align-items: center; gap: 8px; }
+.review-legend li::before { content: ""; inline-size: 18px; block-size: 12px; border-radius: 3px; flex: none; }
+.review-legend li[data-kind="dialogue"]::before { background: #fff; border: 1px solid var(--line); box-shadow: inset 0 -3px 0 var(--accent); }
+.review-legend li[data-kind="exam"]::before { background: #eef1f4; border: 1px dashed #b9c1ca; }
+.review-legend b { color: var(--ink); font-weight: 700; }
+.review-dialogue .review-line-text { cursor: text; }
+.review-dialogue .review-line:hover .review-quote { background: #eef5f2; box-shadow: 0 0 0 3px #eef5f2; border-radius: 2px; }
+.review-doc .review-exam {
+  display: flex; align-items: baseline; gap: 12px; margin: 10px 0; padding: 8px 12px;
+  border: 1px dashed #b9c1ca; border-radius: 6px; background: #eef1f4; color: #4a525c;
+  font-size: 14px; user-select: none; cursor: default;
+}
+.review-doc .review-exam p { margin: 0; color: inherit; }
+.review-exam-tag {
+  flex: none; padding: 2px 8px; border-radius: 999px; background: #dde2e8; color: #39414a;
+  font-size: 11px; font-weight: 700; letter-spacing: .02em;
+}

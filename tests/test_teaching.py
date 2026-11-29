@@ -8,6 +8,11 @@ from backend.symptoms import onset_reply
 from backend.teaching import TeachingStore
 
 
+@pytest.fixture(autouse=True)
+def authored_baseline(monkeypatch):
+    monkeypatch.setenv("PATIENT_DIALOGUE_PROVIDER", "authored")
+
+
 def test_teacher_case_and_student_evidence_survive_service_restart(tmp_path):
     db = tmp_path / "teaching.sqlite3"
     with TestClient(create_app(teaching_path=db)) as api:

@@ -175,6 +175,20 @@ APOLOGY = re.compile(
     r"(?:that|it|this|waiting that long) (?:must (?:be|have been)|sounds?) (?:really |so |very )?(?:frustrating|annoying)|"
     r"sorry (?:you(?:'ve| have) had to|you had to|you were kept) wait\w*)"
 )
+# A wary returning patient warms up when the student acknowledges how the last visit went.
+LAST_VISIT_APOLOGY = re.compile(
+    r"\b(?:sorry|apologi[sz]e)\b.{0,50}\b(?:last (?:time|visit|appointment)|before|rushed|didn't listen|did not listen|"
+    r"dismissive|hurried)|"
+    r"\blast (?:time|visit|appointment)\b.{0,50}\b(?:sorry|apologi[sz]e|wasn't (?:fair|right|good|ok)|felt rushed)|"
+    r"\bi (?:can )?(?:see|understand|imagine|get)\b.{0,40}\b(?:last (?:time|visit)|wary|unhappy|upset|frustrat\w*)"
+)
+
+
+def calms(mood: str, text: str) -> bool:
+    """Whether this student line settles a guarded mood: the wait for an irritated patient, last time for a wary one."""
+    return bool((LAST_VISIT_APOLOGY if mood == "wary" else APOLOGY).search(text.lower().replace("\u2019", "'")))
+
+
 WAIT_QUESTION = re.compile(
     r"\b(?:how long (?:have you been|did you (?:have to )?|were you) wait\w*|(?:have|did) you (?:had to )?wait\w* (?:long|a while|long)|"
     r"(?:was|has) (?:the|your) wait (?:long|bad)|been waiting (?:long|a while|for long))\b"
@@ -198,7 +212,8 @@ def small_talk(clause: str) -> str | None:
 
 def line_options(case_id: str, key: str, mood: str | None = None) -> list[str]:
     """The patient's variants of a line, from the mood overlay, the case or the default, in that order."""
-    for group in ((f"{case_id}:{mood}",) if mood and mood != "calm" else ()) + (case_id, "default"):
+    overlays = (f"{case_id}:{mood}", f"default:{mood}") if mood and mood != "calm" else ()
+    for group in overlays + (case_id, "default"):
         if key in LINES.get(group, {}):
             return LINES[group][key]
     raise KeyError(f"No {key} line for {case_id}")
@@ -206,8 +221,9 @@ def line_options(case_id: str, key: str, mood: str | None = None) -> list[str]:
 
 def opening_text(case, mood: str = "calm") -> str:
     """The patient's first words. An irritated patient opens with their own line."""
-    if mood != "calm" and f"{case.id}:{mood}" in LINES and "opening" in LINES[f"{case.id}:{mood}"]:
-        return LINES[f"{case.id}:{mood}"]["opening"][0]
+    for group in (f"{case.id}:{mood}", f"default:{mood}") if mood != "calm" else ():
+        if "opening" in LINES.get(group, {}):
+            return LINES[group]["opening"][0]
     return case.opening
 
 

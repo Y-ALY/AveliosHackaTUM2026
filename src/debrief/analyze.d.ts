@@ -1,11 +1,11 @@
 import type { ExamKey, RubricItem } from "./caseKeys.js";
-import type { CommunicationIncident, Withdrawal } from '../encounter/api';
+import type { CompanionLine, CommunicationIncident, Withdrawal } from '../encounter/api';
 
 export type Expression = "neutral" | "concerned" | "wince";
 export interface Reply { text: string; expression?: Expression; pain_score?: number | null }
 export interface DialogueTurn {
   kind: "dialogue"; sequence: number; student_text: string; reply: Reply;
-  exam_event_id?: string | null; facts_revealed?: string[];
+  exam_event_id?: string | null; facts_revealed?: string[]; withheld_facts?: string[]; companion_line?: CompanionLine | null;
   /** Topics the student asked about that the patient did not confirm (unknown, withheld, or unmatched questions). */
   unconfirmed_topics?: string[];
   /** Trust score frozen at the start of this turn, present when facts were revealed. */
@@ -20,6 +20,7 @@ export interface ExamTurn {
 export type HistoryTurn = DialogueTurn | ExamTurn;
 export interface SessionView {
   session_id: string;
+  revision?: number;
   case: { id: string; version: number; title: string; patient_name: string };
   opening: Reply;
   history: HistoryTurn[];
@@ -37,7 +38,7 @@ export type Delivery = "played" | "cut_off" | "unconfirmed" | "text";
 /** LogEvent plus the optional trust/debrief contract fields. */
 export interface DebriefLogEvent {
   turn: number;
-  speaker: "student" | "patient" | "system";
+  speaker: "student" | "patient" | "companion" | "system";
   text: string;
   t: number;
   exchangeId?: string;
@@ -65,7 +66,7 @@ export type FactStatus = "heard" | "not-heard" | "asked" | "missed" | "not-asked
 export interface FactItem {
   topic: string; text: string | null; expected: boolean; status: FactStatus; revealed: boolean;
   sequence: number | null; exchangeId: string | null; question?: string; said: string | null;
-  delivery: Delivery | null; trustAtDisclosure?: number | null;
+  delivery: Delivery | null; trustAtDisclosure?: number | null; speakerName?: string;
 }
 export interface FactAnalysis {
   items: FactItem[];
@@ -89,7 +90,7 @@ export function analyzeNotes(notes: string, factItems: FactItem[] | undefined): 
 
 export interface ComparisonRow {
   topic: string; expected: boolean; status: FactStatus; spec: string | null; question?: string; said: string | null;
-  delivery: Delivery | null; notes: string[]; discrepancy: "not-in-notes" | "noted-not-heard" | null;
+  delivery: Delivery | null; speakerName?: string; notes: string[]; discrepancy: "not-in-notes" | "noted-not-heard" | null;
   /** Turn and exchange of the evidence, when the session recorded them. */
   sequence: number | null; exchangeId: string | null;
 }
@@ -114,7 +115,10 @@ export interface TrustPoint {
   disclosureTrust: number | null;
   significant: boolean; large: boolean;
   feedbackFlag: string | null; feedbackExchangeId: string | null; feedbackTurn: number | null; feedbackQuote: string | null;
+  /** On a drop: facts the patient then held back for low trust, before the next drop. */
+  heldBack?: HeldBackFact[];
 }
+export interface HeldBackFact { fact: string; turn: number; quote: string | null; laterShared: boolean }
 export interface TrustTimeline {
   points: TrustPoint[]; start: number | null; end: number | null; threshold: number | null;
   drops: TrustPoint[]; largeDrops: TrustPoint[]; flags: TrustPoint[];

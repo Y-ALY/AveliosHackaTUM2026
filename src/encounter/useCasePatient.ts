@@ -33,7 +33,10 @@ export function useCasePatient(): PatientVoice {
       setLog(items => [...items, { speaker, text, turn, t, delivery: 'text', ...extra }]);
     }
   };
-  const connect = async (caseId: string, mood: Mood = 'calm') => {
+  /** A companion's line: shown in the transcript under their name (not spoken). */
+  const companionLine = (text: string, name: string, turn: number) =>
+    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker: 'companion', name, text, final: true, t: Date.now(), caseSequence: turn }]);
+  const connect = async (caseId: string, mood: Mood = 'calm', companion = false) => {
     const token = ++generation.current;
     connected.current = false; busy.current = true; session.current = undefined;
     ledger.current?.close();
@@ -45,10 +48,11 @@ export function useCasePatient(): PatientVoice {
     setStatus('connecting'); setError(undefined); setSessionId(undefined);
     setTranscript([]); setLog([]); setLatencies([]);
     try {
-      const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId, mood });
+      const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId, mood, companion });
       if (token !== generation.current) return;
       session.current = result; setSessionId(result.session_id);
       connected.current = true; setStatus('live'); line('patient', result.opening.text, 0);
+      if (result.companion) companionLine(result.companion.intro, `${result.companion.name}, ${result.companion.relation}`, 0);
     } catch (e) { if (token === generation.current) { setError(String(e instanceof Error ? e.message : e)); setStatus('error'); } }
     finally { if (token === generation.current) busy.current = false; }
   };
@@ -89,11 +93,13 @@ export function useCasePatient(): PatientVoice {
       }
       score.start(requestId, currentTurn, previousPatient);
       void score.student(requestId, text);
+      const patientFacts = result.facts_revealed?.filter(id => id !== result.companion_line?.fact_id);
       line('patient', result.reply.text, currentTurn, {
         exchangeId: requestId, caseSequence: result.sequence, trustAtDisclosure,
-        factsRevealed: result.facts_revealed, factsApproved: result.facts_revealed,
+        factsRevealed: patientFacts, factsApproved: patientFacts,
         unconfirmedTopics: result.unconfirmed_topics, interpreter: result.interpreter,
       });
+      if (result.companion_line) companionLine(result.companion_line.text, `${result.companion_line.name}, ${result.companion_line.relation}`, result.sequence);
       setLatencies(items => [...items, { turn: currentTurn, ms: Math.round(performance.now() - start) }]);
       await score.patient(requestId, result.reply.text);
     })().catch(e => {

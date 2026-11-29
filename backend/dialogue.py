@@ -7,7 +7,7 @@ from uuid import UUID
 
 from .casebook import Case
 from .conversation import (
-    ANYTHING_ELSE, APOLOGY, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
+    ANYTHING_ELSE, APOLOGY, calms, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
     REGION_WORDS, SIDE_MENTION,
     REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY,
     WAIT_QUESTION, LinePicker, all_lines, jargon_term, line_options, opening_text, reaction, said, small_talk,
@@ -20,6 +20,7 @@ SHARED = Path(__file__).resolve().parents[1] / "shared"
 FACT_THRESHOLDS = json.loads((SHARED / "fact-trust.json").read_text())
 TRUST_LEVELS = json.loads((SHARED / "trust-levels.json").read_text())
 WITHHELD_FACTS = set(TRUST_LEVELS["withheldFacts"])
+GUARDED_MOODS = {"irritated", "wary"}
 RELATED_FACTS = {
     "timing": ("mechanism", "progress"),
     "mechanism": ("timing", "function"),
@@ -204,6 +205,7 @@ class DialogueContext:
     exams: Mapping[UUID, ExamRecord]
     selection: SelectionView | None = None
     mood: str = "calm"
+    persona: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -370,7 +372,7 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None, refusal: str 
     """gate_bonus raises every trust gate, for a patient who is guarded today."""
     if fact_id not in case.history:
         return FactDecision(text=UNKNOWN_HISTORY.get(fact_id, UNKNOWN_FACT))
-    gate = FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0)
+    gate = case.disclosure_thresholds.get(fact_id, FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0))
     if fact_id in WITHHELD_FACTS:
         gate = max(gate, TRUST_LEVELS["withdrawnBelow"])
     if trust_score is not None and gate and trust_score < gate + gate_bonus:
@@ -550,9 +552,10 @@ class LocalDialogueAdapter:
         stated = {fact for turn in earlier for fact in turn.facts_revealed}
         # An irritated patient stays curt and guarded until the student apologises for the wait or
         # acknowledges the frustration. From then on they answer as on a calm day.
-        irritated = context.mood == "irritated"
-        calmed = irritated and any(APOLOGY.search(turn.student_text.lower().replace("’", "'")) for turn in earlier)
-        calming = irritated and not calmed and bool(APOLOGY.search(text))
+        # A wary returning patient (last visit went badly) is guarded the same way until the student acknowledges it.
+        irritated = context.mood in GUARDED_MOODS
+        calmed = irritated and any(calms(context.mood, turn.student_text) for turn in earlier)
+        calming = irritated and not calmed and calms(context.mood, text)
         mood_pick = LinePicker(context.case.id, prior, context.mood)
         pick = mood_pick if irritated and not calmed else LinePicker(context.case.id, prior)
         if calming:
@@ -710,7 +713,7 @@ class LocalDialogueAdapter:
             called = GREETING_NAME.match(clause)
             if called and called[2] not in NOT_A_NAME and called[2] not in {name.lower() for name in names}:
                 replies.append(pick("wrong_name", context.case.patient_name if called[1] else names[0]))
-            if APOLOGY.search(clause):
+            if APOLOGY.search(clause) or (context.mood == "wary" and calms("wary", clause)):
                 if not calming:
                     replies.append(pick("apology"))
                 continue
@@ -787,7 +790,7 @@ class LocalDialogueAdapter:
                     replies.append(not_understood(clause))
         # Still irritated: after a few answers the patient asks how much longer this will take.
         answered_before = sum(bool(turn.facts_revealed) for turn in earlier)
-        if guarded and revealed and answered_before in {2, 5}:
+        if guarded and context.mood == "irritated" and revealed and answered_before in {2, 5}:
             replies.append(pick("nag"))
         if not replies:
             replies.append(pick("acknowledge"))
@@ -795,7 +798,7 @@ class LocalDialogueAdapter:
         if self.improviser and improvisable:
             fallback = {line for line, _ in improvisable}
             improvised = self.improviser(ImproviseRequest(
-                case=context.case, mood="irritated" if guarded else "calm",
+                case=context.case, mood=context.mood if guarded else "calm",
                 known_facts=frozenset(stated | set(revealed)),
                 history=tuple(Turn(turn.student_text, turn.reply.text) for turn in earlier),
                 utterance=utterance.text, targets=tuple(dict.fromkeys(clause for _, clause in improvisable)),

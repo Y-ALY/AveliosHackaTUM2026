@@ -28,6 +28,9 @@ export default function InterviewScreen({
 }: InterviewScreenProps) {
   const live = voice.status === 'live';
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
+  // The companion's latest line, when they spoke after the patient's latest line.
+  const lastIndex = voice.transcript.map(item => item.speaker).lastIndexOf('patient');
+  const companion = voice.transcript.slice(lastIndex + 1).filter(item => item.speaker === 'companion').at(-1);
   useLayoutEffect(() => {
     if (active && live && line?.caseSequence) voice.acknowledgeReply?.(line.caseSequence);
   }, [active, live, line, voice.acknowledgeReply]);
@@ -49,6 +52,8 @@ export default function InterviewScreen({
           {live ? <div className="scene-line" aria-live="polite" aria-busy={Boolean(line && !line.final)}>
             {visibleText(line) ? <button type="button" className="transcript-line patient current-utterance" title="Add this quote to clinical notes"
               onClick={() => onQuote(line!)}>{visibleText(line)}</button> : <p>Waiting for {persona.name.split(' ')[0]}…</p>}
+            {companion && visibleText(companion) && <button type="button" className="transcript-line companion current-companion" title="Add this quote to clinical notes"
+              onClick={() => onQuote(companion)}><strong>{companion.name}:</strong> {visibleText(companion)}</button>}
           </div> : voice.status === 'idle' && <button type="button" className="primary" onClick={onNew}>New consultation</button>}
           <InterviewControls voice={voice} visible={active && !settingsOpen} />
           {voice.withdrawal && live && <button type="button" className="secondary" onClick={() => { voice.disconnect(); onNew(); }}>New consultation</button>}

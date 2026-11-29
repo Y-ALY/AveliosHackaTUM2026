@@ -105,15 +105,19 @@ export default function StudentReview({ id, onBack }: { id: string; onBack(): vo
         <div className="review-script">
           {renderLine(0, 'patient', submission.session.opening.text)}
           {facts.history.map(turn => {
-            if (turn.kind === 'exam') return <p key={turn.sequence} className="review-exam">
-              <b>Exam:</b> {turn.region}, {turn.action?.replaceAll('_', ' ')}. {turn.finding || turn.reply.text}
-            </p>;
+            if (turn.kind === 'exam') return <div key={turn.sequence} className="review-exam">
+              <span className="review-exam-tag">Examination</span>
+              <p>{turn.region}, {turn.action?.replaceAll('_', ' ')}. {turn.finding || turn.reply.text}</p>
+            </div>;
             const mark = feedback.turns[turn.sequence]?.mark;
             return <div key={turn.sequence} className={`review-exchange${mark ? ` review-exchange--${mark}` : ''}`}>
               {turn.student_text !== undefined && renderLine(turn.sequence, 'student', turn.student_text ?? '')}
               {penalties.incidents.filter(entry => entry.sequence === turn.sequence && !entry.dismissed).map(entry =>
                 <p key="incident" className="review-incident"><b>Communication deduction:</b> you {incidentReason(entry.incident)} (“{entry.incident.quote}”). 1 point off your grade.</p>)}
               {renderLine(turn.sequence, 'patient', turn.reply.text)}
+              {turn.companion_line && <p className="review-companion" title="Companion statement shown for context">
+                <strong>{turn.companion_line.name}</strong> {turn.companion_line.text}
+              </p>}
               {withdrawal?.sequence === turn.sequence && <p className="review-withdrawal">The patient ended the consultation here.</p>}
               {mark && <p className="review-mark-label">{mark === 'good' ? 'Your teacher marked this exchange good.' : 'Your teacher marked this exchange to improve.'}</p>}
             </div>;

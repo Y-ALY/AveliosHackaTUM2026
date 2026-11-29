@@ -176,7 +176,33 @@
   .debrief-report > section { margin-bottom: 12px; }
   .debrief-table-wrap { overflow: visible; }
   .debrief-table { min-width: auto; }
+  .results-visit { display: none !important; }
   .debrief-summary > div, .debrief-list li, .debrief-table tr { break-inside: avoid; }
   .debrief-section-head, .debrief-section h3 { break-after: avoid; }
   .debrief .chart-patient, .debrief .chart-badge, .debrief-tag { print-color-adjust: exact; }
 }
+
+/* The hidden-case moment: what a trust drop cost in facts the patient then held back. */
+.debrief-cost { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--danger, #a9382c); background: color-mix(in srgb, var(--danger, #a9382c) 8%, transparent); }
+
+/* Results visit: breaking news to the patient after the consultation. */
+.results-visit { display: grid; gap: 14px; margin: 18px 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.results-visit-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.results-visit-head h2 { margin: 0 0 4px; }
+.results-visit-head p { margin: 0; }
+.results-visit-body { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.results-visit-patient { display: flex; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 12px; background: var(--patient-stage); }
+.results-visit-patient > * { flex: 1; }
+.results-visit-talk { display: grid; gap: 10px; min-width: 0; }
+.results-visit-key { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--surface-soft); }
+.results-visit-lines { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; max-height: 340px; overflow-y: auto; }
+.results-visit-lines .transcript-line { margin: 0; padding: 12px 14px; }
+.results-visit-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.results-visit-form input { flex: 1; min-width: 200px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.results-visit-score ul { display: grid; gap: 6px; margin: 8px 0 12px; padding: 0; list-style: none; }
+.results-visit-score li { display: flex; gap: 8px; }
+.results-visit-score li[data-done="true"] span:first-child { color: var(--success); font-weight: 700; }
+.results-visit-score li[data-done="false"] { color: var(--muted); }
+.results-visit-score li[data-done="false"] span:first-child { color: var(--danger); font-weight: 700; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 760px) { .results-visit-body { grid-template-columns: 1fr; } .results-visit-patient { max-width: 260px; } }

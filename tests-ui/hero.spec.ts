@@ -29,3 +29,14 @@ test('Back from the mode choice returns to Cue, and links with app settings skip
   await expect(page.getByRole('button', { name: 'Begin consultation' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Get started' })).toHaveCount(0);
 });
+
+test('the product name goes back to the student or teacher choice', async ({ page }) => {
+  await page.goto('/?engine=local');
+  await page.getByRole('link', { name: 'Virtual Interview Patient' }).click();
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+  await page.getByRole('button', { name: /^Teacher mode/ }).click();
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+  // Already on the bare address: the link only changes the hash, and the app still returns to the choice.
+  await page.getByRole('link', { name: 'Virtual Interview Patient' }).click();
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+});

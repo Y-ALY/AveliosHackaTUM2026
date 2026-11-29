@@ -44,6 +44,19 @@ export default function CaseBuilder() {
   const [personalityChoice, setPersonalityChoice] = useState<string | null>(null);
   const [customPersonality, setCustomPersonality] = useState('');
   const [customStyle, setCustomStyle] = useState('direct');
+  /** Randomise persona (AGENTS.md): a fresh card the teacher can preview, edit, reroll and save. It varies how much the
+   * patient says, how nervous they sound and how readily they volunteer what they may share. */
+  function randomisePersona() {
+    const pick = <T,>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)];
+    const styles = ['direct', 'reserved', 'anxious', 'talkative'].filter(item => item !== customStyle);
+    const tone = ['Relaxed and matter-of-fact.', 'A little nervous but willing to talk.', 'Warm and quietly humorous.',
+      'Tense and keen to get it over with.', 'Calm, polite and a bit formal.'];
+    const detail = ['Waits to be asked about details.', 'Volunteers a brief relevant detail when it helps.',
+      'Gives short answers until the student shows interest.', 'Talks around the question before getting to the point.'];
+    setPersonalityChoice('');
+    setCustomStyle(pick(styles));
+    setCustomPersonality(`${pick(tone)} ${pick(detail)}`);
+  }
   const [view, setView] = useState<'face' | 'body'>('body');
   const [history, setHistory] = useState<string[]>([]);
   const [interviewError, setInterviewError] = useState(false);
@@ -275,6 +288,7 @@ export default function CaseBuilder() {
               {personalityPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
               <option value="">Other (write your own)</option>
             </select>
+            <button type="button" className="secondary teacher-randomise" onClick={randomisePersona}>Randomise persona</button>
           </div>
           {selectedPersonality
             ? <p className="teacher-wide teacher-personality-description" id="teacher-personality-description">{selectedPersonality.personality}</p>

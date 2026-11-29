@@ -1,3 +1,4 @@
+import ResultsVisit from '../debrief/ResultsVisitPanel';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { personas } from '../personas';
 import type { LogEvent } from '../voice/types';
@@ -160,6 +161,11 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
             </> : <p>No practice suggestion from the available evidence.</p>}
           </div>
         </section>
+        {!preview && session.status === 'ready' && <ResultsVisit key={session.view.session_id}
+          caseId={session.view.case.id} patientName={patientName}
+          speechBase={source.voice && session.view.revision !== undefined
+            ? '/api/voice/' + session.view.session_id + '/speech/' + session.view.revision + '/results-'
+            : undefined} />}
         <details className="debrief-review" key={showingFixture ? 'fixture' : patientSessionId ?? source.personaId}>
           <summary>View review</summary>
           <div className="debrief-layout">

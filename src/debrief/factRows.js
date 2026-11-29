@@ -29,7 +29,7 @@ export function factRows(rows, caseId) {
     if (key && !sameAs) quoted.set(key, label);
     return {
       topic: row.topic, label, sameAs,
-      caseText: row.spec, question: row.question ?? null, said: row.said,
+      caseText: row.spec, question: row.question ?? null, said: row.speakerName ? row.speakerName + ': ' + row.said : row.said,
       playback: row.delivery ? turn + deliveries[row.delivery] : null,
       notes: row.notes, flag, status: statuses[row.status],
       suggestion: unresolved ? askHint(caseId, row.topic)?.question ?? null : null,

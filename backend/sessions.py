@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
@@ -14,9 +16,10 @@ from .dialogue import (
 )
 from .exam import ExamRecord
 from .models import (
-    CommunicationIncident, DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView, SessionView,
-    Utterance, Withdrawal,
+    Companion, CommunicationIncident, DialogueSource, DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView,
+    SessionView, Utterance, Withdrawal,
 )
+from .persona import speaking_style
 from .symptoms import onset_reply
 
 
@@ -24,11 +27,17 @@ class UnknownSessionError(LookupError):
     pass
 
 
+COMPANIONS = {key: value for key, value in json.loads(
+    (Path(__file__).resolve().parents[1] / "shared" / "companions.json").read_text(encoding="utf-8")).items()
+    if not key.startswith("_")}
+
+
 @dataclass
 class Session:
     case: Case
     mood: str = "calm"
-    generated_dialogue: bool = False
+    dialogue: DialogueSource = field(default_factory=DialogueSource)
+    persona: tuple[str, ...] = ()
     id: UUID = field(default_factory=uuid4)
     history: list[DialogueTurn | ExamTurn] = field(default_factory=list)
     exams: dict[UUID, ExamRecord] = field(default_factory=dict)
@@ -40,7 +49,20 @@ class Session:
     delivered_dialogue: set[int] = field(default_factory=set)
     refusals: dict[int, tuple[str, ...]] = field(default_factory=dict)
     repaired_at: dict[str, int] = field(default_factory=dict)
+    companion: dict | None = None
+    companion_said: set[str] = field(default_factory=set)
     lock: Lock = field(default_factory=Lock, repr=False)
+
+    def companion_speaks(self, withheld: tuple[str, ...]) -> tuple[str, str] | None:
+        """The companion says, once per fact, what the patient just held back. Returns (fact id, line)."""
+        if not self.companion:
+            return None
+        for fact_id in withheld:
+            line = self.companion["lines"].get(fact_id)
+            if line and fact_id not in self.companion_said and fact_id in self.case.history:
+                self.companion_said.add(fact_id)
+                return fact_id, line
+        return None
 
     def communication_reply(
         self, utterance: Utterance, draw: Callable[[], bool],
@@ -147,10 +169,12 @@ class Session:
             mood=self.mood,
             revision=self.revision,
             selection=next(reversed(self.selections.values()), None),
-            generated_dialogue=self.generated_dialogue,
+            generated_dialogue=self.dialogue.mode == "generated",
+            dialogue=self.dialogue,
             opening=Reply(text=opening_text(self.case, self.mood), expression="concerned"),
             history=list(self.history),
             withdrawal=self.withdrawal,
+            companion=Companion(**{key: self.companion[key] for key in ("name", "relation", "intro")}) if self.companion else None,
         )
 
 
@@ -161,20 +185,25 @@ class SessionStore:
         self.sessions: dict[UUID, Session] = {}
         self.lock = Lock()
 
-    def start(self, case: Case, mood: str = "calm", *, generated_dialogue: bool = False) -> Session:
-        # A patient-built case has no irritated lines, so it always arrives calm.
-        if mood != "calm" and f"{case.id}:{mood}" not in LINES:
+    def start(self, case: Case, mood: str = "calm", dialogue: DialogueSource | None = None,
+              companion: bool = False) -> Session:
+        # A patient-built case has no irritated lines, so it arrives calm; follow-up moods have default lines.
+        if mood != "calm" and f"{case.id}:{mood}" not in LINES and f"default:{mood}" not in LINES:
             mood = "calm"
         if case.symptom_onset or case.symptom_areas:
             history = dict(case.history)
+            overrides = dict(case.patient_history)
             if case.symptom_onset:
                 history["timing"] = onset_reply(case.symptom_onset, case.onset_precision, date.today(), case.symptom_onset_time)
+                overrides.pop("timing", None)
             if case.symptom_areas:
                 areas = [choice(case.symptom_areas)] if case.symptom_area_mode == "one" else case.symptom_areas
                 detail = " and ".join(areas) if len(areas) <= 2 else ", ".join(areas[:-1]) + ", and " + areas[-1]
                 history["location"] = f"I feel it around {detail}."
-            case = case.model_copy(update={"history": history})
-        session = Session(case, mood, generated_dialogue=generated_dialogue)
+                overrides.pop("location", None)
+            case = case.model_copy(update={"history": history, "patient_history": overrides})
+        session = Session(case, mood, dialogue=dialogue or DialogueSource(), persona=speaking_style(case),
+                          companion=COMPANIONS.get(case.id) if companion else None)
         with self.lock:
             self.sessions[session.id] = session
         return session

@@ -30,11 +30,12 @@ async function selectText(line: Locator, excerpt: string) {
   }, excerpt);
 }
 
-async function submitConsultation(page: Page, student: string, questions = ['How did you hurt it?', 'Is it broken?']) {
+async function submitConsultation(page: Page, student: string, questions = ['How did you hurt it?', 'Is it broken?'], exams: string[] = []) {
   const api = (path: string, body: unknown) => page.request.post(`/case-api/api/v1${path}`, { data: body });
   const encounter = await (await api('/sessions', { case_id: 'wrist-fall' })).json();
   const path = `/sessions/${encounter.session_id}`;
   for (const text of questions) await api(`${path}/utterances`, { text });
+  for (const option_id of exams) await api(`${path}/exams`, { asset: encounter.case.asset, action: 'regional', option_id });
   const submitted = await api(`${path}/submission`, { student, notes: 'Fell on steps.', plan: 'management: Rest.', diagnosis: 'Sprain' });
   expect(submitted.status()).toBe(201);
   return encounter.session_id as string;
@@ -88,7 +89,7 @@ test('submitted consultations of every length sort by any column, not only by na
 test('a teacher reviews a consultation as a document with annotations, suggested wording and written critique that persist', async ({ page }) => {
   const student = `Review Student ${Date.now()}`;
   await page.goto('/?engine=local');
-  await submitConsultation(page, student);
+  await submitConsultation(page, student, undefined, ['palpate-right-wrist']);
   const list = await openTeacherReview(page, student);
   await list.getByRole('button', { name: 'Open review' }).click();
   await page.locator('html').evaluate(element => { element.dataset.theme = 'dark'; });
@@ -99,6 +100,12 @@ test('a teacher reviews a consultation as a document with annotations, suggested
   await expect(review.getByRole('heading', { name: '1. Transcript', exact: true })).toBeVisible();
   // The document carries no 3D model or drawing board.
   await expect(review.locator('canvas')).toHaveCount(0);
+  // The transcript says what can be annotated, and examinations cannot be selected.
+  await expect(review.getByRole('list', { name: 'What can be annotated' })).toContainText('Exams and companion statements support the review.');
+  const exam = review.locator('.review-exam');
+  await expect(exam).toContainText('Examination');
+  await expect(exam).toHaveCSS('user-select', 'none');
+  await expect(exam.locator('[data-transcript-text]')).toHaveCount(0);
   for (const bubble of await review.locator('.review-line').all()) {
     const contrast = await bubble.evaluate(element => {
       const luminance = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).reduce((total, channel, index) => {

@@ -15,12 +15,13 @@ from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
-from .dialogue_provider import ChatProvider
-from .generated_dialogue import CASE_VERSION, DialogueRejected, DialogueUnavailable, GeneratedDialogue
+from .dialogue_provider import ChatProvider, TextProvider
+from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
-from .models import (CaseSummary, DebriefView, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn, FactDecision,
-                     FactRequest, Reply, SelectionRequest, SelectionView, SessionView, StartSession, Utterance, UtteranceResult)
+from .models import (CaseSummary, CompanionLine, DebriefView, DialogueSource, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn,
+                     FactDecision, FactRequest, Reply, SelectionRequest, SelectionView, SessionView, StartSession, Utterance,
+                     UtteranceResult)
 from .sessions import Session, SessionStore, UnknownSessionError
 from .teaching import TeachingStore, teaching_router
 from .teaching_review import review_router
@@ -57,7 +58,7 @@ def record_write(session: Session, operation: str, request: EncounterWrite, resu
 
 def create_app(
     dialogue_adapter: DialogueAdapter | None = None, teaching_path: Path | None = None,
-    withdrawal_draw: Callable[[], bool] | None = None,
+    withdrawal_draw: Callable[[], bool] | None = None, *, text_provider: TextProvider | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Avelios Virtual Interview Patient", version="1.0.0")
     cases = Casebook(ROOT / "backend" / "cases")
@@ -67,9 +68,10 @@ def create_app(
     app.include_router(teaching_router(teaching, cases, sessions))
     app.include_router(review_router(teaching, cases))
     authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
-    provider = ChatProvider.from_env()
-    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "90")))
+    provider = text_provider or ChatProvider.from_env()
+    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "145")))
                  if dialogue_adapter is None and provider.kind != "authored" else None)
+    dialogue = DialogueSource(mode="generated", provider=provider.kind, model=provider.model) if generated else DialogueSource()
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
     app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
 
@@ -107,8 +109,7 @@ def create_app(
 
     @app.get("/api/v1/dialogue-health")
     def dialogue_health():
-        return {"case_id": CASE_VERSION[0], "case_version": CASE_VERSION[1],
-                "provider": provider.kind, "model": provider.model if generated else None,
+        return {**dialogue.model_dump(),
                 "status": ("ready" if provider.ready() else "unavailable") if generated else "authored"}
 
     @app.post("/api/v1/sessions", status_code=201)
@@ -116,8 +117,7 @@ def create_app(
         case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
-        session = sessions.start(case, request.mood, generated_dialogue=generated is not None and
-                                 (case.id, case.version) == CASE_VERSION)
+        session = sessions.start(case, request.mood, dialogue, companion=request.companion)
         with session.lock:
             logger.info("communication encounter started")
             return session.view()
@@ -231,9 +231,9 @@ def create_app(
                 if request.revision is not None and request.exam_event_id and request.exam_event_id not in session.exams:
                     raise HTTPException(422, "Exam event is unavailable in this encounter")
                 context = DialogueContext(
-                    session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood,
+                    session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood, session.persona,
                 )
-                adapter = generated if session.generated_dialogue else authored
+                adapter = generated if generated is not None and session.dialogue.mode == "generated" else authored
                 utterance = request
                 if request.trust_score is None and (request.revision is not None or adapter is generated):
                     utterance = request.model_copy(update={"trust_score": 50})
@@ -244,13 +244,19 @@ def create_app(
                 result = adapter.reply(utterance, context) if line is None else DialogueResult(
                     Reply(text=line), unconfirmed_topics=(incident.boundary,) if incident and incident.reason == "pressure" else (),
                 )
+                # A companion in the room says what the patient just held back (never after a boundary line).
+                spoken = session.companion_speaks(result.refused_topics) if line is None else None
+                companion_line = CompanionLine(name=session.companion["name"], relation=session.companion["relation"],
+                                               text=spoken[1], fact_id=spoken[0]) if spoken else None
+                facts_revealed = [*result.facts_revealed, *([spoken[0]] if spoken else [])]
                 turn = DialogueTurn(
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
-                    facts_revealed=list(result.facts_revealed), interpreter=result.interpreter,
-                    trust_at_disclosure=utterance.trust_score if result.facts_revealed else None,
-                    unconfirmed_topics=list(result.unconfirmed_topics),
+                    facts_revealed=facts_revealed, interpreter=result.interpreter,
+                    trust_at_disclosure=utterance.trust_score if facts_revealed else None,
+                    unconfirmed_topics=[topic for topic in result.unconfirmed_topics if not spoken or topic != spoken[0]],
                     communication_incident=incident, communication_warning_sequence=warning_sequence,
+                    withheld_facts=list(result.refused_topics), companion_line=companion_line,
                 )
                 if result.refused_topics:
                     session.refusals[turn.sequence] = result.refused_topics

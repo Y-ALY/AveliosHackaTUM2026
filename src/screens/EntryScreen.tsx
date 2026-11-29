@@ -24,13 +24,19 @@ interface EntryScreenProps {
   /** How the patient arrives: calm, or irritated after a long wait. */
   mood: Mood;
   onMood(mood: Mood): void;
+  /** Offered when this browser has a previous visit with the patient. */
+  followUp?: { mood: Extract<Mood, 'returning' | 'wary'>; note: string } | null;
+  /** Someone the patient can bring along, and whether they come. */
+  companionName?: string | null;
+  companion?: boolean;
+  onCompanion?(companion: boolean): void;
 }
 
 const LINES = patientLines as unknown as Record<string, Record<string, string[]> | undefined>;
 /** What the station brief tells the student about an irritated patient, from the patient's own lines. */
 export const moodBrief = (personaId: string) => LINES[`${personaId}:irritated`]?.brief?.[0];
 
-export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, modelStatus, error, onBegin, onTeacher, preview, settings, engineHref, mood, onMood }: EntryScreenProps) {
+export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, modelStatus, error, onBegin, onTeacher, preview, settings, engineHref, mood, onMood, followUp, companionName, companion = false, onCompanion }: EntryScreenProps) {
   const brief = moodBrief(persona.id);
   const [drawer, setDrawer] = useState<'Patients' | 'Settings' | 'My reviews' | null>(null);
   const active = drawer ?? 'Settings';
@@ -55,19 +61,26 @@ export default function EntryScreen({ persona, personas, onPersona, engine, inpu
         <h1 id="entry-name">{persona.name}</h1>
         <p>Take a focused history, examine the patient and write a plan. You get a debrief at the end.</p>
         <span className="t-label">About 10 minutes</span>
-        {brief && <div className="entry-modes entry-mood" role="radiogroup" aria-label="How the patient arrives">
-          {([['calm', 'Calm'], ['irritated', 'Kept waiting']] as const).map(([value, label]) =>
+        {(brief || followUp) && <div className="entry-modes entry-mood" role="radiogroup" aria-label="How the patient arrives">
+          {([['calm', 'Calm'], ...(brief ? [['irritated', 'Kept waiting']] : []),
+            ...(followUp ? [[followUp.mood, 'Follow-up visit']] : [])] as [Mood, string][]).map(([value, label]) =>
             <button key={value} type="button" role="radio" aria-checked={mood === value} disabled={busy}
               onClick={() => onMood(value)}>{label}</button>)}
         </div>}
         {brief && mood === 'irritated' && <span className="t-label entry-brief">{brief}</span>}
+        {followUp && mood === followUp.mood && <span className="t-label entry-brief">{followUp.note}</span>}
+        {companionName && onCompanion && <div className="entry-modes entry-mood" role="radiogroup" aria-label="Who comes in">
+          {([[false, 'Alone'], [true, `With ${companionName}`]] as const).map(([value, label]) =>
+            <button key={label} type="button" role="radio" aria-checked={companion === value} disabled={busy}
+              onClick={() => onCompanion(value)}>{label}</button>)}
+        </div>}
         {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
         {error && <p className="entry-error" role="alert">{error}</p>}
         <div className="entry-actions">
           <nav className="entry-modes" aria-label="Consultation mode">
-            {!persona.asset && <a href={engineHref('live', 'voice')} aria-current={engine === 'live' && inputMode === 'voice' ? 'page' : undefined}>
+            <a href={engineHref('live', 'voice')} aria-current={engine === 'live' && inputMode === 'voice' ? 'page' : undefined}>
               <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" /></svg>Voice
-            </a>}
+            </a>
             <a href={engine === 'live' ? engineHref('live', 'text') : engineHref('local')}
               aria-current={engine === 'local' || (engine === 'live' && inputMode === 'text') ? 'page' : undefined}>
               <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h1m3 0h1m3 0h1m3 0h1M7 14h10" /></svg>Text

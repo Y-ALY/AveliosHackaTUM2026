@@ -130,7 +130,11 @@ export function TrustSection({ timeline }: { timeline: TrustTimeline }) {
       <div><h3>Drops ({drops.length})</h3>{drops.length ? <ol className="debrief-list">{drops.map(point => <li key={point.t} className="missed">
         <div className="debrief-row-head"><Tag tone="bad">{point.delta}</Tag>{point.significant && <Tag tone="bad">significant</Tag>}<span className="debrief-meta">turn {point.turn}{point.source ? ` · scored by ${point.source === 'mock' ? 'communication rules' : point.source}` : ''}</span></div>
         <p className="debrief-quote">You said: “{point.quote ?? 'No student words were logged for this turn.'}”</p>
-        <p><strong>Reason:</strong> {point.reason ?? 'No reason was recorded for this change.'}</p><Snapshot point={point} /></li>)}</ol>
+        <p><strong>Reason:</strong> {point.reason ?? 'No reason was recorded for this change.'}</p>
+        {!!point.heldBack?.length && <p className="debrief-cost"><strong>What it cost:</strong> after this, the patient held back{' '}
+          {point.heldBack.map((item, index) => <span key={item.fact}>{index ? ', ' : ''}<strong>{item.fact.replaceAll('_', ' ')}</strong> (turn {item.turn}
+            {item.laterShared ? ', shared later' : ', never shared'})</span>)}.</p>}
+        <Snapshot point={point} /></li>)}</ol>
         : <p className="debrief-meta">No turn lowered trust.</p>}</div>
       <details className="debrief-details"><summary>Full timeline ({points.length} scored turns)</summary>
         <TrustChart timeline={timeline} />

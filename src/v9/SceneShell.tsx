@@ -13,7 +13,7 @@ type SceneShellProps = {
 export function SceneShell({ phase, onPhase, showPhases, tools, backdrop = 'clear', drawer, children }: SceneShellProps) {
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
     <header className="scene-bar">
-      {showPhases === false ? <div className="entry-brand"><span aria-hidden="true">V</span>Virtual Interview Patient</div> :
+      {showPhases === false ? <a className="entry-brand" href="/#choose" title="Back to choosing student or teacher mode"><span aria-hidden="true">V</span>Virtual Interview Patient</a> :
       <nav aria-label="Consultation phases">
         {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Plan'], ['debrief', 'Debrief']] as const).map(([id, label]) =>
           <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}

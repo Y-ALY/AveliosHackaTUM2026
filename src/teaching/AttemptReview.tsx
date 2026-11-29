@@ -422,12 +422,17 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
 
       <section className="review-doc-section review-dialogue" aria-labelledby="review-dialogue-title" ref={transcript}>
         <h3 id="review-dialogue-title">1. Transcript</h3>
+        <ul className="review-legend" aria-label="What can be annotated">
+          <li data-kind="dialogue"><b>Student and patient</b> Select words to highlight, strike through or comment.</li>
+          <li data-kind="exam"><b>Context</b> Exams and companion statements support the review.</li>
+        </ul>
         <div className="review-script">
           {renderLine(0, 'patient', item.session.opening.text)}
           {history.map(turn => {
-            if (turn.kind === 'exam') return <p key={turn.sequence} className="review-exam">
-              <b>Exam:</b> {turn.region}, {turn.action?.replaceAll('_', ' ')}. {turn.finding || turn.reply.text}
-            </p>;
+            if (turn.kind === 'exam') return <div key={turn.sequence} className="review-exam" title="Examinations are shown for context and can't be annotated.">
+              <span className="review-exam-tag">Examination</span>
+              <p>{turn.region}, {turn.action?.replaceAll('_', ' ')}. {turn.finding || turn.reply.text}</p>
+            </div>;
             const own = feedback.turns[turn.sequence];
             const speaker = turn.student_text ? 'student' : 'patient';
             const line = turn.student_text || turn.reply.text;
@@ -449,6 +454,9 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
                 <button type="button" data-review-comment disabled={!review || !line.length}
                   onClick={() => applyTool('comment', { sequence: turn.sequence, speaker, start: 0, end: line.length })}>Comment on line</button>
               </span>)}
+              {turn.companion_line && <p className="review-companion" title="Companion statement shown for context">
+                <strong>{turn.companion_line.name}</strong> {turn.companion_line.text}
+              </p>}
               {withdrawal?.sequence === turn.sequence && <p className="review-withdrawal">The patient ended the consultation here.</p>}
             </div>;
           })}

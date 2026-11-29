@@ -23,7 +23,7 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
 
   return <main className="teacher">
     <header className="teacher-bar">
-      <div className="entry-brand"><span aria-hidden="true">V</span>Virtual Interview Patient</div>
+      <a className="entry-brand" href="/#choose" title="Back to choosing student or teacher mode"><span aria-hidden="true">V</span>Virtual Interview Patient</a>
       <div className="teacher-bar-actions">
         <ThemeToggle />
         <button type="button" className="secondary" onClick={onExit}>Student mode</button>

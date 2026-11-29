@@ -17,6 +17,10 @@ class InvalidOutput(ValueError):
 
 
 class TextProvider(Protocol):
+    kind: str
+    model: str
+    context_tokens: int
+
     def generate(self, system: str, data: dict, schema: dict, *, timeout: float, tokens: int) -> str: ...
 
     def ready(self) -> bool: ...
@@ -28,10 +32,18 @@ class ChatProvider:
     endpoint: str
     model: str
     api_key: str = ""
+    context_tokens: int = 4096
 
     @classmethod
     def from_env(cls) -> "ChatProvider":
-        kind = os.getenv("PATIENT_DIALOGUE_PROVIDER", "ollama")
+        if not any(os.getenv(name) for name in (
+            "PATIENT_DIALOGUE_PROVIDER", "PATIENT_DIALOGUE_URL", "PATIENT_DIALOGUE_MODEL",
+        )):
+            local = cls("openai-compatible", "http://127.0.0.1:8080/v1", "qwen3-4b-instruct",
+                        context_tokens=int(os.getenv("PATIENT_DIALOGUE_CONTEXT", "4096")))
+            if local.ready():
+                return local
+        kind = os.getenv("PATIENT_DIALOGUE_PROVIDER") or "ollama"
         if kind not in {"ollama", "openai-compatible", "authored"}:
             raise ValueError("Unsupported PATIENT_DIALOGUE_PROVIDER")
         return cls(
@@ -40,6 +52,7 @@ class ChatProvider:
                       else "http://127.0.0.1:8080/v1").rstrip("/"),
             os.getenv("PATIENT_DIALOGUE_MODEL", "qwen2.5:3b"),
             os.getenv("PATIENT_DIALOGUE_API_KEY", ""),
+            int(os.getenv("PATIENT_DIALOGUE_CONTEXT", "4096")),
         )
 
     def _request(self, path: str, timeout: float, body: dict | None = None) -> dict:
@@ -80,7 +93,7 @@ class ChatProvider:
             if self.kind == "ollama":
                 response = self._request("/api/chat", timeout, {
                     "model": self.model, "messages": messages, "stream": False, "think": False, "format": schema,
-                    "options": {"temperature": 0, "num_ctx": 4096, "num_predict": tokens},
+                    "options": {"temperature": 0, "num_ctx": self.context_tokens, "num_predict": tokens},
                 })
                 return response["message"]["content"]
             body = {"model": self.model, "messages": messages, "temperature": 0, "max_tokens": tokens}

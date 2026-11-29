@@ -26,6 +26,16 @@ test('teachers publish cases and review submitted student consultations', async 
   await personality.selectOption({ label: 'Other (write your own)' });
   await expect(customPersonality).toBeVisible();
   await expect(speakingStyle).toBeVisible();
+  // Randomise persona (AGENTS.md) fills an editable custom card; rerolling changes it.
+  const randomise = page.getByRole('button', { name: 'Randomise persona' });
+  await randomise.click();
+  await expect(personality).toHaveValue('');
+  await expect(customPersonality).not.toHaveValue('');
+  const firstStyle = await speakingStyle.inputValue();
+  await randomise.click();
+  await expect(speakingStyle).not.toHaveValue(firstStyle);
+  await customPersonality.fill('Reserved and worried about missing work.');
+  await expect(customPersonality).toHaveValue('Reserved and worried about missing work.');
   await personality.selectOption({ label: 'Quiet and reserved' });
   await expect(customPersonality).toHaveCount(0);
   await expect(speakingStyle).toHaveCount(0);
