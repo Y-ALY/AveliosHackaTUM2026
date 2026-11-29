@@ -1,6 +1,9 @@
+import factTrust from "./fact-trust.json" with { type: "json" };
+import trustLevels from "./trust-levels.json" with { type: "json" };
+
 export const INITIAL_TRUST = 50;
 export const MAX_TRUST_DELTA = 5;
-export const TRUST_FLAGS = [
+export const PAIRED_TRUST_FLAGS = [
   "specific_acknowledgment", "concern_skipped", "quantity_followup", "ignored_confusion",
   "explained_jargon", "possible_blame", "overlap", "backchannel", "cut_off_thought",
   "reluctance_after_blame", "reluctance_after_interruption",
@@ -23,6 +26,58 @@ export function penalizeRoughExam(ledger, turn) {
 }
 
 const clean = text => text.toLowerCase().replaceAll("’", "'");
+const unquoted = text => clean(text.replace(/“[^”]*”|‘(?:[^’]|’(?=\w))*’(?!\w)|"[^"]*"|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)/g, " "));
+const conductPatterns = {
+  disrespect: [
+    /\b(?:(?:you(?:'re| are| were)|(?:are|were) you) (?:just |so |such )*(?:stupid|lazy|pathetic|a liar|an idiot|being dramatic|exaggerating|overreacting|wasting my time|faking (?:it|the pain))|you idiot)\b/,
+    /\b(?:(?:stop|quit) (?:complaining|whining|being dramatic)|shut up|suck it up|you brought (?:this|it) on yourself|it's all in your head)\b/,
+    /\b(?:this is|it is|it's|(?:is|was) (?:this|it|that)) (?:all )?your (?:own )?fault\b/,
+  ],
+  unprofessional: [
+    /\b(?:(?:will|would) you go out with me|(?:i'll|i will) (?:only help you if|refuse to treat you unless))\b/,
+    /\b(?:give me|(?:can|could) i (?:get|have)) your (?:instagram|personal (?:phone )?number)\b/,
+  ],
+  off_topic: [
+    /\b(?:tell me a joke|what(?: is|'s) the capital (?:city )?of|who won (?:the world cup|the election|the game))\b/,
+    /\b(?:(?:write|generate|give) me (?:some code|a (?:poem|song|recipe))|how (?:do i|to) (?:bake|write code))\b/,
+  ],
+  repair: [
+    /\b(?:sorry|apologi[sz]e) (?:that )?(?:for (?:interrupting|blaming|judging|being rude)|i (?:interrupted|cut you off|blamed|judged|was rude))\b/,
+  ],
+  rapport: [
+    /\b(?:take your time|thank you for (?:telling me|sharing (?:that|this))|we can (?:take a break|pause whenever you need)|would you like (?:a break|to take a break))\b/,
+    /\bthat sounds (?:really )?(?:scary|frustrating|upsetting|difficult|hard|painful)\b/,
+    /\b(?:(?:is it|would it be) (?:ok(?:ay)?|all right) if i ask|(?:(?:is it|would it be) (?:ok(?:ay)?|all right) if i|(?:can|may|could) i) (?:examine|check your|take a look|start the exam))\b/,
+    /\b(?:we can|let's) leave (?:it|that) for later\b/,
+  ],
+};
+export const TRUST_FLAGS = [...PAIRED_TRUST_FLAGS, ...Object.keys(conductPatterns)];
+
+export function factTrustThreshold(caseId, fact) {
+  const threshold = factTrust[caseId]?.[fact] ?? 0;
+  return trustLevels.withheldFacts.includes(fact) ? Math.max(threshold, trustLevels.withdrawnBelow) : threshold;
+}
+
+export function communicationCue(text) {
+  const words = unquoted(text);
+  for (const [flag, patterns] of Object.entries(conductPatterns)) {
+    for (const pattern of patterns) {
+      const match = pattern.exec(words);
+      if (!match) continue;
+      const lead = words.slice(0, match.index).split(/[.!?;]+/).at(-1);
+      if (/\b(?:(?:said|say|told|tell|called|call|asked|ask) (?:you |me |that |to )*|(?:not|never) (?:going to )?)$/.test(lead)) continue;
+      return { flag, phrase: match[0] };
+    }
+  }
+}
+
+const conductReasons = {
+  disrespect: "The wording insults, blames, or dismisses the patient.",
+  unprofessional: "The wording crosses a professional boundary.",
+  off_topic: "The request takes the conversation away from the consultation.",
+  repair: "You acknowledged your own conduct and apologized for it.",
+  rapport: "You responded with empathy, offered a choice, or made room for the patient to speak.",
+};
 const concern = /\b(worr\w*|scar(?:ed|es)|afraid|fear\w*|nervous|anxious|concern\w*|frighten\w*|dread\w*|stress\w*)\b/i;
 const correction = /\b(did i (get|understand|hear|capture)|do i have (that|this) right|have i (got|understood)|am i (right|understanding)|is (that|this) (right|correct|accurate|fair)|does that (sound|capture|fit)|correct me|have i missed|what (am i|did i) miss|would you (correct|change)|understanding you (right|correctly))\b/i;
 const blame = /\b(your (own )?fault|you should (have|know)|you should've|why (didn't|wouldn't|haven't) you|why (would|did) you (even|wait)|irresponsible|careless|noncompliant|being dramatic|stop complaining|you('re| are) exaggerating|you brought (it|this) on yourself)\b/i;
@@ -71,6 +126,16 @@ function rating(input, delta, reason, flag = null, origin = input.exchangeId) {
   return { exchangeId: input.exchangeId, delta, reason, source: "mock", feedbackFlag: flag, feedbackExchangeId: flag ? origin : null };
 }
 
+export function communicationTrustScore(input) {
+  const cue = communicationCue(input.text);
+  if (!cue) return;
+  const positive = cue.flag === "rapport" || cue.flag === "repair";
+  if (positive && input.history?.some(turn => communicationCue(turn.text)?.phrase === cue.phrase)) {
+    return rating(input, 0, "This reassurance or apology was already offered.");
+  }
+  return rating(input, positive ? 3 : -5, conductReasons[cue.flag], cue.flag);
+}
+
 function alreadyPenalized(input, id) {
   return input.history?.some(turn => turn.delta < 0 && turn.feedbackExchangeId === id);
 }
@@ -78,8 +143,10 @@ function alreadyPenalized(input, id) {
 export function mockTrustScore(input) {
   // Older fixture generators supplied only the student's text and cannot establish a paired response.
   if (typeof input === "string") input = { exchangeId: "unpaired", text: input, previousPatientText: "", patientReply: "" };
+  const conduct = communicationTrustScore(input);
+  if (conduct) return conduct;
   const { text, previousPatientText, patientReply } = input;
-  const words = clean(text);
+  const words = unquoted(text);
   for (const kind of ["blame", "interruption"]) {
     if (!explicitlyLinked(patientReply, kind)) continue;
     const origin = possibleCause(input, kind);
@@ -136,7 +203,7 @@ export function groundedModelRating(input, result) {
   if (!validTrustRating(result) || result.exchangeId !== input.exchangeId) return null;
   const origin = result.feedbackExchangeId === input.exchangeId ? input : input.history?.find(e => e.exchangeId === result.feedbackExchangeId);
   const flag = result.feedbackFlag;
-  if (flag && !origin) return null;
+  if (flag && (!origin || !PAIRED_TRUST_FLAGS.includes(flag))) return null;
   if (flag?.startsWith("reluctance_after_")) {
     const kind = flag === "reluctance_after_blame" ? "blame" : "interruption";
     if (result.delta !== -5 || !result.studentQuote?.trim() || !origin.text.includes(result.studentQuote)
@@ -213,7 +280,7 @@ export class TrustSession {
         if (!entry.text) { this.#pending.delete(entry.exchangeId); continue; }
         const input = this.#context(entry);
         let result;
-        try { result = await this.#evaluate(input); } catch { result = mockTrustScore(input); }
+        try { result = communicationTrustScore(input) ?? await this.#evaluate(input); } catch { result = mockTrustScore(input); }
         if (this.#closed) return;
         this.#apply(entry, result);
       }

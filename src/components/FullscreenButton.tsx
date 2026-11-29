@@ -16,10 +16,11 @@ export default function FullscreenButton({ target, label }: { target: RefObject<
       else setError('Fullscreen is unavailable in this browser.');
     } catch { setError('Could not change fullscreen. Please try again.'); }
   };
+  const action = `${fullscreen ? 'Exit' : 'Open'} ${label} fullscreen`;
   return <div className="fullscreen-control">
-    <button type="button" className="secondary fullscreen-button" aria-label={`${fullscreen ? 'Exit' : 'Open'} ${label} fullscreen`} aria-pressed={fullscreen} title={fullscreen ? 'Exit fullscreen (Esc)' : `Fullscreen ${label}`} onClick={() => void toggle()}>
+    <button type="button" className="secondary fullscreen-button" title={fullscreen ? 'Exit fullscreen (Esc)' : `Fullscreen ${label}`} onClick={() => void toggle()}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={fullscreen ? 'M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6' : 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6'} /></svg>
-      <span>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+      <span>{action}</span>
     </button>
     {error && <span className="fullscreen-error" role="status">{error}</span>}
   </div>;

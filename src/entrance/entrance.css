@@ -1,0 +1,27 @@
+.entrance-layout {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4) var(--space-gutter) var(--space-gutter);
+}
+.entrance-card { gap: var(--space-4); text-align: left; }
+.entrance-card h1 { font: var(--font-title); }
+.entrance-field { display: grid; gap: var(--space-1); }
+.entrance-field label { font: var(--font-label); color: var(--color-text-muted); }
+.entrance-field input {
+  min-width: 0;
+  padding: var(--input-padding);
+  border: var(--border-width) solid var(--input-border);
+  border-radius: var(--input-radius);
+  background: var(--input-bg);
+  color: var(--input-fg);
+  font: var(--font-body);
+}
+.entrance-actions { display: grid; gap: var(--space-2); }
+.entrance-role {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: var(--space-2);
+}
+.entrance-actions button { box-shadow: none; }

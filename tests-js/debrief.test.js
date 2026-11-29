@@ -339,3 +339,27 @@ test("the comparison keeps exchange ids and lists asked questions outside the au
   assert.equal(other.sequence, 4);
   assert.ok(rows.every(row => "exchangeId" in row));
 });
+
+test("a trust drop lists what the patient then held back, up to the next drop", () => {
+  const log = [
+    { speaker: "student", turn: 1, t: 1, text: "Just tell me, quickly." },
+    { speaker: "patient", turn: 1, t: 2, trustBefore: 50, trustAfter: 42 },
+    { speaker: "student", turn: 2, t: 3, text: "What worries you?" },
+    { speaker: "patient", turn: 2, t: 4, trustBefore: 42, trustAfter: 42 },
+    { speaker: "student", turn: 3, t: 5, text: "Hurry up." },
+    { speaker: "patient", turn: 3, t: 6, trustBefore: 42, trustAfter: 36 },
+    { speaker: "student", turn: 4, t: 7, text: "Who do you live with?" },
+    { speaker: "patient", turn: 4, t: 8, trustBefore: 36, trustAfter: 36 },
+  ];
+  const reply = { text: "", expression: "neutral", pain_score: null };
+  const history = [
+    { kind: "dialogue", sequence: 1, student_text: "Just tell me, quickly.", reply, facts_revealed: [] },
+    { kind: "dialogue", sequence: 2, student_text: "What worries you?", reply, withheld_facts: ["concern"] },
+    { kind: "exam", sequence: 3, reply, event_id: "e" },
+    { kind: "dialogue", sequence: 4, student_text: "Hurry up.", reply },
+    { kind: "dialogue", sequence: 5, student_text: "Who do you live with?", reply, withheld_facts: ["household"], facts_revealed: [] },
+  ];
+  const [first, second] = trustTimeline(log, null, history).drops;
+  assert.deepEqual(first.heldBack, [{ fact: "concern", turn: 2, quote: "What worries you?", laterShared: false }]);
+  assert.deepEqual(second.heldBack.map(item => item.fact), ["household"]);
+});

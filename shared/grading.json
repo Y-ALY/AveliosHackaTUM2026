@@ -1,0 +1,11 @@
+{
+  "criteria": ["history", "communication", "examination", "reasoning"],
+  "max_score_per_criterion": 5,
+  "bands": [
+    { "rating": "excellent", "label": "Excellent", "min_percent": 90 },
+    { "rating": "good", "label": "Good", "min_percent": 75 },
+    { "rating": "pass", "label": "Pass", "min_percent": 60 },
+    { "rating": "borderline", "label": "Borderline", "min_percent": 50 },
+    { "rating": "fail", "label": "Fail", "min_percent": 0 }
+  ]
+}

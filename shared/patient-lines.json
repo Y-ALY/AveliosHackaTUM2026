@@ -257,5 +257,38 @@
     "light_tender": ["Gently."],
     "tender_near": ["A bit sore."],
     "pressed_too_hard": ["Stop. That hurts."]
+  },
+  "default:returning": {
+    "opening": [
+      "Hello again. Good to see you."
+    ],
+    "greeting": [
+      "Hello again."
+    ],
+    "wellbeing": [
+      "Not too bad, thanks. Glad it's you again."
+    ]
+  },
+  "default:wary": {
+    "opening": [
+      "Oh. Hello again."
+    ],
+    "greeting": [
+      "Hello."
+    ],
+    "introduction": [
+      "I know who you are."
+    ],
+    "wellbeing": [
+      "I'm all right."
+    ],
+    "softened": [
+      "Thank you. I appreciate you saying that.",
+      "All right. Thanks for saying so."
+    ],
+    "acknowledge": [
+      "Mm.",
+      "Right."
+    ]
   }
 }

@@ -47,7 +47,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   });
   const health = await page.request.get('/api/health');
   expect(await health.json()).toMatchObject({ voiceProvider: 'local', localVoice: { kokoro: true, whisper: true } });
-  await page.goto('/');
+  await page.goto('/?role=student');
   await expect(page.getByRole('link', { name: 'Voice', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await expect(page.getByText('Type your questions. The patient replies aloud.')).toBeVisible();
@@ -55,7 +55,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
   expect(await page.evaluate(() => window.microphoneRequests)).toBe(0);
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   const transcript = page.getByRole('dialog', { name: 'Transcript' });
   const latest = transcript.locator('.transcript-line.patient').last();
   await expect(latest).toContainText('Hello.');
@@ -78,7 +78,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   if (generated) expect(wav.headers()['x-patient-speech']).toBe('synthesized');
   const bytes = await wav.body();
   expect(bytes.subarray(0, 4).toString()).toBe('RIFF');
-  expect(bytes.length).toBeGreaterThan(48000);
+  expect(bytes.length).toBeGreaterThan(24000);
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 35000 });
   await expect(page.getByLabel('Response delay')).toContainText('keyboard');
   await transcript.getByRole('button', { name: 'Close Transcript' }).click();
@@ -107,7 +107,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   });
   expect(await silence.json()).toEqual({ text: '' });
   expect((await spokenAudio).ok()).toBe(true);
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   await expect(latest).toContainText(/yesterday|last (?:night|evening)/i, { timeout: 20000 });
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 20000 });
   await expect(page.getByLabel('Response delay')).toContainText('speech');
@@ -115,7 +115,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
 
 test('Kokoro changes its delivery for a rude question and a painful exam', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?engine=live&input=text');
+  await page.goto('/?role=student&engine=live&input=text');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();

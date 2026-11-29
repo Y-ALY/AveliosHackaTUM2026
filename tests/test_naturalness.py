@@ -87,7 +87,8 @@ def test_everyday_wording_reaches_the_fact(client, question, fact):
     ("shoulder-overhead", "Any neck pain?", ["negatives"]),
 ])
 def test_common_history_questions_reach_their_fact(client, case_id, question, expected):
-    turn = ask(client, start(client, case_id), question, trust_score=70)
+    # Keep trust below the volunteering threshold to isolate question matching.
+    turn = ask(client, start(client, case_id), question, trust_score=60)
     assert turn["facts_revealed"] == expected
 
 

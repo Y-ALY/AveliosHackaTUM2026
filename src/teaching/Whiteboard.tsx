@@ -8,10 +8,9 @@ export interface Board { background: 'body' | 'blank'; strokes: Stroke[] }
 // Widths are fractions of the board width, so a drawing keeps its proportions at any size.
 const WIDTH: Record<Tool, number> = { pen: 0.006, highlighter: 0.035, eraser: 0.045 };
 const COLORS = [
-  { value: '#1f4d45', label: 'Green ink' },
-  { value: '#b5452f', label: 'Red' },
-  { value: '#2f6fb3', label: 'Blue' },
-  { value: '#f2c230', label: 'Yellow' },
+  { value: '--color-text', label: 'Neutral ink' },
+  { value: '--color-text-accent', label: 'Blue ink' },
+  { value: '--color-bg-selected', label: 'Pale blue ink' },
 ];
 const MAX_STROKES = 600;
 const MAX_POINTS = 4000;
@@ -79,7 +78,10 @@ export default function Whiteboard({ value, onChange, disabled = false }: { valu
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
     if (disabled || value.strokes.length >= MAX_STROKES || (event.pointerType === 'mouse' && event.button !== 0)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drawing.current = { tool, color: tool === 'eraser' ? '#000000' : color, width: WIDTH[tool], points: [point(event)] };
+    const context = event.currentTarget.getContext('2d');
+    if (!context) return;
+    context.fillStyle = getComputedStyle(event.currentTarget).getPropertyValue(color).trim();
+    drawing.current = { tool, color: context.fillStyle, width: WIDTH[tool], points: [point(event)] };
     redraw([...value.strokes, drawing.current]);
   };
   const move = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -106,13 +108,13 @@ export default function Whiteboard({ value, onChange, disabled = false }: { valu
           </button>)}
       </div>
       <div className="whiteboard-group" role="group" aria-label="Colour">
-        {COLORS.map(item => <button key={item.value} type="button" className="whiteboard-swatch" style={{ background: item.value }}
+        {COLORS.map(item => <button key={item.value} type="button" className="whiteboard-swatch" style={{ background: `var(${item.value})` }}
           aria-label={item.label} title={item.label} aria-pressed={color === item.value && tool !== 'eraser'}
           onClick={() => { setColor(item.value); if (tool === 'eraser') setTool('pen'); }} disabled={disabled} />)}
       </div>
       <div className="whiteboard-group" role="group" aria-label="Board">
-        <button type="button" onClick={() => onChange({ ...value, strokes: value.strokes.slice(0, -1) })} disabled={disabled || !value.strokes.length}>Undo</button>
-        <button type="button" onClick={() => { if (confirm('Clear the whole drawing?')) onChange({ ...value, strokes: [] }); }} disabled={disabled || !value.strokes.length}>Clear</button>
+        <button type="button" onClick={() => onChange({ ...value, strokes: value.strokes.slice(0, -1) })} disabled={disabled || !value.strokes.length}>Undo stroke</button>
+        <button type="button" onClick={() => { if (confirm('Clear the whole drawing?')) onChange({ ...value, strokes: [] }); }} disabled={disabled || !value.strokes.length}>Clear drawing</button>
         <select aria-label="Background" value={value.background} disabled={disabled}
           onChange={event => onChange({ ...value, background: event.target.value as Board['background'] })}>
           <option value="body">Body diagram</option>

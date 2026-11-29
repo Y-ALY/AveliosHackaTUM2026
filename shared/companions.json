@@ -1,0 +1,47 @@
+{
+  "_comment": "Someone who came to the consultation with the patient. When the patient holds a fact back (trust too low), the companion says it instead, in the third person. Every line restates the case's own fact for that ID: companions never add case facts.",
+  "wrist-fall": {
+    "name": "Mia",
+    "relation": "Nora's sister",
+    "intro": "Hi, I'm Mia, Nora's sister. I hope it's all right if I sit in.",
+    "lines": {
+      "concern": "She's been fretting all night about her shift tomorrow. Those trays at the bakery are heavy.",
+      "household": "She lives with me. I had to open a jam jar for her this morning.",
+      "function": "She could barely turn the front-door key this morning, and she's dreading lifting trays at work.",
+      "mechanism": "She slipped on the wet steps and put her right hand out flat to catch herself.",
+      "aggravation": "Every time she grips something or bends it back, it gets much sharper.",
+      "relief": "Keeping it still helps, and the ice pack last night took the edge off.",
+      "progress": "It got a little puffier overnight, and it's still aching today.",
+      "alcohol": "She doesn't smoke. A beer with friends now and then, that's all.",
+      "substances": "She doesn't smoke. A beer with friends now and then, and no drugs."
+    }
+  },
+  "ankle-twist": {
+    "name": "Dani",
+    "relation": "Lena's bandmate",
+    "intro": "Hi, I'm Dani. I play in the band with Lena, so I came along.",
+    "lines": {
+      "concern": "We've got a show on Saturday. She jokes about it, but she's worried she won't manage the pedals.",
+      "social": "She's our sound tech.",
+      "mechanism": "She stepped off a curb carrying a drum case. Her left foot rolled inward and she grabbed the railing.",
+      "aggravation": "Putting weight on it stings, and it's worse when her foot turns inward.",
+      "relief": "She had it propped on the sofa arm with an ice pack. That helped a bit.",
+      "function": "She can walk, but she's limping, and the stairs take her a while.",
+      "progress": "The sharp pain has settled a little since last night, but it still stings when she stands up."
+    }
+  },
+  "shoulder-overhead": {
+    "name": "Rosa",
+    "relation": "Sam's wife",
+    "intro": "I'm Rosa, Sam's wife. I hope you don't mind me being here.",
+    "lines": {
+      "concern": "He wants to get back to full shelving shifts without asking someone else to do the top rows.",
+      "social": "He works at the library.",
+      "mechanism": "There wasn't a fall. It started after a week of rearranging the high shelves at work.",
+      "aggravation": "Reaching above his shoulder hurts, and lying on that side at night makes it ache.",
+      "relief": "Lowering his arm settles it within a minute, and he sleeps on his other side now.",
+      "function": "He manages at desk height, but the top shelf and getting into his coat take planning now.",
+      "progress": "It used to bother him only at work. This week it was putting his coat on, too."
+    }
+  }
+}

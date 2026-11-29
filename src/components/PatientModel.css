@@ -20,12 +20,13 @@
 
 .patient-contact-marker {
   position: absolute;
-  z-index: 1;
-  width: 16px;
-  height: 16px;
-  border: 2px solid white;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px #254d42, inset 0 0 0 1px #254d42;
+  z-index: var(--z-stage-overlay);
+  width: var(--space-4);
+  height: var(--space-4);
+  border: var(--border-width-strong) solid var(--pin-fg);
+  border-radius: var(--radius-round);
+  background: var(--pin-bg);
+  outline: var(--border-width-strong) solid var(--pin-bg);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -95,17 +96,25 @@
 }
 
 .patient-model-viewport:focus-visible {
-  outline: 3px solid #bc741d;
-  outline-offset: -4px;
+  outline: var(--focus-outline);
+  outline-offset: calc(-1 * var(--space-1));
   border-radius: inherit;
 }
 
 .patient-model-message {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  text-align: center;
+  z-index: var(--z-stage-overlay);
+  width: max-content;
+  max-width: calc(100% - var(--space-4));
+  height: fit-content;
+  margin: auto;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--card-radius);
+  background: var(--card-bg);
+  color: var(--color-text);
+  font: var(--font-label);
+  text-align: left;
   pointer-events: none;
 }

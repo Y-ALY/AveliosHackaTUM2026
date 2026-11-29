@@ -11,7 +11,7 @@ export interface FactRowView {
   playback: string | null;
   notes: string[];
   flag: 'not-said' | 'not-confirmed' | null;
-  status: 'Heard' | 'Missed' | 'Asked, not confirmed' | 'Approved, not heard' | 'Not asked';
+  status: 'Heard' | 'Missed' | 'Asked, not confirmed' | 'Approved, not heard' | 'Not asked' | 'Unassessed';
   suggestion: string | null;
 }
 

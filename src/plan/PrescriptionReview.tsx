@@ -10,14 +10,14 @@ interface Feedback {
   reference: string | null;
 }
 
-const unavailable = 'Prescription review is unavailable. You can still add your own draft to the simulated plan.';
+const unavailable = 'Prescription review is unavailable. You can still add your own draft to the simulated chart.';
 
-export default function PrescriptionReview({ caseId, management, heardMedication, onAdd }: {
+export default function PrescriptionReview({ caseId, management, heardMedication, draft, onDraftChange, onAdd }: {
+  draft: string; onDraftChange(draft: string): void;
   caseId: string; management: string; heardMedication?: string; onAdd: (management: string) => void;
 }) {
   const options = pickList(caseId).medication;
   const [medication, setMedication] = useState(options[0].label);
-  const [draft, setDraft] = useState('');
   const [feedback, setFeedback] = useState<Feedback | 'pending' | 'unavailable' | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
@@ -62,11 +62,11 @@ export default function PrescriptionReview({ caseId, management, heardMedication
       <p className="t-label" id="prescription-help">Enter one proposed medicine, formulation, dose, route and schedule. Sign to add this draft to Management.</p>
       <textarea id="prescription-draft" rows={2} maxLength={1000} aria-describedby="prescription-help" value={draft} onChange={e => {
         request.current?.abort(); request.current = null;
-        setDraft(e.target.value); setFeedback(null);
+        onDraftChange(e.target.value); setFeedback(null);
       }} />
       <div className="plan-actions">
         <button className="secondary" type="button" disabled={!prescription || feedback === 'pending'} onClick={review}>Check prescription</button>
-        <button type="submit" disabled={!canSign}>Sign prescription</button>
+        <button className="secondary" type="submit" disabled={!canSign}>Sign prescription</button>
       </div>
       <div role="status">
         {feedback === 'pending' && <p>Checking this draft against the simulated case…</p>}

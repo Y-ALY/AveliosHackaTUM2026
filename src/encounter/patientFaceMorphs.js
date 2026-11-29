@@ -3,8 +3,10 @@ import { Box3, Float32BufferAttribute, MathUtils, Mesh } from 'three';
 // Brow inner/outer lift, lid closure, mouth corner lift, and jaw opening, in metres where applicable.
 const poses = {
   guarded: { inner: -.004, outer: -.001, lid: .19, corner: -.0025, jaw: 0 },
+  withdrawn: { inner: .0035, outer: -.0048, browIn: .0011, lid: .34, corner: -.0044, cornerDrop: .018, lipSpread: -.002 },
   annoyed: { inner: -.0045, outer: -.001, browIn: .0016, lid: .045, corner: -.002, cornerDrop: .020 },
   open: { inner: .0005, outer: .0012, lid: .025, corner: .0042, cornerDrop: .020, lipSpread: .0012 },
+  relaxed: { inner: .0012, outer: .0026, lid: .10, corner: .0074, cornerDrop: .020, lipSpread: .003 },
   wince: { inner: -.004, outer: -.006, lid: .57, corner: -.004, jaw: .003 },
   distressed: { inner: .008, outer: -.004, lid: -.12, corner: -.006, jaw: .005 },
 };

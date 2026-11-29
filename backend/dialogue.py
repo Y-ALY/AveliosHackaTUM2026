@@ -7,7 +7,7 @@ from uuid import UUID
 
 from .casebook import Case
 from .conversation import (
-    ANYTHING_ELSE, APOLOGY, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
+    ANYTHING_ELSE, APOLOGY, calms, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
     REGION_WORDS, SIDE_MENTION,
     REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY,
     WAIT_QUESTION, LinePicker, all_lines, jargon_term, line_options, opening_text, reaction, said, small_talk,
@@ -16,7 +16,19 @@ from .exam import ExamRecord
 from .improvise import ImproviseRequest, Turn
 from .models import DialogueTurn, ExamTurn, FactDecision, Reply, SelectionView, Utterance
 
-FACT_THRESHOLDS = json.loads((Path(__file__).resolve().parents[1] / "shared/fact-trust.json").read_text())
+SHARED = Path(__file__).resolve().parents[1] / "shared"
+FACT_THRESHOLDS = json.loads((SHARED / "fact-trust.json").read_text())
+TRUST_LEVELS = json.loads((SHARED / "trust-levels.json").read_text())
+WITHHELD_FACTS = set(TRUST_LEVELS["withheldFacts"])
+GUARDED_MOODS = {"irritated", "wary"}
+RELATED_FACTS = {
+    "timing": ("mechanism", "progress"),
+    "mechanism": ("timing", "function"),
+    "location": ("aggravation", "radiation"),
+    "aggravation": ("relief", "function"),
+    "function": ("concern", "work_capacity"),
+    "progress": ("relief", "function"),
+}
 
 # Split on a new interrogative while keeping lists such as "work and hobbies" intact.
 CLAUSE = re.compile(
@@ -193,6 +205,7 @@ class DialogueContext:
     exams: Mapping[UUID, ExamRecord]
     selection: SelectionView | None = None
     mood: str = "calm"
+    persona: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -202,6 +215,7 @@ class DialogueResult:
     facts_revealed: tuple[str, ...] = ()
     interpreter: str = "local"
     unconfirmed_topics: tuple[str, ...] = ()
+    refused_topics: tuple[str, ...] = ()
 
 
 class DialogueAdapter(Protocol):
@@ -358,7 +372,9 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None, refusal: str 
     """gate_bonus raises every trust gate, for a patient who is guarded today."""
     if fact_id not in case.history:
         return FactDecision(text=UNKNOWN_HISTORY.get(fact_id, UNKNOWN_FACT))
-    gate = FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0)
+    gate = case.disclosure_thresholds.get(fact_id, FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0))
+    if fact_id in WITHHELD_FACTS:
+        gate = max(gate, TRUST_LEVELS["withdrawnBelow"])
     if trust_score is not None and gate and trust_score < gate + gate_bonus:
         return FactDecision(text=refusal, withheld_id=fact_id)
     return FactDecision(text=case.history[fact_id], id=fact_id)
@@ -419,6 +435,20 @@ def first_aside(case: Case, fact_id: str, known: set[str]) -> str | None:
     return next((aside.text for aside in case.asides.get(fact_id, []) if set(aside.after) <= known), None)
 
 
+def volunteer_fact(context: DialogueContext, revealed: list[str], trust_score: int) -> FactDecision | None:
+    known = set(revealed)
+    for turn in context.history:
+        if isinstance(turn, DialogueTurn):
+            known.update(turn.facts_revealed)
+    for anchor in revealed:
+        for candidate in RELATED_FACTS.get(anchor, ()):
+            if candidate not in known:
+                fact = decide_fact(context.case, candidate, trust_score)
+                if fact.id and fact.text.casefold() not in opening_text(context.case, context.mood).casefold():
+                    return fact
+    return None
+
+
 def patient_declined(turn: DialogueTurn | ExamTurn) -> bool:
     return isinstance(turn, DialogueTurn) and any(said(line, turn.reply.text) for line in REFUSALS)
 
@@ -448,6 +478,56 @@ def valid_intents(utterance: Utterance, context: DialogueContext) -> bool:
     )
 
 
+DIRECT_INSULT = re.compile(
+    r"(?:^|[.!?;\n])\s*(?:please\s+)?(?P<quote>"
+    r"you(?:\s+are|['’]re)\s+(?:(?:such|so|really)\s+)?(?:(?:a|an)\s+)?(?:fucking\s+)?"
+    r"(?:idiot|stupid(?:\s+idiot)?|moron|dumb(?:ass)?|asshole|bitch|prick|dickhead|retard|piece\s+of\s+shit)|"
+    r"you\s+(?:idiot|moron|dumbass|asshole)|shut(?:\s+the\s+fuck)?\s+up|fuck\s+(?:you|off)|go\s+fuck\s+yourself)"
+    r"(?!\s*,\s*(?:she|he|they|someone|the \w+)\s+(?:said|asked|yelled|shouted)\b)"
+    r"(?=\s*(?:[.!;\n,]|$)|\s+and\s+(?:you(?:\s|['’])|shut\b|fuck\b|go\b))",
+    re.IGNORECASE,
+)
+PRESSURE_DEMAND = re.compile(
+    r"(?:^|[.!?;,\n]|\b(?:you said no|you refused)\s+but)\s*(?P<quote>(?:just tell me|you (?:have to|must) tell me|"
+    r"tell me(?: [^.!?;\n]+)? anyway|answer (?:it|me|that(?: question)?|the question)(?: anyway)?)"
+    r"\b[^.!?;\n]*)",
+    re.IGNORECASE,
+)
+BARE_DEMAND = re.compile(
+    r"(?:(?:just tell me|you (?:have to|must) tell me)(?: (?:it|that))?|tell me(?: (?:it|that))? anyway|"
+    r"answer (?:it|me|that(?: question)?|the question)(?: anyway)?)",
+    re.IGNORECASE,
+)
+REFUSAL_CALLBACK = re.compile(
+    r"\byou (?:said no|refused|said you (?:wouldn['’]t|won['’]t|don['’]t want to))\b",
+    re.IGNORECASE,
+)
+RESPECT_REPAIR = re.compile(
+    r"^(?:(?:i['’]m|i am) sorry(?: for (?:what i said|insulting you|calling you that))?"
+    r"|i shouldn['’]t have (?:said that|called you that|spoken to you like that))\s*(?:[.!]|$)",
+    re.IGNORECASE,
+)
+PRIVACY_REPAIR = re.compile(
+    r"^(?:(?:we can|let['’]s) (?:leave|skip|drop) (?:it|that(?: topic)?|the topic|[^.!?;\n]+)"
+    r"|you don['’]t have to (?:answer|tell me)(?: that)?)\s*(?:[.!]|$)",
+    re.IGNORECASE,
+)
+COMMUNICATION_LINES = {
+    "respect": ("Please speak to me respectfully.",
+                "If you speak to me that way again, I may end this consultation."),
+    "privacy": ("I don't want to discuss that topic. Please respect my decision.",
+                "If you keep pressing me about that topic, I may end this consultation."),
+}
+COMMUNICATION_REPAIR = "Thank you. We can continue."
+COMMUNICATION_CLOSING = "I'm ending this consultation now."
+QUOTED_SPEECH = re.compile(r'"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)\'[^\n]+?\'(?!\w)')
+
+
+def communication_evidence(text: str) -> str:
+    """Blank out quoted speech while keeping spans aligned with the student's words."""
+    return QUOTED_SPEECH.sub(lambda match: " " * len(match[0]), text)
+
+
 class LocalDialogueAdapter:
     def __init__(self, improviser: Callable[[ImproviseRequest], str | None] | None = None):
         # Optional: an OpenAI-compatible model answers in character where the authored patient can't place a
@@ -466,14 +546,16 @@ class LocalDialogueAdapter:
         replies: list[str] = []
         revealed: list[str] = []
         unconfirmed: list[str] = []
+        refused: list[str] = []
         earlier = [turn for turn in context.history if isinstance(turn, DialogueTurn)]
         prior = [opening_text(context.case, context.mood), *(turn.reply.text for turn in earlier)]
         stated = {fact for turn in earlier for fact in turn.facts_revealed}
         # An irritated patient stays curt and guarded until the student apologises for the wait or
         # acknowledges the frustration. From then on they answer as on a calm day.
-        irritated = context.mood == "irritated"
-        calmed = irritated and any(APOLOGY.search(turn.student_text.lower().replace("’", "'")) for turn in earlier)
-        calming = irritated and not calmed and bool(APOLOGY.search(text))
+        # A wary returning patient (last visit went badly) is guarded the same way until the student acknowledges it.
+        irritated = context.mood in GUARDED_MOODS
+        calmed = irritated and any(calms(context.mood, turn.student_text) for turn in earlier)
+        calming = irritated and not calmed and calms(context.mood, text)
         mood_pick = LinePicker(context.case.id, prior, context.mood)
         pick = mood_pick if irritated and not calmed else LinePicker(context.case.id, prior)
         if calming:
@@ -512,6 +594,8 @@ class LocalDialogueAdapter:
                 if decision.id is None:
                     replies.append(decision.text)
                     unconfirmed.append(key)
+                    if decision.withheld_id:
+                        refused.append(decision.withheld_id)
                     continue
                 if decision.id in stated:
                     # One "Like I said" per reply. Further repeated facts follow it plainly.
@@ -629,7 +713,7 @@ class LocalDialogueAdapter:
             called = GREETING_NAME.match(clause)
             if called and called[2] not in NOT_A_NAME and called[2] not in {name.lower() for name in names}:
                 replies.append(pick("wrong_name", context.case.patient_name if called[1] else names[0]))
-            if APOLOGY.search(clause):
+            if APOLOGY.search(clause) or (context.mood == "wary" and calms("wary", clause)):
                 if not calming:
                     replies.append(pick("apology"))
                 continue
@@ -706,7 +790,7 @@ class LocalDialogueAdapter:
                     replies.append(not_understood(clause))
         # Still irritated: after a few answers the patient asks how much longer this will take.
         answered_before = sum(bool(turn.facts_revealed) for turn in earlier)
-        if guarded and revealed and answered_before in {2, 5}:
+        if guarded and context.mood == "irritated" and revealed and answered_before in {2, 5}:
             replies.append(pick("nag"))
         if not replies:
             replies.append(pick("acknowledge"))
@@ -714,7 +798,7 @@ class LocalDialogueAdapter:
         if self.improviser and improvisable:
             fallback = {line for line, _ in improvisable}
             improvised = self.improviser(ImproviseRequest(
-                case=context.case, mood="irritated" if guarded else "calm",
+                case=context.case, mood=context.mood if guarded else "calm",
                 known_facts=frozenset(stated | set(revealed)),
                 history=tuple(Turn(turn.student_text, turn.reply.text) for turn in earlier),
                 utterance=utterance.text, targets=tuple(dict.fromkeys(clause for _, clause in improvisable)),
@@ -725,10 +809,18 @@ class LocalDialogueAdapter:
                 replies = [improvised if reply == first else reply for reply in replies
                            if reply not in fallback or reply == first]
                 interpreter = "improvised"
+        trust = utterance.trust_score
+        if not guarded and trust is not None and trust >= TRUST_LEVELS["volunteersAt"] and revealed and not unconfirmed and not referenced:
+            volunteered = volunteer_fact(context, revealed, trust)
+            if volunteered and volunteered.id:
+                replies.append(f"One more thing. {volunteered.text}")
+                revealed.append(volunteered.id)
         pain = scores[0] if scores and len(set(scores)) == 1 else None
         reply_text = " ".join(dict.fromkeys(replies))
         style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
-        if revealed and context.case.dialogue_style in style_prefix:
+        if revealed and trust is not None and trust < TRUST_LEVELS["withdrawnBelow"]:
+            reply_text = "I'll keep it brief. " + reply_text
+        elif revealed and context.case.dialogue_style in style_prefix:
             reply_text = style_prefix[context.case.dialogue_style] + reply_text
         return DialogueResult(
             Reply(text=reply_text, pain_score=pain),
@@ -736,4 +828,5 @@ class LocalDialogueAdapter:
             tuple(dict.fromkeys(revealed)),
             interpreter,
             tuple(dict.fromkeys(unconfirmed)),
+            tuple(dict.fromkeys(refused)),
         )

@@ -1,28 +1,55 @@
-.entry-brand, .entry-choose, .entry-modes, .entry-begin { border-radius: 999px; font-weight: 600; }
-.entry-brand { display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; background: var(--paper); }
-.entry-brand span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--teal); color: white; font-family: var(--font-serif); }
-.entry-layout { flex: 1; display: grid; justify-items: center; align-items: center; grid-template-rows: 1fr auto; gap: 24px; padding: 16px 20px clamp(20px, 4vw, 60px); }
-.entry-card {
-  width: min(100%, clamp(520px, 46vw, 736px));
-  padding: clamp(24px, 2.6vw, 42px) clamp(24px, 3vw, 48px);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  background: var(--paper-card);
-  box-shadow: 0 14px 54px #3a2a1233;
+:is(.scene-bar, .teacher-bar) .entry-brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-4) var(--space-1-5) var(--space-2); font: var(--font-control); }
+.entry-brand span {
   display: grid;
-  gap: 10px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--radius-round);
+  background: var(--color-bg-accent);
+  color: var(--color-text-on-accent);
+  font-weight: var(--font-weight-bold);
 }
-.entry-card h1, .entry-card h2 { font: 500 var(--t-display)/1.45 var(--font-serif); letter-spacing: normal; }
-.entry-card h2 { font-size: var(--t-title); }
-.entry-card p { color: var(--ink); margin-top: 4px; }
-.entry-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 10px; }
-.entry-modes { display: flex; padding: 4px; background: var(--paper-base); }
-.entry-modes a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 18px; color: var(--muted); text-decoration: none; border-radius: inherit; }
-.entry-modes a[aria-current] { background: var(--paper-card); box-shadow: 0 1px 5px #3a2a121a; color: var(--ink); }
+.entry-layout {
+  flex: 1;
+  display: grid;
+  grid-template: 1fr auto / minmax(0, 1fr);
+  place-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-5) var(--space-gutter);
+}
+.entry-card {
+  width: var(--size-entry-card);
+  min-width: 0;
+  padding: var(--space-card-block) var(--space-card-inline);
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--entry-card-radius);
+  background: var(--card-bg);
+  box-shadow: var(--entry-card-shadow);
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.entry-card p { text-align: left; }
+.entry-actions { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); }
+.entry-begin, .entry-choose { border-radius: var(--button-radius); font: var(--button-font); }
+.entry-begin { padding: var(--button-padding-lg); background: var(--button-primary-bg); color: var(--button-primary-fg); }
+.entry-begin:hover:enabled { background: var(--button-primary-bg-hover); }
+.entry-choose { padding: var(--button-padding-md); border: var(--border-width) solid var(--button-secondary-border); color: var(--button-secondary-fg); background: var(--button-secondary-bg); }
+.entry-card .entry-error { color: var(--color-text-danger); }
+.entry-patients { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.entry-patients legend { font: var(--font-title); margin-bottom: var(--space-2); }
+.entry-patients label { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-3); border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-md); cursor: pointer; }
+.entry-patients label:has(:checked) { border-color: var(--color-border-selected); background: var(--color-bg-accent-subtle); }
+
+.entry-draft { display: grid; justify-items: start; gap: var(--space-2); }
+.entry-draft p { color: var(--color-text-muted); font: var(--font-body); }
+.scene-tools > .sign-out:focus-visible { box-shadow: none; }
+
 .entry-mood { justify-self: start; }
 .entry-mood button { padding: 7px 18px; color: var(--muted); background: none; border: 0; border-radius: inherit; font: inherit; cursor: pointer; }
 .entry-mood button[aria-checked="true"] { background: var(--paper-card); box-shadow: 0 1px 5px #3a2a121a; color: var(--ink); }
-.entry-card .entry-brief { color: var(--ink); }
+.entry-card .entry-brief { color: var(--color-text); }
 .entry-begin { padding: 13px 26px; background: var(--teal); color: white; }
 .entry-choose { padding: 10px 22px; color: var(--ink); background: var(--paper); }
 .entry-card .entry-error { color: var(--danger); }
@@ -30,3 +57,18 @@
 .entry-patients legend { font: 500 var(--t-title)/1.5 var(--font-serif); margin-bottom: 8px; }
 .entry-patients label { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .entry-patients input { accent-color: var(--teal); }
+
+/* My reviews: consultations this browser submitted, with the teacher's review once sent. */
+.my-reviews { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.my-reviews :is(a, div) { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); text-decoration: none; }
+.my-reviews a:hover { border-color: var(--accent); }
+.my-reviews span { font-size: 13px; color: var(--muted); }
+.my-reviews-code { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; margin-bottom: 14px; }
+.my-reviews-code label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.my-reviews-code input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: 600 15px/1.3 var(--font-sans); letter-spacing: .06em; text-transform: uppercase; }
+.my-reviews-code [role="alert"] { grid-column: 1 / -1; margin: 0; color: var(--danger); font-size: 13px; }
+
+/* The product name links back to the student / teacher choice. */
+a.entry-brand { color: inherit; text-decoration: none; }
+a.entry-brand:hover { box-shadow: 0 0 0 1px var(--line, var(--border)); }
+a.entry-brand:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }

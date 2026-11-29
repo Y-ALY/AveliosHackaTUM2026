@@ -16,13 +16,13 @@ test('an older case session keeps the current interview portrait and uses its ca
     // Patient models only: the examiner's gloved hands are not the patient.
     if (request.resourceType() === 'fetch' && url.pathname.endsWith('.glb') && !url.pathname.includes('/hands/')) models.push(url.pathname);
   });
-  await page.goto('/?engine=local&patient=ankle-twist');
+  await page.goto('/?role=student&engine=local&patient=ankle-twist');
   const sessionLoaded = page.waitForResponse(response => /\/api\/v1\/sessions\/[\w-]+$/.test(response.url()));
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   expect((await (await sessionLoaded).json()).case.asset.version).toBe(1);
   const face = page.getByRole('img', { name: /face view of Lena/ });
   await expect(face).toHaveAttribute('aria-busy', 'false');
-  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await expect(face).toHaveAttribute('aria-busy', 'false');
   expect(new Set(models)).toEqual(new Set(['/assets/lena-exam-v2.glb']));
@@ -36,8 +36,10 @@ test('portrait follows confirmed trust, reluctance and case-authored exam reacti
   const base: LogEvent = { turn: 1, t: 0, speaker: 'system', text: '' };
   const guarded = { ...base, trustAfter: 45 };
   expect(patientExpression([])).toBe('neutral');
+  expect(patientExpression([{ ...base, trustAfter: 35 }])).toBe('withdrawn');
   expect(patientExpression([guarded, base])).toBe('guarded');
   expect(patientExpression([guarded, { ...base, trustAfter: 53 }])).toBe('open');
+  expect(patientExpression([{ ...base, trustAfter: 65 }])).toBe('relaxed');
   expect(patientExpression([{ ...guarded, feedbackFlag: 'reluctance_after_blame' }])).toBe('distressed');
   expect(patientExpression([{ ...base, trustAfter: 50, feedbackFlag: 'possible_blame' }])).toBe('neutral');
   expect(patientExpression([guarded], { expression: 'concerned' })).toBe('distressed');
@@ -51,8 +53,8 @@ test('portrait follows confirmed trust, reluctance and case-authored exam reacti
 
 test('palpating the injured ankle shows a wince, then returns to rest', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?engine=local');
-  await choosePatient(page, 'Lena Ortiz');
+  await page.goto('/?role=student&engine=local');
+  await choosePatient(page, 'Lena Ortiz · 24');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
@@ -70,7 +72,7 @@ test('palpating the injured ankle shows a wince, then returns to rest', async ({
   await canvas.click({ position: { x: width * (1 + pixel.x) / 2, y: height * (1 - pixel.y) / 2 } });
   await page.getByRole('button', { name: 'Palpate here' }).click();
   await expect(body).toHaveAccessibleDescription(/wince/);
-  await page.getByRole('button', { name: /^Exam findings/ }).click();
+  await page.getByRole('button', { name: /^View exam findings/ }).click();
   await expect(page.locator('.findings-list article')).toContainText('left ankle');
   await expect(body).toHaveAccessibleDescription(/neutral/);
 });
@@ -79,7 +81,7 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // Exercise the same local trust fallback used during an offline demonstration.
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   const face = page.getByRole('img', { name: /face view of Nora/ });
@@ -96,7 +98,7 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
 test('a dismissive question changes the rendered portrait and an apology softens it', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const face = page.getByRole('img', { name: /face view of Nora/ });
   await expect(face).toHaveAttribute('aria-busy', 'false');
@@ -113,9 +115,34 @@ test('a dismissive question changes the rendered portrait and an apology softens
   await expect(face).toHaveAccessibleDescription(/open/);
 });
 
+test('trust keeps being tracked across Talk and Examine, with no meter on screen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
+  await page.goto('/?role=student&engine=local');
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  // Trust is internal: it gates what the patient tells and shows on her face, with no meter for the student.
+  await expect(page.getByRole('button', { name: 'Trust meter' })).toHaveCount(0);
+  await expect(page.getByRole('meter')).toHaveCount(0);
+
+  const question = page.getByRole('textbox', { name: 'Your question to the patient' });
+  const ready = page.getByRole('status').filter({ hasText: 'Ready for your question' });
+  for (const text of ['Stop complaining.', 'Would you go out with me?', 'Tell me a joke.']) {
+    await question.fill(text);
+    await question.press('Enter');
+    await expect(ready).toBeVisible();
+  }
+  await expect(page.getByRole('img', { name: /face view of Nora/ })).toHaveAccessibleDescription(/withdrawn/);
+
+  await question.fill('What happened?');
+  await question.press('Enter');
+  await expect(page.locator('.current-utterance')).toContainText("I'd rather leave that for later.");
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await expect(page.getByRole('group', { name: /full body view of Nora/ })).toHaveAccessibleDescription(/withdrawn/);
+});
+
 test('severe pain is visible in the exam close-up without leaving the body view', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
@@ -131,7 +158,7 @@ test('severe pain is visible in the exam close-up without leaving the body view'
 });
 
 test('Talk loads a v2 skin with all five facial targets', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   const model = page.waitForRequest(request => new URL(request.url()).pathname === '/assets/adult-exam-v2.glb'
     && request.resourceType() === 'fetch');
   await page.getByRole('button', { name: 'Begin consultation' }).click();

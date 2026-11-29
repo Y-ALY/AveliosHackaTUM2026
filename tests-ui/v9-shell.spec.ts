@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { finishConsultation, signInStudent } from './helpers/studentFlow';
 import { auditLayout } from './helpers/layoutAudit';
 
 const SIZES = [13, 16, 20, 24, 36];
@@ -8,7 +9,7 @@ const LONG_LINE = 'Honestly I did not think it was anything at first, I just car
 
 async function expectClean(page: Page, where: string) {
   // Measure the settled layout: drawers and popovers slide in with short animations.
-  await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined))));
   const { sizes, overflow } = await auditLayout(page);
   expect(sizes, `${where}: sizes`).toContain(16);
   expect(sizes.filter(size => !SIZES.includes(size)), `${where}: off-scale sizes`).toEqual([]);
@@ -16,7 +17,7 @@ async function expectClean(page: Page, where: string) {
 }
 
 async function begin(page: Page) {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.');
 }
@@ -27,13 +28,16 @@ async function phase(page: Page, name: string) {
   await expect(tab).toHaveAttribute('aria-current', 'step');
 }
 
-for (const width of [1100, 1300, 1700]) {
-  test.describe(`${width}px`, () => {
-    test.use({ viewport: { width, height: 900 } });
+for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300, 1700]) {
+  test.describe(`${width}px ${theme}`, () => {
+    test.use({ viewport: { width, height: 900 }, colorScheme: theme });
 
     test('the entry handoff keeps the five sizes and its text inside its boxes', async ({ page }) => {
       await page.goto('/?engine=local');
-      await expect(page.getByRole('heading', { name: 'Nora Weber' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+      await expectClean(page, 'Entrance');
+      await signInStudent(page);
+      await expect(page.getByRole('heading', { name: 'Nora Weber, 29' })).toBeVisible();
       await expectClean(page, 'Entry');
     });
 
@@ -42,30 +46,51 @@ for (const width of [1100, 1300, 1700]) {
       await expect(page.locator('.demo-banner, .engine-picker, .eyebrow, .app-footer, .step-number')).toHaveCount(0);
       await expectClean(page, 'Talk');
 
-      await page.getByRole('button', { name: 'Notes', exact: true }).click();
+      await page.getByRole('button', { name: 'Open notes', exact: true }).click();
       await expect(page.getByRole('dialog', { name: 'Notes' })).toBeVisible();
       await expectClean(page, 'Talk with Notes open');
-      await page.getByRole('button', { name: 'Close Notes' }).click();
+      await page.getByRole('button', { name: 'Close notes' }).click();
 
       await phase(page, 'Examine');
       await page.getByRole('button', { name: 'Arms', exact: true }).click();
       await expect(page.getByRole('region', { name: 'arms examination' })).toBeVisible();
       await expectClean(page, 'Examine with popover');
 
-      await phase(page, 'Plan');
-      await expectClean(page, 'Plan');
-      await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+      await phase(page, 'Prescribe');
+      const chart = page.getByRole('region', { name: 'Patient chart' });
+      const portrait = page.locator('.prescribe-patient');
+      await expect(chart).toBeVisible();
+      await expect(portrait.locator('canvas')).toBeVisible();
+      expect((await chart.boundingBox())!.width).toBeCloseTo(width * .46, 0);
+      expect((await portrait.boundingBox())!.x).toBeLessThan((await chart.boundingBox())!.x);
+      await expect(page.getByRole('button', { name: 'Finish consultation' })).toBeInViewport({ ratio: 1 });
+      for (const tab of ['Chart entries', 'E-prescription', 'Follow-up']) {
+        await chart.getByRole('tab', { name: tab }).click();
+        await expectClean(page, `Prescribe · ${tab}`);
+      }
+      await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
       const transcript = page.getByRole('dialog', { name: 'Transcript' });
       await expect(transcript).toBeVisible();
-      await expect.poll(() => page.locator('.plan-screen').evaluate(plan =>
-        plan.getBoundingClientRect().right <= document.querySelector('.scene-drawer[open]')!.getBoundingClientRect().left + 1,
-      )).toBe(true);
-      await expectClean(page, 'Plan with Transcript open');
-
-      await phase(page, 'Debrief');
+      await expect.poll(async () => (await chart.boundingBox())!.x + (await chart.boundingBox())!.width
+        <= (await transcript.boundingBox())!.x + 1).toBe(true);
+      await expectClean(page, 'Prescribe with Transcript open');
+      await page.getByRole('button', { name: 'Close transcript' }).click();
+      await finishConsultation(page);
+      await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+      await expectClean(page, 'Report card');
       await page.getByText('View review', { exact: true }).click();
-      await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();
-      await expectClean(page, 'Debrief');
+      await expectClean(page, 'Report card with review open');
+      await page.getByRole('button', { name: 'View my stats' }).click();
+      await expect(page.getByRole('region', { name: 'Consultations' })).toContainText('Nora Weber');
+      await expectClean(page, 'Stats');
+      await page.getByText('Show activity as a table').click();
+      await expectClean(page, 'Stats with activity table open');
+      await page.goto('/?role=teacher');
+      await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+      await expectClean(page, 'Teacher dashboard');
+      await page.getByRole('button', { name: 'Patient case builder' }).click();
+      await expect(page.getByLabel('Patient name')).toBeVisible();
+      await expectClean(page, 'Teacher case builder');
     });
   });
 }
@@ -81,22 +106,25 @@ test.describe('long copy', () => {
       const session = await response.json();
       await route.fulfill({ response, json: { ...session, opening: { ...session.opening, text: LONG_LINE } } });
     });
-    await page.goto('/?engine=local');
+    await page.goto('/?role=student&engine=local');
     await page.getByRole('button', { name: 'Begin consultation' }).click();
     await expect(page.locator('.scene-line')).toContainText('rolling pin');
     await expectClean(page, 'Talk with a long line');
 
-    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Open notes', exact: true }).click();
     await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill(`${LONG_LINE}\n${LONG_LINE}`);
     await expectClean(page, 'Notes with long text');
-    await page.getByRole('button', { name: 'Close Notes' }).click();
+    await page.getByRole('button', { name: 'Close notes' }).click();
 
-    await phase(page, 'Plan');
+    await phase(page, 'Prescribe');
+    await page.getByRole('tab', { name: 'E-prescription' }).click();
     await page.getByRole('textbox', { name: 'Free-text prescription' }).fill(LONG_LINE);
+    await expectClean(page, 'Prescribe with a long prescription');
+    await page.getByRole('tab', { name: 'Chart entries' }).click();
     await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill(LONG_LINE);
     await expectClean(page, 'Plan with long text');
 
-    await phase(page, 'Debrief');
-    await expectClean(page, 'Debrief with a long diagnosis');
+    await finishConsultation(page);
+    await expectClean(page, 'Report card after a long diagnosis');
   });
 });

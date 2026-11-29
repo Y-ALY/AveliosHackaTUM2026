@@ -102,5 +102,6 @@ test("trust-gated facts carry their threshold in the hint", () => {
     for (const [topic, minTrust] of Object.entries(gates)) assert.equal(askHint(caseId, topic).minTrust, minTrust);
   }
   assert.equal(askHint("wrist-fall", "timing").minTrust, null);
+  assert.equal(askHint("wrist-fall", "mechanism").minTrust, 40);
   assert.equal(askHint("wrist-fall", "no-such-topic"), null);
 });

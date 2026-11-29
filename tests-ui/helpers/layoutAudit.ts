@@ -21,8 +21,8 @@ export function auditLayout(page: Page): Promise<{ sizes: number[]; overflow: st
     };
 
     for (const el of main.querySelectorAll<HTMLElement>('*')) {
+      if (el.closest('.visually-hidden')) continue;
       const rect = el.getBoundingClientRect();
-      // Closed native details can retain layout boxes for content the browser does not paint.
       if (!rect.width || !rect.height || !el.checkVisibility({ visibilityProperty: true })) continue;
       const panel = el.parentElement?.closest(panels);
       if (panel && outside(rect, panel.getBoundingClientRect(), !scrollsBetween(el, panel))) {
@@ -41,7 +41,7 @@ export function auditLayout(page: Page): Promise<{ sizes: number[]; overflow: st
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const host = node.parentElement!;
       const text = node.textContent?.trim();
-      if (!text || !host.checkVisibility({ visibilityProperty: true })) continue;
+      if (!text || host.closest('.visually-hidden') || !host.checkVisibility({ visibilityProperty: true })) continue;
       range.selectNodeContents(node);
       for (const line of range.getClientRects()) {
         if (!line.width || !line.height) continue;

@@ -1,0 +1,22 @@
+@layer base {
+  :root {
+    font: var(--font-body);
+    font-synthesis: none;
+    color: var(--color-text);
+    background: var(--color-bg-canvas);
+    accent-color: var(--color-bg-accent);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  body, h1, h2, h3, p { margin: 0; }
+  h1 { font: var(--font-display); }
+  h2, h3 { font: var(--font-title); }
+  :where(address, cite, dfn, em, i, var) { font-style: var(--font-style); }
+  :where(code, kbd, samp, pre) { font-family: inherit; }
+  :where(button, input, select, textarea) { font: inherit; color: inherit; }
+  button { border: 0; cursor: pointer; }
+  button:disabled { cursor: default; opacity: var(--button-disabled-opacity); }
+  :focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+  ::selection { background: var(--color-bg-accent-subtle); color: var(--color-text); }
+  [hidden] { display: none !important; }
+}

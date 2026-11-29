@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('the regional wrist exam shows the case-authored reaction in the clinic room', async ({ page }) => {
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
   await expect(page.getByRole('img', { name: /face view of Nora/ })).toBeVisible();
@@ -24,7 +24,7 @@ test('the regional wrist exam shows the case-authored reaction in the clinic roo
 
 test('a mesh palpation remains available when regional actions need a retry', async ({ page }) => {
   await page.route('**/exam-options', route => route.fulfill({ status: 503, json: { detail: 'Regional actions unavailable.' } }));
-  await page.goto('/?engine=local');
+  await page.goto('/?role=student&engine=local');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view/ });
@@ -34,7 +34,7 @@ test('a mesh palpation remains available when regional actions need a retry', as
   await canvas.click({ position: { x: box.width / 2, y: box.height * .4 } });
   await expect(page.getByRole('button', { name: 'Palpate here' })).toBeVisible();
   await page.getByRole('button', { name: 'Palpate here' }).click();
-  await expect(page.getByRole('button', { name: /^Exam findings/ })).toContainText('1');
+  await expect(page.getByRole('button', { name: /^View exam findings/ })).toContainText('1');
   await page.unroute('**/exam-options');
   await page.getByRole('button', { name: 'Retry exam options' }).click();
   await expect(page.getByRole('button', { name: 'Inspect the abdomen' })).toBeVisible();

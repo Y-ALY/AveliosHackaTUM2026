@@ -19,3 +19,7 @@ playwright-report/
 design/assets/generated/
 design/review/*.log
 .venv/
+
+# Local databases (the teaching store keeps WAL/SHM files beside its SQLite file)
+*.sqlite3
+*.sqlite3-*

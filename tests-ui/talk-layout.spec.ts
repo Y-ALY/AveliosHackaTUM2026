@@ -1,9 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 test('Talk keeps the scene visible while the transcript can be quoted into notes', async ({ page }) => {
-  await page.goto('/?engine=local');
-  const notes = page.getByRole('button', { name: 'Notes', exact: true });
-  const transcript = page.getByRole('button', { name: 'Transcript', exact: true });
+  const keyWarnings: string[] = [];
+  page.on('console', message => {
+    if (/same key|unique "key" prop/.test(message.text())) keyWarnings.push(message.text());
+  });
+  await page.goto('/?role=student&engine=local');
+  const notes = page.getByRole('button', { name: 'Open notes', exact: true });
+  const transcript = page.getByRole('button', { name: 'Open transcript', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.');
@@ -35,19 +39,26 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
   await expect(notebook.getByRole('textbox')).toHaveValue('Patient: “Hello.”');
   await expect(notebook.getByRole('status')).toHaveText('Saved on this device');
   await expect(notebook.getByText('Private', { exact: true })).toHaveCount(0);
-  await notebook.getByRole('button', { name: 'Close Notes' }).click();
+  await notebook.getByRole('button', { name: 'Close notes' }).click();
   await expect(notes).toBeFocused();
   await expect(question).toHaveValue('Where does it hurt?');
-  await question.press('Enter');
+  await page.getByRole('button', { name: 'Send question' }).click();
   await transcript.click();
   await expect(history.locator('.transcript-line.student .speaker').last()).toHaveText('You');
+  expect(keyWarnings).toEqual([]);
 });
 
 test('the patient name shows when the patient is responding', async ({ page }) => {
-  await page.goto('/?engine=mock');
+  await page.goto('/?role=student&engine=mock');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
-  const status = page.getByRole('region', { name: 'Interview with your patient' }).locator('.scene-nametag span');
+  const interview = page.getByRole('region', { name: 'Interview with your patient' });
+  const status = interview.locator('.scene-nametag span');
+  await expect(interview.locator('.current-utterance')).toHaveText('Hello.', { timeout: 20000 });
+  await expect(interview.getByRole('heading', { name: 'Nora Weber' })).toBeVisible();
+  await expect(status).toHaveText('Listening', { timeout: 15000 });
+  await interview.getByRole('textbox', { name: 'Your question to the patient' }).fill('When did the pain start?');
+  await interview.getByRole('button', { name: 'Send question' }).click();
   await expect(status).toHaveText('Responding');
   await expect(status).toHaveCSS('font-size', '13px');
-  await expect(status).toHaveText('Listening');
+  await expect(status).toHaveText('Listening', { timeout: 15000 });
 });
