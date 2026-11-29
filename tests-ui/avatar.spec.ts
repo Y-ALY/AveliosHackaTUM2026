@@ -37,8 +37,8 @@ async function setUp(page: Page, { idle = 180, seconds = 1.2, keyed = false } = 
       throw new DOMException('Denied by the test', 'NotAllowedError');
     } });
   });
-  await page.goto('/?role=student&engine=live');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=live&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   return { sessions, ended };
 }
 

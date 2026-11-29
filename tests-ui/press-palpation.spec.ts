@@ -32,7 +32,7 @@ function pixels(box: { width: number; height: number }, point: number[], steps: 
 async function openExam(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
   const viewer = bodyView(page);
   await expect(viewer).toHaveAttribute('aria-busy', 'false');

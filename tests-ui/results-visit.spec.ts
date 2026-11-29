@@ -13,7 +13,7 @@ async function say(page: Page, text: string, reply: string | RegExp) {
 
 test('the student goes back with the X-ray, breaks the news to Nora and gets a SPIKES review', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await say(page, 'What happened?', 'wet steps');
   const phases = page.getByRole('navigation', { name: 'Consultation phases' });
   await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
@@ -46,7 +46,7 @@ test('the student goes back with the X-ray, breaks the news to Nora and gets a S
 
 test('blunt news with jargon is reviewed with the moments to practise', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=shoulder-overhead');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const phases = page.getByRole('navigation', { name: 'Consultation phases' });
   await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('button', { name: 'The ultrasound is back: tell Sam' }).click();
