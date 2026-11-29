@@ -75,6 +75,16 @@ def audit(supported=True):
     return {"verdict": "accept", "issue": ""} if supported else {"verdict": "reject", "issue": "Unsupported clinical claim"}
 
 
+def test_history_reply_without_an_exam_citation_is_validated(encounter):
+    client, provider, path = encounter
+    provider.drafts.append({"reply": "I fell on my right hand.", "fact_ids": ["mechanism"]})
+    provider.verdicts.append({"verdict": "accept", "issue": "", "fact_ids": ["mechanism"]})
+    turn = client.post(path + "/utterances", json=request("Which hand did you land on?")).json()
+    assert turn["interpreter"] == "generated"
+    assert turn["facts_revealed"] == ["mechanism"]
+    assert turn["exam_event_id"] is None
+
+
 def ask(client, state, text, **kwargs):
     return client.post(f"/api/v1/sessions/{state['session_id']}/utterances",
                        json={**request(text, **kwargs), "case_version": state["case"]["version"]})

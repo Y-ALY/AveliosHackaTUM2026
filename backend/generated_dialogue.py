@@ -172,7 +172,7 @@ UNCERTAIN_REPLY = re.compile(r"\b(?:don['’]t know|not sure|can['’]t (?:tell|
 class Draft(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     fact_ids: Annotated[list[str], Field(max_length=4)]
-    exam_event_id: str | None
+    exam_event_id: str | None = None
     reply: Annotated[str, Field(min_length=1, max_length=180)]
 
 
@@ -426,9 +426,10 @@ class GeneratedDialogue:
             if "revision_hint" in inputs:
                 properties["reply"]["maxLength"] = 132
             if exam_events:
+                schema["required"].append("exam_event_id")
                 properties["exam_event_id"]["anyOf"][0]["enum"] = list(exam_events)
             else:
-                properties["exam_event_id"] = {"type": "null"}
+                del properties["exam_event_id"]
             draft = generate(prompt, inputs, Draft, 104, schema, provider=provider)
             keys = set(draft.fact_ids)
             if len(keys) != len(draft.fact_ids) or not keys <= available.keys():
@@ -484,11 +485,12 @@ class GeneratedDialogue:
         if self.direct_provider and facts and not (utterance.exam_event_id or spot or EXAM_REFERENCE.search(text)):
             schema = Route.model_json_schema()
             schema["properties"]["requested_facts"]["items"]["anyOf"][0]["enum"] = list(facts)
-            direct_deadline = min(deadline, monotonic() + min(8, self.timeout / 2))
+            # Leave time for routing, a draft and its audit on a cold local model.
+            direct_deadline = min(deadline, monotonic() + min(15, self.timeout / 2))
             try:
                 route = generate(ROUTE, {"learner": utterance.text, "available_fact_ids": list(facts),
                                          "recent_patient_turns": data["recent_patient_turns"][-2:]},
-                                 Route, 32, schema, provider=self.direct_provider)
+                                 Route, 64, schema, provider=self.direct_provider)
                 if route.conduct_quote and route.conduct_quote.strip() and route.conduct_quote in utterance.text:
                     conduct_quote = route.conduct_quote
                 redirect = not route.requested_facts
