@@ -36,7 +36,8 @@ globalThis.fetch = async (url, init) => {
 
   const body = JSON.parse(init.body);
   if (target.pathname.endsWith('/realtime/client_secrets')) {
-    if (body.session.type !== 'transcription' || body.session.audio.input.turn_detection.create_response !== false) {
+    const detection = body.session.audio?.input?.turn_detection;
+    if (body.session.type !== 'transcription' || (detection !== null && detection?.create_response !== false)) {
       return Response.json({ error: 'Invalid transcription configuration' }, { status: 422 });
     }
     return Response.json({ value: 'ephemeral-test-value', expires_at: Math.floor(Date.now() / 1000) + 60 });

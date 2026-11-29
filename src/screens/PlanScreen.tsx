@@ -74,7 +74,8 @@ export interface PlanScreenProps {
 
 export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPatient, voiceControlsVisible, patient, session, encounterId, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange, onResults, resultsBusy }: PlanScreenProps) {
   const persona = personas.find(p => p.id === caseId);
-  const options = pickList(caseId);
+  const clinicalCaseId = session?.case.clinical_case_id ?? persona?.clinicalCaseId ?? caseId;
+  const options = pickList(clinicalCaseId);
   const url = new URL(useLocationHref());
   const tab = Math.max(0, chartKeys.indexOf(url.searchParams.get('chart') ?? 'entries'));
   const tabId = useId();
@@ -112,25 +113,25 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
   const medications = medicationsIn(plan.management);
   const exams = examChartRows(session?.history ?? [], voice?.log ?? []);
   const noFollowUp = specialty === NO_FOLLOW_UP;
-  const hasNoFollowUp = planChoices(caseId, plan.management).some(choice => choice.id === 'no-follow-up');
+  const hasNoFollowUp = planChoices(clinicalCaseId, plan.management).some(choice => choice.id === 'no-follow-up');
   // Lines sent from the Referral form, so each form keeps its own status and duplicate checks.
   const [localReferralLines, setLocalReferralLines] = useState<string[]>([]);
   const referralLines = sharedReferralLines ?? localReferralLines;
   const setReferralLines = onReferralLinesChange ?? setLocalReferralLines;
-  const entries = bookingEntries(plan.management, caseId);
+  const entries = bookingEntries(plan.management, clinicalCaseId);
   const isReferral = (entry: { service: string; timing: string }) => referralLines.includes(bookingLine(entry.service, entry.timing));
   const referralsSent = entries.filter(isReferral);
   const followUps = entries.filter(entry => !isReferral(entry));
-  const bookings = appointmentsIn(plan.management, caseId);
+  const bookings = appointmentsIn(plan.management, clinicalCaseId);
   const reactionLine = planReactions(caseId, plan, 1, revealedFacts)[0];
   const patientAdvice = plan.management.split('\n').filter(line => line.startsWith(PATIENT_ADVICE))
     .map(line => line.slice(PATIENT_ADVICE.length));
   const sameService = followUps.some(booking => booking.service === specialty);
   const due = specialty === 'Emergency department today' ? 'today' : timing;
-  const withBooking = addFollowUp(plan.management, specialty, due, caseId, referralLines);
+  const withBooking = addFollowUp(plan.management, specialty, due, clinicalCaseId, referralLines);
   const canBook = withBooking !== plan.management;
   const referralDue = referral === 'Emergency department today' ? 'today' : PRIORITY_TIMING[priority];
-  const withReferral = addReferral(plan.management, referral, referralDue, caseId, referralLines);
+  const withReferral = addReferral(plan.management, referral, referralDue, clinicalCaseId, referralLines);
   const canRefer = withReferral !== plan.management;
   const updateField = (key: keyof Plan, value: string) => {
     if (key === 'management') {
@@ -161,7 +162,7 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
     <ChartWindow title="Patient chart" badge="Training case · fictional patient" header={[
       { label: 'Name', value: patientName },
       { label: 'Age', value: persona ? `${persona.age} years` : 'Unknown' },
-      { label: 'Sex', value: caseId === 'wrist-fall' || caseId === 'ankle-twist' ? 'Female' : caseId === 'shoulder-overhead' ? 'Male' : 'Unknown' },
+      { label: 'Sex', value: clinicalCaseId === 'wrist-fall' || clinicalCaseId === 'ankle-twist' ? 'Female' : clinicalCaseId === 'shoulder-overhead' ? 'Male' : 'Unknown' },
       { label: 'Visit', value: 'Acute, today' },
       { label: 'Insurer', value: 'Simulated insurer' },
     ]}>
@@ -274,7 +275,7 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
           </div>
         </div>
         <div role="tabpanel" id={`${tabId}-panel-1`} aria-labelledby={`${tabId}-tab-1`} className="plan-forms" tabIndex={0} hidden={tab !== 1}>
-          <PrescriptionReview caseId={caseId} management={plan.management} draft={prescription} onDraftChange={value => edit({ prescription: value })}
+          <PrescriptionReview caseId={clinicalCaseId} management={plan.management} draft={prescription} onDraftChange={value => edit({ prescription: value })}
             medication={draft.medication} onMedicationChange={medication => edit({ medication })}
             heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
             onAdd={management => updateField('management', management)} />
@@ -315,9 +316,9 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
     </ChartWindow>
     <div className="prescribe-dialogue scene-card">
       <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName} patientAdvice={patientAdvice}
-        live={live} withdrawn={withdrawn} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained}
+        live={live && !voice?.caseText} withdrawn={withdrawn} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained}
         results={onResults && session?.results_available && session.visit !== 'results'
-          ? { test: RESULT_TESTS[session.case.id] ?? 'result', onStart: onResults, busy: resultsBusy } : undefined} />
+          ? { test: RESULT_TESTS[clinicalCaseId] ?? 'result', onStart: onResults, busy: resultsBusy } : undefined} />
       {voice?.status === 'live' && !withdrawn && <section className="plan-conversation" data-live-voice={live} aria-label="Talk to the patient">
         {voiceControlsVisible && <CompanionBubble transcript={voice.transcript} onQuote={onQuote} />}
         <p className="plan-patient-reply" aria-live="polite" aria-busy={Boolean(reply && !reply.final)}>

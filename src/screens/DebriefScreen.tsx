@@ -108,9 +108,10 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
   const casePath = patientSessionId ? sessionPath(patientSessionId, voice) : undefined;
   const liveSession = useDebriefSession(patientSessionId, !preview, casePath);
   const session: LiveSession = sample ? { status: 'ready', view: sample.session, facts: sample.session.facts } : liveSession;
-  const caseKey = keys?.caseKeyFor(sample?.personaId ?? personaId);
   const view: LoadedSession | undefined = session.status === 'ready' ? session.view
     : session.status === 'loading' && initialSession?.session_id === patientSessionId ? initialSession : undefined;
+  const demoPersona = personas.find(person => person.id === (sample?.personaId ?? personaId));
+  const caseKey = keys?.caseKeyFor(view?.case.clinical_case_id ?? demoPersona?.clinicalCaseId ?? (sample?.personaId ?? personaId));
   const caseFacts = session.status === 'ready' ? session.facts : null;
   const sessionReady = session.status === 'ready';
   const withdrawal = view?.withdrawal;
@@ -122,12 +123,13 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     notes, plan: chartPlan ?? plan, diagnosis, clinical_reasoning: clinicalReasoning, transcript_refs: evidence.map(line => line.ref),
   }), [notes, chartPlan, plan, diagnosis, clinicalReasoning, evidence]);
   const evaluationPath = !mock && !preview && !checkupOnly && casePath;
+  const canEvaluate = Boolean(view && !view.case_text);
   const [evaluation, setEvaluation] = useState<StudentEvaluation>();
   const [evaluationError, setEvaluationError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const request = useRef<{ chart: EvaluationRequest; path: string; attempt: number; result: Promise<StudentEvaluation> } | undefined>(undefined);
   useEffect(() => {
-    if (!evaluationPath) return;
+    if (!evaluationPath || !canEvaluate) return;
     let active = true;
     setEvaluationError(false);
     setEvaluation(undefined);
@@ -136,7 +138,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     }
     request.current.result.then(result => { if (active) setEvaluation(result); }, () => { if (active) setEvaluationError(true); });
     return () => { active = false; };
-  }, [chart, evaluationPath, attempt]);
+  }, [chart, evaluationPath, attempt, canEvaluate]);
 
   const analysis = useMemo(() => {
     const history = view?.history ?? [];
@@ -196,7 +198,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     : 'Pause after the patient reacts. Acknowledge what you said, apologise, and ask if they want to continue.');
   const nextStep = plainWording ? `Use “${plainWording.plain}” for “${plainWording.term}”, then check what the patient understood.`
     : historyTip?.action ?? incidentTip ?? communicationTip;
-  const patientName = view?.case.patient_name ?? personas.find(person => person.id === (sample?.personaId ?? personaId))?.name;
+  const patientName = view?.case.patient_name ?? demoPersona?.name;
   const title = checkupOnly ? 'Check-up debrief' : sample ? 'Debrief' : 'Consultation report card';
   const loading = session.status === 'loading' || (preview && !sample && !fixtureError);
   const unavailable = !loading && (fixtureError || (!mock && (checkupOnly ? !exams : !caseFacts)));
@@ -273,7 +275,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
       {loading && <p role="status">Loading your debrief…</p>}
       {unavailable && <p className="debrief-note">{fixtureError ? 'The sample debrief is unavailable.' : 'Case feedback is unavailable for this consultation.'}</p>}
       {record}
-      {evaluationPath && <EvaluationCards evaluation={evaluation} error={evaluationError} retry={() => setAttempt(value => value + 1)}
+      {evaluationPath && <EvaluationCards caseText={view?.case_text} evaluation={evaluation} error={evaluationError} retry={() => setAttempt(value => value + 1)}
         sessionId={submissionId} casePath={evaluationPath} chart={chart} evidence={evidence} />}
       {checkupOnly && submissionId && casePath && !mock && <TeachingSubmission sessionId={submissionId} casePath={casePath} chart={chart} />}
 
@@ -300,6 +302,6 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     </article>
 
     {!checkupOnly && !preview && view && <ResultsVisit key={view.session_id} caseId={view.case.id} patientName={view.case.patient_name}
-      speechBase={voice && view.revision !== undefined ? `/api/voice/${view.session_id}/speech/${view.revision}/results-` : undefined} />}
+      speechBase={voice && !view.case_text && view.revision !== undefined ? `/api/voice/${view.session_id}/speech/${view.revision}/results-` : undefined} />}
   </div>;
 }

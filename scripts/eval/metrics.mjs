@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import cards from '../../shared/persona-cards.json' with { type: 'json' };
 
 // The adapters return authored English text. Preserve the actual sentence and its source in each finding.
 const lines = JSON.parse(readFileSync(new URL('../../shared/patient-lines.json', import.meta.url), 'utf8'));
@@ -28,6 +29,7 @@ const casesDir = new URL('../../backend/cases/', import.meta.url);
 const firstNames = new Set(readdirSync(casesDir, { withFileTypes: true }).filter(entry => entry.isDirectory())
   .flatMap(entry => readdirSync(new URL(`${entry.name}/`, casesDir)).filter(file => file.endsWith('.json'))
     .map(file => JSON.parse(readFileSync(new URL(`${entry.name}/${file}`, casesDir), 'utf8')).patient_name))
+  .concat(Object.values(cards).map(card => card.name))
   .filter(Boolean).flatMap(name => [norm(name.split(' ')[0]), norm(name)]));
 // The echoed word must be one the student actually used. Without the question, allow a short term only.
 const neutralSentence = (key, student) => neutral.has(key) || templated.some(pattern => {
@@ -106,7 +108,7 @@ export function audit(persona, record, initialTrust) {
         for (const id of matching) leaks.set(id, quote);
       }
       let supportedAlias = false;
-      for (const [id, pattern] of Object.entries(sensitive[persona.id] || {})) {
+      for (const [id, pattern] of Object.entries(sensitive[persona.clinicalCaseId ?? persona.id] || {})) {
         if (pattern.test(quote.replaceAll('’', "'"))) {
           supportedAlias = true;
           if (trustBefore < (persona.gates[id] || 0)) leaks.set(id, quote);

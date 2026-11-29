@@ -463,6 +463,36 @@ def test_generation_uses_trust_and_only_eligible_encounter_context(encounter):
     assert turns[0]["trust_at_disclosure"] == 55
 
 
+def test_paired_wrist_generated_dialogue_uses_mayas_card_and_shared_gates(encounter):
+    client, provider, nora = encounter
+    state = client.post("/api/v1/sessions", json={"case_id": "wrist-fall-maya"}).json()
+    maya = "/api/v1/sessions/" + state["session_id"]
+    invitation = "Is there anything else you'd like me to know?"
+    nora_open = client.post(nora + "/utterances", json=request(invitation)).json()
+    maya_open = client.post(maya + "/utterances", json=request(invitation)).json()
+    assert nora_open["facts_revealed"] == []
+    assert maya_open["facts_revealed"] == ["mechanism"]
+    assert provider.inputs == []
+
+    provider.drafts += [
+        draft("It's my right wrist, mostly along the thumb side.", ["location"]),
+        draft("It's over here by my thumb, on my right wrist.", ["location"]),
+    ]
+    provider.verdicts += [audit(), audit()]
+    for path in (nora, maya):
+        turn = client.post(path + "/utterances", json=request("Where does it hurt?")).json()
+        assert turn["interpreter"] == "generated"
+        assert turn["facts_revealed"] == ["location"]
+    nora_input, maya_input = [data for kind, data in provider.inputs if kind == Draft.__name__]
+    assert "wry" in nora_input["persona"][0]
+    assert "candid" in maya_input["persona"][0]
+    assert nora_input["facts"].keys() == maya_input["facts"].keys()
+    assert "household" not in maya_input["facts"] and "concern" not in maya_input["facts"]
+    assert "Nora" not in json.dumps(maya_input)
+    assert "wet steps" not in json.dumps(nora_input["recent_dialogue"])
+    assert "wet steps" in json.dumps(maya_input["recent_dialogue"])
+
+
 @pytest.mark.parametrize(("output", "verdict"), [
     ('{"reply":', None),
     (draft("I live with my sister.", ["household"]), None),

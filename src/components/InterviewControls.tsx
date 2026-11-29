@@ -49,7 +49,7 @@ export default function InterviewControls({ voice, visible = true, messageLabel 
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice input') : 'Keyboard input'}</small></div></div>
     <div className="mode-toggle" aria-label="Input mode">{(['text', 'voice'] as const).map(mode =>
-      <button type="button" key={mode} aria-label={mode === 'voice' ? 'Voice' : 'Text'} title={mode === 'voice' ? 'Voice input' : 'Text input'}
+      <button type="button" key={mode} disabled={mode === 'voice' && voice.caseText} aria-label={mode === 'voice' ? 'Voice' : 'Text'} title={mode === 'voice' ? 'Voice input' : 'Text input'}
         data-state={mode === 'voice' ? orbState : undefined} aria-pressed={voice.mode === mode} onClick={() => voice.setMode(mode)}>
         <svg className="scene-control-icon" viewBox="0 0 24 24" aria-hidden="true">{mode === 'voice'
           ? orbState === 'speaking' ? <path d="M3 12h3l2-5 4 10 4-10 2 5h3" />
@@ -59,6 +59,8 @@ export default function InterviewControls({ voice, visible = true, messageLabel 
           : <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8" /></>}</svg>
         <span>{mode === 'voice' ? 'Voice' : 'Text'}</span>
       </button>)}</div>
+    {active && voice.switchToCaseText && <button type="button" className="secondary" onClick={voice.switchToCaseText}>Continue in Case text</button>}
+    {active && voice.caseText && <p role="status">Case text · offline</p>}
     {voice.mode === 'text' ? <div className="text-composer">
       <form className="text-entry" onSubmit={e => {
         e.preventDefault();

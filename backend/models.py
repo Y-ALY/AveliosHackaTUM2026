@@ -50,6 +50,7 @@ class CompanionProfile(CompanionIdentity, Input):
 
 class CaseSummary(BaseModel):
     id: Identifier
+    clinical_case_id: Identifier | None = None
     version: Version
     title: str
     patient_name: str
@@ -63,6 +64,7 @@ Mood = Literal["calm", "irritated", "returning", "wary"]
 
 class StartSession(Input):
     case_id: Identifier
+    case_text: bool = False
     case_version: Version | None = None
     # How the patient arrives. An irritated patient is curt and guarded until the student acknowledges the wait.
     mood: Mood = "calm"
@@ -314,6 +316,7 @@ class DialogueSource(BaseModel):
 
 class SessionView(BaseModel):
     session_id: UUID
+    case_text: bool = False
     case: CaseSummary
     mood: Mood = "calm"
     opening: Reply

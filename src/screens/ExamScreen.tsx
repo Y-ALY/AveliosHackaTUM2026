@@ -259,7 +259,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   });
 
   const expression = (!reaction ? voice.activeReply?.affect : undefined)
-    ?? patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice));
+    ?? patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice), persona.id);
   return <>
     <div className="exam-scene talk-scene" onKeyDown={event => {
       if (region && event.key === 'Escape' && !findingsOpen) closeActions();
@@ -273,7 +273,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
             onPress={session && !withdrawal ? pressHandlers : undefined} pullAway={pullAway} />
         </div>
         <div className="exam-summary">
-          <p className="exam-hint t-label">{withdrawal ? 'Consultation ended' : 'Click a spot to choose it, or press and hold to palpate'}</p>
+          <p className="exam-hint t-label">{withdrawal ? 'Consultation ended' : 'Click to select, hold to palpate, or right-click and drag to pan'}</p>
           <dl className="exam-vitals" aria-label="Recorded vital signs">{vitalLabels.map(([key, label]) =>
             <div key={key}><dt className="t-label">{label}</dt>
               <dd className={vitals[key] ? 'exam-reading' : 't-label'}>{vitals[key] ?? 'No reading'}</dd></div>)}</dl>

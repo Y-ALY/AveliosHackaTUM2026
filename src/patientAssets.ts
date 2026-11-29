@@ -29,6 +29,7 @@ const modelUrls = import.meta.glob<string>("../assets/*.glb", {
 
 const assetByCase = new Map<string, string>([
   ["wrist-fall", "adult-exam"],
+  ["wrist-fall-maya", "adult-exam"],
   ["ankle-twist", "lena-exam"],
   ["shoulder-overhead", "sam-exam"],
 ]);
@@ -66,7 +67,16 @@ const assets = manifest.assets.flatMap((entry): PatientAsset[] => {
   }];
 });
 
+const mayaModels = import.meta.glob<string>("../assets/appearances/maya-exam-v*.glb", {
+  eager: true, import: "default", query: "?url",
+});
+
 export function getPatientAsset(caseId: string, ref?: { id: string; version: number }): PatientAsset | undefined {
-  if (ref) return assets.find(asset => asset.id === ref.id && asset.version === ref.version);
-  return assets.filter(asset => asset.id === assetByCase.get(caseId)).sort((a, b) => b.version - a.version)[0];
+  const asset = ref ? assets.find(asset => asset.id === ref.id && asset.version === ref.version)
+    : assets.filter(asset => asset.id === assetByCase.get(caseId)).sort((a, b) => b.version - a.version)[0];
+  // Both wrist patients use the same clinical contact coordinates. Only their visible mesh differs.
+  if (caseId === "wrist-fall-maya" && asset?.id === "adult-exam") {
+    return { ...asset, url: mayaModels[`../assets/appearances/maya-exam-v${asset.version}.glb`] ?? asset.url };
+  }
+  return asset;
 }

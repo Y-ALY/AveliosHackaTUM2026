@@ -1,0 +1,17 @@
+{
+  "history": {
+    "identity": "I'm Maya Keller. I'm 29.",
+    "chief_complaint": "My wrist's been really sore.",
+    "mechanism": "I slipped on the wet steps. I put my right hand out to catch myself and landed flat on it.",
+    "timing": "It was yesterday evening. It hurt as soon as I fell, and I could still feel it aching this morning.",
+    "location": "My right wrist, just here on the thumb side.",
+    "rest": "About a three out of ten if I keep it still. It's a dull ache.",
+    "function": "I could barely turn my front-door key this morning. Lifting trays at work is what I'm worried about.",
+    "concern": "I'm worried about how I'll get through my shift tomorrow. I have to lift trays."
+  },
+  "exams": {
+    "right-snuffbox-press": "Ow! That's the spot. Could you ease up a little, please?",
+    "left-radial-wrist-press": "Oh, that side's fine. I can just feel the pressure.",
+    "right-wrist-extension": "Ah, that's sharp when I bend it back like that. Can I stop there?"
+  }
+}

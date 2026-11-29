@@ -42,7 +42,7 @@ node scripts/eval/check-gates.mjs
 node --test tests-js/eval.test.js
 ```
 
-With `OPENAI_API_KEY` set, use `--student openai --trust model` on the runner and `--judge openai` on the reporter. The optional judge reviews unmatched patient sentences and saves its quote, source and reasoning. Inspect `mockTrustTurns` for actual rubric fallbacks. For a portable offline smoke test, use `--student mock --trust mock --interviews 2`. The reporter rejects incomplete campaigns, duplicate sessions and discontinuous scores.
+Bulk evaluation uses the deterministic mock student by default and supports the on-device Apple student. The runner verifies that the case service uses offline providers before opening an encounter. Use `--student mock --trust mock --interviews 2` for a portable smoke test. The report flags unmatched evidence for manual review and rejects incomplete campaigns, duplicate sessions, and discontinuous scores.
 
 To add real-voice timing to the overall report, export completed **Live voice** encounters from the app and pass each JSON file with its own flag. Only microphone-origin turns count. Typed input, mock sessions and older exports without input origin contribute zero samples. Duplicate exports of the same session count each turn once. The output reports playback-start timing as `overall.realVoiceTurnLatency`. The per-style text cohorts retain their own sample counts.
 

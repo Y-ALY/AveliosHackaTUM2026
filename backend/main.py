@@ -22,7 +22,7 @@ from .counseling import assess_counseling, counseling_reply
 from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
 from .personality import evaluate_exam, evaluate_utterance
 from .dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable, TextProvider
-from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
+from .generated_dialogue import DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
 from .results_visit import ResultsVisit
@@ -82,7 +82,10 @@ def create_app(
     sessions = SessionStore()
     draw = withdrawal_draw if withdrawal_draw is not None else lambda: random() < 0.1
     teaching = TeachingStore(teaching_path or Path(os.getenv("AVELIOS_TEACHING_DB", str(ROOT / "logs" / "teaching.sqlite3"))))
-    authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
+    presentation = os.getenv("PRESENTATION_MODE") == "openai"
+    improviser = None if presentation or dialogue_adapter is not None else PatientImproviser.from_env()
+    authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(improviser)
+    offline = LocalDialogueAdapter()
     provider = text_provider or ChatProvider.from_env()
     evaluator = Evaluator(teaching, ChatProvider.for_evaluation(provider))
     app.include_router(teaching_router(teaching, cases, sessions, evaluator))
@@ -94,7 +97,7 @@ def create_app(
             and direct_model != provider.model):
         direct_provider = replace(provider, model=direct_model)
     warm_lock = Lock()
-    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "145")),
+    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "18" if presentation else "145")),
                                    direct_provider=direct_provider)
                  if dialogue_adapter is None and provider.kind != "authored" else None)
     results = ResultsVisit()
@@ -135,16 +138,25 @@ def create_app(
         return built_in + [case.summary() for case in teaching.cases()]
 
     @app.get("/api/v1/dialogue-health")
-    def dialogue_health():
+    def dialogue_health(check_models: bool = True):
+        loopback = {"localhost", "127.0.0.1", "::1"}
+        local_providers = all(p.kind == "authored" or isinstance(p, ChatProvider) and
+                              urlsplit(p.endpoint).hostname in loopback for p in (provider, evaluator.provider))
         return {**dialogue.model_dump(),
-                "status": ("ready" if provider.ready() else "unavailable") if generated else "authored"}
+                "presentation_mode": "openai" if presentation else None,
+                "bulk_evaluation_safe": not presentation and local_providers and
+                                        (improviser is None or improviser.client.base_url.host in loopback),
+                "evaluation_provider": evaluator.provider.kind, "evaluation_model": evaluator.provider.model,
+                "status": ("unchecked" if not check_models else "ready" if provider.ready() else "unavailable")
+                          if generated else "authored"}
 
     @app.post("/api/v1/sessions", status_code=201)
     def start_session(request: StartSession, background: BackgroundTasks) -> SessionView:
         case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
-        session = sessions.start(case, request.mood, dialogue, companion=request.companion)
+        session = sessions.start(case, request.mood, dialogue, companion=request.companion,
+                                 case_text=request.case_text and presentation)
         if direct_provider is not None:
             prepare_dialogue(session.id, background, history=True, starting=True)
         with session.lock:
@@ -155,6 +167,18 @@ def create_app(
     def get_session(session_id: UUID) -> SessionView:
         try:
             with sessions.access(session_id) as session:
+                return session.view()
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
+
+    @app.post("/api/v1/sessions/{session_id}/case-text")
+    def switch_to_case_text(session_id: UUID) -> SessionView:
+        try:
+            with sessions.access(session_id) as session:
+                if not session.case_text:
+                    evaluator.disable_for_submitted_encounter(str(session_id))
+                session.case_text = True
+                session.dialogue = DialogueSource()
                 return session.view()
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
@@ -176,7 +200,7 @@ def create_app(
         model = direct_provider if history else provider
         try:
             with sessions.access(session_id) as session:
-                if (not generated or direct_provider is None or not isinstance(model, ChatProvider)
+                if (session.case_text or not generated or direct_provider is None or not isinstance(model, ChatProvider)
                         or (history and not starting and not session.exams)):
                     return {"queued": False}
         except UnknownSessionError:
@@ -311,6 +335,8 @@ def create_app(
                     reaction_cue=personality_event.patient_reaction_cue if personality_event else None,
                 )
                 adapter = generated if generated is not None and session.dialogue.mode == "generated" else authored
+                if session.case_text:
+                    adapter = offline
                 utterance = request
                 if request.trust_score is None and (request.revision is not None or adapter is generated):
                     utterance = request.model_copy(update={"trust_score": 50})
@@ -330,7 +356,8 @@ def create_app(
                 else:
                     response = None
                     if request.phase == "plan" and session.exams:
-                        counseling = assess_counseling(request.text, context, direct_provider or provider)
+                        scoring_provider = None if session.case_text else direct_provider or provider
+                        counseling = assess_counseling(request.text, context, scoring_provider)
                         response = counseling_reply(counseling, context)
                     result = DialogueResult(Reply(text=response)) if response else adapter.reply(utterance, context)
                 # A communication boundary takes priority over either speaker's ordinary dialogue.
@@ -358,11 +385,8 @@ def create_app(
                 return record_write(session, "dialogue", request, response)
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
-        except DialogueUnavailable:
+        except (DialogueUnavailable, ProviderUnavailable):
             raise HTTPException(503, "Patient dialogue is unavailable. Check the model and try your question again.",
-                                headers={"X-Patient-Dialogue-Error": "1"}) from None
-        except DialogueRejected:
-            raise HTTPException(502, "The patient reply could not be verified. Try your question again.",
                                 headers={"X-Patient-Dialogue-Error": "1"}) from None
 
     @app.post("/api/v1/sessions/{session_id}/results")

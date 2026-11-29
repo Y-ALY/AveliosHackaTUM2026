@@ -691,7 +691,10 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       if (press?.id === event.pointerId) endPress('cancelled');
     };
     const onWheel = () => { stopContact(); if (!press) restoreHome(); };
-    const onPinchStart = (event: PointerEvent) => {
+    const onCameraPointerDown = (event: PointerEvent) => {
+      // Keep panning on the secondary mouse button so touch and palpation keep their gestures.
+      controls.enablePan = event.pointerType === 'mouse' && event.button === 2;
+      if (controls.enablePan && activeView === 'body' && !press) restoreHome();
       if (event.pointerType === 'touch' && !event.isPrimary) {
         stopContact();
         if (!press) restoreHome();
@@ -711,7 +714,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       }
     };
     canvas.addEventListener('wheel', onWheel, { capture: true, passive: true });
-    canvas.addEventListener('pointerdown', onPinchStart, true);
+    canvas.addEventListener('pointerdown', onCameraPointerDown, true);
     canvas.addEventListener('contextmenu', onContextMenu);
     canvas.addEventListener('webkitmouseforcewillbegin', onForceWillBegin);
     canvas.addEventListener('webkitmouseforcechanged', onForceChanged);
@@ -848,7 +851,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
       selectionMarker.geometry.dispose();
       selectionMarker.material.dispose();
       canvas.removeEventListener('wheel', onWheel, true);
-      canvas.removeEventListener('pointerdown', onPinchStart, true);
+      canvas.removeEventListener('pointerdown', onCameraPointerDown, true);
       canvas.removeEventListener('contextmenu', onContextMenu);
       canvas.removeEventListener('webkitmouseforcewillbegin', onForceWillBegin);
       canvas.removeEventListener('webkitmouseforcechanged', onForceChanged);
@@ -898,7 +901,7 @@ export default function PatientModel({ asset, view, name, expression = 'neutral'
         className="patient-model-viewport"
         role={view === 'face' ? 'img' : 'group'}
         aria-label={`3D ${view === 'face' ? 'face' : 'full body'} view of ${name}`}
-        aria-description={`Patient expression is ${expression}.${view === 'body' ? ` Use arrow keys to rotate and plus or minus to zoom.${onPress ? ' Press and hold on the body to palpate.' : ''}` : ''}`}
+        aria-description={`Patient expression is ${expression}.${view === 'body' ? ` Right-click and drag to pan. Use arrow keys to rotate and plus or minus to zoom.${onPress ? ' Press and hold on the body to palpate.' : ''}` : ''}`}
         aria-busy={status === 'loading'}
         tabIndex={view === 'body' && status === 'ready' ? 0 : undefined}
       >

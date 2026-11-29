@@ -1,5 +1,6 @@
 import factTrust from "./fact-trust.json" with { type: "json" };
 import trustLevels from "./trust-levels.json" with { type: "json" };
+import personas from "./persona-cards.json" with { type: "json" };
 
 export const INITIAL_TRUST = 50;
 export const MAX_TRUST_DELTA = 5;
@@ -66,7 +67,8 @@ const conductPatterns = {
 export const TRUST_FLAGS = [...PAIRED_TRUST_FLAGS, ...Object.keys(conductPatterns), "unprofessional_conduct"];
 
 export function factTrustThreshold(caseId, fact) {
-  const threshold = factTrust[caseId]?.[fact] ?? 0;
+  const clinicalCaseId = personas[caseId]?.clinicalCaseId ?? caseId;
+  const threshold = factTrust[clinicalCaseId]?.[fact] ?? 0;
   return trustLevels.withheldFacts.includes(fact) ? Math.max(threshold, trustLevels.withdrawnBelow) : threshold;
 }
 

@@ -2,15 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
 import { audit, contextualSummary, realVoiceLatency, refused, summarize } from './metrics.mjs';
-import { openStudent } from './students.mjs';
-import { reviewSentence } from './review.mjs';
 
-const { positionals: [path], values: { judge, 'voice-export': voiceExports } } = parseArgs({
+const { positionals: [path], values: { 'voice-export': voiceExports } } = parseArgs({
   allowPositionals: true,
-  options: { judge: { type: 'string' }, 'voice-export': { type: 'string', multiple: true, default: [] } },
+  options: { 'voice-export': { type: 'string', multiple: true, default: [] } },
 });
 if (!path) throw new Error('Usage: node scripts/eval/report.mjs interviews.jsonl[.gz] [--voice-export session.json]');
-if (judge && judge !== 'openai') throw new Error('Select --judge openai or omit for deterministic replay.');
 const bytes = await readFile(path);
 const [run, ...interviews] = (path.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString()
   .trim().split('\n').map(line => JSON.parse(line));
@@ -38,18 +35,6 @@ for (const record of interviews) {
     turn.targetThreshold = p.gates[turn.target] || 0;
   }
   record.findings = audit(p, record, run.initialTrust);
-}
-if (judge) {
-  const model = openStudent(judge);
-  try {
-    for (const record of interviews) {
-      for (const finding of record.findings.filter(f => f.kind === 'unreviewed')) {
-        const reviewed = await reviewSentence(model, patients.get(record.persona), record, finding, run.initialTrust);
-        record.findings.splice(record.findings.indexOf(finding), 1, ...reviewed.filter(item =>
-          item.kind !== 'leak' || !record.findings.some(f => f.kind === 'leak' && f.turn === item.turn && f.fact === item.fact)));
-      }
-    }
-  } finally { model.close(); }
 }
 const byPersonaAndStyle = {};
 for (const p of patients.values()) {

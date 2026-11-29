@@ -1,8 +1,8 @@
 import { dialogueAffect, examAffect, type PatientAffect } from '../../shared/patient-affect.js';
 import type { LogEvent, PatientVoice } from '../voice/types';
 
-export function patientExpression(log: LogEvent[], reaction?: Parameters<typeof examAffect>[0], question?: string): PatientAffect {
-  const exam = examAffect(reaction);
+export function patientExpression(log: LogEvent[], reaction?: Parameters<typeof examAffect>[0], question?: string, caseId?: string): PatientAffect {
+  const exam = examAffect(reaction, caseId);
   if (exam !== 'neutral') return exam;
   const lastRated = latestTrustTurn(log);
   if (question) return dialogueAffect(question, undefined, lastRated?.trustAfter);

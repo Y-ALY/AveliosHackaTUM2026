@@ -1,0 +1,73 @@
+{
+  "case_id": "wrist-fall-maya",
+  "clinical_case_id": "wrist-fall",
+  "report": {
+    "teaching": "The result is a broken bone at the base of the thumb, usually requiring several weeks in a cast or splint and a check-up X-ray. Maya is worried about carrying trays at her next shift."
+  },
+  "lines": {
+    "since": ["It still feels sore. About the same as before."],
+    "waiting": [
+      "Hi, you're back! Can you tell me what the X-ray showed?",
+      "I've been wondering about that X-ray. What did you see?"
+    ],
+    "setting": [
+      "Yes, we can talk here. Thanks for checking.",
+      "I'm comfortable, thanks. I'd like to hear how it went."
+    ],
+    "perception": [
+      "I know you wanted to see if there's a break. I'm really hoping it's only a sprain."
+    ],
+    "invitation": [
+      "Yes, please. I'd like you to walk me through what you found."
+    ],
+    "warned": [
+      "Oh, that makes me nervous. I'm ready. Please tell me."
+    ],
+    "news_blunt": [
+      "Oh, wait. It's actually broken? I wasn't expecting that."
+    ],
+    "news_gentle": [
+      "Oh no. I was really hoping to hear something different."
+    ],
+    "cue": [
+      "I'm worried about tomorrow's shift. I'm supposed to carry trays."
+    ],
+    "cue_ignored": [
+      "Could we pause for a second? I'm still wrapping my head around it.",
+      "I'm sorry, I'm finding it hard to take all of this in at once."
+    ],
+    "empathy": [
+      "Thank you. I'm worried I won't be able to afford the time off."
+    ],
+    "concern_again": [
+      "I still need to figure out what to tell work about tomorrow. Can we talk about that?",
+      "What would you suggest I do about my shifts if I can't carry the trays?"
+    ],
+    "strategy_partial": [
+      "Okay, that helps. Could you tell me how long you think it'll take?"
+    ],
+    "strategy_heard": [
+      "That sounds doable. I'm relieved to have an idea of what to say at work."
+    ],
+    "summary": [
+      "Yes, it makes sense now. Thanks for taking me through it.",
+      "I think I've got the plan now. I appreciate you going over it with me."
+    ],
+    "question": [
+      "I do have one question. How will we know if it's healing properly?"
+    ],
+    "no_more_questions": [
+      "I think that covers it. Thanks for checking."
+    ],
+    "listening": [
+      "Okay, I'm with you.",
+      "Go on, I'm listening."
+    ],
+    "misinformed": [
+      "Oh, that's a relief! Would I be able to work tomorrow, then?"
+    ],
+    "news_after_wrong": [
+      "I'm confused. I thought we'd just said it wasn't broken. Can you go over that again?"
+    ]
+  }
+}

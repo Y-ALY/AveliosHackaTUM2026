@@ -240,7 +240,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       if (controller.signal.aborted) return;
       open(cases.map(item => {
         const demo = personas.find(person => person.id === item.id);
-        return { ...demo, id: item.id, name: item.patient_name, asset: item.asset, companion: item.companion, detail: demo?.detail ?? item.title };
+        return { ...demo, id: item.id, name: item.patient_name, asset: item.asset, companion: item.companion,
+          clinicalCaseId: item.clinical_case_id ?? demo?.clinicalCaseId, detail: demo?.detail ?? item.title };
       }));
     }, error => {
       if (controller.signal.aborted) return;
@@ -261,6 +262,15 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   } : null;
   const [connectError, setConnectError] = useState('');
   const consultationPersonaId = persona.id;
+  const demoChoices = !requestedPatient && !catalogError
+    ? personas.flatMap(({ id, name, detail }) => {
+        if (!catalog?.some(patient => patient.id === id)) return [];
+        const params = new URLSearchParams(location.search);
+        params.set('patient', id);
+        params.delete('mood');
+        return [{ id, name, detail, href: `?${params}` }];
+      })
+    : [];
   // A background tab is not looking at the patient, so its video session can close like a hidden Talk view.
   const [pageVisible, setPageVisible] = useState(() => document.visibilityState !== 'hidden');
   useEffect(() => {
@@ -271,7 +281,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   // The video patient (AVATAR_PROVIDER): Live voice on a built-in patient only. Otherwise the 3D patient as always.
   const avatar = useAvatarSession({
     caseId: consultationPersonaId,
-    available: selectedEngine === 'live' && !consultationPersonaId.startsWith('custom-'),
+    available: selectedEngine === 'live' && !consultationPersonaId.startsWith('custom-') && consultationPersonaId !== 'wrist-fall-maya',
     // Connect alongside the consultation, so the video is ready for the patient's opening line.
     live: voice.status === 'live' || voice.status === 'connecting',
     visible: (!showEntry || starting.current) && !showStats && phase === 'interview' && pageVisible,
@@ -460,7 +470,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   };
   const exportSession = () => {
     const log = [...voice.log, ...chartEvents].sort((a, b) => a.t - b.t);
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, planActions: planActions(plan.management, referralLines, consultationPersonaId), phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const clinicalCaseId = session?.case.clinical_case_id ?? persona.clinicalCaseId ?? consultationPersonaId;
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, planActions: planActions(plan.management, referralLines, clinicalCaseId), phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   // The imaging result is back: the student goes back in to tell the patient (the results visit).
@@ -563,7 +574,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
         }}>{label}</button>)}
     </div>
     <p>{notice ? `${notice} ` : ''}This mode applies to your next consultation.</p>
-    {!teacherPreview && <ConnectionSettings />}
+    {!teacherPreview && import.meta.env.VITE_PRESENTATION_MODE !== 'openai' && <ConnectionSettings />}
     {(startedAt !== null || sampleReview) && <button className="secondary" onClick={exportSession}>Export session ↗</button>}
     {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && !showStats && phase === 'interview' && asset && <>
@@ -623,6 +634,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       patients={requestedPatient ? [] : (catalog ?? []).map(patient => ({ persona: patient, accompanied: Boolean(companionFor(patient)) }))}
       selectedId={requestedPatient ? undefined : nextPersona?.id}
       onSelect={setChosenId}
+      demoChoices={demoChoices}
       mood={mood} onMood={value => setVisitOption('mood', value === 'calm' ? null : value)} followUp={followUp}
       companionName={companionName} companion={companion} onCompanion={withCompanion => setVisitOption('company', withCompanion ? 'with' : 'alone')}
       onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}

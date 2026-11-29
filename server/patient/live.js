@@ -1,29 +1,17 @@
 import express from 'express';
-import { geminiConfigured, geminiJSON, speakGemini, transcribeGemini } from './gemini.js';
-import { localVoiceStatus, speakKokoro, transcribeWhisper } from './localVoice.js';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
+import { geminiConfigured, geminiJSON, speakGemini, transcribeGemini } from './gemini.js';
+import { localVoiceStatus, speakKokoro, transcribeWhisper } from './localVoice.js';
 import { scoreTrust } from '../trust/index.js';
 import { TrustSession, applyPersonalityEvent, penalizeRoughExam } from '../../shared/trust.js';
-import { speechDelivery } from '../../shared/patient-voice.js';
-import { affectDelivery, dialogueAffect, examAffect } from '../../shared/patient-affect.js';
+import { COMPANION_VOICE, openAISpeechInstructions, patientVoice, speechDelivery, speechProsody } from '../../shared/patient-voice.js';
+import { dialogueAffect, examAffect } from '../../shared/patient-affect.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
 import { caseApi } from './cases.js';
 import { RESULTS_VISITS } from '../../src/debrief/resultsVisit.js';
 import { authoredSpeech, createSpeechCache, withoutLeadingSilence } from './speechCache.js';
 
-const voices = {
-  'wrist-fall': { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart',
-    style: 'An adult woman in her late twenties. Practical, direct, with understated warmth.' },
-  'ankle-twist': { openai: 'coral', gemini: 'Leda', kokoro: 'af_bella',
-    style: 'A young adult woman. Lively, candid, with conversational quickness.' },
-  'shoulder-overhead': { openai: 'cedar', gemini: 'Charon', kokoro: 'am_michael',
-    style: 'A middle-aged adult. Reserved, measured, and down-to-earth.' },
-};
-const defaultVoice = { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart', style: 'Speak in plain, conversational English.' };
-const voiceFor = caseId => Object.hasOwn(voices, caseId) ? voices[caseId] : defaultVoice;
-const companionVoice = { openai: 'sage', gemini: 'Kore', kokoro: 'af_nicole',
-  style: 'A concerned adult speaking up for someone they know. Speak naturally and conversationally.' };
 const topics = [
   'overview', 'identity', 'mechanism', 'timing', 'location', 'rest', 'aggravation', 'relief',
   'swelling', 'function', 'negatives', 'medications', 'regular-medications', 'allergies', 'background', 'social',
@@ -37,8 +25,11 @@ const casePath = id => `/api/v1/sessions/${id}`;
 const provider = 'https://api.openai.com/v1/';
 const apiKey = () => process.env.OPENAI_API_KEY?.trim();
 export const openAIConfigured = () => Boolean(apiKey() && apiKey() !== 'sk-...');
+
+const presentationMode = () => process.env.PRESENTATION_MODE === 'openai';
+
 export function activeVoiceProvider() {
-  const preferred = process.env.VOICE_PROVIDER?.trim().toLowerCase();
+  const preferred = presentationMode() ? 'openai' : process.env.VOICE_PROVIDER?.trim().toLowerCase();
   if (preferred === 'openai') return openAIConfigured() ? 'openai' : null;
   if (preferred === 'gemini') return geminiConfigured() ? 'gemini' : null;
   if (preferred === 'local') return localVoiceStatus().kokoro ? 'local' : null;
@@ -132,32 +123,46 @@ export function createTurnState(evaluate = scoreTrust, startingTrust) {
   return { ledger, ratings, tail: Promise.resolve(), turns: new Map(), affects: new Map() };
 }
 
-export function enqueueTurn(session, request, execute) {
+function replyAffect(result, text, score, feedback) {
+  if (result.counseling?.relevance === 'unrelated') return 'annoyed';
+  if (result.reply.expression && result.reply.expression !== 'neutral') return examAffect(result.reply);
+  return dialogueAffect(text, feedback, score);
+}
+
+export function enqueueTurn(session, request, execute, earlyReply = false) {
   const signature = JSON.stringify(request);
-  const previous = session.turns.get(request.request_id);
-  if (previous) return previous.signature === signature ? previous.promise : null;
-  const promise = session.tail.then(async () => {
+  const id = request.request_id;
+  const previous = session.turns.get(id);
+  if (previous) return previous.signature === signature ? (earlyReply && previous.reply || previous.promise) : null;
+
+  const prepared = session.tail.then(async () => {
     const { result, previousPatientText } = await execute(session.ledger.score);
-    const id = request.request_id;
-    // The patient's personality reacted to this turn before replying: apply that trust change first.
     const personality = applyPersonalityEvent(session.ledger, result);
     if (personality) session.ratings.delete(personality.exchangeId);
+    const answer = personality ? { ...result, personality_trust: personality } : result;
+    // The reaction belongs to the spoken line. Freeze it before playback, even if the later score changes.
+    if (earlyReply) session.affects.set(result.sequence, replyAffect(result, request.text, session.ledger.score));
     session.ledger.start(id, result.sequence, previousPatientText, request.interrupted, result.conduct_quote);
+    return answer;
+  });
+  const promise = prepared.then(async result => {
     await session.ledger.student(id, request.text);
     await session.ledger.patient(id, result.reply.text);
     const trust = session.ratings.get(id);
     session.ratings.delete(id);
-    // A reply that carries its own expression (the patient taking in bad news) sets the face and the voice.
-    const affect = result.counseling?.relevance === 'unrelated' ? 'annoyed'
-      : result.reply?.expression && result.reply.expression !== 'neutral'
-      ? examAffect(result.reply) : dialogueAffect(request.text, trust?.feedbackFlag, trust?.trustAfter);
+    const affect = earlyReply ? session.affects.get(result.sequence)
+      : replyAffect(result, request.text, trust?.trustAfter, trust?.feedbackFlag);
     session.affects.set(result.sequence, affect);
-    return { ...result, trust, affect, ...(personality && { personality_trust: personality }) };
+    return { ...result, trust, affect };
   });
+  const reply = earlyReply && prepared.then(result => ({
+    ...result, affect: session.affects.get(result.sequence), rating_pending: true,
+  }));
+  // The next patient's answer must still see the finalized previous score.
   session.tail = promise.catch(() => {});
-  session.turns.set(request.request_id, { signature, promise });
-  void promise.catch(() => session.turns.delete(request.request_id));
-  return promise;
+  session.turns.set(id, { signature, promise, reply });
+  void promise.catch(() => session.turns.delete(id));
+  return reply || promise;
 }
 
 function validatedQuestion(body) {
@@ -172,7 +177,7 @@ function validatedQuestion(body) {
   return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, phase, previous_case_sequence, delivered_sequences, interrupted };
 }
 
-const REGIONS = { 'wrist-fall': 'wrist', 'ankle-twist': 'ankle', 'shoulder-overhead': 'shoulder' };
+const REGIONS = { 'wrist-fall': 'wrist', 'wrist-fall-maya': 'wrist', 'ankle-twist': 'ankle', 'shoulder-overhead': 'shoulder' };
 /** Vocabulary of a history interview, so Whisper spells names and clinical words as the case engine expects. */
 export function whisperPrompt({ caseId, patientName } = {}) {
   const first = patientName?.split(' ')[0];
@@ -189,21 +194,19 @@ export const speech = createSpeechCache();
 export function prepareLocalSpeech() {
   if (activeVoiceProvider() !== 'local' || process.env.PREPARE_SPEECH === '0') return;
   authoredSpeech()
-    .then(lines => speech.prepareInWorker(lines.map(line => ({ ...line, voice: voices[line.caseId].kokoro }))))
+    .then(lines => speech.prepareInWorker(lines.map(line => {
+      const voice = patientVoice(line.caseId);
+      return { ...line, voice: voice.kokoro, prosody: speechProsody(voice, line.affect) };
+    })))
     .catch(error => console.warn(`[voice] could not list the patient lines to prepare: ${error.message}`));
-}
-
-function speechDirection(pain, affect) {
-  return pain >= 4 ? speechDelivery(pain) : affectDelivery(affect).direction || speechDelivery(pain);
 }
 
 // Gemini: start the patient's speech as soon as the line is known, in parallel with trust scoring. The browser's
 // speech request for the same line joins this job (speakGemini shares in-flight work) instead of starting later.
 // The style must match the speech route below exactly, or the request will not find the job.
-function prefetchSpeech(provider, caseId, text, pain = null, affect) {
+function prefetchSpeech(provider, voice, text, affect) {
   if (provider !== 'gemini' || !text) return;
-  const { gemini, style } = voiceFor(caseId);
-  speakGemini(text, gemini, `${style} ${speechDirection(pain, affect)}`).catch(() => {});
+  speakGemini(text, voice.gemini, `${voice.direction} ${speechDelivery(null, affect, voice)}`).catch(() => {});
 }
 
 export function installLiveRoutes(app) {
@@ -211,7 +214,9 @@ export function installLiveRoutes(app) {
   prepareLocalSpeech();
   app.post('/api/voice/encounters', async (req, res) => {
     const provider = activeVoiceProvider();
-    if (!provider) return res.status(503).json({ error: 'Set up local voice with npm run setup:voice, or choose Case text.' });
+    if (!provider) return res.status(503).json({ error: presentationMode()
+      ? 'OpenAI voice needs a server API key. Choose Case text in Settings to continue.'
+      : 'Set up local voice with npm run setup:voice, or choose Case text.' });
     if (typeof req.body?.case_id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(req.body.case_id)) {
       return res.status(400).json({ error: 'Choose an available interview case.' });
     }
@@ -221,12 +226,24 @@ export function installLiveRoutes(app) {
     const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id, mood, companion });
     const now = Date.now();
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
-    sessions.set(state.session_id, { revision: state.revision, startedAt: now, caseId: state.case.id,
-      patientName: state.case.patient_name,
-      ...createTurnState(input => scoreTrust(input, provider), state.personality?.starting_trust), provider, plan: new Map() });
-    if (provider === 'local') speech.prioritize(voiceFor(state.case.id).kokoro);
-    prefetchSpeech(provider, state.case.id, state.opening.text);
-    res.json({ ...state, voice_provider: provider });
+    const voice = patientVoice(state.case.id);
+    const session = { revision: state.revision, startedAt: now, caseId: state.case.id,
+      patientName: state.case.patient_name, voice, provider, plan: new Map(), audio: new Map(), caseText: false,
+      ...createTurnState(input => scoreTrust(input, session.caseText ? 'local' : provider), state.personality?.starting_trust) };
+    sessions.set(state.session_id, session);
+    if (provider === 'local') speech.prioritize(voice.kokoro);
+    prefetchSpeech(provider, voice, state.opening.text);
+    res.json({ ...state, voice_provider: provider, presentation: presentationMode() });
+  });
+
+  app.post('/api/voice/:id/case-text', async (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!presentationMode() || !session) return res.sendStatus(404);
+    // Stop new paid work immediately, including while Python commits the change.
+    session.caseText = true;
+    const state = await caseApi(`${casePath(req.params.id)}/case-text`, {});
+    session.caseTextConfirmed = true;
+    res.json({ ...state, voice_provider: session.provider, presentation: true });
   });
 
   // Live reads and exam writes must use the same case service that opened the encounter.
@@ -235,15 +252,16 @@ export function installLiveRoutes(app) {
     if (!uuid.test(id) || (operation && !['debrief', 'exam-options', 'results-review'].includes(operation))) return res.sendStatus(404);
     const state = await caseApi(operation ? `${casePath(id)}/${operation}` : casePath(id));
     const session = sessions.get(id);
-    res.json(!operation && session ? { ...state, voice_provider: session.provider } : state);
+    res.json(!operation && session ? { ...state, voice_provider: session.provider, presentation: presentationMode() } : state);
   });
 
   app.post('/api/voice/:id/case/:operation', async (req, res) => {
     const { id, operation } = req.params;
     if (!uuid.test(id) || !['selections', 'exams', 'results', 'evaluation', 'submission'].includes(operation)) return res.sendStatus(404);
+    const session = sessions.get(id);
+    if (session?.caseText && !session.caseTextConfirmed) return res.status(409).json({ error: 'Finish switching to Case text and try again.' });
     const result = await caseApi(`${casePath(id)}/${operation}`, req.body);
     // Pressing on after the patient's pain costs trust in this encounter's ledger, which gates what they say next.
-    const session = sessions.get(id);
     const personality = operation === 'exams' && session ? applyPersonalityEvent(session.ledger, result) : null;
     if (personality) session.ratings.delete(personality.exchangeId);
     const trust = operation === 'exams' && session ? penalizeRoughExam(session.ledger, result) : null;
@@ -254,7 +272,7 @@ export function installLiveRoutes(app) {
   app.post('/api/voice/:id/transcription', async (req, res) => {
     const session = sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'The live encounter is no longer active.' });
-    if (session.provider !== 'openai') return res.sendStatus(409);
+    if (session.provider !== 'openai' || session.caseText) return res.sendStatus(409);
     const vad = turnDetection();
     const transcription = { model: process.env.TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe',
       language: process.env.TRANSCRIBE_LANGUAGE || 'en' };
@@ -262,7 +280,7 @@ export function installLiveRoutes(app) {
       expires_after: { anchor: 'created_at', seconds: 60 },
       session: { type: 'transcription', audio: {
         input: { transcription, noise_reduction: { type: 'near_field' },
-          turn_detection: req.body?.push_to_talk === true ? null : vad },
+          turn_detection: presentationMode() || req.body?.push_to_talk === true ? null : vad },
       } },
     }, 8000);
     const data = await upstream.json().catch(() => null);
@@ -308,27 +326,35 @@ export function installLiveRoutes(app) {
     if (!request) return res.status(422).json({ error: 'Invalid question or encounter reference.' });
     const task = enqueueTurn(session, request, async trustScore => {
       const state = await caseApi(casePath(req.params.id));
+      if (session.caseText && !state.case_text) throw Object.assign(new Error('Finish switching to Case text and try again.'), { status: 409 });
       if (session.revision !== state.revision || request.revision !== state.revision || request.case_version !== state.case.version) {
         throw Object.assign(new Error('The case session has changed. Start a new interview.'), { status: 409 });
       }
       const { interrupted, previous_case_sequence, ...utterance } = request;
-      // Current Nora uses the case API's generator with the full question, independent of the transcription provider.
+      // Generated dialogue uses the full question, independently of the transcription provider.
       // After the patient ends the consultation there is nothing to interpret.
-      const intents = request.phase === 'plan' || session.provider === 'local' || state.generated_dialogue || state.withdrawal
+      const intents = presentationMode() || request.phase === 'plan' || session.provider === 'local' || state.generated_dialogue || state.withdrawal
         ? undefined : await interpret(request.text, state, request, session.provider);
       const delivered = request.delivered_sequences ?? (previous_case_sequence > 0 ? [previous_case_sequence] : []);
       const result = await caseApi(`${casePath(req.params.id)}/utterances`, {
         ...utterance, trust_score: trustScore, intents, delivered_sequences: delivered,
       });
-      prefetchSpeech(session.provider, state.case.id, result.reply?.text, result.kind === 'exam' ? result.reply.pain_score : null);
+      prefetchSpeech(session.provider, session.voice, result.reply?.text);
       const previousPatientText = previous_case_sequence === 0 ? state.opening.text
         : state.history.find(turn => turn.sequence === previous_case_sequence)?.reply.text ?? '';
       return { result, previousPatientText };
-    });
+    }, presentationMode() && !session.caseText && req.get('Prefer') === 'return=reply');
     if (!task) return res.status(409).json({ error: 'This turn ID was already used with a different question.' });
     const result = await task;
-    prefetchSpeech(session.provider, session.caseId, result.reply.text, null, result.affect);
+    prefetchSpeech(session.provider, session.voice, result.reply.text, result.affect);
     res.json(result);
+  });
+
+  app.get('/api/voice/:id/ratings/:turn', async (req, res) => {
+    const turn = sessions.get(req.params.id)?.turns.get(req.params.turn);
+    if (!turn?.reply) return res.sendStatus(404);
+    const { trust } = await turn.promise;
+    res.set('Cache-Control', 'no-store').json({ trust });
   });
 
   app.post('/api/voice/:id/plan', async (req, res) => {
@@ -357,6 +383,7 @@ export function installLiveRoutes(app) {
   app.get('/api/voice/:id/speech/:revision/:item', async (req, res) => {
     const session = sessions.get(req.params.id);
     if (!session || req.params.revision !== String(session.revision)) return res.sendStatus(404);
+    if (session.caseText) return res.sendStatus(409);
     const state = await caseApi(casePath(req.params.id));
     if (res.destroyed) return;
     if (state.revision !== session.revision) return res.sendStatus(409);
@@ -372,33 +399,53 @@ export function installLiveRoutes(app) {
     const text = companion ? (sequence === '0' ? state.companion?.intro : turn?.companion_line?.text)
       : reaction?.line ?? (item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item));
     if (!text) return res.sendStatus(404);
-    const { openai, gemini, kokoro, style } = companion ? companionVoice : voiceFor(state.case.id);
+    const voice = companion ? COMPANION_VOICE : session.voice;
+    const { openai, gemini, kokoro, direction } = voice;
     const pain = !companion && turn?.kind === 'exam' ? turn.reply.pain_score : null;
     const affect = companion ? undefined
-      : reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence));
-    const prosody = affectDelivery(affect);
-    const delivery = speechDirection(pain, affect);
+      : reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply, session.caseId) : session.affects.get(turn?.sequence));
+    const prosody = speechProsody(voice, affect);
+    const delivery = speechDelivery(pain, affect, voice);
     const abort = new AbortController();
     res.once('close', () => abort.abort());
     try {
       if (session.provider === 'local') {
         // A reply plays from lines recorded in its affect when it can, and is otherwise synthesized with that prosody.
-        const recorded = turn?.interpreter === 'generated' ? null : speech.compose(kokoro, affect ?? 'neutral', text);
+        const recorded = turn?.interpreter === 'generated' ? null : speech.compose(kokoro, affect ?? 'neutral', text, prosody);
         const wav = recorded ?? withoutLeadingSilence(await speech.live(() => speakKokoro(text, kokoro, abort.signal, prosody)));
         return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
           'X-Patient-Speech': recorded ? 'recorded' : 'synthesized' }).send(wav);
       }
       if (session.provider === 'gemini') {
-        const wav = await speakGemini(text, gemini, `${style} ${delivery}`, abort.signal);
+        const wav = await speakGemini(text, gemini, `${direction} ${delivery}`, abort.signal);
         return res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }).send(wav);
       }
-      const audio = await providerRequest('audio/speech', {
+      if (session.caseText) return res.sendStatus(409);
+      const payload = {
         model: process.env.SPEECH_MODEL || 'gpt-4o-mini-tts', voice: openai, input: text, response_format: 'mp3',
-        instructions: `${style} ${delivery} Speak only the provided words and do not read the delivery instructions aloud.`,
-      }, 30000, abort.signal);
-      if (!audio.ok || !audio.body) return res.sendStatus(502);
-      res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
-      await pipeline(Readable.fromWeb(audio.body), res);
+        instructions: openAISpeechInstructions(voice, pain, affect, companion ? [] : turn?.facts_revealed, !companion && item === '0'),
+      };
+      // A replay or second browser range request can arrive before the first synthesis finishes.
+      const cacheKey = JSON.stringify(payload);
+      let audio = session.audio.get(cacheKey);
+      if (!audio) {
+        audio = providerRequest('audio/speech', payload, 30000).then(async response => {
+          if (!response.ok || !response.body) throw new Error('Speech unavailable');
+          // Stream the first playback while retaining a copy, even if the listener interrupts.
+          const playback = response.clone();
+          if (res.destroyed) void playback.body.cancel();
+          else {
+            res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+            void pipeline(Readable.fromWeb(playback.body), res).catch(() => {});
+          }
+          return Buffer.from(await response.arrayBuffer());
+        }).catch(error => { session.audio.delete(cacheKey); throw error; });
+        session.audio.set(cacheKey, audio);
+        await audio;
+        return;
+      }
+      const mp3 = await audio;
+      if (!res.destroyed) res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' }).send(mp3);
     } catch (error) {
       if (!abort.signal.aborted && !res.headersSent) res.sendStatus(502);
     }

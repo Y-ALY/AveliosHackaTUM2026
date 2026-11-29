@@ -130,3 +130,32 @@ def test_withdrawn_patient_holds_back_history_and_relaxed_patient_volunteers_it(
     assert repeated["facts_revealed"] == ["timing", "progress"]
     small_talk = client.post(url + "/utterances", json={"text": "Nice weather today!", "trust_score": 100}).json()
     assert small_talk["facts_revealed"] == []
+
+
+def test_paired_wrist_patients_share_disclosure_gates_and_answer_in_character(client):
+    paths = []
+    for patient in ("wrist-fall", "wrist-fall-maya"):
+        state = client.post("/api/v1/sessions", json={"case_id": patient}).json()
+        paths.append(f"/api/v1/sessions/{state['session_id']}")
+
+    def ask(path, text, score=50):
+        return client.post(path + "/utterances", json={"text": text, "trust_score": score}).json()
+
+    nora, maya = paths
+    nora_open = ask(nora, "Is there anything else?")
+    maya_open = ask(maya, "Is there anything else?")
+    assert nora_open["facts_revealed"] == []
+    assert maya_open["facts_revealed"] == ["mechanism"]
+    assert maya_open["volunteered_fact"] == "mechanism"
+    for path in paths:
+        held = ask(path, "Who do you live with?", 59)
+        assert held["facts_revealed"] == []
+        assert held["withheld_facts"] == ["household"]
+        assert "sister" not in held["reply"]["text"]
+        assert ask(path, "Who do you live with?", 60)["facts_revealed"] == ["household"]
+
+    nora_where, maya_where = [ask(path, "Where does it hurt?") for path in paths]
+    assert nora_where["facts_revealed"] == maya_where["facts_revealed"] == ["location"]
+    assert nora_where["reply"]["text"] != maya_where["reply"]["text"]
+    assert all("right wrist" in turn["reply"]["text"] and "thumb" in turn["reply"]["text"]
+               for turn in (nora_where, maya_where))

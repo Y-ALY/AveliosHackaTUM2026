@@ -15,6 +15,7 @@ from .conversation import (
 from .exam import ExamRecord
 from .improvise import ImproviseRequest, Turn
 from .models import DialogueTurn, ExamTurn, FactDecision, Reply, SelectionView, Utterance
+from .persona import persona_card
 
 SHARED = Path(__file__).resolve().parents[1] / "shared"
 FACT_THRESHOLDS = json.loads((SHARED / "fact-trust.json").read_text())
@@ -434,7 +435,7 @@ def decide_fact(case: Case, fact_id: str, trust_score: int | None, refusal: str 
     """gate_bonus raises every trust gate, for a patient who is guarded today."""
     if fact_id not in case.history:
         return FactDecision(text=UNKNOWN_HISTORY.get(fact_id, UNKNOWN_FACT))
-    gate = case.disclosure_thresholds.get(fact_id, FACT_THRESHOLDS.get(case.id, {}).get(fact_id, 0))
+    gate = case.disclosure_thresholds.get(fact_id, FACT_THRESHOLDS.get(case.clinical_id, {}).get(fact_id, 0))
     if fact_id in WITHHELD_FACTS:
         gate = max(gate, TRUST_LEVELS["withdrawnBelow"])
     if trust_score is not None and gate and trust_score < gate + gate_bonus:
@@ -471,6 +472,24 @@ CONTRACTIONS = {
     "teh": "the", "yuo": "you", "yoru": "your", "ur": "your", "u": "you", "pls": "", "plz": "",
 }
 CONTRACTION = re.compile(r"\b(" + "|".join(CONTRACTIONS) + r")\b")
+
+
+def normalize_dialogue(text: str) -> str:
+    text = text.lower().replace("’", "'")
+    text = re.sub(r"\bhow'd\b", "how did", text)
+    text = CONTRACTION.sub(lambda word: CONTRACTIONS[word[1]], text)
+    text = re.sub(r"\b(?:please|um|uh)\b[, ]*", "", text)
+    return re.sub(r"[^\S\n]+", " ", text).strip()
+
+
+def is_open_invitation(text: str) -> bool:
+    clauses = split_clauses(normalize_dialogue(text))
+    if len(clauses) != 1:
+        return False
+    clause = QUESTION_PREFACE.sub("", clauses[0][0])
+    return bool(ANYTHING_ELSE.fullmatch(clause) or OPEN_INVITATION.fullmatch(clause))
+
+
 # An unanswerable question about health or the visit gets "I don't know". Anything else puzzles the patient.
 CLINICAL_WORDS = re.compile(
     r"\b(?:blood|family|mother|father|mum|mom|dad|parents?|brothers?|sisters?|grand\w*|vaccin\w*|tetanus|jabs?|shots?|"
@@ -584,7 +603,7 @@ AFFECTED_REGION = {
 
 def applicable_spot_history(context: DialogueContext) -> bool:
     selection = context.selection
-    return bool(selection and (selection.side, selection.region) == AFFECTED_REGION.get(context.case.id))
+    return bool(selection and (selection.side, selection.region) == AFFECTED_REGION.get(context.case.clinical_id))
 
 
 def valid_intents(utterance: Utterance, context: DialogueContext) -> bool:
@@ -654,11 +673,7 @@ class LocalDialogueAdapter:
         self.improviser = improviser
 
     def reply(self, utterance: Utterance, context: DialogueContext) -> DialogueResult:
-        text = utterance.text.lower().replace("’", "'")
-        text = re.sub(r"\bhow'd\b", "how did", text)
-        text = CONTRACTION.sub(lambda word: CONTRACTIONS[word[1]], text)
-        text = re.sub(r"\b(?:please|um|uh)\b[, ]*", "", text)
-        text = re.sub(r"[^\S\n]+", " ", text).strip()
+        text = normalize_dialogue(utterance.text)
         split = split_clauses(text)
         clauses = [clause for clause, _ in split]
         asked = {clause for clause, question_mark in split if question_mark}
@@ -746,14 +761,30 @@ class LocalDialogueAdapter:
                         return
             replies.append(pick("nothing_more"))
 
-        def invited() -> None:
+        offered = None
+
+        def invited(clause: str) -> None:
             """An open "anything else?" lets a patient who trusts the student raise their main worry."""
-            if "concern" in context.case.history and "concern" not in stated | set(revealed):
-                decision = decide_fact(context.case, "concern", utterance.trust_score, gate_bonus=gate_bonus)
+            nonlocal offered
+            if offered:
+                return
+            known = stated | set(revealed)
+            candidates = ("concern",)
+            candid = not guarded and persona_card(context.case).get("volunteer") == "candid"
+            if candid and not re.search(r"\b(?:concerns?|worr\w*|your mind)\b", clause):
+                candidates += NARRATIVE
+            for key in candidates:
+                if key not in context.case.history or key in known:
+                    continue
+                decision = decide_fact(context.case, key, utterance.trust_score, gate_bonus=gate_bonus)
                 if decision.id:
-                    reveal(["concern"])
+                    if candid:
+                        offered = key
+                        replies.append(pick("volunteer_lead"))
+                    reveal([key])
                     return
-                unconfirmed.append("concern")
+                if key == "concern" and len(candidates) == 1:
+                    unconfirmed.append(key)
             replies.append(pick("nothing_else"))
 
         def spot(clause: str) -> None:
@@ -838,7 +869,7 @@ class LocalDialogueAdapter:
                     replies.append(not_understood(" ".join(question_like)))
         names = context.case.patient_name.split()
         # "So it's your left wrist?" about the right one gets "No, the other one, actually." whatever else was said.
-        side, region = AFFECTED_REGION.get(context.case.id, (None, None))
+        side, region = AFFECTED_REGION.get(context.case.clinical_id, (None, None))
         sides = {mention[1] for mention in SIDE_MENTION.finditer(text)
                  if mention[2] or mention[3] in REGION_WORDS.get(region, ())}
         wrong_side = bool(side and sides and side not in sides)
@@ -927,7 +958,7 @@ class LocalDialogueAdapter:
                 replies.append(pick("questions_done"))
                 continue
             if ANYTHING_ELSE.fullmatch(clause) or (invitation_only and OPEN_INVITATION.fullmatch(clause)):
-                invited()
+                invited(clause)
                 continue
             if EXAM_ANNOUNCEMENT.search(clause) and (clause not in question_like or re.search(
                     r"(?:is that|if that's|if that is|that) (?:ok|okay|alright|all right|fine)(?: with you)?$", clause)):
@@ -1010,8 +1041,8 @@ class LocalDialogueAdapter:
                            if reply not in fallback or reply == first]
                 interpreter = "improvised"
         trust = utterance.trust_score
-        offered = None
-        if not guarded and trust is not None and trust >= TRUST_LEVELS["volunteersAt"] and revealed and not unconfirmed and not referenced:
+        if (not offered and not guarded and trust is not None and trust >= TRUST_LEVELS["volunteersAt"]
+                and revealed and not unconfirmed and not referenced):
             volunteered = volunteer_fact(context, revealed, trust)
             # Offering something unasked now and then, not on every answer, and never what was just said.
             just_volunteered = any(isinstance(turn, DialogueTurn) and turn.volunteered_fact for turn in earlier[-2:])

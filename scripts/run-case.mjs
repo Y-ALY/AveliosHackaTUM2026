@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { loadEnvFile } from 'node:process';
 // Load the case service's server-side dialogue provider settings.
 if (existsSync('.env')) loadEnvFile('.env');
-// `npm run demo`: every patient, Nora included, answers from authored lines, so the demo never waits on a local model.
+// The local demo can use authored lines for every patient.
 if (process.argv.includes('--authored')) process.env.PATIENT_DIALOGUE_PROVIDER = 'authored';
 const local = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
 const python = existsSync(local) ? local : process.platform === 'win32' ? 'python' : 'python3';

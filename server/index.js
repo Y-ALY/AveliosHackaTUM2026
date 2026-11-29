@@ -14,6 +14,7 @@ import { installStudentNotes } from "./student-tools/notes.js";
 import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
+const presentation = process.env.PRESENTATION_MODE === "openai";
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const REALTIME_MODEL = process.env.REALTIME_MODEL ?? "gpt-realtime";
 const TRANSCRIBE_MODEL = process.env.TRANSCRIBE_MODEL ?? "gpt-4o-mini-transcribe";
@@ -58,6 +59,7 @@ function safeId(id) {
 
 // --- 1. Mint ephemeral key ---------------------------------------------------
 app.get("/api/session", async (req, res) => {
+  if (presentation) return res.status(404).json({ error: "Use the presentation consultation for live voice." });
   try {
     if (!openAIConfigured()) return res.status(503).json({ error: "Set OPENAI_API_KEY in .env to start a spoken interview." });
     const config = await getSessionConfig(req.query.persona);
@@ -111,6 +113,7 @@ app.get("/api/session", async (req, res) => {
 // --- 2. Tool calls -----------------------------------------------------------
 // Both tools use the case session opened by /api/session.
 app.post("/api/tools/:name", async (req, res) => {
+  if (presentation) return res.sendStatus(404);
   try {
     res.json(await runTool(req.params.name, req.body, req.get("x-patient-session-id")));
   } catch (err) {
@@ -123,11 +126,13 @@ app.post("/api/trust", async (req, res) => {
   if (!validTrustInput(req.body)) {
     return res.status(400).json({ error: "Expected an exchange ID, student text, previous patient text and paired reply." });
   }
-  res.json(await scoreTrust(req.body, activeVoiceProvider() === 'local' ? 'local' : undefined));
+  // Paid live trust scoring runs inside the encounter. The separate Case text client uses the offline rubric.
+  res.json(await scoreTrust(req.body, presentation || activeVoiceProvider() === 'local' ? 'local' : undefined));
 });
 
 app.post("/api/prescription-review", async (req, res) => {
   if (!validPrescriptionInput(req.body)) return res.status(400).json({ error: "Choose a supported case and enter a prescription of 1–1000 characters." });
+  if (presentation) return res.status(503).json({ status: "unavailable", message: "Add the draft directly to your simulated plan." });
   const result = await reviewPrescription(req.body);
   res.status(result.status === "unavailable" ? 503 : 200).json(result);
 });
@@ -141,7 +146,7 @@ app.post("/api/teaching/suggestion", async (req, res) => {
     || optional.some(value => typeof value !== "string" || value.length > 4000)) {
     return res.status(400).json({ error: "Select dialogue to suggest wording." });
   }
-  const text = await suggestWording({ quote, focus, speaker: speaker ?? "student", student_line: studentLine, patient_reply: patientReply, avoid });
+  const text = presentation ? null : await suggestWording({ quote, focus, speaker: speaker ?? "student", student_line: studentLine, patient_reply: patientReply, avoid });
   res.json({ text });
 });
 
@@ -162,7 +167,9 @@ app.post("/api/log", async (req, res) => {
 
 app.get("/api/health", (_req, res) => {
   const voiceProvider = activeVoiceProvider();
-  res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: Boolean(voiceProvider),
+  res.json({ ok: true, model: presentation ? null : REALTIME_MODEL, turnDetection: presentation ? "push-to-talk" : TURN_DETECTION, liveVoiceConfigured: Boolean(voiceProvider),
+    presentationMode: presentation ? "openai" : null, transcriptionModel: TRANSCRIBE_MODEL,
+    speechModel: process.env.SPEECH_MODEL || "gpt-4o-mini-tts", trustModel: process.env.TRUST_MODEL || "gpt-4o-mini",
     voiceProvider, localVoice: { ...localVoiceStatus(), speech: speech.status() },
     avatar: { ...avatar.status(), active_sessions: avatar.active() } });
 });
@@ -173,5 +180,5 @@ app.use((error, _req, res, next) => {
   res.status(status).json({ error: status < 500 || error.dialogueError ? error.message : "The voice or case service is unavailable. Try again or use Case text." });
 });
 app.listen(PORT, "127.0.0.1", () => {
-  console.log(`[server] listening on http://localhost:${PORT}  model=${REALTIME_MODEL}  vad=${TURN_DETECTION}`);
+  console.log(`[server] listening on http://localhost:${PORT}  ${presentation ? "OpenAI presentation · push-to-talk" : `model=${REALTIME_MODEL}  vad=${TURN_DETECTION}`}`);
 });

@@ -8,8 +8,9 @@ import { reviewHref } from '../teaching/studentReviews';
 import CueOutcomes from './CueOutcomes';
 import type { deliveredTranscript } from './transcriptEvidence';
 
-export default function EvaluationCards({ evaluation, error, retry, sessionId, casePath, chart, evidence }: {
+export default function EvaluationCards({ evaluation, caseText, error, retry, sessionId, casePath, chart, evidence }: {
   evaluation?: StudentEvaluation;
+  caseText?: boolean;
   error: boolean;
   retry(): void;
   sessionId?: string;
@@ -65,7 +66,7 @@ export default function EvaluationCards({ evaluation, error, retry, sessionId, c
             {finding.quote && <dd><q>{finding.quote}</q></dd>}</div>;
         })}</dl>
       </section>
-    </> : <section className="debrief-card debrief-card--wide debrief-card--status" aria-labelledby="debrief-evaluation-status">
+    </> : !caseText && <section className="debrief-card debrief-card--wide debrief-card--status" aria-labelledby="debrief-evaluation-status">
       <h2 id="debrief-evaluation-status">Conversation evaluation</h2>
       <p role="status">{status}</p>
       {error && <button type="button" className="text-button" onClick={retry}>Retry evaluation</button>}

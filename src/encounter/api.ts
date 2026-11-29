@@ -5,6 +5,7 @@ export interface CompanionIdentity { name: string; relation: string }
 export interface CaseSummary {
   id: string; version: number; title: string; patient_name: string;
   asset: { id: string; version: number }; companion?: CompanionIdentity | null;
+  clinical_case_id?: string | null;
 }
 export type ExamRegion = 'head' | 'chest' | 'abdomen' | 'arms' | 'legs';
 export type ExamVital = 'pulse' | 'blood_pressure' | 'oxygen' | 'temperature';
@@ -54,6 +55,7 @@ export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unav
 /** The patient's personality archetype and starting trust. */
 export interface PersonalitySummary { archetype: 'impatient' | 'anxious' | 'stoic' | 'cooperative'; label: string; starting_trust: number }
 export interface Session { personality?: PersonalitySummary | null; session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null;
+  case_text?: boolean;
   /** "results" once the student is back with the imaging result to break the news. */
   visit?: 'history' | 'results'; results?: ResultsReport | null; results_available?: boolean }
 /** The imaging result the student brings back. The patient never states it. */

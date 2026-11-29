@@ -293,6 +293,12 @@ export function planChoices(caseId, planText) {
 
 const re = source => new RegExp(source, "i");
 
+const wristImaging = ["x-?ray", "radiograph", "imaging"];
+const wristRepeatImaging = ["\\bmri\\b", "\\bct\\b", "occult", "repeat (x-?ray|imaging|film)"];
+const wristSplint = ["splint", "spica", "immobili[sz]", "\\bcast\\b", "brace"];
+const painRelief = ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"];
+const wristWork = ["\\bwork\\b", "shift", "tray", "lifting", "sick note", "off work", "bakery"];
+
 /**
  * Scripted reactions per backend case. Each rule fires when the plan text matches.
  * Personal details become eligible only after the patient has disclosed that topic.
@@ -300,12 +306,22 @@ const re = source => new RegExp(source, "i");
 export const PLAN_REACTIONS = {
   "wrist-fall": {
     rules: [
-      { patterns: ["x-?ray", "radiograph", "imaging"], line: "An X-ray. Fine, as long as I'm not stuck there all afternoon." },
-      { patterns: ["\\bmri\\b", "\\bct\\b", "occult", "repeat (x-?ray|imaging|film)"], line: "So it could still be broken even if the first picture looks fine?" },
-      { patterns: ["splint", "spica", "immobili[sz]", "\\bcast\\b", "brace"], line: "How long would I wear that?", socialLine: "How long would I wear that at the bakery?" },
-      { patterns: ["analges", "paracetamol", "ibuprofen", "nsaid", "pain relief"], line: "Good. Something for the ache would help." },
+      { patterns: wristImaging, line: "An X-ray. Fine, as long as I'm not stuck there all afternoon." },
+      { patterns: wristRepeatImaging, line: "So it could still be broken even if the first picture looks fine?" },
+      { patterns: wristSplint, line: "How long would I wear that?", socialLine: "How long would I wear that at the bakery?" },
+      { patterns: painRelief, line: "Good. Something for the ache would help." },
     ],
-    concern: { patterns: ["\\bwork\\b", "shift", "tray", "lifting", "sick note", "off work", "bakery"], addressed: "Okay. I'll check about tomorrow's shift, then.", missing: "And my shift tomorrow? You haven't said if I can work." },
+    concern: { patterns: wristWork, addressed: "Okay. I'll check about tomorrow's shift, then.", missing: "And my shift tomorrow? You haven't said if I can work." },
+  },
+  "wrist-fall-maya": {
+    rules: [
+      { patterns: wristImaging, line: "Okay, an X-ray. Will someone go through the picture with me?" },
+      { patterns: wristRepeatImaging, line: "Even if the first picture looks okay? I'm glad you're going to double-check." },
+      { patterns: wristSplint, line: "Could you show me how you'd put the splint on?" },
+      { patterns: painRelief, line: "Oh, yes, please. I'd really like something to take the edge off." },
+    ],
+    concern: { patterns: wristWork, addressed: "Thanks, that helps. I was really wondering what to tell work.", missing: "Can I ask about tomorrow's shift? I'm worried about what I'll be able to do." },
+    fallback: "Could we go through that one step at a time? I'd like to make sure I've got it.",
   },
   "ankle-twist": {
     rules: [
@@ -338,7 +354,7 @@ export function authoredPlanLines(caseId) {
   const reactions = PLAN_REACTIONS[caseId];
   if (!reactions) return [UNKNOWN_CASE];
   return [...reactions.rules.flatMap(rule => [rule.line, ...(rule.socialLine ? [rule.socialLine] : [])]),
-    reactions.concern.addressed, reactions.concern.missing, FALLBACK];
+    reactions.concern.addressed, reactions.concern.missing, reactions.fallback ?? FALLBACK];
 }
 
 export function planReactions(caseId, plan, max = 3, revealedFacts = []) {
@@ -354,5 +370,5 @@ export function planReactions(caseId, plan, max = 3, revealedFacts = []) {
   if (revealedFacts.includes("concern")) {
     lines.push(concern.patterns.some(p => re(p).test(text)) ? concern.addressed : concern.missing);
   }
-  return lines.length ? lines : [FALLBACK];
+  return lines.length ? lines : [reactions.fallback ?? FALLBACK];
 }

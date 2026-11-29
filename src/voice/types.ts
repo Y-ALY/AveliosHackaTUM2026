@@ -16,7 +16,7 @@ export interface TranscriptLine {
   speaker: Speaker;
   text: string;
   final: boolean;
-  delivery?: "pending" | "spoken" | "interrupted" | "text-only";
+  delivery?: "pending" | "spoken" | "interrupted" | "text-only" | "case-text";
   /** Display only: characters of `text` voiced so far. Undefined means show all of it. `text` always stays complete. */
   revealed?: number;
   t: number;
@@ -72,6 +72,8 @@ export interface PatientVoice extends PatientEvidence {
   microphoneError?: string;
   microphoneReady?: boolean;
   audioError?: string;
+  caseText?: boolean;
+  switchToCaseText?(): void;
   waitingForReply?: boolean;
   retryMicrophone?(): void;
   retryAudio?(): void;

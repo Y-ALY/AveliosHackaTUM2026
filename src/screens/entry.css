@@ -48,7 +48,27 @@
   font-variant-numeric: tabular-nums;
   background: var(--color-bg-accent-subtle);
 }
-.entry-appointments li span { color: var(--color-text); font: var(--font-label); }
+.entry-appointments li + li { border-block-start: var(--border-width) solid var(--card-border); }
+.entry-appointments li:first-child { background: var(--color-bg-accent-subtle); }
+.entry-appointments li span { color: var(--color-text-muted); font: var(--font-label); }
+.entry-appointments li:first-child span { color: var(--color-text); }
+.entry-demo-toggle { justify-self: start; }
+.entry-demo-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-2);
+}
+.entry-demo-choices a {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--card-radius);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.entry-demo-choices a:hover { background: var(--color-bg-accent-subtle); }
+.entry-demo-choices span { color: var(--color-text-muted); font: var(--font-label); }
 .entry-streak { border-block-start: var(--border-width) solid var(--card-border); padding-block-start: var(--space-4); }
 .entry-streak .streak-badge { padding: 0; }
 .entry-streak .streak-badge__title { font: var(--font-control); }
