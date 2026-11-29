@@ -15,14 +15,14 @@ export function nextPractice(rows: ComparisonRow[], caseId?: string) {
       reason: 'The reply was cut off, so the detail in your notes still needs confirmation.',
     };
   }
-  if (!rows.some(row => ['heard', 'asked', 'not-heard'].includes(row.status))) return null;
-  for (const row of rows) {
-    if (!row.expected || row.status !== 'missed') continue;
+  const expected = rows.filter(row => row.expected);
+  for (const row of expected) {
+    if (row.status !== 'missed') continue;
     const question = askHint(caseId, row.topic)?.question;
     if (question) return {
       action: `Try asking “${question}”`,
       evidence: `Missed key detail · ${row.topic.replaceAll('_', ' ')}`, turn: null, quote: null,
-      reason: 'The case expected you to cover this topic, and the interview left it unexplored.',
+      reason: `This case has ${expected.length} key history ${expected.length === 1 ? 'topic' : 'topics'}. Your interview left ${row.topic === 'mechanism' ? 'the mechanism of injury' : row.topic.replaceAll('_', ' ')} unconfirmed.`,
     };
   }
   const confirmed = rows.find(row => row.expected && row.status === 'heard' && row.question);

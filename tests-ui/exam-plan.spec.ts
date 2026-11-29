@@ -56,7 +56,7 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
   const reviewedExams = page.getByRole('region', { name: 'Exam actions' });
-  await reviewedExams.getByText('View exam findings', { exact: true }).click();
+  await reviewedExams.locator('summary').click();
   await expect(reviewedExams).toContainText('118/76 mmHg');
   await expect(reviewedExams).toContainText('1/3 key exams');
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Fracture clinic');

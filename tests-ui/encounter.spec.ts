@@ -57,7 +57,7 @@ test('one case remains shared through interview, examination, plan and export', 
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Explain next steps and arrange review.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
-  await expect(page.getByRole('region', { name: 'Summary' })).toContainText('4/4 sections completed');
+  await expect(page.getByRole('region', { name: 'Summary' })).toContainText('4/4 fields filled');
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Student differential for review.');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
@@ -178,7 +178,7 @@ test('the report shows a recorded finding while debrief and evaluation requests 
   try {
     await confirmation.getByRole('button', { name: 'Finish consultation and view report card' }).click();
     const exams = page.getByRole('region', { name: 'Exam actions' });
-    await expect(exams.getByText(/Focal tenderness to palpation/).first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Recorded exam' })).toContainText('Focal tenderness to palpation');
     const firstEvidenceMs = Math.round(performance.now() - started);
     testInfo.annotations.push({ type: 'finish-to-first-evidence', description: `${firstEvidenceMs} ms` });
     console.log(`Finish to first recorded finding with both report responses withheld: ${firstEvidenceMs} ms`);
@@ -191,7 +191,7 @@ test('the report shows a recorded finding while debrief and evaluation requests 
   await expect(page.getByRole('region', { name: 'ICE framework tracker' })).toBeVisible();
 });
 
-test('printing keeps the summary compact when the transcript is open', async ({ page }, testInfo) => {
+test('printing puts the teaching card first and includes the folded rubric when the transcript is open', async ({ page }, testInfo) => {
   await page.goto('/?debrief=fixture');
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
   await page.getByText('View transcript', { exact: true }).click();
@@ -203,11 +203,29 @@ test('printing keeps the summary compact when the transcript is open', async ({ 
   await page.emulateMedia({ media: 'print' });
   await expect(transcript).toBeHidden();
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Written plan' })).toContainText('if first film is normal');
+  await expect(page.getByText('What will I try next time?')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Written plan' }).getByText(/if first film is normal/)).toBeVisible();
   const pdf = await page.pdf({ path: testInfo.outputPath('sample-card.pdf'), format: 'A4', printBackground: true });
-  expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+  expect((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length).toBeGreaterThanOrEqual(2);
   await page.emulateMedia({ media: 'screen' });
   await expect(transcript).toBeVisible();
+});
+
+test('an unexamined ankle case distinguishes a filled plan from an evidenced plan', async ({ page }) => {
+  await page.goto('/student?engine=local&patient=ankle-twist');
+  await startConsultation(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  for (const field of ['Clinical summary', 'Working diagnosis & alternatives', 'Proposed investigations', 'Management & safety-netting']) {
+    await page.getByRole('textbox', { name: field, exact: true }).fill('To discuss.');
+  }
+  await finishConsultation(page);
+  await expect(page.getByRole('region', { name: 'Next practice' })).toContainText('Can you walk me through exactly how it happened?');
+  await expect(page.getByRole('region', { name: 'What worked' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Exam actions' }).locator('summary')).toContainText('No exam recorded');
+  const plan = page.getByRole('region', { name: 'Written plan' });
+  await expect(plan.locator('summary')).toContainText('4/4 fields filled · 0/9 rubric points');
+  await plan.locator('summary').click();
+  await expect(plan.getByRole('listitem').filter({ hasText: 'Names a suspected lateral ankle sprain' })).toContainText('0/2 pts');
 });
 
 test('a mock debrief shows empty states without flags', async ({ page }) => {

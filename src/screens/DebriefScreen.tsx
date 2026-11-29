@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ResultsVisit from '../debrief/ResultsVisitPanel';
 import BadNewsSection from '../debrief/BadNewsSection';
 import { personas } from '../personas';
@@ -150,7 +150,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     const practice = nextPractice(compareFacts(facts, analyzeNotes(sourceNotes, facts?.items)), caseKey?.caseId);
     const strength = facts?.heard.find(item => item.expected && item.question && item.said);
     const confirmedTopics = strength && facts?.heard.filter(item => item.expected && (item === strength ||
-      (strength.sequence !== null && item.sequence === strength.sequence)))
+      (strength.sequence !== null && item.sequence === strength.sequence && item.said === strength.said && item.speakerName === strength.speakerName)))
       .map(item => topicLabel(item.topic).toLowerCase());
     const delivered = voice ? sample ? sample.log.flatMap<TranscriptRef>(({ caseSequence, speaker, delivery }) => {
       if (caseSequence == null || speaker === 'system' || (speaker === 'patient' && delivery !== 'played' && delivery !== 'text')) return [];
@@ -188,7 +188,6 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
   const examKey = examExample?.key;
   const examFinding = examExample?.turn.finding || examKey?.finding || examExample?.turn.reply.text;
   const examCoaching = examKey && 'coaching' in examKey ? examKey.coaching : undefined;
-  const planGap = !withdrawal && score && !score.empty ? score.items.filter(item => !item.met).sort((a, b) => b.weight - a.weight)[0] : undefined;
   const plainWording = wording?.plain && !strength && !practice?.note && !firstIncident ? wording : undefined;
   const historyTip = plainWording || (withdrawal && firstIncident) ? undefined : practice;
   const incidentTip = firstIncident && (withdrawal
@@ -201,64 +200,91 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
   const loading = session.status === 'loading' || (preview && !sample && !fixtureError);
   const unavailable = !loading && (fixtureError || (!mock && (checkupOnly ? !exams : !caseFacts)));
 
+  const examCount = exams && (sessionReady || performed > 0) && <>
+    {performed ? `${performed} completed` : 'No exam recorded'}{!!exams.expected.length && !withdrawal &&
+      <> · {exams.expected.length - skipped.length}/{exams.expected.length} key exams</>}
+  </>;
+  const examDetails = exams && <>
+    {!!skipped.length && <p><strong>{withdrawal ? 'Unassessed exams' : 'Key exams not performed'}</strong> {skipped.join('; ')}.</p>}
+    {!!performed && <ExamFindings exams={exams} />}
+    {examCoaching && !checkupOnly && <p>{examCoaching}</p>}
+  </>;
+  const planFields = sample?.completedPlanSections ?? completedPlanSections;
+  const rows: { label: string; metric: ReactNode; detail?: ReactNode }[] = [];
+  const unassessedHistory = facts?.unassessed.filter(item => item.expected).length ?? 0;
+  if (facts && (facts.expected.total || unassessedHistory)) {
+    rows.push({ label: 'Key history', metric: <>
+      {!!facts.expected.total && <>{facts.expected.heard} of {facts.expected.total} confirmed</>}
+      {!!unassessedHistory && <> {unassessedHistory} remaining topic{unassessedHistory === 1 ? ' was' : 's were'} unassessed.</>}
+    </>, detail: <ul className="debrief-checklist">{facts.items.filter(item => item.expected).map(item =>
+      <li key={item.topic}><span>{topicLabel(item.topic)}</span><span className="debrief-status">{{
+        heard: 'Confirmed', asked: 'Asked, not confirmed', 'not-heard': 'Delivery unconfirmed',
+        missed: 'Not asked', 'not-asked': 'Not asked', unassessed: 'Unassessed',
+      }[item.status]}</span></li>)}</ul> });
+  }
+  if (examCount) rows.push({ label: 'Exam actions', metric: examCount, detail: (performed || skipped.length) ? examDetails : undefined });
+  if (planFields != null || score) rows.push({ label: 'Written plan', metric: <>
+    {planFields != null && <span>{planFields}/4 fields filled</span>}
+    {score && !score.empty && <> {planFields != null && '· '}<span>{score.score}/{score.max} rubric points</span></>}
+  </>, detail: score?.items.length ? <>
+    {score.empty && <p>No written plan was submitted.</p>}
+    <ul className="debrief-checklist">{score.items.map(item => <li key={item.id}>
+      <span>{item.label}</span>
+      <span className="debrief-status">{score.empty ? `${item.weight} possible` : `${item.met ? item.weight : 0}/${item.weight} pts`}</span>
+    </li>)}</ul>
+    {!!score.wrongChoices && <p>{score.coverage} points matched the rubric. {score.wrongChoices} point{score.wrongChoices === 1 ? '' : 's'} deducted for incorrect chart selections.</p>}
+  </> : undefined });
   const record = <>
-    {!checkupOnly && (!preview || sample) && <section className="review-abstract debrief-brief" aria-labelledby="debrief-summary">
+    {!checkupOnly && (!preview || sample) && <div className="debrief-teaching-card">
+      {nextStep && <section className="debrief-brief debrief-practice" aria-labelledby="debrief-next">
+        <h2 id="debrief-next">Next practice</h2>
+        <p className="debrief-action">{nextStep}</p>
+        {historyTip?.reason && <p>{historyTip.reason}</p>}
+        {plainWording && <p className="debrief-quote"><span>Your words</span> <q>{plainWording.quote}</q></p>}
+        {historyTip?.quote && <p className="debrief-quote"><span>{historyTip.evidence}</span> <q>{historyTip.quote}</q></p>}
+        {historyTip?.note && <p className="debrief-quote"><span>Your notes</span> <q>{historyTip.note}</q></p>}
+        {firstIncident && <p><strong>{deduction} communication deduction{deduction === 1 ? '' : 's'}.</strong> You {incidentReason(firstIncident)}: <q>{firstIncident.quote}</q>.</p>}
+      </section>}
+      {strength ? <section className="debrief-brief debrief-strength" aria-labelledby="debrief-strength">
+        <h2 id="debrief-strength">What worked</h2>
+        <div className="debrief-exchange">
+          <p className="debrief-quote"><span>Your question</span> <q>{strength.question}</q></p>
+          <p className="debrief-quote"><span>{strength.speakerName ?? 'Patient'}</span> <q>{strength.said}</q></p>
+        </div>
+        {!!confirmedTopics?.length && <p>This exchange confirmed {confirmedTopics.join(', ')}.</p>}
+      </section> : examFinding && examExample && <section className="debrief-brief debrief-strength" aria-label="Recorded exam">
+        <h2>Recorded exam</h2>
+        <p><strong>{examKey?.label ?? topicLabel(examExample.turn.maneuver || examExample.turn.action)}</strong></p>
+        <p>{examFinding}</p>
+      </section>}
+      <div className="debrief-teaching-print">
+        <dl>{rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd className="debrief-metric">{row.metric}</dd></div>)}</dl>
+        <p>What will I try next time?</p>
+      </div>
+    </div>}
+
+    {!checkupOnly && (!preview || sample) && <section className="debrief-brief debrief-summary" aria-labelledby="debrief-summary">
       <h2 id="debrief-summary">Summary</h2>
-      <p><strong>Your diagnosis</strong> <span className="debrief-verbatim">{(sample?.diagnosis ?? diagnosis).trim() || 'No diagnosis submitted.'}</span></p>
-      {view?.case_diagnosis && <p><strong>Case diagnosis</strong> {view.case_diagnosis}</p>}
-      {facts && (!!facts.expected.total || (!!withdrawal && !!facts.unassessed.length)) && <p><strong>Key history</strong>
-        {!!facts.expected.total && <> {facts.expected.heard} of {facts.expected.total} confirmed.</>}
-        {withdrawal && !!facts.unassessed.length && <> {facts.unassessed.length} remaining topic{facts.unassessed.length === 1 ? ' was' : 's were'} unassessed.</>}
-      </p>}
-      {!!completedPlanSections && <p><strong>Plan</strong> {completedPlanSections}/4 sections completed.
-        {score && !score.empty && <> Practice score {score.score}/{score.max}.</>}</p>}
+      <div className="debrief-rows">{rows.map(({ label, metric, detail }) => <section key={label} aria-label={label}>
+        {detail ? <details className="debrief-row">
+          <summary><strong>{label}</strong> <span className="debrief-metric">{metric}</span></summary>
+          <div className="debrief-row-body">{detail}</div>
+        </details> : <p className="debrief-row-static"><strong>{label}</strong> <span className="debrief-metric">{metric}</span></p>}
+      </section>)}</div>
+      <dl className="debrief-diagnoses">
+        <div><dt>Your diagnosis</dt><dd className="debrief-verbatim">{(sample?.diagnosis ?? diagnosis).trim() || 'No diagnosis submitted.'}</dd></div>
+        {view?.case_diagnosis && <div><dt>Case diagnosis</dt><dd>{view.case_diagnosis}</dd></div>}
+      </dl>
       {view && <CounselingScore history={view.history} />}
       {bookings.length > 0 && <p><strong>Booked</strong> {bookings.map(booking => `${booking.label} (${booking.timings?.join('; ')})`).join(', ')}.</p>}
       {withdrawal && <p><strong>Patient ended the consultation</strong> “{withdrawal.closing_line}”</p>}
     </section>}
 
-    {!checkupOnly && (nextStep || strength) && <div className="debrief-coaching">
-      {nextStep && <section className="debrief-brief debrief-practice" aria-labelledby="debrief-next">
-        <h2 id="debrief-next">Next practice</h2>
-        <p><strong>{nextStep}</strong></p>
-        {plainWording && <p className="debrief-quote"><span>Your words</span> <q>{plainWording.quote}</q></p>}
-        {historyTip?.quote && <p className="debrief-quote"><span>{historyTip.evidence}</span> <q>{historyTip.quote}</q></p>}
-        {historyTip?.note && <p className="debrief-quote"><span>Your notes</span> <q>{historyTip.note}</q></p>}
-        {historyTip?.reason && <p>{historyTip.reason}</p>}
-        {firstIncident && <p><strong>{deduction} communication deduction{deduction === 1 ? '' : 's'}.</strong> You {incidentReason(firstIncident)}: “{firstIncident.quote}”.</p>}
-      </section>}
-      {strength && <section className="debrief-brief debrief-strength" aria-labelledby="debrief-strength">
-        <h2 id="debrief-strength">What worked</h2>
-        <p className="debrief-quote"><span>Your question</span> <q>{strength.question}</q></p>
-        <p className="debrief-quote"><span>{strength.speakerName ?? 'Patient'}</span> <q>{strength.said}</q></p>
-        {!!confirmedTopics?.length && <p>This exchange confirmed {confirmedTopics.join(', ')}.</p>}
-      </section>}
-    </div>}
-
-    {!checkupOnly && view?.personality && <TrustCard personality={view.personality} history={view.history} log={sourceLog} />}
-
-    {exams && (sessionReady || performed > 0) && <section className="debrief-brief" aria-labelledby="debrief-exam-title">
+    {checkupOnly && examCount && <section className="debrief-brief" aria-labelledby="debrief-exam-title">
       <h2 id="debrief-exam-title">Exam actions</h2>
-      <p>{performed ? `${performed} completed` : 'No exam actions were recorded.'}{!!exams.expected.length && !withdrawal &&
-        <> · {exams.expected.length - skipped.length}/{exams.expected.length} key exams</>}</p>
-      {!!skipped.length && <p><strong>{withdrawal ? 'Unassessed exams' : 'Key exams not performed'}</strong> {skipped.join('; ')}.</p>}
-      {!checkupOnly && examExample && examFinding && <div className="debrief-exam-example">
-        <p><strong>{examKey?.label ?? topicLabel(examExample.turn.maneuver || examExample.turn.action)}</strong><br />{examFinding}</p>
-        <p>{examCoaching ?? <>Explain how this finding supports or challenges your working diagnosis and what it changes in your plan.</>}</p>
-      </div>}
-      {!!performed && (checkupOnly ? <ExamFindings exams={exams} /> : <details className="debrief-disclosure debrief-exam-details">
-        <summary>View exam findings</summary>
-        <ExamFindings exams={exams} />
-      </details>)}
+      <p>{examCount}</p>{examDetails}
     </section>}
-
-    {!checkupOnly && planGap && <section className="debrief-brief" aria-labelledby="debrief-plan">
-      <h2 id="debrief-plan">Written plan</h2>
-      <p>The case checklist could not find this item in your plan.</p>
-      <p><strong>{planGap.label}.</strong></p>
-      <p>Write down the decision you would make and what finding would lead you to make it.</p>
-    </section>}
-
+    {!checkupOnly && view?.personality && <TrustCard personality={view.personality} history={view.history} log={sourceLog} />}
     {!checkupOnly && cues && <CueSection cues={cues} />}
   </>;
 

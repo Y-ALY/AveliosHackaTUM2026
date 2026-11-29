@@ -33,7 +33,7 @@ test('the diagnostic comparison reaches the teacher rubric and the student’s w
   await expect(differential).toHaveValue(answer);
   await finishConsultation(page);
   const summary = page.getByRole('region', { name: 'Summary' });
-  await expect(summary).toContainText('1/4 sections completed');
+  await expect(summary).toContainText('1/4 fields filled');
   await expect(summary).toContainText(comparison);
 
   const download = await exportSession(page);

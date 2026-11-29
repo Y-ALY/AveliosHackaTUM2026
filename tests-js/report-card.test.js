@@ -22,6 +22,7 @@ test('practice chooses one documented cut-off before missed topics, then reinfor
   assert.match(nextPractice([heard, missed, { ...cut, notes: [] }]).action, /When did this start/);
   assert.equal(nextPractice([row, heard]).quote, heard.question);
   assert.equal(nextPractice([row]), null, 'an unanswered or withheld topic alone never invites probing it again');
-  assert.equal(nextPractice([missed]), null, 'no turn evidence');
+  assert.match(nextPractice([missed]).reason, /left timing unconfirmed/, 'a sparse visit gets an authored practice prompt');
+  assert.equal(nextPractice([{ ...missed, status: 'unassessed' }]), null);
   assert.equal(nextPractice([]), null);
 });

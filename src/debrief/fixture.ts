@@ -9,6 +9,7 @@ export interface DebriefFixture {
   diagnosis: string;
   notes: string;
   plan: string;
+  completedPlanSections: number;
   log: DebriefLogEvent[];
   session: DebriefView;
 }

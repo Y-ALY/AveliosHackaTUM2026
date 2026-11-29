@@ -93,7 +93,15 @@ test('the offline sample report card shows a short summary and opens the transcr
   const exams = page.getByRole('region', { name: 'Exam actions' });
   await expect(exams).toContainText('Focal tenderness to palpation');
   await expect(exams).toContainText(/connect.*scaphoid fracture.*imaging/i);
-  await expect(page.getByRole('region', { name: 'Written plan' })).toContainText('if first film is normal');
+  const plan = card.getByRole('region', { name: 'Written plan' });
+  await expect(plan.locator('summary')).toContainText('4/4 fields filled');
+  await expect(plan.locator('summary')).toContainText('rubric points');
+  const criterion = plan.getByText(/if first film is normal/);
+  await expect(criterion).toBeHidden();
+  await plan.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(criterion).toBeVisible();
+  expect((await practice.boundingBox())!.y).toBeLessThan((await card.boundingBox())!.y);
   const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
   await expect(transcript).toBeHidden();
   const toggle = page.getByText('View transcript', { exact: true });

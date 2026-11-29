@@ -30,18 +30,35 @@
 .debrief-brief p { margin: 0 0 6px; }
 .debrief-brief p:last-child { margin-bottom: 0; }
 .debrief-verbatim { white-space: pre-wrap; }
-.debrief-coaching {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 12px;
-  margin-block: 16px;
-  align-items: start;
+.debrief-teaching-print { display: none; }
+.debrief-document .debrief-practice {
+  padding: 16px 20px; border-inline-start: 4px solid var(--accent); border-radius: 5px; background: var(--selected);
 }
-.debrief-coaching .debrief-brief { margin: 0; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 6px; }
-.debrief-coaching .debrief-practice { border-inline-start: 3px solid var(--accent); background: var(--paper); }
+.debrief-practice h2, .debrief-diagnoses dt {
+  color: var(--accent); font: var(--font-label); font-weight: 700;
+}
+.debrief-practice .debrief-action { margin-block: 5px 8px; font: var(--font-title); }
+.debrief-exchange, .debrief-diagnoses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 8px 16px; }
 .debrief-quote { margin-block: 6px; padding-inline-start: .75rem; border-inline-start: 2px solid var(--line); }
 .debrief-quote span { display: block; color: var(--muted); font: var(--font-label); }
-.debrief-exam-example { margin-block: 8px; padding-inline-start: .75rem; border-inline-start: 2px solid var(--line); }
+.debrief-rows { border-block-start: 1px solid var(--line); }
+.debrief-rows > section { border-block-end: 1px solid var(--line); }
+.debrief-row summary, .debrief-row-static { padding: 12px 8px; }
+.debrief-row summary { cursor: pointer; }
+.debrief-row summary::marker { color: var(--accent); }
+.debrief-row summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.debrief-metric { color: var(--muted); font-variant-numeric: tabular-nums; }
+.debrief-rows .debrief-metric { margin-inline-start: .6em; }
+.debrief-metric > span { display: inline-block; }
+.debrief-row-body { padding: 0 12px 12px; }
+.debrief-checklist { margin: 0; padding: 0; list-style: none; }
+.debrief-checklist li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 5px; }
+.debrief-status { color: var(--accent); flex: none; font: var(--font-label); }
+.debrief-diagnoses { margin: 16px 0 10px; }
+.debrief-diagnoses dd { margin: 4px 0 0; white-space: pre-wrap; }
+@media (max-width: 36rem) {
+  .debrief-rows .debrief-metric { display: block; margin-inline-start: 1.15em; }
+}
 .debrief-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 16px; align-items: start; }
 .debrief-card { min-width: 0; padding: 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-card); }
 .debrief-card--wide { grid-column: 1 / -1; }
@@ -71,13 +88,26 @@
   .debrief .debrief-document { padding: 0; box-shadow: none; font-size: 11pt; line-height: 1.3; }
   .debrief-document h1 { font-size: 24pt; }
   .debrief-brief h2, .debrief-card h2 { font-size: 14pt; }
-  .debrief-document .debrief-brief, .debrief-coaching { margin-block: 10px 0; }
-  .debrief-coaching .debrief-brief { margin: 0; padding: 8px 10px; }
+  .debrief-document .debrief-brief { margin-block-start: 12pt; }
   .debrief-brief p { margin-block-end: 4px; }
-  .debrief .results-visit, .debrief-transcript, .debrief-exam-details, .debrief-card--status,
+  .debrief .results-visit, .debrief-transcript, .debrief-card--status,
   .debrief-cues h3, .debrief-cues .debrief-note, .debrief-cue-list, .debrief-card .teaching-submission { display: none; }
-  .debrief-coaching { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .debrief-coaching .debrief-brief, .debrief-exam-example { break-inside: avoid; }
+  .debrief-teaching-card { break-after: page; }
+  .debrief-teaching-card .debrief-practice { border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); }
+  .debrief-teaching-card .debrief-action { font-size: 15pt; }
+  .debrief-exchange { grid-template-columns: 1fr; }
+  .debrief-teaching-card q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+  .debrief-teaching-print { display: block; margin-top: 18pt; }
+  .debrief-teaching-print dl { margin: 0; }
+  .debrief-teaching-print dl > div { display: flex; gap: 12pt; padding-block: 6pt; border-bottom: 1px solid var(--line); }
+  .debrief-teaching-print dt { min-width: 7em; font-weight: 700; }
+  .debrief-teaching-print dd { margin: 0; }
+  .debrief-teaching-print p { margin-top: 24pt; padding-bottom: 28pt; border-bottom: 1px solid var(--ink); font-weight: 700; }
+  .debrief-row::details-content { display: block; content-visibility: visible; }
+  .debrief-row summary { list-style: none; padding-block: 6pt; }
+  .debrief-row summary::marker { content: ''; }
+  .debrief-row-body { padding-bottom: 5pt; }
+  .debrief-checklist li { padding-block: 2pt; break-inside: avoid; }
   .debrief-cards { display: block; }
   .debrief-card { margin-bottom: 8px; padding: 8px; break-inside: avoid; }
   .debrief-card button, .debrief-card a { display: none; }

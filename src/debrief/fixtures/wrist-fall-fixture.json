@@ -1,6 +1,7 @@
 {
   "personaId": "wrist-fall",
   "engine": "live",
+  "completedPlanSections": 4,
   "provenance": "Patient replies, withheld and unanswered topics, exam reactions and the case diagnosis are real FastAPI output. Trust deltas, feedback flags, the late-arriving score for exchange 3 and the cut-off final reply are authored to illustrate the log contract. Notes, plan and diagnosis are sample text.",
   "diagnosis": "Suspected scaphoid fracture after a fall on the outstretched hand.\nAlternatives: distal radius fracture, wrist sprain.",
   "notes": "29F, R wrist pain after FOOSH on wet steps yesterday evening.\nPain thumb side, worse bending back + gripping.\nStruggled with door key.\nMeds: paracetamol 500 mg last night.\nO/E: snuffbox tender (7/10), pain on active extension.",
