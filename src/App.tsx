@@ -444,8 +444,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
             text: `Plan explained (${delivery}): ${line}`,
           }])}
           voice={voice} live={selectedEngine === 'live'} /></div>}
-        {phase === 'debrief' && <DebriefScreen checkupOnly={checkupOnly} log={voice.log} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
-          patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} preview={sampleReview} startedAt={startedAt} endedAt={endedAt} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
+        {phase === 'debrief' && <DebriefScreen checkupOnly={checkupOnly} log={voice.log} transcript={voice.transcript} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
+          patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} preview={sampleReview} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
         {phase === 'debrief' && encounterId && !teacherPreview && !sampleReview && !useMock && <TeachingSubmission
           key={encounterId} sessionId={encounterId} notes={notes} plan={planToText(plan)} diagnosis={plan.differential} />}
       </SceneShell>

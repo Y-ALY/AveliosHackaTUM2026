@@ -1,191 +1,39 @@
 .debrief {
-  width: var(--results-width);
+  width: min(100% - 24px, 52rem);
   margin-inline: auto;
   padding-bottom: 24px;
-  color: var(--ink);
-  font: var(--t-body)/1.45 var(--font-sans);
   overflow-wrap: anywhere;
 }
-.debrief-layout {
-  display: grid;
-  grid-template-columns: clamp(206px, 17vw, 280px) minmax(0, 1fr);
-  border-radius: 0 0 13px 13px;
-  background: var(--paper);
-}
-.debrief-nav {
-  align-self: start;
-  position: sticky;
-  top: 0;
-  display: grid;
-  gap: 3px;
-  padding: 12px 10px;
-  border-radius: 0 0 0 13px;
-  background: var(--paper);
-}
-.debrief-nav a {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px 6px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--ink);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
-}
-.debrief-nav a[aria-current], .debrief-nav a:hover { background: var(--paper-card); border-color: var(--line); }
-.debrief-nav a:last-child small { flex-basis: 100%; }
-.debrief-nav small, .debrief-meta, .debrief-tag, .debrief-table thead th, .debrief-comm-stats span, .debrief-print-meta {
-  color: var(--muted);
-  font: var(--font-label);
-}
-.debrief-report {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-  padding: 16px clamp(14px, 1.5vw, 26px);
-  border-left: 1px solid var(--line);
-  border-radius: 0 0 13px;
-  background: var(--paper-card);
-}
-.debrief-report [id] { scroll-margin-top: 12px; }
-.debrief-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 32px;
-  padding: 18px clamp(16px, 2vw, 32px);
-}
-.debrief-section, .debrief-comm-stats > div {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper-card);
-}
-.debrief-summary > div { padding: 12px 14px; }
-.debrief .debrief-diagnosis { margin: 4px 0; color: var(--ink); font: var(--font-display); }
-.debrief-summary p { margin: 6px 0 0; line-height: 1.45; }
-.debrief-report p:not(.debrief-meta) { color: var(--ink); }
-.debrief-verbatim, .debrief-details pre { white-space: break-spaces; }
-.debrief-summary strong, .debrief-section :is(h2, h3), .debrief-comm-stats strong {
-  font: var(--font-title);
-  color: var(--ink);
-}
-.debrief-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.debrief-table th, .debrief-table td {
-  vertical-align: top;
-  text-align: left;
-  padding: 8px;
-  border-bottom: 1px solid var(--line);
-  line-height: 1.4;
-}
-.debrief-table th:nth-child(1) { width: 17%; }
-.debrief-table th:nth-child(2) { width: 19%; }
-.debrief-table th:nth-child(3) { width: 26%; }
-.debrief-table th:nth-child(4) { width: 22%; }
-.debrief-table tbody:nth-of-type(even) { background: var(--paper); }
-.debrief-table caption { caption-side: bottom; text-align: left; padding: 8px; }
-.debrief-table :is(th, td) .debrief-meta { display: block; margin-top: 4px; }
-.debrief-suggestion td { background: var(--color-bg-accent-subtle); }
-.debrief-suggestion span { margin-right: 6px; }
-.debrief-section { padding: 16px 18px; }
-.debrief-section-head, .debrief-row-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.debrief-section-head { justify-content: space-between; margin-bottom: 12px; }
-.debrief-section :is(h2, h3) { margin: 0; }
-.debrief-section h3 { margin-bottom: 6px; }
-.debrief-section-body, .debrief-list, .debrief-tips { display: grid; gap: 10px; }
-.debrief-columns, .debrief-comm-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.debrief-list { margin: 0; padding: 0; list-style: none; }
-.debrief-list li, .debrief-comm-stats > div, .debrief-empty {
-  display: grid;
-  gap: 5px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-}
-.debrief-list li.found { border-left: 3px solid var(--sage); }
-.debrief-list li.missed { border-left: 3px solid var(--red); }
-.debrief-list li.warn { border-left: 3px dashed var(--color-border-control); }
-.debrief-tag {
-  display: inline-block;
-  max-width: 100%;
-  padding: 2px 7px;
-  border-radius: var(--tag-radius);
-  background: var(--tag-bg);
-  color: var(--tag-fg);
-}
-.debrief-tag::before { content: "• " / ""; }
-.debrief-tag.good::before { content: "✓ " / ""; }
-.debrief-tag.warn::before { content: "▲ " / ""; }
-.debrief-tag.bad { color: var(--tag-missed-fg); }
-.debrief-tag.bad::before { content: "◆ " / ""; }
-.debrief-empty { background: var(--paper); }
-.debrief-section p, .debrief-empty p { margin: 0; }
-.debrief-provisional, .debrief-ask, .debrief-details pre { padding: 10px; background: var(--paper); border-radius: 6px; }
-.debrief-details summary { cursor: pointer; font-weight: var(--font-weight-medium); }
-.debrief-details:not([open])::details-content { display: none; }
-.debrief-details pre { font: inherit; }
-.debrief-trust-chart { width: 100%; max-height: 220px; }
-.debrief-trust-chart .grid { stroke: var(--line); stroke-dasharray: 3 4; }
-.debrief-trust-chart text { font: var(--font-label); fill: var(--muted); }
-.debrief-trust-chart .line { fill: none; stroke: var(--color-graphic-line); stroke-width: 2.5; }
-.debrief-trust-chart .dot { fill: var(--teal); }
-.debrief-trust-chart .dot.drop { fill: var(--red); }
-.debrief-comm-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.debrief-comm-stats > div { align-content: start; justify-items: start; }
-.debrief-comm-stats small { font-size: var(--t-label); }
-.debrief-tips { padding-left: 20px; margin: 0; }
-.debrief-print-meta { display: none; }
 
-/* Grid columns must be allowed to shrink; only the fact table scrolls sideways, inside its own box. */
-.debrief-layout > *, .debrief-report > * { min-width: 0; }
-.debrief-report { grid-template-columns: minmax(0, 1fr); }
-.debrief-table-wrap { max-width: 100%; overflow-x: auto; }
-@media (max-width: 900px) {
-  .debrief-layout { grid-template-columns: 1fr; }
-  .debrief-nav { position: static; display: flex; flex-wrap: wrap; }
-  .debrief-report { border-left: 0; }
-  .debrief-summary, .debrief-columns { grid-template-columns: minmax(0, 1fr); }
-  .debrief-summary { gap: 12px; padding: 12px 16px; }
-  .debrief-table-wrap { overflow-x: auto; }
-  .debrief-table { min-width: 620px; }
-  .debrief-comm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.debrief .debrief-document {
+  padding: clamp(18px, 3vw, 32px);
+  font: var(--font-body, 16px/1.5 var(--font-sans));
 }
 
+.debrief-document .review-doc-head { padding-bottom: 12px; }
+.debrief-document h1 { margin: 0; color: var(--ink); font: var(--font-display, bold 36px/1.2 var(--font-sans)); }
+.debrief-document .debrief-patient { margin: 4px 0 0; }
+.debrief-document .debrief-note { color: var(--muted); font: var(--font-label, 13px/1.4 var(--font-sans)); }
+.debrief-document .debrief-brief { margin: 16px 0 0; }
+.debrief-brief h2 { margin: 0 0 6px; font: var(--font-title, bold 24px/1.25 var(--font-sans)); }
+.debrief-brief p { margin: 0 0 6px; }
+.debrief-brief p:last-child { margin-bottom: 0; }
+.debrief-verbatim { white-space: pre-wrap; }
 
-.debrief-summary h3 { margin: 0; }
-.debrief-summary h3:not(.t-label) { font: var(--font-title); }
-.debrief-review { border-top: 1px solid var(--color-border-subtle); }
-.debrief-review > summary { padding: var(--space-3) var(--space-4); cursor: pointer; font: var(--font-control); }
-.debrief-session { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: 0; }
-.debrief-session dt { font-weight: var(--font-weight-bold); }
-.debrief-session dd { margin: 0; }
+.debrief-disclosure { margin-top: 12px; }
+.debrief-disclosure summary { color: var(--accent); cursor: pointer; font: var(--font-control, 600 16px/1.4 var(--font-sans)); }
+.debrief-transcript { padding-top: 12px; margin-top: 16px; border-top: 1px solid var(--rule); }
+.debrief-transcript p { margin: 6px 0; }
+.debrief-findings { margin: 8px 0 0; padding-inline-start: 20px; }
+.debrief-findings li { margin: 0 0 8px; break-inside: avoid; }
 
 @media print {
   @page { margin: 12mm; }
-  .scene-shell[data-phase="debrief"] {
-    background: var(--p-n-0);
-    color-scheme: light;
-  }
-  .debrief, .debrief-report { padding: 0; }
-  .debrief .chart-window, .debrief-report { border: 0; box-shadow: none; }
-  .debrief-layout, .debrief-report { display: block; }
-  .debrief-nav { display: none; }
-  .debrief-review > summary { display: none; }
-  .debrief-print-meta { display: block; margin: 6px 0 12px; }
-  .debrief-summary, .debrief-columns { grid-template-columns: minmax(0, 1fr); }
-  .debrief-report > section { margin-bottom: 12px; }
-  .debrief-table-wrap { overflow: visible; }
-  .debrief-table { min-width: auto; }
-  .results-visit { display: none !important; }
-  .debrief-summary > div, .debrief-list li, .debrief-table tr { break-inside: avoid; }
-  .debrief-section-head, .debrief-section h3 { break-after: avoid; }
-  .debrief .chart-patient, .debrief .chart-badge, .debrief-tag { print-color-adjust: exact; }
+  .scene-shell[data-phase="debrief"] { background: #fff; color-scheme: light; }
+  .debrief { width: auto; padding: 0; }
+  .debrief .debrief-document { padding: 0; box-shadow: none; }
+  .debrief .results-visit, .debrief-transcript { display: none; }
 }
-
-/* The hidden-case moment: what a trust drop cost in facts the patient then held back. */
-.debrief-cost { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--danger, #a9382c); background: color-mix(in srgb, var(--danger, #a9382c) 8%, transparent); }
 
 /* Results visit: breaking news to the patient after the consultation. */
 .results-visit { display: grid; gap: 14px; margin: 18px 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }

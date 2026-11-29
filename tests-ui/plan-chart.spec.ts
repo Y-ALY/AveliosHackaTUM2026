@@ -166,8 +166,7 @@ test('the debrief lists every booked timing for a service in plan order', async 
   await page.getByRole('button', { name: 'Book appointment', exact: true }).click();
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
-  await page.getByText('View review', { exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Booked: Physiotherapy (routine; within 1 week)');
+  await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Booked Physiotherapy (routine; within 1 week)');
 });
 
 test('typing a new referral timing key by key keeps it a referral, and the export records each kind', async ({ page }, testInfo) => {
