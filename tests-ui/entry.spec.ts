@@ -1,4 +1,4 @@
-import { signInStudent } from './helpers/studentFlow';
+import { signInStudent, startConsultation } from './helpers/studentFlow';
 import { expect, test } from '@playwright/test';
 import { personas } from '../src/personas';
 import { voiceBrowser } from './helpers/voiceBrowser';
@@ -142,24 +142,30 @@ for (const [role, heading] of [['student', 'Waiting room'], ['teacher', 'Teacher
 
 const patientDetails = /\b(Nora|Weber|Lena|Ortiz|Sam|Idris|Mia|Dani|Rosa|wrist|ankle|shoulder)\b/i;
 
-test('the Waiting room and its settings keep the queued patient anonymous', async ({ page }) => {
+test('the Waiting room shows patient cards, and a card opens that patient before the consultation begins', async ({ page }) => {
   await page.goto('/?role=student&engine=local');
   await expect(page.getByRole('heading', { name: 'Waiting room', exact: true })).toBeVisible();
-  const accept = page.getByRole('button', { name: 'Accept next patient', exact: true });
-  await expect(accept).toHaveCount(1);
-  await expect(accept).toBeEnabled();
-  await expect(page.getByRole('button', { name: /choose another patient|begin consultation/i })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toHaveCount(0);
-  expect(await page.locator('body').ariaSnapshot()).not.toMatch(patientDetails);
-  await page.getByRole('button', { name: 'Open settings' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
-  await expect(settings.getByRole('link', { name: 'Case text' })).toBeVisible();
-  expect(await settings.ariaSnapshot()).not.toMatch(patientDetails);
-  for (const href of await page.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href')!))) {
-    expect(new URL(href, page.url()).searchParams.has('patient')).toBe(false);
-  }
-  await settings.getByRole('button', { name: 'Close settings' }).click();
-  expect(await page.locator('body').innerText()).not.toMatch(patientDetails);
+  const cards = page.getByRole('list', { name: 'Patients' });
+  for (const name of ['Nora Weber', 'Lena Ortiz', 'Sam Idris']) await expect(cards.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+  const samCard = cards.getByRole('button', { name: /Sam Idris/ });
+  // Cards carry only the name, the reason for the visit and whether someone may come along.
+  await expect(samCard).toHaveText(/^Sam IdrisShoulder pain with overhead use(May come with someone)?$/);
+  await expect(samCard).not.toContainText('Rosa');
+  await expect(page.getByRole('button', { name: /^(Begin consultation|Accept next patient)$/ })).toHaveCount(0);
+
+  await samCard.click();
+  await expect(page.getByRole('heading', { name: 'Sam Idris', exact: true })).toBeVisible();
+  await expect(page.getByText('42 years')).toBeVisible();
+  await expect(page.locator('.entry-patient-info')).toContainText('Shoulder pain with overhead use');
+  await expect(page.locator('.entry-patient-face')).toBeVisible();
+  await page.getByRole('button', { name: '← All patients' }).click();
+  await expect(cards).toBeVisible();
+
+  await cards.getByRole('button', { name: /Sam Idris/ }).click();
+  const session = page.waitForRequest('**/case-api/api/v1/sessions');
+  await page.getByRole('button', { name: 'Begin consultation', exact: true }).click();
+  expect((await session).postDataJSON().case_id).toBe('shoulder-overhead');
+  await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toBeVisible();
 });
 
 test('Waiting room header controls align on desktop and fit on a phone', async ({ page }) => {
@@ -205,91 +211,59 @@ test('a student assignment stays blind and starts its assigned case after switch
 
 test('voice mode never claims the microphone is ready before connecting', async ({ page }) => {
   await page.goto('/?role=student&engine=live');
+  await page.getByRole('list', { name: 'Patients' }).getByRole('button').first().click();
   await expect(page.getByText('Microphone ready')).toHaveCount(0);
   await expect(page.getByText(/browser will ask for microphone access/i)).toBeVisible();
 });
 
-test('a failed acceptance keeps the same patient across sign-ins, reload and Voice or Text', async ({ page }) => {
+test('a failed start keeps the chosen patient across reload and Voice or Text', async ({ page }) => {
   const sessions = '**/case-api/api/v1/sessions';
   const live = '**/api/voice/encounters';
   const unavailable = { status: 503, json: { detail: 'Case service unavailable', error: 'Case service unavailable' } };
   await page.route(sessions, route => route.fulfill({
-    status: 503, json: { detail: 'Cannot load wrist injury for Nora Weber.' },
+    status: 503, json: { detail: 'Cannot load shoulder pain for Sam Idris.' },
   }), { times: 1 });
-  await page.goto('/?engine=local');
-  await signInStudent(page, 'First student');
-  const acceptance = page.getByRole('button', { name: 'Accept next patient' });
-  const appointments = page.getByRole('list', { name: 'Appointments' }).getByRole('listitem');
-  await expect(appointments.first()).toBeVisible();
-  const original = await appointments.allInnerTexts();
+  await page.goto('/student?engine=local');
+  await page.getByRole('list', { name: 'Patients' }).getByRole('button', { name: /Sam Idris/ }).click();
+  const start = page.getByRole('button', { name: 'Begin consultation', exact: true });
   const first = page.waitForRequest(sessions);
-  await acceptance.click();
-  const expectedId = (await first).postDataJSON().case_id;
+  await start.click();
+  expect((await first).postDataJSON().case_id).toBe('shoulder-overhead');
   await expect(page.getByRole('alert')).toBeVisible();
-  expect(await page.getByRole('alert').innerText()).not.toMatch(patientDetails);
 
-  // A second student taking a case on this browser must leave the first student's place intact.
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await signInStudent(page, 'Second student');
-  await acceptance.click();
-  await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await signInStudent(page, 'First student');
   await page.reload();
-  await expect(appointments).toHaveText(original, { useInnerText: true });
+  await expect(start).toBeVisible();
   await page.getByRole('link', { name: 'Voice', exact: true }).click();
   await page.route(live, route => route.fulfill(unavailable), { times: 1 });
   const voice = page.waitForRequest(live);
-  await acceptance.click();
-  expect((await voice).postDataJSON().case_id).toBe(expectedId);
+  await start.click();
+  expect((await voice).postDataJSON().case_id).toBe('shoulder-overhead');
   await expect(page.getByRole('alert')).toContainText('Case service unavailable');
 
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await page.route(live, route => route.fulfill(unavailable), { times: 1 });
   const text = page.waitForRequest(live);
-  await acceptance.click();
-  expect((await text).postDataJSON().case_id).toBe(expectedId);
+  await start.click();
+  expect((await text).postDataJSON().case_id).toBe('shoulder-overhead');
   await expect(page.getByRole('alert')).toContainText('Case service unavailable');
   const retry = page.waitForResponse(live);
   await page.getByRole('button', { name: 'Retry connection' }).click();
-  expect((await retry).request().postDataJSON().case_id).toBe(expectedId);
+  expect((await retry).request().postDataJSON().case_id).toBe('shoulder-overhead');
   await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toBeVisible();
 });
 
-test('each scripted patient is accepted once per browser before the queue can restart', async ({ page, browser }) => {
+test('every scripted patient can be chosen, and a patient stays available after a consultation', async ({ page }) => {
   await page.goto('/?role=student&engine=mock');
-  const accepted: string[] = [];
-  const appointments = page.getByRole('list', { name: 'Appointments' }).getByRole('listitem');
-  const restart = page.getByRole('button', { name: 'Start new queue' });
+  const cards = page.getByRole('list', { name: 'Patients' });
   page.on('dialog', dialog => dialog.accept());
-  for (let i = 0; i < personas.length; i++) {
-    await expect(appointments).toHaveCount(personas.length - i);
-    await expect(restart).toHaveCount(0);
-    await page.getByRole('button', { name: 'Accept next patient' }).click();
+  for (const patient of personas) {
+    await cards.getByRole('button', { name: new RegExp(patient.name) }).click();
+    await page.getByRole('button', { name: 'Begin consultation', exact: true }).click();
     const heading = page.getByRole('region', { name: 'Interview with your patient' }).getByRole('heading');
-    await expect(heading).toBeVisible();
-    const name = await heading.innerText();
-    accepted.push(name);
-    if (i === 0) {
-      await page.getByRole('button', { name: 'View case handoff' }).click();
-      await expect(page.getByRole('button', { name: 'Accept next patient' })).toHaveCount(0);
-      await page.getByRole('button', { name: `Continue consultation with ${name}` }).click();
-      await expect(heading).toHaveText(name);
-
-      const otherBrowser = await browser.newPage();
-      await otherBrowser.goto('/student?engine=mock');
-      await expect(otherBrowser.getByRole('list', { name: 'Appointments' }).getByRole('listitem')).toHaveCount(personas.length);
-      await otherBrowser.close();
-    }
-    await page.goto('/student?engine=mock');
+    await expect(heading).toHaveText(patient.name);
+    await page.goto('/?role=student&engine=mock');
+    await expect(cards.getByRole('button')).toHaveCount(personas.length);
   }
-  const names = personas.map(patient => patient.name);
-  expect(accepted.sort()).toEqual([...names].sort());
-  await expect(appointments).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Accept next patient' })).toHaveCount(0);
-  await restart.click();
-  await expect(appointments).toHaveCount(personas.length);
-  await expect(page.getByRole('button', { name: 'Accept next patient' })).toBeEnabled();
 });
 
 test('the kept-waiting practice setting changes the opening and the response to an apology', async ({ page }) => {
@@ -306,4 +280,25 @@ test('the kept-waiting practice setting changes the opening and the response to 
   await question.fill("I'm so sorry about the long wait.");
   await question.press('Enter');
   await expect(page.locator('.scene-line')).toContainText("Thanks. Sorry, I'm just fed up with waiting.", { timeout: 20000 });
+});
+
+test('arrows and arrow keys move between patients like a carousel and wrap around', async ({ page }) => {
+  await page.goto('/?role=student&engine=mock');
+  const cards = page.getByRole('list', { name: 'Patients' }).getByRole('button');
+  const count = await cards.count();
+  const names = (await cards.allInnerTexts()).map(text => text.split('\n')[0]);
+  await cards.first().click();
+  const heading = page.locator('.entry-patient-info h1');
+  await expect(heading).toHaveText(names[0]);
+  await expect(page.getByText(`Patient 1 of ${count}`)).toBeVisible();
+  await page.getByRole('button', { name: `Next patient: ${names[1]}` }).click();
+  await expect(heading).toHaveText(names[1]);
+  await expect(page.locator('.entry-patient-profile')).toHaveAttribute('data-direction', 'next');
+  await page.keyboard.press('ArrowLeft');
+  await expect(heading).toHaveText(names[0]);
+  await page.getByRole('button', { name: `Previous patient: ${names[count - 1]}` }).click();
+  await expect(heading).toHaveText(names[count - 1]);
+  await expect(page.getByText(`Patient ${count} of ${count}`)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(heading).toHaveText(names[0]);
 });

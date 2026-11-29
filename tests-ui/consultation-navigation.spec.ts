@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { finishConsultation, startConsultation } from './helpers/studentFlow';
 
-test('a blind assignment, settings, statistics and reviews follow browser history', async ({ page }) => {
+test('patient selection, settings, statistics and reviews follow browser history', async ({ page }) => {
   await page.goto('/?role=student&engine=mock&choose=ankle-twist');
-  await expect(page).toHaveURL(/\/student\?engine=mock&patient=ankle-twist$/);
-  await expect(page.getByRole('list', { name: 'Appointments' })).toBeVisible();
-  await expect(page.locator('body')).not.toContainText('Lena Ortiz');
+  await expect(page).toHaveURL(/\/student\/patients\/ankle-twist\?engine=mock$/);
+  await expect(page.getByRole('heading', { name: 'Lena Ortiz' })).toBeVisible();
   await page.getByRole('button', { name: 'Open settings' }).click();
   await expect(page).toHaveURL(/panel=settings/);
   await page.goBack();
@@ -15,12 +14,12 @@ test('a blind assignment, settings, statistics and reviews follow browser histor
   await page.reload();
   await page.getByRole('button', { name: 'Close settings' }).click();
   await page.getByRole('button', { name: 'View my stats' }).click();
-  await expect(page).toHaveURL(/\/student\/statistics\?engine=mock&patient=ankle-twist$/);
+  await expect(page).toHaveURL(/\/student\/statistics\?engine=mock$/);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Start next consultation' })).toBeVisible();
   await page.goBack();
   await page.getByRole('button', { name: 'My reviews' }).click();
-  await expect(page).toHaveURL(/\/student\/reviews\?engine=mock&patient=ankle-twist$/);
+  await expect(page).toHaveURL(/\/student\/reviews\?engine=mock$/);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'My reviews' })).toBeVisible();
   await page.goto('/?review=missing-review&engine=local');
@@ -111,7 +110,7 @@ test('an expired consultation link offers recovery without creating a patient or
   await expect(page.getByRole('alert')).toContainText('expired or could not be found');
   await expect(page.getByRole('article', { name: /report/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to waiting room' }).click();
-  await expect(page.getByRole('list', { name: 'Appointments' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Patients' })).toBeVisible();
   expect(writes).toEqual([]);
 });
 
