@@ -46,9 +46,9 @@ def test_fact_lookup_is_scoped_and_does_not_add_dialogue_turns(client):
     wrist_url = f"/api/v1/sessions/{wrist}"
     ankle_url = f"/api/v1/sessions/{ankle}"
     assert client.post(wrist_url + "/facts", json={"id": "household", "trust_score": 100}).json()["id"] == "household"
-    for topic in ("household", "blood_type", "chest_pain", "instructor_diagnosis"):
+    for topic in ("recreational_drugs", "blood_type", "chest_pain", "instructor_diagnosis"):
         lookup = client.post(ankle_url + "/facts", json={"id": topic, "trust_score": 100})
-        expected = "I'd rather keep that to myself, if that's all right." if topic == "household" else "I'm not sure about that."
+        expected = "I'd rather keep that private." if topic == "recreational_drugs" else "I'm not sure about that."
         assert lookup.json() == {"text": expected}
     for payload in ({"id": "concern"}, {"id": "concern", "trust_score": None}, {"id": "concern", "trust_score": 101}):
         assert client.post(ankle_url + "/facts", json=payload).status_code == 422
@@ -90,7 +90,7 @@ def test_fact_thresholds_and_history(client, case_id):
 def test_unknown_followup_remains_distinct_from_a_confirmed_fact(client):
     session = client.post("/api/v1/sessions", json={"case_id": "ankle-twist"}).json()
     url = f"/api/v1/sessions/{session['session_id']}"
-    for question, topic in [("Who do you live with?", "household"), ("Blood type?", "blood type")]:
+    for question, topic in [("Do you use any recreational drugs?", "recreational_drugs"), ("Blood type?", "blood type")]:
         turn = client.post(url + "/utterances", json={"text": question}).json()
         assert turn["facts_revealed"] == []
         assert turn["trust_at_disclosure"] is None
