@@ -189,9 +189,9 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
 
       {loading && <p role="status">Loading your debrief…</p>}
       {unavailable && <p className="debrief-note">{fixtureError ? 'The sample debrief is unavailable.' : 'Case feedback is unavailable for this consultation.'}</p>}
+      {evaluation ? <details open className="debrief-disclosure debrief-record"><summary>Consultation record</summary>{record}</details> : record}
       {evaluationPath && <EvaluationCards evaluation={evaluation} error={evaluationError} retry={() => setAttempt(value => value + 1)}
         sessionId={submissionId} casePath={evaluationPath} chart={chart} evidence={evidence} />}
-      {evaluation ? <details className="debrief-disclosure debrief-record"><summary>Consultation record</summary>{record}</details> : record}
       {checkupOnly && submissionId && casePath && !mock && <TeachingSubmission sessionId={submissionId} casePath={casePath} chart={chart} />}
 
       {!checkupOnly && lines.length > 0 && <details className="debrief-disclosure debrief-transcript">
