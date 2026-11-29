@@ -1,5 +1,7 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
+![Cue virtual patient simulator. Nora supports her wrist while talking to a clinician.](design/assets/cue-project-cover.png)
+
 Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
 See how the simulator compares with the challenge provider's product promises in the [Avelios alignment checklist](docs/AVELIOS_ALIGNMENT.md).
@@ -52,6 +54,8 @@ The default uses the app server’s local Ollama installation. To use your own m
 The app stores saved keys unencrypted in this browser profile. When you request a draft from a saved connection, the browser sends the eligible dialogue and that connection’s credential directly to its provider. To remove a saved key on a shared device, open **Edit → Remove connection**. Session exports contain the chart text you accepted.
 
 ## Run the app
+
+For a judging session or a persistent team demo, see the [deployment options](reports/Avelios%20deployment%20options.md).
 
 Use Node 22.18+ and Python 3.11+. From your checkout on the machine where you will use the app:
 
