@@ -1,9 +1,10 @@
 import { personas } from '../personas';
-import { useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import InterviewControls from '../components/InterviewControls';
 import CompanionBubble from '../components/CompanionBubble';
 import type { Session } from '../encounter/api';
 import { ChartWindow } from '../v9/ChartWindow';
+import { navigateTo, useLocationHref } from '../roleNavigation';
 import type { PatientVoice, TranscriptLine } from '../voice/types';
 import { visibleText } from '../voice/visibleText';
 import { TIMINGS, NO_FOLLOW_UP, PRESCRIPTION_PREFIX, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, reconcileReferrals, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
@@ -20,6 +21,7 @@ export interface Plan { summary: string; differential: string; clinical_reasonin
 export const emptyPlan: Plan = { summary: '', differential: '', clinical_reasoning: '', investigations: '', management: '' };
 
 const tabs = ['Chart entries', 'E-prescription', 'Follow-up'] as const;
+const chartKeys = ['entries', 'prescription', 'follow-up'];
 const fields = [
   ['summary', 'History', 'Clinical summary'],
   ['differential', 'Diagnosis', 'Working diagnosis & alternatives'],
@@ -47,6 +49,7 @@ const RESULT_TESTS: Record<string, string> = { 'wrist-fall': 'X-ray of the wrist
 export interface PlanScreenProps {
   onQuote(line: TranscriptLine): void;
   session?: Session | null;
+  encounterId?: string;
   plan: Plan;
   onChange: (plan: Plan) => void;
   onFinish(): void;
@@ -69,13 +72,11 @@ export interface PlanScreenProps {
   resultsBusy?: boolean;
 }
 
-export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPatient, voiceControlsVisible, patient, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange, onResults, resultsBusy }: PlanScreenProps) {
+export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPatient, voiceControlsVisible, patient, session, encounterId, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange, onResults, resultsBusy }: PlanScreenProps) {
   const persona = personas.find(p => p.id === caseId);
   const options = pickList(caseId);
-  const [tab, setTab] = useState(0);
-  const [category, setCategory] = useState<keyof Plan>('summary');
-  const [entry, setEntry] = useState('');
-  const [prescription, setPrescription] = useState('');
+  const url = new URL(useLocationHref());
+  const tab = Math.max(0, chartKeys.indexOf(url.searchParams.get('chart') ?? 'entries'));
   const tabId = useId();
   const finishDialog = useRef<HTMLDialogElement>(null);
   const withdrawn = Boolean(voice?.withdrawal ?? session?.withdrawal);
@@ -83,20 +84,31 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
   useLayoutEffect(() => {
     if (voiceControlsVisible && reply?.caseSequence) voice?.acknowledgeReply?.(reply.caseSequence);
   }, [voiceControlsVisible, reply, voice?.acknowledgeReply]);
-  const [code, setCode] = useState('');
-  const [certainty, setCertainty] = useState('Suspected');
-  const [side, setSide] = useState('Not applicable');
-  // Referral (destination + priority) and follow-up (clinic + interval) both write the existing
-  // "Referral booked: <service>, <timing>." line, so export, scoring and choice reviews are unchanged.
   const referralOptions = options.referral.filter(o => o.label !== NO_FOLLOW_UP);
-  const [referral, setReferral] = useState(referralOptions[0]?.label ?? '');
-  const [priority, setPriority] = useState<keyof typeof PRIORITY_TIMING>('Soon');
-  const [referralExplanation, setReferralExplanation] = useState('');
-  const [referralEdited, setReferralEdited] = useState(false);
-  const [specialty, setSpecialty] = useState(options.referral[0].label);
-  const [timing, setTiming] = useState(TIMINGS[1]);
-  const [followUpEdited, setFollowUpEdited] = useState(false);
-  const [medicationTimes, setMedicationTimes] = useState(() => new Map<string, number>());
+  const draftKey = encounterId && 'avelios.chart-inputs.v1.' + encounterId;
+  const [draft, setDraft] = useState(() => {
+    const initial = {
+      category: 'summary' as keyof Plan, entry: '', prescription: '', code: '', certainty: 'Suspected', side: 'Not applicable',
+      referral: referralOptions[0]?.label ?? '', priority: 'Soon' as keyof typeof PRIORITY_TIMING,
+      referralExplanation: '', referralEdited: false, specialty: options.referral[0].label, timing: TIMINGS[1], followUpEdited: false,
+      medicationTimes: {} as Record<string, number>,
+    };
+    try {
+      const stored = draftKey && sessionStorage.getItem(draftKey);
+      return stored ? { ...initial, ...JSON.parse(stored) as Partial<typeof initial> } : initial;
+    } catch { return initial; }
+  });
+  const { category, entry, prescription, code, certainty, side, referral, priority, referralExplanation, referralEdited,
+    specialty, timing, followUpEdited, medicationTimes } = draft;
+  const edit = (patch: Partial<typeof draft>) => setDraft(current => ({ ...current, ...patch }));
+  const [storageError, setStorageError] = useState(false);
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(draft));
+      setStorageError(false);
+    } catch { setStorageError(true); }
+  }, [draft, draftKey]);
   const medications = medicationsIn(plan.management);
   const exams = examChartRows(session?.history ?? [], voice?.log ?? []);
   const noFollowUp = specialty === NO_FOLLOW_UP;
@@ -124,7 +136,7 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
     if (key === 'management') {
       setReferralLines(lines => reconcileReferrals(plan.management, value, lines));
       const now = Date.now();
-      setMedicationTimes(previous => new Map(medicationsIn(value).map(line => [line, previous.get(line) ?? now])));
+      edit({ medicationTimes: Object.fromEntries(medicationsIn(value).map(line => [line, medicationTimes[line] ?? now])) });
     }
     onChange({ ...plan, [key]: value });
   };
@@ -138,7 +150,8 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
     unsigned && appendLine(plan.management, PRESCRIPTION_PREFIX + unsigned) !== plan.management && 'Unsigned e-prescription',
   ].filter((draft): draft is string => Boolean(draft));
   const selectTab = (index: number) => {
-    setTab(index);
+    url.searchParams.set('chart', chartKeys[index]);
+    navigateTo(url.href);
     document.getElementById(`${tabId}-body`)?.scrollTo(0, 0);
     document.getElementById(`${tabId}-tab-${index}`)?.focus();
   };
@@ -152,6 +165,7 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
       { label: 'Visit', value: 'Acute, today' },
       { label: 'Insurer', value: 'Simulated insurer' },
     ]}>
+      {storageError && <p role="status">This tab cannot save chart drafts for a page reload.</p>}
       <div className="prescribe-tabs" role="tablist" aria-label="Patient chart sections">
         {tabs.map((label, index) => <button type="button" role="tab" key={label} id={`${tabId}-tab-${index}`}
           aria-controls={`${tabId}-panel-${index}`} aria-selected={tab === index} tabIndex={tab === index ? 0 : -1}
@@ -176,7 +190,7 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
               {exams.map(exam => <ChartEntry key={exam.sequence} type="Exam findings" time={exam.time}>
                 {exam.description}{exam.site && <div className="t-label">{exam.site}</div>}
               </ChartEntry>)}
-              {medications.map((line, i) => <ChartEntry key={`${line}-${i}`} type="Medication" time={medicationTimes.get(line)}>
+              {medications.map((line, i) => <ChartEntry key={`${line}-${i}`} type="Medication" time={medicationTimes[line]}>
                 {line.slice(line.indexOf(': ') + 2)}
               </ChartEntry>)}
               {fields.map(([key, badge, label]) => <div className="plan-row" key={key}>
@@ -199,56 +213,54 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
                 const value = category === 'differential' && diagnosisCode ? appendLine(entry.trim(), diagnosisCode) : entry.trim();
                 if (!value) return;
                 updateField(category, appendLine(plan[category], value));
-                setEntry('');
-                if (category === 'differential') setCode('');
+                edit({ entry: '', code: category === 'differential' ? '' : code });
               }}>
                 <header><h2 id="add-entry-title">Add chart entry</h2></header>
                 <div className="plan-fields">
-                  <label>Category<select value={category} onChange={e => setCategory(e.target.value as keyof Plan)}>
+                  <label>Category<select value={category} onChange={e => edit({ category: e.target.value as keyof Plan })}>
                     {fields.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
                   </select></label>
                   <div><label htmlFor="plan-entry">Entry</label>
                     {category === 'differential' && <small id="plan-entry-hint">{diagnosisPrompt}</small>}
-                    <textarea id="plan-entry" rows={3} value={entry} onChange={e => setEntry(e.target.value)}
+                    <textarea id="plan-entry" rows={3} value={entry} onChange={e => edit({ entry: e.target.value })}
                       aria-describedby={category === 'differential' ? 'plan-entry-hint' : undefined} />
                   </div>
                   {category === 'differential' && <>
-                    <label>ICD-10-GM code<input value={code} onChange={e => setCode(e.target.value)} /></label>
-                    <label>Certainty<select value={certainty} onChange={e => setCertainty(e.target.value)}>
+                    <label>ICD-10-GM code<input value={code} onChange={e => edit({ code: e.target.value })} /></label>
+                    <label>Certainty<select value={certainty} onChange={e => edit({ certainty: e.target.value })}>
                       {['Confirmed', 'Suspected', 'Excluded', 'History of'].map(option => <option key={option}>{option}</option>)}
                     </select></label>
-                    <label>Side<select value={side} onChange={e => setSide(e.target.value)}>
+                    <label>Side<select value={side} onChange={e => edit({ side: e.target.value })}>
                       {['Right', 'Left', 'Both', 'Not applicable'].map(option => <option key={option}>{option}</option>)}
                     </select></label>
                   </>}
                   <button className="secondary" type="submit" disabled={!entry.trim() && !(category === 'differential' && diagnosisCode)}>Save entry</button>
                 </div>
               </form>
-              <form className="plan-form" aria-labelledby="plan-referral-title" onChange={() => setReferralEdited(true)} onSubmit={e => {
+              <form className="plan-form" aria-labelledby="plan-referral-title" onChange={() => edit({ referralEdited: true })} onSubmit={e => {
                 e.preventDefault();
                 if (!canRefer) return;
                 setReferralLines(lines => [...lines, bookingLine(referral, referralDue)]);
                 const explanation = referralExplanation.replace(/\s+/g, ' ').trim();
                 updateField('management', explanation ? appendLine(withReferral, `${PATIENT_ADVICE}${referral}: ${explanation}`) : withReferral);
-                setReferralExplanation('');
-                setReferralEdited(false);
+                edit({ referralExplanation: '', referralEdited: false });
               }}>
                 <header id="plan-referral-form" tabIndex={-1}><h2 id="plan-referral-title">Referral</h2>
                   <button className="secondary" type="submit" disabled={!canRefer}>Send referral</button>
                 </header>
                 <div className="plan-fields plan-inline-fields">
-                  <label>Refer to<select id="plan-referral" value={referral} onChange={e => setReferral(e.target.value)}>
+                  <label>Refer to<select id="plan-referral" value={referral} onChange={e => edit({ referral: e.target.value })}>
                     {referralOptions.map(o => <option key={o.id}>{o.label}</option>)}
                   </select></label>
                   <label>Priority<select value={referral === 'Emergency department today' ? 'Urgent' : priority}
-                    disabled={referral === 'Emergency department today'} onChange={e => setPriority(e.target.value as keyof typeof PRIORITY_TIMING)}>
+                    disabled={referral === 'Emergency department today'} onChange={e => edit({ priority: e.target.value as keyof typeof PRIORITY_TIMING })}>
                     {Object.keys(PRIORITY_TIMING).map(p => <option key={p}>{p}</option>)}
                   </select></label>
                 </div>
                 <p className="plan-referral-guidance">Explain what you suspect, what needs checking, and when to seek help.</p>
                 <div className="plan-fields">
                   <label>What will you tell the patient?
-                    <textarea rows={2} value={referralExplanation} onChange={e => setReferralExplanation(e.target.value)} />
+                    <textarea rows={2} value={referralExplanation} onChange={e => edit({ referralExplanation: e.target.value })} />
                   </label>
                 </div>
                 <div className="plan-referrals" role="status">
@@ -262,25 +274,25 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
           </div>
         </div>
         <div role="tabpanel" id={`${tabId}-panel-1`} aria-labelledby={`${tabId}-tab-1`} className="plan-forms" tabIndex={0} hidden={tab !== 1}>
-          <PrescriptionReview caseId={caseId} management={plan.management} draft={prescription} onDraftChange={setPrescription}
+          <PrescriptionReview caseId={caseId} management={plan.management} draft={prescription} onDraftChange={value => edit({ prescription: value })}
             heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
             onAdd={management => updateField('management', management)} />
         </div>
         <div role="tabpanel" id={`${tabId}-panel-2`} aria-labelledby={`${tabId}-tab-2`} className="plan-forms" tabIndex={0} hidden={tab !== 2}>
-          <form className="plan-form" aria-labelledby="plan-follow-up-title" onChange={() => setFollowUpEdited(true)} onSubmit={e => {
+          <form className="plan-form" aria-labelledby="plan-follow-up-title" onChange={() => edit({ followUpEdited: true })} onSubmit={e => {
             e.preventDefault();
             if (!canBook) return;
             updateField('management', withBooking);
-            setFollowUpEdited(false);
+            edit({ followUpEdited: false });
           }}>
             <header id="plan-appointment" tabIndex={-1}><h2 id="plan-follow-up-title">Follow-up</h2>
               <button className="secondary" type="submit" disabled={!canBook}>{noFollowUp ? 'Record decision' : 'Book appointment'}</button>
             </header>
             <div className="plan-fields plan-inline-fields">
-              <label>Follow-up clinic<select id="plan-follow-up" value={specialty} onChange={e => setSpecialty(e.target.value)}>
+              <label>Follow-up clinic<select id="plan-follow-up" value={specialty} onChange={e => edit({ specialty: e.target.value })}>
                 {options.referral.map(o => <option key={o.id}>{o.label}</option>)}
               </select></label>
-              {!noFollowUp && <label>Interval<select value={due} disabled={specialty === 'Emergency department today'} onChange={e => setTiming(e.target.value)}>
+              {!noFollowUp && <label>Interval<select value={due} disabled={specialty === 'Emergency department today'} onChange={e => edit({ timing: e.target.value })}>
                 {TIMINGS.map(s => <option key={s}>{s}</option>)}
               </select></label>}
             </div>

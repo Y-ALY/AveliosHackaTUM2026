@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { voiceBrowser } from './helpers/voiceBrowser';
 
 test.use(voiceBrowser);
@@ -43,16 +43,30 @@ test.describe('on a phone', () => {
   });
 });
 
-test('the debrief uses the waiting-room toolbar and keeps its report actions accessible', async ({ page }) => {
+test('the debrief keeps the consultation toolbar and its report actions accessible', async ({ page }) => {
   await page.goto('/student?engine=mock');
-  const header = page.locator('header.scene-toolbar.entry-bar');
-  await expect(header).toBeVisible();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
-  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await startConsultation(page);
+  const header = page.locator('header.consultation-bar');
+  const phases = header.getByRole('navigation', { name: 'Consultation phases' });
+  const timer = header.getByRole('timer', { name: 'Elapsed time' });
+  await phases.getByRole('button', { name: 'Prescribe' }).click();
+  const widths = [1440, 320];
+  const prescribeHeights: number[] = [];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    prescribeHeights.push((await header.boundingBox())!.height);
+  }
+  await page.setViewportSize({ width: widths[0], height: 800 });
   await finishConsultation(page);
-  for (const width of [1440, 320]) {
+  await expect(phases.getByRole('button', { name: 'Debrief' })).toHaveAttribute('aria-current', 'step');
+  await expect(phases.getByRole('button', { name: 'Prescribe' })).toBeDisabled();
+  await expect(header.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  for (const [index, width] of widths.entries()) {
     await page.setViewportSize({ width, height: 800 });
     await expect(header).toBeInViewport({ ratio: 1 });
+    expect((await header.boundingBox())!.height).toBeCloseTo(prescribeHeights[index], 0);
+    await expect(timer).toBeInViewport({ ratio: 1 });
+    await expect(header.getByRole('link', { name: /Cue/ })).toBeInViewport({ ratio: 1 });
     for (const name of ['View my stats', 'Print or save as PDF', 'Export my session (JSON)', 'Open settings', /^Switch to/]) {
       await expect(header.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
     }

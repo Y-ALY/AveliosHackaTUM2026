@@ -17,19 +17,17 @@ test('teacher and student use the same compact header with keyboard-accessible c
   const home = header.getByRole('link', { name: 'Cue: choose student or teacher mode' });
   const brand = header.getByRole('link', { name: 'Virtual Interview Patient' });
   const theme = header.getByRole('button', { name: 'Switch to dark mode' });
-  const chooseMode = header.getByRole('button', { name: 'Choose mode' });
-  await expect(theme.locator('.scene-tool-label')).toBeHidden();
-  await expect(chooseMode.locator('.scene-tool-label')).toBeHidden();
+  await expect(header.getByRole('button')).toHaveCount(1);
+  const themeLabel = theme.locator('.scene-tool-label');
+  await expect(themeLabel).toBeHidden();
   await page.setViewportSize({ width: 390, height: 700 });
   const mobileHome = (await home.boundingBox())!;
   const mobileTheme = (await theme.boundingBox())!;
-  const mobileChooseMode = (await chooseMode.boundingBox())!;
-  expect(mobileHome.y).toEqual(mobileChooseMode.y);
-  expect(mobileTheme).toMatchObject({ y: mobileChooseMode.y, width: mobileChooseMode.width, height: mobileChooseMode.height });
+  expect(mobileTheme).toMatchObject({ y: mobileHome.y, width: mobileHome.width, height: mobileHome.height });
 
   await page.setViewportSize({ width: 320, height: 700 });
   const mobileBar = (await header.boundingBox())!;
-  for (const control of [home, brand, theme, chooseMode]) {
+  for (const control of [home, brand, theme]) {
     const box = (await control.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(mobileBar.x);
     expect(box.x + box.width).toBeLessThanOrEqual(mobileBar.x + mobileBar.width);
@@ -39,19 +37,15 @@ test('teacher and student use the same compact header with keyboard-accessible c
   await expect(brand).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(theme).toBeFocused();
-  await expect(theme.locator('.scene-tool-label')).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(chooseMode).toBeFocused();
-  const focusLabel = chooseMode.locator('.scene-tool-label');
-  await expect(focusLabel).toBeVisible();
+  await expect(themeLabel).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(focusLabel).toBeHidden();
+  await expect(themeLabel).toBeHidden();
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   await brand.click();
   const chooser = page.getByRole('heading', { name: 'How are you using Cue today?' });
   await expect(chooser).toBeVisible();
   await page.getByRole('link', { name: 'Teacher mode', exact: true }).click();
-  await chooseMode.focus();
+  await home.focus();
   await page.keyboard.press('Enter');
   await expect(chooser).toBeVisible();
 });

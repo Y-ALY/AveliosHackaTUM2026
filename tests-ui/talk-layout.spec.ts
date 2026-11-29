@@ -83,7 +83,7 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
   await notes.click();
   const notebook = page.getByRole('dialog', { name: 'Notes' });
   await expect(notebook.getByRole('textbox')).toHaveValue('Patient: “Hello.”');
-  await expect(notebook.getByRole('status')).toHaveText('Saved on this device');
+  await expect(notebook.getByRole('status')).toHaveText('Saved in this tab');
   await expect(notebook.getByText('Private', { exact: true })).toHaveCount(0);
   await notebook.getByRole('button', { name: 'Close notes' }).click();
   await expect(notes).toBeFocused();

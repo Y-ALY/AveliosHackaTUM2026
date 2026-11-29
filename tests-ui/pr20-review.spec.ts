@@ -8,7 +8,7 @@ test('a quick quote survives a reload before Notes is opened', async ({ page }) 
   await expect(page.getByRole('status').filter({ hasText: 'Added to notes' })).toBeVisible();
   page.once('dialog', dialog => dialog.accept());
   await page.reload();
-  await startConsultation(page);
+  await expect(page.getByRole('heading', { name: 'Nora Weber' })).toBeVisible();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue(/Hello/);
 });
@@ -31,7 +31,7 @@ test('the bundled sample debrief opens as white paper in dark mode without the c
   await page.route('**/case-api/**', route => route.abort());
   await page.route('**/api/v1/**', route => route.abort());
   await page.goto('/?engine=local&debrief=fixture');
-  await expect(page).toHaveURL(/\/student\?engine=local&debrief=fixture$/);
+  await expect(page).toHaveURL(/\/student\/sample-report\?engine=local$/);
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
   await expect(page.getByRole('article', { name: 'Debrief' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
@@ -82,7 +82,18 @@ test('the offline sample report card shows a short summary and opens the transcr
   const card = page.getByRole('region', { name: 'Summary' });
   await expect(card).toContainText('Suspected scaphoid fracture following acute trauma.');
   await expect(card).toContainText('4 of 4 confirmed');
-  await expect(page.getByRole('region', { name: 'Next practice' })).toContainText('Ask the patient to repeat the answer about medications');
+  const strength = page.getByRole('region', { name: 'What worked' });
+  await expect(strength).toContainText('What brings you in today?');
+  await expect(strength).toContainText('could barely turn the front-door key');
+  const practice = page.getByRole('region', { name: 'Next practice' });
+  await expect(practice).toContainText('Ask the patient to repeat the answer about medications');
+  await expect(practice).toContainText('Do you take any medications?');
+  await expect(practice).toContainText('Meds: paracetamol 500 mg last night.');
+  await expect(practice).not.toContainText('I took one 500-milligram');
+  const exams = page.getByRole('region', { name: 'Exam actions' });
+  await expect(exams).toContainText('Focal tenderness to palpation');
+  await expect(exams).toContainText(/connect.*scaphoid fracture.*imaging/i);
+  await expect(page.getByRole('region', { name: 'Written plan' })).toContainText('if first film is normal');
   const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
   await expect(transcript).toBeHidden();
   const toggle = page.getByText('View transcript', { exact: true });

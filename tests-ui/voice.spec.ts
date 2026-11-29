@@ -196,6 +196,60 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   ]);
 });
 
+test('live voice resumes the existing encounter on refresh and waits for a microphone gesture', async ({ page }) => {
+  test.skip(['gemini', 'local'].includes(process.env.TEST_VOICE_PROVIDER ?? ''), 'Uses the OpenAI voice fixture');
+  await page.addInitScript(() => {
+    let microphoneRequests = 0;
+    Object.assign(window, { microphoneRequests: () => microphoneRequests });
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      microphoneRequests++;
+      throw new DOMException('Denied by the test', 'NotAllowedError');
+    } });
+    Object.defineProperty(window, 'Audio', { value: class {
+      onplaying?: () => void;
+      onended?: () => void;
+      async play() {
+        this.onplaying?.();
+        queueMicrotask(() => this.onended?.());
+      }
+      pause() {}
+      removeAttribute() {}
+      load() {}
+    } });
+  });
+  const created: string[] = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/api/voice/encounters')) created.push(request.url());
+  });
+  await page.goto('/student?engine=live&patient=wrist-fall');
+  await startConsultation(page);
+  await expect(page.getByRole('alert').filter({ hasText: /Microphone permission was denied/ })).toBeVisible();
+  const input = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await input.fill('What were you doing just before you put your hand out?');
+  await input.press('Enter');
+  const patient = page.locator('.scene-line .current-utterance:visible');
+  await expect(patient).toContainText('wet steps');
+  const encounter = page.url();
+
+  await page.reload();
+  await expect(patient).toContainText('wet steps');
+  await expect(page.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const micRequests = () => page.evaluate(() => (window as Window & { microphoneRequests(): number }).microphoneRequests());
+  expect(await micRequests()).toBe(0);
+  expect(page.url()).toBe(encounter);
+  const answer = page.waitForResponse(response => response.url().endsWith('/answer_student'));
+  await input.fill('Where exactly does it hurt?');
+  await input.press('Enter');
+  const response = await answer;
+  expect(response.ok()).toBe(true);
+  expect(response.url()).toContain(new URL(encounter).pathname.split('/')[3]);
+  expect(response.request().postDataJSON().delivered_sequences).toContain(1);
+  expect(created).toHaveLength(1);
+
+  await page.getByRole('button', { name: 'Voice', exact: true }).click();
+  await expect.poll(micRequests).toBe(1);
+});
+
 test('Gemini captures a held question and plays the grounded patient reply', async ({ page, context }) => {
   test.skip(process.env.TEST_VOICE_PROVIDER !== 'gemini', 'Requires the Gemini provider');
   await context.grantPermissions(['microphone']);

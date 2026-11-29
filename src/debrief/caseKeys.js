@@ -17,7 +17,8 @@ export const CASE_KEYS = {
     title: "Wrist pain after a fall",
     coreTopics: ["mechanism", "timing", "location", "function"],
     exams: [
-      { id: "right-snuffbox-press", side: "right", action: "palpation", maneuver: null, label: "Press the anatomical snuffbox (injured side)", finding: "Focal tenderness to palpation", painScore: 7, reactionText: "Ow, right there." },
+      { id: "right-snuffbox-press", side: "right", action: "palpation", maneuver: null, label: "Press the anatomical snuffbox (injured side)", finding: "Focal tenderness to palpation", painScore: 7, reactionText: "Ow, right there.",
+        coaching: "Connect this focal tenderness to the suspected scaphoid fracture in this case and explain how it informed your imaging plan." },
       { id: "left-radial-wrist-press", side: "left", action: "palpation", maneuver: null, label: "Press the snuffbox on the other wrist for comparison", finding: "No tenderness on comparison", painScore: 0, reactionText: "That side feels fine. Just pressure." },
       { id: "right-wrist-extension", side: "right", action: "movement", maneuver: "wrist_extension", label: "Ask for active wrist extension (injured side)", finding: "Pain reproduced during active extension", painScore: 6, reactionText: "Oof, it gets sharp when I bend it back like that." },
     ],
@@ -37,7 +38,8 @@ export const CASE_KEYS = {
     title: "Ankle pain after a twist",
     coreTopics: ["mechanism", "timing", "location", "function"],
     exams: [
-      { id: "left-lateral-ankle-press", side: "left", action: "palpation", maneuver: null, label: "Press the lateral ankle soft tissue (injured side)", finding: "Focal soft-tissue tenderness to palpation", painScore: 6, reactionText: "Ah, that stings. Right where your finger is." },
+      { id: "left-lateral-ankle-press", side: "left", action: "palpation", maneuver: null, label: "Press the lateral ankle soft tissue (injured side)", finding: "Focal soft-tissue tenderness to palpation", painScore: 6, reactionText: "Ah, that stings. Right where your finger is.",
+        coaching: "Connect the location of the tenderness to the lateral ankle sprain in this case and explain how you accounted for fracture risk in your plan." },
       { id: "right-lateral-ankle-press", side: "right", action: "palpation", maneuver: null, label: "Press the other ankle for comparison", finding: "No tenderness on comparison", painScore: 0, reactionText: "No sting there. That ankle's fine." },
       { id: "left-active-inversion", side: "left", action: "movement", maneuver: "ankle_inversion", label: "Ask for active ankle inversion (injured side)", finding: "Lateral ankle pain during active inversion", painScore: 5, reactionText: "Yep, turning the sole in brings the sting back." },
     ],
@@ -58,7 +60,8 @@ export const CASE_KEYS = {
     coreTopics: ["timing", "mechanism", "location", "function"],
     exams: [
       { id: "right-lateral-shoulder-press", side: "right", action: "palpation", maneuver: null, label: "Press the lateral shoulder below the acromion", finding: "Mild lateral tenderness to palpation", painScore: 3, reactionText: "A bit sore there. I can manage that." },
-      { id: "right-active-overhead-raise", side: "right", action: "movement", maneuver: "overhead_raise", label: "Ask for an active overhead raise", finding: "Pain reproduced during active overhead elevation", painScore: 7, reactionText: "There it is. A sharp catch as my hand goes up. I'd like to lower it now." },
+      { id: "right-active-overhead-raise", side: "right", action: "movement", maneuver: "overhead_raise", label: "Ask for an active overhead raise", finding: "Pain reproduced during active overhead elevation", painScore: 7, reactionText: "There it is. A sharp catch as my hand goes up. I'd like to lower it now.",
+        coaching: "Connect the pain reproduced overhead to the case’s rotator cuff-related shoulder pain and explain what activities your plan would modify." },
     ],
     planRubric: [
       { id: "impression", label: "Names rotator cuff-related shoulder pain", weight: 2, patterns: ["rotator cuff", "subacromial", "impingement", "tendin(o|i)pathy", "tendinitis"] },

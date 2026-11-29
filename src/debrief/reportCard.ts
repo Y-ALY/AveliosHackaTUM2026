@@ -11,6 +11,8 @@ export function nextPractice(rows: ComparisonRow[], caseId?: string) {
       action: `Ask the patient to repeat the answer about ${topic} before recording it.`,
       evidence: interrupted.question ? 'Audio cut off · Your question' : 'Audio cut off',
       turn: interrupted.sequence, quote: interrupted.question,
+      note: interrupted.notes[0],
+      reason: 'The reply was cut off, so the detail in your notes still needs confirmation.',
     };
   }
   if (!rows.some(row => ['heard', 'asked', 'not-heard'].includes(row.status))) return null;
@@ -20,6 +22,7 @@ export function nextPractice(rows: ComparisonRow[], caseId?: string) {
     if (question) return {
       action: `Try asking “${question}”`,
       evidence: `Missed key detail · ${row.topic.replaceAll('_', ' ')}`, turn: null, quote: null,
+      reason: 'The case expected you to cover this topic, and the interview left it unexplored.',
     };
   }
   const confirmed = rows.find(row => row.expected && row.status === 'heard' && row.question);

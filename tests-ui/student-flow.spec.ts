@@ -68,7 +68,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(prescription).toHaveValue('Discuss analgesia with supervisor.');
     await finish.click();
     await dialog.getByRole('button', { name: 'Finish consultation and view report card' }).click();
-    await expect(phases).toHaveCount(0);
+    await expect(phases.getByRole('button', { name: 'Debrief' })).toHaveAttribute('aria-current', 'step');
     await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
     await capture('report-card');
     await page.getByRole('button', { name: 'View my stats' }).click();

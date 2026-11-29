@@ -144,7 +144,6 @@
   --space-16: 64px;
   /* Fluid layout spacing (the only vw-based spacing allowed) */
   --space-gutter: clamp(14px, 3vw, 56px);
-  --space-bar: clamp(14px, 1.6vw, 26px);
   --space-card-block: clamp(20px, 2.2vw, 34px);
   --space-card-inline: clamp(16px, 2.7vw, 42px);
 

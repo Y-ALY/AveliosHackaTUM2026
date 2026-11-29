@@ -83,8 +83,9 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300,
       await page.getByRole('button', { name: 'View my stats' }).click();
       await expect(page.getByRole('region', { name: 'Consultations' })).toContainText('Nora Weber');
       await expectClean(page, 'Stats');
-      await page.getByText('Show activity as a table').click();
-      await expectClean(page, 'Stats with activity table open');
+      const activity = page.getByRole('region', { name: 'Practice activity' });
+      await expect(activity.getByRole('img')).toBeVisible();
+      await expect(activity.getByRole('table')).toHaveCount(0);
       await page.goto('/?role=teacher');
       await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
       await expectClean(page, 'Teacher dashboard');

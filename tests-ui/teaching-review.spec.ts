@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startConsultation } from './helpers/studentFlow';
+import type { TranscriptRef } from '../src/encounter/evaluation';
+import type { ReviewSubmission } from '../src/teaching/reviewDocument';
 
 async function openTeacherMode(page: Page) {
   await page.goto('/?role=teacher&engine=local');
@@ -29,13 +31,13 @@ async function selectText(line: Locator, excerpt: string) {
   }, excerpt);
 }
 
-async function submitConsultation(page: Page, student: string, questions = ['How did you hurt it?', 'Is it broken?'], exams: string[] = []) {
+async function submitConsultation(page: Page, student: string, questions = ['How did you hurt it?', 'Is it broken?'], exams: string[] = [], transcript_refs?: TranscriptRef[]) {
   const api = (path: string, body: unknown) => page.request.post(`/case-api/api/v1${path}`, { data: body });
   const encounter = await (await api('/sessions', { case_id: 'wrist-fall' })).json();
   const path = `/sessions/${encounter.session_id}`;
   for (const text of questions) await api(`${path}/utterances`, { text });
   for (const option_id of exams) await api(`${path}/exams`, { asset: encounter.case.asset, action: 'regional', option_id });
-  const submitted = await api(`${path}/submission`, { student, notes: 'Fell on steps.', plan: 'management: Rest.', diagnosis: 'Sprain' });
+  const submitted = await api(`${path}/submission`, { student, notes: 'Fell on steps.', plan: 'management: Rest.', diagnosis: 'Sprain', transcript_refs });
   expect(submitted.status()).toBe(201);
   return encounter.session_id as string;
 }
@@ -242,17 +244,22 @@ test('a teacher reviews a consultation as a document with annotations, suggested
 test('a teacher downloads the review as a PDF and sends it to the student, who reads and downloads it', async ({ page }) => {
   const student = `Send Student ${Date.now()}`;
   await page.goto('/?role=student&engine=local');
-  const sessionId = await submitConsultation(page, student);
+  const sessionId = await submitConsultation(page, student, undefined, [], [
+    { sequence: 1, speaker: 'student' }, { sequence: 2, speaker: 'student' }, { sequence: 2, speaker: 'patient' },
+  ]);
 
   // Before the teacher sends it, the student's link explains that the review is not ready.
   await page.goto(`/?engine=local&review=${sessionId}`);
   await expect(page.getByRole('alert')).toHaveText('Your teacher has not sent this review yet.');
-  expect(new URL(page.url()).pathname).toBe('/student');
+  expect(new URL(page.url()).pathname).toBe(`/student/reviews/${sessionId}`);
 
   await page.goto('/?role=student&engine=local');
   const list = await openTeacherReview(page, student);
   await list.getByRole('button', { name: 'Open review' }).click();
   const review = page.getByRole('region', { name: new RegExp(student) });
+  const summary = review.getByRole('region', { name: 'Summary', exact: true });
+  await expect(summary).toContainText('Case checklist (0 of 4 captured):');
+  await expect(summary).toContainText('Delivery unconfirmed: Mechanism.');
   const rubric = review.getByRole('region', { name: '3. Grade' });
   for (const [criterion, score] of [['History taking', '4 Good'], ['Communication and empathy', '4 Good'], ['Examination', '3 Adequate'], ['Clinical reasoning', '4 Good']]) {
     await rubric.getByRole('group', { name: criterion }).getByRole('radio', { name: score }).check();
@@ -271,7 +278,7 @@ test('a teacher downloads the review as a PDF and sends it to the student, who r
   expect(file.suggestedFilename()).toMatch(/^consultation-review-send-student-\d+-\d{4}-\d{2}-\d{2}\.pdf$/);
   const pdf = (await readFile(await file.path())).toString('latin1');
   expect(pdf.startsWith('%PDF-')).toBe(true);
-  for (const text of ['Consultation review', student, 'Overall grade:', 'Good, 15/20 points', 'Clear opening question.', 'What worries you most about it?']) {
+  for (const text of ['Consultation review', student, 'Overall grade:', 'Good, 15/20 points', 'Clear opening question.', 'What worries you most about it?', 'Delivery unconfirmed:', '(Mechanism.) Tj']) {
     expect(pdf).toContain(text);
   }
 
@@ -279,7 +286,7 @@ test('a teacher downloads the review as a PDF and sends it to the student, who r
   await review.getByRole('button', { name: 'Send to student' }).click();
   await expect(review.locator('.review-status')).toHaveText(`Sent to ${student}. Link copied.`);
   await expect(review.getByRole('button', { name: 'Sent ✓ Copy student link' })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`review=${sessionId}`);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`/student/reviews/${sessionId}`);
   await review.getByRole('button', { name: '← All submissions' }).click();
   await expect(list.locator('.review-badge')).toHaveText('Sent to student');
 
@@ -304,6 +311,7 @@ test('a teacher downloads the review as a PDF and sends it to the student, who r
   await page.getByRole('button', { name: 'My reviews' }).click();
   await page.getByRole('link', { name: /Wrist pain after a fall.*Review ready · Good, 15\/20/ }).click();
   const copy = page.getByRole('region', { name: 'Teacher review of Wrist pain after a fall' });
+  await expect(copy.getByRole('region', { name: 'Summary', exact: true })).toContainText('Delivery unconfirmed: Mechanism.');
   await expect(copy.getByText('Good', { exact: true })).toBeVisible();
   await expect(copy.getByText('Clear opening question.')).toBeVisible();
   await expect(copy.getByText('What worries you most about it?')).toBeVisible();
@@ -312,6 +320,26 @@ test('a teacher downloads the review as a PDF and sends it to the student, who r
   const studentDownload = page.waitForEvent('download');
   await copy.getByRole('button', { name: 'Download PDF' }).click();
   expect((await studentDownload).suggestedFilename()).toMatch(/^consultation-review-send-student-/);
+});
+
+test('teacher checklist distinguishes unconfirmed delivery from facts left unassessed at withdrawal', async ({ page }) => {
+  const student = `Early withdrawal ${Date.now()}`;
+  const id = await submitConsultation(page, student, ['How did you hurt it?'], [],
+    [{ sequence: 1, speaker: 'student' }]);
+  await page.route('**/teaching/submissions', async route => {
+    const response = await route.fetch();
+    const submissions: ReviewSubmission[] = await response.json();
+    await route.fulfill({ response, json: submissions.map(submission => submission.session.session_id === id
+      ? { ...submission, session: { ...submission.session, withdrawal: { sequence: 1, closing_line: 'I am ending the consultation.' } } }
+      : submission) });
+  });
+  const list = await openTeacherReview(page, student);
+  await list.getByRole('button', { name: 'Open review' }).click();
+  const summary = page.getByRole('region', { name: 'Summary', exact: true });
+  await expect(summary).toContainText('Delivery unconfirmed: Mechanism.');
+  await expect(summary).toContainText('Not assessed: Timing, Location, Function.');
+  await expect(summary).toContainText('The patient ended the consultation:');
+  await expect(summary).not.toContainText('Missed:');
 });
 
 test('a recorded communication deduction lowers the grade until the teacher dismisses it', async ({ page }) => {
@@ -394,13 +422,10 @@ test('the teacher can save and reopen the consultation whiteboard', async ({ pag
   const student = 'Whiteboard Student ' + Date.now();
   await submitConsultation(page, student);
   await page.goto('/?role=teacher&engine=local');
-  const open = async () => {
-    const dashboard = page.getByRole('region', { name: 'Submitted consultations' });
-    await dashboard.getByRole('combobox', { name: 'Student' }).selectOption({ label: student });
-    await dashboard.getByRole('button', { name: 'Open review' }).click();
-    await page.getByText('Whiteboard', { exact: true }).click();
-  };
-  await open();
+  const dashboard = page.getByRole('region', { name: 'Submitted consultations' });
+  await dashboard.getByRole('combobox', { name: 'Student' }).selectOption({ label: student });
+  await dashboard.getByRole('button', { name: 'Open review' }).click();
+  await page.getByText('Whiteboard', { exact: true }).click();
   const board = page.getByRole('img', { name: 'Drawing area' });
   await board.scrollIntoViewIfNeeded();
   const rect = (await board.boundingBox())!;
@@ -412,6 +437,6 @@ test('the teacher can save and reopen the consultation whiteboard', async ({ pag
   await page.mouse.up();
   await saved;
   await page.reload();
-  await open();
+  await page.getByText('Whiteboard', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Undo stroke' })).toBeEnabled();
 });

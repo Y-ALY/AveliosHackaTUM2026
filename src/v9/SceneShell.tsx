@@ -17,14 +17,18 @@ type SceneShellProps = {
 
 export function SceneShell({ phase, onPhase, showPhases, tools, timer, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
   const toolbar = showPhases === false ? 'entry-bar' : 'consultation-bar';
+  const inDebrief = phase === 'debrief';
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
     <SceneHeader toolbar={toolbar} tools={tools} timer={timer} onHome={onHome}>
       {showPhases !== false &&
         <nav aria-label="Consultation phases">
           {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
-            <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
-          <button type="button" className="locked-phase" disabled aria-label="Debrief" title="Finish the check-up to unlock Debrief">
-            <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            <button type="button" key={id} disabled={inDebrief} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
+          <button type="button" className="debrief-phase" disabled aria-label="Debrief" aria-current={inDebrief ? 'step' : undefined}
+            title={inDebrief ? 'Debrief' : 'Finish the check-up to unlock Debrief'}>
+            <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">{inDebrief
+              ? <path d="M5 3h14v18H5zM8 9l2 2 5-5m-7 9h8m-8 3h8" />
+              : <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>}</svg>
             <span>Debrief</span>
           </button>
         </nav>}

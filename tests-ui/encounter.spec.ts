@@ -85,8 +85,6 @@ test('mock fallback, themes, notes, and fullscreen controls remain available', a
   page.once('dialog', dialog => dialog.accept());
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await startConsultation(page);
-  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue('Saved fallback notes');
   await page.getByRole('button', { name: 'Open clinical notes fullscreen' }).click();
   await expect(page.getByRole('button', { name: 'Exit clinical notes fullscreen' })).toBeVisible();
@@ -152,6 +150,47 @@ test('debrief gives one next step and prints a compact summary', async ({ page }
   await page.pdf({ path: testInfo.outputPath('debrief.pdf'), format: 'A4', printBackground: true });
 });
 
+test('the report shows a recorded finding while debrief and evaluation requests are pending', async ({ page }, testInfo) => {
+  await page.goto('/student?engine=local&patient=wrist-fall');
+  await startConsultation(page);
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  const snapshot = page.waitForResponse(async response => response.ok() && /\/sessions\/[^/]+$/.test(response.url()) &&
+    response.request().method() === 'GET' && (await response.json()).history.some((turn: { finding?: string }) => turn.finding === 'Focal tenderness to palpation'));
+  await page.getByRole('button', { name: 'Palpate the right wrist' }).click();
+  await snapshot;
+
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/sessions/*/debrief', async route => { await gate; await route.continue(); });
+  await page.route('**/sessions/*/evaluation', async route => {
+    await gate;
+    await route.fulfill({ json: { cues_analysis: [], jargon_flags: [], ice_coverage: {
+      ideas: { covered: false, quote: null }, concerns: { covered: false, quote: null }, expectations: { covered: false, quote: null },
+    } } });
+  });
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish consultation', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Finish consultation?' });
+  const debriefRequested = page.waitForRequest('**/sessions/*/debrief');
+  const evaluationRequested = page.waitForRequest('**/sessions/*/evaluation');
+  const started = performance.now();
+  try {
+    await confirmation.getByRole('button', { name: 'Finish consultation and view report card' }).click();
+    const exams = page.getByRole('region', { name: 'Exam actions' });
+    await expect(exams.getByText(/Focal tenderness to palpation/).first()).toBeVisible();
+    const firstEvidenceMs = Math.round(performance.now() - started);
+    testInfo.annotations.push({ type: 'finish-to-first-evidence', description: `${firstEvidenceMs} ms` });
+    console.log(`Finish to first recorded finding with both report responses withheld: ${firstEvidenceMs} ms`);
+    await Promise.all([debriefRequested, evaluationRequested]);
+    await expect(exams).not.toContainText('Key exams not performed');
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Suspected scaphoid fracture');
+  await expect(page.getByRole('region', { name: 'ICE framework tracker' })).toBeVisible();
+});
+
 test('printing keeps the summary compact when the transcript is open', async ({ page }, testInfo) => {
   await page.goto('/?debrief=fixture');
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
@@ -164,6 +203,7 @@ test('printing keeps the summary compact when the transcript is open', async ({ 
   await page.emulateMedia({ media: 'print' });
   await expect(transcript).toBeHidden();
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Written plan' })).toContainText('if first film is normal');
   const pdf = await page.pdf({ path: testInfo.outputPath('sample-card.pdf'), format: 'A4', printBackground: true });
   expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
   await page.emulateMedia({ media: 'screen' });

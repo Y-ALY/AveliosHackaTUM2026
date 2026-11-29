@@ -1,0 +1,121 @@
+import { expect, test } from '@playwright/test';
+import { startConsultation } from './helpers/studentFlow';
+
+test('the case builder restores its draft across steps, dashboard tabs and reload', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?role=teacher&engine=local');
+  await page.getByRole('button', { name: 'Patient case builder' }).click();
+  await expect(page).toHaveURL(/\/teacher\/cases\?engine=local$/);
+  await page.getByLabel('Patient name').fill('Jordan');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await expect(page).toHaveURL(/\/teacher\/cases\/condition\?/);
+  await page.getByLabel('Case title').fill('Wrist pain');
+  await page.getByLabel('Expected diagnosis').fill('Wrist sprain');
+  await page.getByLabel('Chief complaint').fill('My wrist is sore.');
+  await next.click();
+  await expect(page).toHaveURL(/\/teacher\/cases\/interview\?/);
+  await page.getByLabel('Add interview topic').selectOption('medications');
+  const medication = page.getByRole('textbox', { name: 'medications', exact: true });
+  await medication.fill('I have not taken anything.');
+  await page.getByRole('checkbox', { name: 'Expected fact', exact: true }).uncheck();
+  await next.click();
+  await expect(page).toHaveURL(/\/teacher\/cases\/examination\?/);
+  await next.click();
+  await expect(page).toHaveURL(/\/teacher\/cases\/companion\?/);
+  await page.goBack();
+  await page.goBack();
+  await expect(medication).toHaveValue('I have not taken anything.');
+  await medication.clear();
+  await page.goForward();
+  await page.goForward();
+  await page.getByRole('button', { name: 'Publish patient case' }).click();
+  await expect(page).toHaveURL(/\/teacher\/cases\/interview\?/);
+  await expect(page.getByText('Add at least one interview topic and write what the patient says.')).toBeVisible();
+  await medication.fill('I have not taken anything.');
+  await page.getByRole('button', { name: 'Student progress' }).click();
+  await expect(page).toHaveURL(/\/teacher\?engine=local$/);
+  await page.goBack();
+  await page.reload();
+  await expect(medication).toHaveValue('I have not taken anything.');
+  await expect(page.getByRole('checkbox', { name: 'Expected fact', exact: true })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByLabel('Case title')).toHaveValue('Wrist pain');
+});
+
+test('a fresh tab explains a missing case draft and offers the first step', async ({ page }) => {
+  await page.goto('/teacher/cases/companion');
+  await expect(page.getByRole('heading', { name: 'Case draft unavailable at this step' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish patient case' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Return to Patient profile' }).click();
+  await expect(page).toHaveURL(/\/teacher\/cases$/);
+  await expect(page.getByLabel('Patient name')).toHaveValue('');
+});
+
+test('a submitted review has a reloadable URL and an unavailable review has a way home', async ({ page, request }) => {
+  const student = `Route student ${Date.now()}`;
+  const created = await request.post('/case-api/api/v1/sessions', { data: { case_id: 'wrist-fall' } });
+  expect(created.ok()).toBe(true);
+  const { session_id: id } = await created.json();
+  const submitted = await request.post(`/case-api/api/v1/sessions/${id}/submission`,
+    { data: { student, notes: 'Wrist pain after a fall.', plan: '', diagnosis: '' } });
+  expect(submitted.status()).toBe(201);
+  await page.goto('/teacher');
+  await page.getByRole('button', { name: `Open review of ${student}, Nora Weber` }).click();
+  await expect(page).toHaveURL(new RegExp('/teacher/reviews/' + id + '$'));
+  await page.reload();
+  await expect(page.getByRole('region', { name: new RegExp('Review of ' + student) })).toBeVisible();
+  const feedback = page.getByLabel('What went well', { exact: true });
+  await feedback.fill('You clarified the timing.');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Submitted consultations' })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Consultation review' })).toBeVisible();
+  await expect(feedback).toHaveValue('You clarified the timing.');
+  await page.goto('/teacher/reviews/unavailable-review');
+  await expect(page.getByRole('alert')).toContainText('consultation is unavailable');
+  await page.getByRole('button', { name: 'All submissions' }).click();
+  await expect(page).toHaveURL(/\/teacher$/);
+});
+
+test('statistics periods follow links, keyboard selection and browser history', async ({ page }) => {
+  await page.goto('/student/statistics?engine=mock&stats=sample&period=weekly');
+  const weekly = page.getByRole('tab', { name: 'Weekly' });
+  const cumulative = page.getByRole('tab', { name: 'Cumulative' });
+  await expect(weekly).toHaveAttribute('aria-selected', 'true');
+  await weekly.press('ArrowRight');
+  await expect(cumulative).toBeFocused();
+  await expect(page).toHaveURL(/[?&]period=cumulative(?:&|$)/);
+  await page.reload();
+  await expect(cumulative).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
+  await expect(weekly).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(cumulative).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the chart restores unsigned edits across tab history and encounter reload', async ({ page }) => {
+  await page.goto('/student?engine=local&patient=wrist-fall');
+  await startConsultation(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  const entry = page.getByLabel('Entry', { exact: true });
+  await entry.fill('Notes for the chart.');
+  await page.getByRole('tab', { name: 'E-prescription' }).click();
+  await expect(page).toHaveURL(/\/prescribe\?[^#]*\bchart=prescription\b/);
+  const prescription = page.getByRole('textbox', { name: 'Free-text prescription' });
+  await prescription.fill('My unsigned prescription');
+  await page.getByRole('tab', { name: 'Follow-up' }).click();
+  await expect(page).toHaveURL(/[?&]chart=follow-up(?:&|$)/);
+  await page.goBack();
+  await expect(prescription).toHaveValue('My unsigned prescription');
+  await page.reload();
+  await expect(prescription).toHaveValue('My unsigned prescription');
+  await page.goBack();
+  await expect(entry).toHaveValue('Notes for the chart.');
+  await page.goForward();
+  await expect(prescription).toHaveValue('My unsigned prescription');
+  const next = await page.request.post('/case-api/api/v1/sessions', { data: { case_id: 'wrist-fall' } });
+  const { session_id: otherId } = await next.json();
+  await page.goto(`/student/encounters/${otherId}/prescribe?engine=local&chart=prescription`);
+  await expect(prescription).toHaveValue('');
+});

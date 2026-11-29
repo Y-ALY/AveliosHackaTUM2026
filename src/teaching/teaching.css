@@ -158,9 +158,6 @@
 .teacher-list button[aria-pressed="true"] { border-color: var(--sage); background: var(--paper-base); }
 .teacher-list small { font-size: var(--t-label); }
 .teacher-list a { color: var(--ink); text-decoration: underline; }
-.teacher-attempt { border-left: 1px solid var(--line); padding-left: 18px; overflow-wrap: anywhere; }
-.teacher-attempt dt { font-weight: var(--font-weight-bold); }
-.teacher-attempt dd { margin: 0 0 10px; }
 .teacher-panel details { padding: 8px 0; }
 .teacher-panel summary { cursor: pointer; }
 .teacher-panel details .teacher-form { margin-top: 12px; }
@@ -176,7 +173,6 @@
 @media (max-width: 640px) {
   .teacher-step-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .teacher-form, .teacher-progress { grid-template-columns: minmax(0, 1fr); }
-  .teacher-attempt { border-left: 0; border-top: 1px solid var(--line); padding: 14px 0 0; }
 }
 @media print {
   .teaching-submission { display: none; }

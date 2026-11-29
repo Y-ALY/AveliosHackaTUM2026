@@ -1,4 +1,4 @@
-import type { EncounterContext, Withdrawal } from "../encounter/api";
+import type { EncounterContext, Session, Withdrawal } from "../encounter/api";
 import type { SpokenExamReply } from "../../shared/patient-voice.js";
 import type { PatientAffect } from "../../shared/patient-affect.js";
 
@@ -31,6 +31,12 @@ export interface TurnLatency {
   inputOrigin?: "voice" | "typed";
 }
 
+export interface PatientEvidence {
+  transcript: TranscriptLine[];
+  log: LogEvent[];
+  latencies: TurnLatency[];
+}
+
 /** How the patient arrives. returning / wary are a follow-up visit after a good / poor last visit. */
 export type Mood = "calm" | "irritated" | "returning" | "wary";
 
@@ -59,7 +65,7 @@ export interface LogEvent {
   t: number;
 }
 
-export interface PatientVoice {
+export interface PatientVoice extends PatientEvidence {
   status: ConnectionStatus;
   isPreview?: boolean;
   error?: string;
@@ -75,14 +81,13 @@ export interface PatientVoice {
   withdrawal?: Withdrawal;
   acknowledgeReply?(sequence: number): void;
   mode: InputMode;
-  transcript: TranscriptLine[];
-  latencies: TurnLatency[];
   patientSpeaking: boolean;
   activeReply?: { sequence?: number; affect?: PatientAffect };
   studentSpeaking: boolean;
-  log: LogEvent[];
   /** Starts a consultation. An irritated patient has been kept waiting and is curt until the student acknowledges it. */
   connect(personaId: string, mood?: Mood, companion?: boolean): Promise<void>;
+  resume?(session: Session, evidence: PatientEvidence): void;
+  resumePreview?(id: string, personaId: string, evidence: PatientEvidence): void;
   disconnect(): void;
   setMode(mode: InputMode): void;
   /** True when live voice has no usable microphone track (e.g. permission denied); typing stays available. */

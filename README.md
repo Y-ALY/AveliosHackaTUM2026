@@ -10,7 +10,7 @@ Interview a fictional patient, examine the 3D model, and review your practice in
 
 Choose a mode on the home page, or bookmark either view for your next visit.
 
-- **Student mode** opens the waiting room at `/student`. Choose **Voice** or **Text**, then **Accept next patient** to meet the patient and hear their concern. The numbered queue is saved in this browser. During an interview, **Handoff** lets you pause and return to the same consultation in the current page session.
+- **Student mode** opens the waiting room at `/student`. Choose a patient, review their details, select **Voice** or **Text**, and choose **Begin consultation**. Teacher-assigned links show one anonymous appointment with an **Accept next patient** button. During an interview, **Handoff** lets you pause and return to the same consultation in the current page session.
 - **Teacher mode** opens the dashboard at `/teacher`. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
 Select **Cue** to return to the mode chooser. Existing `?role=student` and `?role=teacher` links also work.

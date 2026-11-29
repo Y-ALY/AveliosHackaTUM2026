@@ -11,7 +11,7 @@ import type { PatientAsset, PatientCamera } from '../patientAssets';
 import type { PatientAffect } from '../../shared/patient-affect.js';
 import { addPatientFaceMorphs } from '../encounter/patientFaceMorphs.js';
 import {
-  DEEP, FIRM, GRIP_REGIONS, HOLD_MS, LEVEL_LABEL, forcePressure, indentDepth, levelFor, pressureSource, rampPressure,
+  GRIP_REGIONS, HOLD_MS, LEVEL_LABEL, forcePressure, indentDepth, levelFor, pressureSource, rampPressure,
   type PressLevel,
 } from '../exam/palpation';
 import { addPressDeformation, createExaminerHands, createPressUniforms, type Grip } from '../exam/pressVisuals';
