@@ -40,6 +40,8 @@ test('only the student has a streak countdown, expiry warning and loss message',
 test('finishing a teacher preview records no practice streak for either role', async ({ page }) => {
   await page.goto('/?engine=mock&patient=wrist-fall&teacherPreview=1');
   await expect(page.getByText('Teacher preview', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nora Weber, 29' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wrist pain after a fall' })).toBeVisible();
   await expect(page.locator('.streak-badge')).toHaveCount(0);
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();

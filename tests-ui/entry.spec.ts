@@ -147,7 +147,9 @@ test('a failed acceptance keeps the same patient across sign-ins, reload and Voi
   const sessions = '**/case-api/api/v1/sessions';
   const live = '**/api/voice/encounters';
   const unavailable = { status: 503, json: { detail: 'Case service unavailable', error: 'Case service unavailable' } };
-  await page.route(sessions, route => route.fulfill(unavailable), { times: 1 });
+  await page.route(sessions, route => route.fulfill({
+    status: 503, json: { detail: 'Cannot load wrist injury for Nora Weber.' },
+  }), { times: 1 });
   await page.goto('/?engine=local');
   await signInStudent(page, 'First student');
   const acceptance = page.getByRole('button', { name: 'Accept next patient' });
@@ -157,7 +159,8 @@ test('a failed acceptance keeps the same patient across sign-ins, reload and Voi
   const first = page.waitForRequest(sessions);
   await acceptance.click();
   const expectedId = (await first).postDataJSON().case_id;
-  await expect(page.getByRole('alert')).toContainText('Case service unavailable');
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(await page.getByRole('alert').innerText()).not.toMatch(patientDetails);
 
   // A second student taking a case on this browser must leave the first student's place intact.
   await page.getByRole('button', { name: 'Sign out' }).click();
