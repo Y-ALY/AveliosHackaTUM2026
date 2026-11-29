@@ -84,6 +84,12 @@ class ChatProvider:
         except (ProviderUnavailable, InvalidOutput, KeyError, TypeError):
             return False
 
+    def preload(self) -> None:
+        """Load the configured Ollama model without sending any encounter data."""
+        self._request("/api/chat", 15, {
+            "model": self.model, "messages": [], "options": {"num_ctx": self.context_tokens},
+        })
+
     def generate(self, system: str, data: dict, schema: dict, *, timeout: float, tokens: int) -> str:
         messages = [
             {"role": "system", "content": system},

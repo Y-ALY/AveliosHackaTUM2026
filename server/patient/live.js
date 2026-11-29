@@ -136,7 +136,7 @@ export function enqueueTurn(session, request, execute) {
   const promise = session.tail.then(async () => {
     const { result, previousPatientText } = await execute(session.ledger.score);
     const id = request.request_id;
-    session.ledger.start(id, result.sequence, previousPatientText, request.interrupted);
+    session.ledger.start(id, result.sequence, previousPatientText, request.interrupted, result.conduct_quote);
     await session.ledger.student(id, request.text);
     await session.ledger.patient(id, result.reply.text);
     const trust = session.ratings.get(id);

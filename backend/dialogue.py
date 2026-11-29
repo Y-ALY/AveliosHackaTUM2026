@@ -216,6 +216,7 @@ class DialogueResult:
     interpreter: str = "local"
     unconfirmed_topics: tuple[str, ...] = ()
     refused_topics: tuple[str, ...] = ()
+    conduct_quote: str | None = None
 
 
 class DialogueAdapter(Protocol):

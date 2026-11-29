@@ -16,6 +16,7 @@ export interface TrustHistory {
 export interface TrustInput extends TrustHistory {
   previousPatientText: string;
   history?: TrustHistory[];
+  conductQuote?: string | null;
 }
 export interface TrustRating {
   exchangeId: string;
@@ -39,7 +40,7 @@ export class TrustSession {
     evaluate: (input: TrustInput) => TrustRating | Promise<TrustRating>,
     record: (event: { turn: number; t: number; speaker: "student"; text: string; trustAtDisclosure: number } & ReturnType<typeof trustChange>) => void,
   );
-  start(exchangeId: string, turn: number, previousPatientText: string, voiceOverlap?: boolean): boolean;
+  start(exchangeId: string, turn: number, previousPatientText: string, voiceOverlap?: boolean, conductQuote?: string | null): boolean;
   student(id: string, text: string): Promise<void>;
   patient(id: string, text: string): Promise<void>;
   close(): void;

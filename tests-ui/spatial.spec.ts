@@ -29,9 +29,9 @@ async function question(page: Page, text: string, phrase: string | RegExp) {
   const field = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(field).toBeEnabled();
   await field.fill(text);
+  await expect(page.getByRole('button', { name: 'Send question', exact: true })).toBeEnabled();
   await field.press('Enter');
   await expect(latest(page)).toContainText(phrase, { ignoreCase: true });
-  await expect(field).toBeEnabled();
 }
 
 function pixels(asset: CaseAsset, box: { width: number; height: number }, point: number[], steps = 0) {
