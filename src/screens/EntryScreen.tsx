@@ -14,7 +14,6 @@ interface EntryScreenProps {
   engine: 'local' | 'live' | 'mock';
   inputMode: InputMode;
   busy: boolean;
-  modelStatus?: string;
   error?: string;
   onBegin(): void;
   preview?: boolean;
@@ -32,7 +31,7 @@ interface EntryScreenProps {
   /** Offered when this browser has a previous visit with the patient. */
   followUp?: { mood: Extract<Mood, 'returning' | 'wary'>; note: string } | null;
   /** Someone the patient can bring along, and whether they come. */
-  companionName?: string | null;
+  companionAvailable?: boolean;
   companion?: boolean;
   onCompanion?(companion: boolean): void;
 }
@@ -41,7 +40,7 @@ const LINES = patientLines as unknown as Record<string, Record<string, string[]>
 /** What the station brief tells the student about an irritated patient, from the patient's own lines. */
 export const moodBrief = (personaId: string) => LINES[`${personaId}:irritated`]?.brief?.[0];
 
-export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, modelStatus, mood, onMood, preview, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue, onHome, followUp, companionName, companion = false, onCompanion }: EntryScreenProps) {
+export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, mood, onMood, preview, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue, onHome, followUp, companionAvailable, companion = false, onCompanion }: EntryScreenProps) {
   const brief = moodBrief(persona.id);
   const [drawer, setDrawer] = useState<'Patients' | 'Settings' | 'My reviews' | null>(null);
   const active = drawer ?? 'Settings';
@@ -79,12 +78,11 @@ export default function EntryScreen({ persona, personas, onPersona, engine, inpu
         </div>}
         {brief && mood === 'irritated' && <span className="t-label entry-brief">{brief}</span>}
         {followUp && mood === followUp.mood && <span className="t-label entry-brief">{followUp.note}</span>}
-        {companionName && onCompanion && <div className="entry-modes entry-mood" role="radiogroup" aria-label="Who comes in">
-          {([[false, 'Alone'], [true, `With ${companionName}`]] as const).map(([value, label]) =>
+        {companionAvailable && onCompanion && <div className="entry-modes entry-mood" role="radiogroup" aria-label="Who comes in">
+          {([[false, 'Alone'], [true, 'With someone']] as const).map(([value, label]) =>
             <button key={label} type="button" role="radio" aria-checked={companion === value} disabled={busy}
               onClick={() => onCompanion(value)}>{label}</button>)}
         </div>}
-        {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
         {preview ? <p className="t-label">Teacher preview</p> : <div data-slot="streak"><StreakBadge role="student" /></div>}
         {error && <p className="entry-error" role="alert">{error}</p>}
         {draftPatient && <div className="entry-draft">

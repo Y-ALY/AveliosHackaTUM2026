@@ -34,6 +34,7 @@ export type Mood = "calm" | "irritated" | "returning" | "wary";
 export interface LogEvent {
   turn: number;
   speaker: Speaker | "system";
+  name?: string;
   text: string;
   trustBefore?: number;
   trustAfter?: number;

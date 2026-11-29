@@ -189,6 +189,8 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
     }
   };
   line(0, 'patient', submission.session.opening.text);
+  const guest = submission.session.companion;
+  if (guest) write(guest.intro, { label: guest.name + ' (' + guest.relation + ')', color: muted, after: 2 });
   for (const turn of facts.history) {
     if (turn.kind === 'exam') {
       write(`${turn.region}, ${turn.action?.replaceAll('_', ' ')}. ${turn.finding || turn.reply.text}`, { label: 'Exam:', color: muted, after: 2 });

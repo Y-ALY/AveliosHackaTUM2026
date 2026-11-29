@@ -5,8 +5,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from .models import (
-    Action, CaseSummary, ExamOption, ExamSide, Expression, Identifier, Maneuver,
-    PainScore, Reply, Side, Sound, Vital,
+    Action, CaseSummary, CompanionIdentity, CompanionProfile, ExamOption, ExamSide, Expression, Identifier, Maneuver,
+    PainScore, PreparedExam, Reply, Side, Sound, Vital,
 )
 
 
@@ -57,6 +57,7 @@ class Aside(BaseModel):
 class Case(CaseSummary):
     opening: str
     personality: str
+    companion_profile: CompanionProfile | None = None
     history: dict[str, str]
     patient_history: dict[str, str] = Field(default_factory=dict)
     disclosure_thresholds: dict[str, Annotated[int, Field(ge=0, le=100)]] = Field(default_factory=dict)
@@ -91,6 +92,9 @@ class Case(CaseSummary):
             available_topics.add("location")
         if not (set(self.overview) | self.history_source_ids.keys()) <= available_topics:
             raise ValueError("Overview and citations must refer to authored history topics")
+        if self.companion_profile and self.companion_profile.observation:
+            if self.companion_profile.observation.fact_id not in self.history:
+                raise ValueError("A companion observation must refer to an authored history topic")
         if not self.patient_history.keys() <= self.history.keys():
             raise ValueError("Patient history overrides must refer to authored history topics")
         if not self.disclosure_thresholds.keys() <= available_topics:
@@ -110,10 +114,21 @@ class Case(CaseSummary):
             title=self.title,
             patient_name=self.patient_name,
             asset=self.asset,
+            companion=CompanionIdentity(name=self.companion_profile.name, relation=self.companion_profile.relation)
+            if self.companion_profile else None,
         )
 
 
 class Casebook:
+    def prepared_exams(self, case: Case) -> list[PreparedExam]:
+        findings = {finding.option_id: finding.finding for finding in case.findings}
+        findings.update(case.regional_findings)
+        return [
+            PreparedExam(id=key, label=self.procedures[key].label if key in self.procedures else key.replace("-", " "),
+                         finding=text)
+            for key, text in findings.items()
+        ]
+
     def __init__(self, path: Path):
         procedures = TypeAdapter(list[ExamProcedure]).validate_json((path / "exam-options.json").read_bytes())
         self.procedures = {procedure.id: procedure for procedure in procedures}

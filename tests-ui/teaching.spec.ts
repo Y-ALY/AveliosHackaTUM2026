@@ -56,7 +56,7 @@ test('teachers publish cases and review submitted student consultations', async 
   await next.click();
   await expect(page.getByRole('heading', { name: 'Condition', exact: true })).toBeFocused();
   const steps = page.getByRole('list', { name: 'Case builder steps' }).getByRole('listitem');
-  await expect(steps).toHaveCount(4);
+  await expect(steps).toHaveCount(5);
   await expect(steps.filter({ hasText: 'Condition' })).toHaveAttribute('aria-current', 'step');
   await expect(steps.filter({ hasText: 'Patient profile' })).toContainText('Completed');
   await expect(page.getByLabel('Gender identity')).toBeHidden();
@@ -85,6 +85,17 @@ test('teachers publish cases and review submitted student consultations', async 
   await page.getByRole('combobox', { name: 'Add interview topic' }).selectOption('medications');
   await page.getByRole('textbox', { name: 'medications', exact: true }).fill("I haven't taken anything for it.");
   await next.click();
+  await next.click();
+  const companion = page.getByRole('group', { name: 'Companion', exact: true });
+  const addCompanion = companion.getByRole('checkbox', { name: 'Add a companion to the consultation' });
+  await expect(addCompanion).not.toBeChecked();
+  await expect(companion.getByRole('textbox', { name: 'Companion name' })).toHaveCount(0);
+  await addCompanion.check();
+  await companion.getByRole('textbox', { name: 'Companion name' }).fill('Mara');
+  await companion.getByRole('textbox', { name: 'Relationship to patient' }).fill('Wife');
+  await companion.getByRole('combobox', { name: 'Companion personality' }).selectOption('quiet');
+  await companion.getByRole('combobox', { name: 'Fact the companion can share' }).selectOption('medications');
+  await companion.getByRole('textbox', { name: 'What the companion will say' }).fill('They have not taken any medicine for the pain.');
   await page.getByRole('button', { name: 'Publish patient case' }).click();
   await expect(page.getByText(`${patient} is available in Student mode.`, { exact: true })).toBeVisible();
   const card = page.getByRole('listitem').filter({ hasText: patient });
@@ -92,9 +103,16 @@ test('teachers publish cases and review submitted student consultations', async 
   await card.getByRole('link', { name: 'Preview' }).click();
   const preview = await popup;
   await expect(preview.getByText('Teacher preview', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('radio', { name: 'With someone' })).toHaveAttribute('aria-checked', 'true');
+  await preview.getByRole('radio', { name: 'Alone' }).click();
+  const previewSession = preview.waitForResponse(response => response.url().endsWith('/sessions') && response.request().method() === 'POST');
+  await preview.getByRole('button', { name: 'Begin consultation' }).click();
+  expect((await (await previewSession).json()).companion).toBeNull();
+  await expect(preview.locator('.current-companion')).toHaveCount(0);
   await preview.close();
   await card.getByRole('link', { name: 'Student link' }).click();
   await expect(page.getByRole('heading', { name: patient })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'With someone' })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('When did it start?');
@@ -103,6 +121,15 @@ test('teachers publish cases and review submitted student consultations', async 
   await question.fill('Where does it hurt?');
   await page.getByRole('button', { name: /^Send/ }).click();
   await expect(page.locator('.scene-line .transcript-line.patient')).toContainText('the thumb side of my wrist');
+  await question.fill('Mara, have they taken anything for the pain?');
+  await question.press('Enter');
+  await expect(page.locator('.current-companion')).toContainText('They have not taken any medicine for the pain.');
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
+  const transcript = page.getByRole('dialog', { name: 'Transcript' });
+  await expect(transcript.locator('.transcript-line.companion')).toHaveCount(2);
+  await expect(transcript.locator('.transcript-line.companion').first()).toContainText("I'm Mara");
+  await expect(transcript.locator('.transcript-line.companion').last()).toContainText('They have not taken any medicine for the pain.');
+  await transcript.getByRole('button', { name: 'Close Transcript' }).click();
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const referral = page.getByRole('form', { name: 'Referral', exact: true });
   await referral.getByRole('combobox', { name: 'Refer to' }).selectOption('Supervising clinician review');
@@ -122,6 +149,9 @@ test('teachers publish cases and review submitted student consultations', async 
   await dashboard.getByRole('button', { name: 'Open review' }).click();
   const review = page.getByRole('region', { name: new RegExp(student) });
   await expect(review.getByText('January 15, 2025 at 2:30 PM', { exact: false }).first()).toBeVisible();
+  await expect(review.locator('.review-companion').first()).toContainText("I'm Mara");
+  await expect(review.locator('.review-companion').first()).toContainText('Wife');
+  await expect(review.locator('.review-companion').last()).toContainText('They have not taken any medicine for the pain.');
   await review.getByRole('button', { name: '← All submissions' }).click();
   await page.goto('/?role=student&engine=local');
   // Back on the start screen, the student finds the submission waiting for the teacher's review.
@@ -228,6 +258,14 @@ test('the patient draft stays available when the running case service is outdate
   await topics.selectOption('medications');
   await page.getByRole('textbox', { name: 'medications', exact: true }).fill("I haven't taken anything.");
   await next.click();
-  await expect(page.getByRole('button', { name: 'Publish patient case' })).toBeEnabled();
+  await next.click();
   await expect(preview.getByText('Alex Demo')).toBeVisible();
+  const include = page.getByRole('checkbox', { name: 'Add a companion to the consultation' });
+  await include.check();
+  const publishing = page.waitForResponse(response => response.url().endsWith('/teaching/cases')
+    && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Skip companion and publish' }).click();
+  const response = await publishing;
+  expect(response.status()).toBe(201);
+  expect((await response.json()).companion).toBeNull();
 });

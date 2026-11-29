@@ -13,6 +13,7 @@ interface BuilderOptions {
   exams: { id: string; label: string; region: string }[];
   symptom_patterns: { id: string; diagnosis: string; source_name: string; source_url: string; areas: Record<string, string> }[];
   personalities: { id: string; label: string; personality: string }[];
+  companion_personalities: { id: string; label: string; description: string }[];
   model_bodies: Partial<Record<string, PatientBody>>;
   anatomy_examples: Record<PatientBody, Record<string, string>>;
 }
@@ -28,7 +29,7 @@ export const teachingError = (error: Error) => error instanceof CaseRequestError
 const caseLink = (id: string, preview = false) =>
   `?engine=local&patient=${encodeURIComponent(id)}${preview ? '&teacherPreview=1' : '&role=student'}`;
 
-const BUILDER_STEPS = ['Patient profile', 'Condition', 'Interview responses', 'Examination findings'] as const;
+const BUILDER_STEPS = ['Patient profile', 'Condition', 'Interview responses', 'Examination findings', 'Companion'] as const;
 
 export default function CaseBuilder() {
   const [options, setOptions] = useState<BuilderOptions>();
@@ -44,6 +45,9 @@ export default function CaseBuilder() {
   const [personalityChoice, setPersonalityChoice] = useState<string | null>(null);
   const [customPersonality, setCustomPersonality] = useState('');
   const [customStyle, setCustomStyle] = useState('direct');
+  const [hasCompanion, setHasCompanion] = useState(false);
+  const [companionPersonality, setCompanionPersonality] = useState('supportive');
+  const [companionTopic, setCompanionTopic] = useState('');
   /** Randomise persona (AGENTS.md): a fresh card the teacher can preview, edit, reroll and save. It varies how much the
    * patient says, how nervous they sound and how readily they volunteer what they may share. */
   function randomisePersona() {
@@ -90,7 +94,7 @@ export default function CaseBuilder() {
       caseRequest<CaseSummary[]>('/api/v1/cases'),
     ]).then(([builder, cases]) => {
       if (!Array.isArray(builder.symptom_patterns) || !Array.isArray(builder.personalities)
-        || !builder.model_bodies || !builder.anatomy_examples) {
+        || !Array.isArray(builder.companion_personalities) || !builder.model_bodies || !builder.anatomy_examples) {
         setOptions(undefined);
         setConnectionError('Case authoring needs the current case service. Restart the dev servers with npm run dev, then retry.');
         return;
@@ -108,6 +112,8 @@ export default function CaseBuilder() {
   const personalityId = personalityChoice ?? personalityPresets[0]?.id ?? '';
   const selectedPersonality = personalityPresets.find(preset => preset.id === personalityId);
   const personalityText = selectedPersonality?.personality ?? customPersonality.trim();
+  const guestPersonalities = options?.companion_personalities ?? [];
+  const companionFact = companionTopic === 'chief_complaint' || history.includes(companionTopic) ? companionTopic : '';
   const patterns = options?.symptom_patterns ?? [];
   const symptomPattern = patterns.find(item => item.diagnosis.toLowerCase() === diagnosis.trim().toLowerCase());
   const patientDetails = [gender.trim(), nationality.trim()].filter(Boolean).join(' · ');
@@ -135,7 +141,9 @@ export default function CaseBuilder() {
     event.preventDefault();
     if (nextStep !== null || saving) return;
     const form = event.currentTarget;
-    const invalid = stepViewport.current?.querySelector<HTMLInputElement>(
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const includeCompanion = hasCompanion && submitter?.value !== 'skip-companion';
+    const invalid = lastStep && !includeCompanion ? null : stepViewport.current?.querySelector<HTMLInputElement>(
       '.teacher-step:not([hidden]) :is(input, select, textarea):invalid',
     );
     if (invalid) {
@@ -162,7 +170,15 @@ export default function CaseBuilder() {
       goToStep(step + 1);
       return;
     }
+    if (!lastStep) {
+      goToStep(step + 1);
+      return;
+    }
     if (!options) return;
+    if (includeCompanion && companionFact && companionFact !== 'chief_complaint' && !responses[companionFact]) {
+      setError('Write a patient response for the fact the companion can share.');
+      return;
+    }
     const symptomOnset = String(data.get('symptom_onset') ?? '');
     const symptomAreas = data.getAll('symptom_area_ids');
     setError('');
@@ -187,6 +203,15 @@ export default function CaseBuilder() {
         age: Number(data.get('age')),
         resting_pain: Number(data.get('resting_pain')),
         history: responses,
+        companion: includeCompanion ? {
+          name: String(data.get('companion_name')).trim(),
+          relation: String(data.get('companion_relation')).trim(),
+          personality: companionPersonality,
+          observation: companionFact ? {
+            fact_id: companionFact,
+            text: String(data.get('companion_observation')).trim(),
+          } : null,
+        } : null,
         expected_facts: [
           'chief_complaint',
           ...history.filter(key => key in responses && data.has('expected-' + key)),
@@ -209,6 +234,9 @@ export default function CaseBuilder() {
       setPersonalityChoice(null);
       setCustomPersonality('');
       setCustomStyle('direct');
+      setHasCompanion(false);
+      setCompanionPersonality('supportive');
+      setCompanionTopic('');
       setHistory([]);
       setInterviewError(false);
       setExams([]);
@@ -250,7 +278,8 @@ export default function CaseBuilder() {
           {BUILDER_STEPS.map((label, index) => <li key={label}
             aria-current={index === step ? 'step' : undefined} data-complete={index < step}>
             <span className="teacher-step-number" aria-hidden="true">{index < step ? '✓' : index + 1}</span>
-            <span>{label}{index < step && <span className="teacher-step-status">Completed</span>}</span>
+            <span>{label}{label === 'Companion' && <small className="teacher-step-optional">Optional</small>}
+              {index < step && <span className="teacher-step-status">Completed</span>}</span>
           </li>)}
         </ol>
         <div className="teacher-step-header">
@@ -408,6 +437,37 @@ export default function CaseBuilder() {
             </div>
           </details>
         </fieldset>
+        <fieldset disabled={saving} hidden={!lastStep} className="teacher-form teacher-step" aria-label="Companion">
+          <label className="teacher-wide"><input type="checkbox" checked={hasCompanion}
+            onChange={event => setHasCompanion(event.target.checked)} /> Add a companion to the consultation</label>
+          {hasCompanion && <>
+            <label className="teacher-field">Companion name
+              <input name="companion_name" required maxLength={160} />
+            </label>
+            <label className="teacher-field">Relationship to patient
+              <input name="companion_relation" required maxLength={160} placeholder="Wife, friend, or carer" />
+            </label>
+            <label className="teacher-field">Companion personality
+              <select value={companionPersonality} onChange={event => setCompanionPersonality(event.target.value)}
+                aria-describedby="companion-personality-description">
+                {guestPersonalities.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
+              </select>
+            </label>
+            <p className="teacher-wide" id="companion-personality-description">
+              {guestPersonalities.find(preset => preset.id === companionPersonality)?.description}
+            </p>
+            <label className="teacher-field">Fact the companion can share
+              <select value={companionFact} onChange={event => setCompanionTopic(event.target.value)}>
+                <option value="">No case fact</option>
+                {['chief_complaint', ...history].map(key => <option key={key} value={key}>{topicLabel(key)}</option>)}
+              </select>
+            </label>
+            {companionFact && <label className="teacher-field teacher-wide">What the companion will say
+              <GrowingTextarea name="companion_observation" required maxLength={2000}
+                placeholder="Describe the selected fact in the companion?s own words." />
+            </label>}
+          </>}
+        </fieldset>
         </div>
         <div className="teacher-step-actions">
           {step > 0 && <button className="secondary" type="button" disabled={saving || nextStep !== null}
@@ -415,6 +475,9 @@ export default function CaseBuilder() {
           <button className="teacher-primary" type="submit" disabled={nextStep !== null || saving || (lastStep && !options)}>
             {lastStep ? (saving ? 'Publishing…' : 'Publish patient case') : 'Next'}
           </button>
+          {lastStep && hasCompanion && <button type="submit" className="secondary" value="skip-companion" disabled={saving || !options}>
+            Skip companion and publish
+          </button>}
         </div>
       </form>
     </section>

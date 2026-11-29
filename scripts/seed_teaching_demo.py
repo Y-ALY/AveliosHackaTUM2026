@@ -10,6 +10,7 @@ All names and clinical content are fictional demo data.
     .venv/Scripts/python.exe scripts/seed_teaching_demo.py            # Windows
     .venv/bin/python scripts/seed_teaching_demo.py                    # macOS / Linux
     ... --reset      replace an existing teaching database
+    ... --append-companions   add only the companion examples, preserving existing data
     ... --db PATH    write somewhere else (default: AVELIOS_TEACHING_DB or logs/teaching.sqlite3)
 
 Restart `npm run dev` afterwards if the case service was started before the teacher routes existed.
@@ -30,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from backend.dialogue import LocalDialogueAdapter  # noqa: E402
 from backend.main import create_app  # noqa: E402
 
 # --- Teacher-authored cases ---------------------------------------------------------------------------------
@@ -100,6 +102,10 @@ CASES = {
         "style": "anxious",
         "personality": "Anxious, talks quickly, worried about looking after her grandchildren.",
         "reassurance_reply": "Thank you, I'm trying to stay calm.",
+        "companion": {
+            "name": "Cem", "relation": "Husband", "personality": "quiet",
+            "observation": {"fact_id": "mechanism", "text": "Her wheel slipped on wet leaves, and she put out her left hand to catch herself."},
+        },
         "resting_pain": 6,
         "history": {
             "mechanism": "My wheel slipped on wet leaves and I put my left hand out to stop myself.",
@@ -256,7 +262,7 @@ ATTEMPTS = [
      "diagnosis": "Lateral ankle sprain"},
     # Ben examines but never commits to a diagnosis.
     {"student": "Ben Okafor", "case": "cycling-wrist", "days_ago": 5,
-     "questions": ["What happened?"],
+     "questions": ["Cem, can you tell me what happened?"],
      "exams": ["palpate-left-wrist", "extend-left-wrist"],
      "notes": "Swollen, deformed left wrist after a bike fall.",
      "plan": {},
@@ -267,6 +273,24 @@ ATTEMPTS = [
      "notes": "Fall yesterday, right wrist, tender thumb side.",
      "plan": {"investigations": "X-ray wrist."},
      "diagnosis": "Possible scaphoid fracture"},
+]
+
+
+COMPANION_ATTEMPTS = [
+    {"student": "Amira Haddad", "case": "shoulder-overhead", "days_ago": 0.1,
+     "companion": True, "trust_score": 50,
+     "questions": ["Where does your shoulder hurt?", "What worries you most?"],
+     "exams": ["raise-right-arm"],
+     "notes": "Rosa, Sam's wife, says he wants to get back to shelving without asking for help.",
+     "plan": {"management": "Discuss activity adjustments and physiotherapy."},
+     "diagnosis": "Rotator cuff tendinopathy"},
+    {"student": "Ben Okafor", "case": "ankle-twist", "days_ago": 0.2,
+     "companion": True, "trust_score": 50,
+     "questions": ["When did you roll your ankle?", "What worries you most?"],
+     "exams": ["palpate-left-ankle"],
+     "notes": "Dani, Lena's bandmate, says Lena is worried about using the pedals at Saturday's show.",
+     "plan": {"management": "Discuss comfort measures and a gradual return to activity."},
+     "diagnosis": "Lateral ankle sprain"},
 ]
 
 
@@ -287,7 +311,7 @@ FEEDBACK = {
             (1, "student", "Is it okay if I ask you some questions?", "strike",
              "What brings you in today?", "Lead with one open question. Consent to talk is implied once she sits down."),
             (3, "student", "exactly how it happened", "highlight", "", ""),
-            (10, "patient", "I couldn't tell you off the top of my head.", "comment",
+            (10, "patient", "Sorry, what do you mean?", "comment",
              "No problem. Did you try anything at home, like ice, rest or painkillers?",
              "When the patient can't answer, make the question more concrete."),
             (12, "student", "numbness or tingling", "highlight", "", "Good neurovascular screen after a fall."),
@@ -333,19 +357,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--db", type=Path,
                         default=Path(os.getenv("AVELIOS_TEACHING_DB", str(ROOT / "logs" / "teaching.sqlite3"))))
-    parser.add_argument("--reset", action="store_true", help="delete the existing teaching database first")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reset", action="store_true", help="delete the existing teaching database first")
+    mode.add_argument("--append-companions", action="store_true", help="add the companion examples without changing saved work")
     args = parser.parse_args()
 
     db = args.db.resolve()
-    if db.exists() and db.stat().st_size:
+    if db.exists() and db.stat().st_size and not args.append_companions:
         if not args.reset:
             sys.exit(f"{db} already exists. Run again with --reset to replace it with the demo data.")
         db.unlink()
 
     now = datetime.now(timezone.utc)
-    with TestClient(create_app(teaching_path=db)) as api:
+    drafts = {} if args.append_companions else CASES
+    attempts = COMPANION_ATTEMPTS if args.append_companions else [*ATTEMPTS, *COMPANION_ATTEMPTS]
+    feedback_items = {} if args.append_companions else FEEDBACK
+    with TestClient(create_app(dialogue_adapter=LocalDialogueAdapter(), teaching_path=db)) as api:
         case_ids = {}
-        for key, draft in CASES.items():
+        for key, draft in drafts.items():
             response = api.post("/api/v1/teaching/cases", json=draft)
             response.raise_for_status()
             case = response.json()
@@ -355,17 +384,28 @@ def main():
         dated = []
         sessions = {}
         # Saved in a shuffled order, neither by date nor by name, so the dashboard's sorting is what orders the list.
-        order = list(ATTEMPTS)
+        existing = set()
+        if args.append_companions:
+            saved = api.get("/api/v1/teaching/submissions")
+            saved.raise_for_status()
+            for item in saved.json():
+                view = item["session"]
+                first = next((turn["student_text"] for turn in view["history"] if turn["kind"] == "dialogue"), None)
+                if view.get("companion"):
+                    existing.add((item["student"], view["case"]["id"], first))
+        order = list(attempts)
         random.Random(2026).shuffle(order)
         for attempt in order:
             case_id = case_ids.get(attempt["case"], attempt["case"])
-            encounter = api.post("/api/v1/sessions", json={"case_id": case_id})
+            if (attempt["student"], case_id, attempt["questions"][0]) in existing:
+                continue
+            encounter = api.post("/api/v1/sessions", json={"case_id": case_id, "companion": attempt.get("companion", False)})
             encounter.raise_for_status()
             encounter = encounter.json()
             path = f"/api/v1/sessions/{encounter['session_id']}"
             facts = set()
             for question in attempt["questions"]:
-                turn = api.post(f"{path}/utterances", json={"text": question})
+                turn = api.post(f"{path}/utterances", json={"text": question, "trust_score": attempt.get("trust_score")})
                 turn.raise_for_status()
                 facts.update(turn.json()["facts_revealed"])
             for option in attempt["exams"]:
@@ -384,7 +424,7 @@ def main():
             print(f"attempt  {attempt['student']:<14} {encounter['case']['patient_name']:<14} "
                   f"{len(attempt['questions'])} questions, {len(attempt['exams'])} exams, facts: {', '.join(sorted(facts)) or '-'}")
 
-        for (student, case), feedback in FEEDBACK.items():
+        for (student, case), feedback in feedback_items.items():
             session_id, history = sessions[(student, case)]
             # Map "nth question" to the turn sequence numbers the review uses.
             dialogue = [turn["sequence"] for turn in history if turn["kind"] == "dialogue"]
@@ -407,7 +447,7 @@ def main():
             record["submitted_at"] = when
             conn.execute("UPDATE submissions SET data = ? WHERE id = ?", (json.dumps(record), session_id))
 
-    print(f"\n{len(CASES)} teacher cases, {len(ATTEMPTS)} submissions and {len(FEEDBACK)} teacher reviews written to {db}")
+    print(f"\n{len(drafts)} teacher cases, {len(dated)} submissions and {len(feedback_items)} teacher reviews written to {db}")
 
 
 if __name__ == "__main__":

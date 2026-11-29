@@ -7,7 +7,7 @@ import './entrance.css';
 export type Role = 'student' | 'teacher';
 export type SignIn = { role: Role; name: string };
 
-export default function EntranceScreen({ onSignIn }: { onSignIn(signIn: SignIn): void }) {
+export default function EntranceScreen({ onSignIn, preferredRole }: { onSignIn(signIn: SignIn): void; preferredRole?: Role }) {
   const [name, setName] = useState('');
 
   return <SceneShell phase="interview" showPhases={false} backdrop="blurred" tools={<ThemeToggle />}>
@@ -15,7 +15,7 @@ export default function EntranceScreen({ onSignIn }: { onSignIn(signIn: SignIn):
       <form className="entry-card entrance-card" aria-labelledby="entrance-title" method="post" onSubmit={event => {
         event.preventDefault();
         const submitter = (event.nativeEvent as SubmitEvent).submitter;
-        const role = submitter?.getAttribute('value') === 'teacher' ? 'teacher' : 'student';
+        const role = preferredRole ?? (submitter?.getAttribute('value') === 'teacher' ? 'teacher' : 'student');
         onSignIn({ role, name: name.trim() || (role === 'teacher' ? 'Teacher' : 'Student') });
       }}>
         <h1 id="entrance-title">Sign in</h1>
@@ -28,14 +28,14 @@ export default function EntranceScreen({ onSignIn }: { onSignIn(signIn: SignIn):
           <input id="entrance-password" type="password" autoComplete="off" />
         </div>
         <div className="entrance-actions" data-slot="streak">
-          <div className="entrance-role">
+          {preferredRole !== 'teacher' && <div className="entrance-role">
             <button type="submit" value="student" className="primary">Sign in as student</button>
             <StreakBadge role="student" />
-          </div>
-          <div className="entrance-role">
+          </div>}
+          {preferredRole !== 'student' && <div className="entrance-role">
             <button type="submit" value="teacher" className="secondary">Sign in as teacher</button>
             <StreakBadge role="teacher" />
-          </div>
+          </div>}
         </div>
       </form>
     </div>

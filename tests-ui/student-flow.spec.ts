@@ -21,7 +21,8 @@ for (const theme of ['light', 'dark'] as const) {
     await capture('handoff');
     await page.getByRole('button', { name: 'Begin consultation' }).click();
     const phases = page.getByRole('navigation', { name: 'Consultation phases' });
-    await expect(phases.getByRole('button')).toHaveText(['Talk', 'Examine', 'Prescribe']);
+    await expect(phases.getByRole('button')).toHaveText(['Talk', 'Examine', 'Prescribe', 'Debrief']);
+    await expect(phases.getByRole('button', { name: 'Debrief' })).toBeDisabled();
     await expect(page.locator('.scene-line')).toContainText('Hello.');
     await expect(page.getByRole('img', { name: /3D face view/ })).toHaveAttribute('aria-busy', 'false');
     await capture('talk');
