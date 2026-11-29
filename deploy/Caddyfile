@@ -1,0 +1,34 @@
+{
+	admin off
+}
+
+:{$PORT:10000} {
+	@demo not path /healthz
+	basic_auth @demo {
+		demo {$CUE_PASSWORD_HASH}
+	}
+
+	handle /healthz {
+		rewrite * /api/v1/dialogue-health?check_models=false
+		reverse_proxy 127.0.0.1:8000 {
+			@ready status 200
+			handle_response @ready {
+				respond 204
+			}
+		}
+	}
+	handle_path /case-api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle /api/v1/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+	handle {
+		root * /app/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

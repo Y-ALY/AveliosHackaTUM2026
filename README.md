@@ -1,6 +1,6 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
-![Cue virtual patient simulator. Nora supports her wrist while talking to a clinician.](design/assets/cue-project-cover.png)
+![Cue virtual patient simulator. A black-and-white illustration of Nora supporting her wrist.](design/assets/cue-project-cover.png)
 
 Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
@@ -53,9 +53,15 @@ The default uses the app server’s local Ollama installation. To use your own m
 
 The app stores saved keys unencrypted in this browser profile. When you request a draft from a saved connection, the browser sends the eligible dialogue and that connection’s credential directly to its provider. To remove a saved key on a shared device, open **Edit → Remove connection**. Session exports contain the chart text you accepted.
 
-## Run the app
+## Deploy on Render
 
-For a judging session or a persistent team demo, see the [deployment options](reports/Avelios%20deployment%20options.md).
+[Deploy Cue to Render](https://render.com/deploy?repo=https://github.com/Y-ALY/AveliosHackaTUM2026/tree/Derururu/research-deployment-options) provisions a single free web service in Frankfurt. When it shows **Live**, open its HTTPS address. Use the username `demo` and the generated `CUE_DEMO_PASSWORD` in the service’s **Environment** tab.
+
+Text interviews, exams and teacher review run with the built-in cases. To enable spoken consultations, add the server-side `OPENAI_API_KEY` in **Environment** and restart the service. Open `/student?patient=wrist-fall`, accept Nora and ask where it hurts to check the consultation. With `CUE_DEMO_PASSWORD` in your shell environment, `node scripts/verify-render.mjs https://YOUR-SERVICE.onrender.com` checks access and routing.
+
+Everyone with the demo password can enter Teacher mode. Use fictional submissions. The free instance sleeps after 15 idle minutes and its SQLite records are temporary. To retain records, attach a paid disk and set `AVELIOS_TEACHING_DB` to a file on its mount, such as `/var/data/teaching.sqlite3`, before collecting submissions. An active interview ends on restart. [Render free service limits](https://render.com/docs/free) · [Persistent disks](https://render.com/docs/disks) · [Hosting comparison](reports/Avelios%20deployment%20options.md)
+
+## Run the app
 
 Use Node 22.18+ and Python 3.11+. From your checkout on the machine where you will use the app:
 
