@@ -219,6 +219,8 @@ class DialogueContext:
     selection: SelectionView | None = None
     mood: str = "calm"
     persona: tuple[str, ...] = ()
+    # How the patient's personality reacts to this turn (trust only), for the generated reply to act out.
+    reaction_cue: str | None = None
 
 
 @dataclass(frozen=True)

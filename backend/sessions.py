@@ -23,6 +23,7 @@ from .models import (
 )
 from .persona import speaking_style
 from .symptoms import onset_reply
+from .personality import summary as personality_summary
 
 
 class UnknownSessionError(LookupError):
@@ -205,6 +206,7 @@ class Session:
             history=list(self.history),
             withdrawal=self.withdrawal,
             companion=self.companion,
+            personality=personality_summary(self.case.personality_profile),
         )
 
 

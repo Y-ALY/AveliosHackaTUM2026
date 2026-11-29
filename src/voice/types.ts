@@ -48,7 +48,7 @@ export interface LogEvent {
   trustBefore?: number;
   trustAfter?: number;
   trustReason?: string;
-  trustSource?: "model" | "mock" | "rule";
+  trustSource?: "model" | "mock" | "rule" | "personality";
   exchangeId?: string;
   feedbackFlag?: string | null;
   feedbackExchangeId?: string | null;
@@ -111,4 +111,8 @@ export interface ExamTurnForTrust {
   event_id?: string; sequence: number; side?: string; region?: string; rough?: boolean; reply: { text: string };
   /** Set by the live voice server when it already applied the deduction. */
   trust?: LogEvent;
+  /** Trust change from the patient's personality (trust only, never grading). */
+  personality_event?: import('../../shared/trust.js').PersonalityEvent | null;
+  /** Set by the live voice server when it already applied the personality change. */
+  personality_trust?: LogEvent;
 }

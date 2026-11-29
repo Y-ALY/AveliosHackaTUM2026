@@ -5,6 +5,7 @@ import PatientModel from '../components/PatientModel';
 import { getPatientAsset } from '../patientAssets';
 import { personas } from '../personas';
 import GrowingTextarea from './GrowingTextarea';
+import TrustPreview, { archetypeFor, type Archetype } from './TrustPreview';
 import './teaching.css';
 
 type PatientBody = 'female' | 'male';
@@ -37,6 +38,8 @@ const DRAFT_KEY = 'avelios.teacher.case-draft.v1';
 const emptyDraft = {
   reached: 0, model: personas[0].id as string, patientName: '', nationality: '', gender: '', anatomy: '',
   diagnosis: '', diagnosisExample: '', personalityChoice: null as string | null, customPersonality: '', customStyle: 'direct',
+  // Trust-only personality modifiers: the archetype for a custom personality, and a tweaked starting trust.
+  customArchetype: 'cooperative' as Archetype, startingTrust: null as number | null,
   hasCompanion: false, companionPersonality: 'supportive', companionTopic: '',
   history: [] as string[], cueIds: [] as string[], exams: [] as string[],
   values: {} as Record<string, string>, checks: {} as Record<string, boolean>,
@@ -53,7 +56,7 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
     } catch { return emptyDraft; }
   });
   const { model, patientName, nationality, gender, anatomy, diagnosis, diagnosisExample, personalityChoice, customPersonality,
-    customStyle, hasCompanion, companionPersonality, companionTopic, history, cueIds, exams } = draft;
+    customStyle, customArchetype, startingTrust, hasCompanion, companionPersonality, companionTopic, history, cueIds, exams } = draft;
   const edit = (patch: Partial<typeof draft>) => setDraft(current => ({ ...current, ...patch }));
   const [storageError, setStorageError] = useState(false);
   useEffect(() => {
@@ -143,6 +146,7 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
   const personalityId = personalityChoice ?? personalityPresets[0]?.id ?? '';
   const selectedPersonality = personalityPresets.find(preset => preset.id === personalityId);
   const personalityText = selectedPersonality?.personality ?? customPersonality.trim();
+  const archetype = selectedPersonality ? archetypeFor(selectedPersonality.id) : customArchetype;
   const guestPersonalities = options?.companion_personalities ?? [];
   const companionFact = companionTopic === 'chief_complaint' || history.includes(companionTopic) ? companionTopic : '';
   const patterns = options?.symptom_patterns ?? [];
@@ -258,6 +262,8 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
         ...(selectedPersonality
           ? { personality_preset: selectedPersonality.id }
           : { personality: customPersonality.trim() || null, style: customStyle }),
+        personality_archetype: archetype,
+        ...(startingTrust !== null && { starting_trust: startingTrust }),
         age: Number(data.get('age')),
         resting_pain: Number(data.get('resting_pain')),
         history: responses,
@@ -366,7 +372,7 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
             <label htmlFor="teacher-personality">Personality</label>
             <select id="teacher-personality" value={selectedPersonality?.id ?? ''}
               aria-describedby={selectedPersonality ? 'teacher-personality-description' : undefined}
-              onChange={event => edit({ personalityChoice: event.target.value })}>
+              onChange={event => edit({ personalityChoice: event.target.value, startingTrust: null })}>
               {personalityPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
               <option value="">Other (write your own)</option>
             </select>
@@ -384,7 +390,14 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
                 <option value="direct">Direct</option><option value="reserved">Reserved</option>
                 <option value="anxious">Anxious</option><option value="talkative">Talkative</option>
               </select></label>
+              <label className="teacher-field">Trust personality<select name="personality_archetype" value={customArchetype} onChange={event => {
+                edit({ customArchetype: event.target.value as Archetype, startingTrust: null });
+              }}>
+                <option value="cooperative">Cooperative</option><option value="impatient">Impatient</option>
+                <option value="anxious">Anxious</option><option value="stoic">Stoic</option>
+              </select></label>
             </>}
+          <TrustPreview archetype={archetype} startingTrust={startingTrust} onStartingTrust={value => edit({ startingTrust: value })} />
         </fieldset>
         <fieldset disabled={saving} hidden={step !== 1} className="teacher-form teacher-step" aria-label="Condition">
           <div className="teacher-wide teacher-fields">

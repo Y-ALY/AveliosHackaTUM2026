@@ -1,7 +1,9 @@
+import json
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, model_validator
 
 Version = Annotated[int, Field(ge=1, strict=True)]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")]
@@ -200,7 +202,60 @@ class CounselingAssessment(CounselingJudgment):
     unexplained_terms: list[str] = Field(default_factory=list)
 
 
+PERSONALITY_TRUST = json.loads((Path(__file__).resolve().parents[1] / "shared" / "personality-trust.json").read_text(encoding="utf-8"))
+PersonalityArchetype = Literal["impatient", "anxious", "stoic", "cooperative"]
+PersonalityTrigger = Literal["rambling_or_repetition", "unexplained_jargon", "unannounced_exam", "rushed_sensitive_topic"]
+
+
+class PersonalitySensitivity(BaseModel):
+    """A communication habit this personality reacts to: trust lost, how the patient shows it, and how to win it back."""
+    trigger_id: PersonalityTrigger
+    trigger_label: str | None = None
+    trust_delta: Annotated[int, Field(ge=-20, le=0)]
+    patient_reaction_cue: str
+    recovery_action: str
+    recovery_delta: Annotated[int, Field(ge=0, le=20)]
+
+
+class PersonalityProfile(BaseModel):
+    """Personality modifies patient trust only; it never changes grade deductions or practice points.
+
+    A profile given as just an archetype takes that archetype's starting trust and sensitivities.
+    """
+    archetype: PersonalityArchetype
+    starting_trust: Annotated[int, Field(ge=0, le=100)]
+    sensitivities: list[PersonalitySensitivity]
+
+    @model_validator(mode="before")
+    @classmethod
+    def fill_from_archetype(cls, value):
+        if isinstance(value, dict) and value.get("archetype") in PERSONALITY_TRUST["archetypes"]:
+            preset = PERSONALITY_TRUST["archetypes"][value["archetype"]]
+            value = {"starting_trust": preset["starting_trust"], "sensitivities": preset["sensitivities"], **value}
+        return value
+
+    @property
+    def label(self) -> str:
+        return PERSONALITY_TRUST["archetypes"][self.archetype]["label"]
+
+
+class PersonalityEvent(BaseModel):
+    """A trust change caused by the patient's personality on one turn, and the reaction the patient was asked to show."""
+    trigger_id: PersonalityTrigger
+    kind: Literal["penalty", "recovery"]
+    trust_delta: int
+    patient_reaction_cue: str | None = None
+    reason: str
+
+
+class PersonalitySummary(BaseModel):
+    archetype: PersonalityArchetype
+    label: str
+    starting_trust: int
+
+
 class DialogueTurn(TurnBase):
+    personality_event: PersonalityEvent | None = None
     counseling: CounselingAssessment | None = None
     conduct_quote: str | None = None
     kind: Literal["dialogue"] = "dialogue"
@@ -227,6 +282,7 @@ class UtteranceResult(DialogueTurn):
 
 class ExamTurn(TurnBase):
     kind: Literal["exam"] = "exam"
+    personality_event: PersonalityEvent | None = None
     event_id: UUID
     action: str
     option_id: Identifier | None = None
@@ -271,6 +327,8 @@ class SessionView(BaseModel):
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
     withdrawal: Withdrawal | None = None
     companion: Companion | None = None
+    # The patient's personality archetype and starting trust; trust only, never grading.
+    personality: PersonalitySummary | None = None
 
 
 class PreparedExam(BaseModel):

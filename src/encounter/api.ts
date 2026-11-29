@@ -1,3 +1,4 @@
+import type { PersonalityEvent } from '../../shared/trust.js';
 import type { LogEvent } from '../voice/types';
 export interface Reply { text: string; expression: 'neutral' | 'concerned' | 'wince'; pain_score: number | null }
 export interface CompanionIdentity { name: string; relation: string }
@@ -31,6 +32,8 @@ interface TurnFields {
   /** Facts held back on this turn because trust was too low. */
   withheld_facts?: string[];
   companion_line?: CompanionLine | null;
+  /** Trust change from the patient's personality on this turn (trust only, never grading). */
+  personality_event?: PersonalityEvent | null;
 }
 export interface DialogueTurn extends TurnFields {
   kind: 'dialogue'; student_text: string; exam_event_id?: string | null;
@@ -48,7 +51,9 @@ export interface EncounterContext { selection_id?: string; exam_event_id?: strin
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
 export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }
-export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null;
+/** The patient's personality archetype and starting trust. */
+export interface PersonalitySummary { archetype: 'impatient' | 'anxious' | 'stoic' | 'cooperative'; label: string; starting_trust: number }
+export interface Session { personality?: PersonalitySummary | null; session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null;
   /** "results" once the student is back with the imaging result to break the news. */
   visit?: 'history' | 'results'; results?: ResultsReport | null; results_available?: boolean }
 /** The imaging result the student brings back. The patient never states it. */

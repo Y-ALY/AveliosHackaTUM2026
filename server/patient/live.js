@@ -4,7 +4,7 @@ import { localVoiceStatus, speakKokoro, transcribeWhisper } from './localVoice.j
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { scoreTrust } from '../trust/index.js';
-import { TrustSession, penalizeRoughExam } from '../../shared/trust.js';
+import { TrustSession, applyPersonalityEvent, penalizeRoughExam } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
 import { affectDelivery, dialogueAffect, examAffect } from '../../shared/patient-affect.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
@@ -125,9 +125,10 @@ async function interpret(text, state, context, voiceProvider) {
   }
 }
 
-export function createTurnState(evaluate = scoreTrust) {
+export function createTurnState(evaluate = scoreTrust, startingTrust) {
   const ratings = new Map();
-  const ledger = new TrustSession(evaluate, event => ratings.set(event.exchangeId, event));
+  // Each patient's personality sets where trust starts (trust only, never grading).
+  const ledger = new TrustSession(evaluate, event => ratings.set(event.exchangeId, event), startingTrust);
   return { ledger, ratings, tail: Promise.resolve(), turns: new Map(), affects: new Map() };
 }
 
@@ -138,6 +139,9 @@ export function enqueueTurn(session, request, execute) {
   const promise = session.tail.then(async () => {
     const { result, previousPatientText } = await execute(session.ledger.score);
     const id = request.request_id;
+    // The patient's personality reacted to this turn before replying: apply that trust change first.
+    const personality = applyPersonalityEvent(session.ledger, result);
+    if (personality) session.ratings.delete(personality.exchangeId);
     session.ledger.start(id, result.sequence, previousPatientText, request.interrupted, result.conduct_quote);
     await session.ledger.student(id, request.text);
     await session.ledger.patient(id, result.reply.text);
@@ -148,7 +152,7 @@ export function enqueueTurn(session, request, execute) {
       : result.reply?.expression && result.reply.expression !== 'neutral'
       ? examAffect(result.reply) : dialogueAffect(request.text, trust?.feedbackFlag, trust?.trustAfter);
     session.affects.set(result.sequence, affect);
-    return { ...result, trust, affect };
+    return { ...result, trust, affect, ...(personality && { personality_trust: personality }) };
   });
   session.tail = promise.catch(() => {});
   session.turns.set(request.request_id, { signature, promise });
@@ -219,7 +223,7 @@ export function installLiveRoutes(app) {
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
     sessions.set(state.session_id, { revision: state.revision, startedAt: now, caseId: state.case.id,
       patientName: state.case.patient_name,
-      ...createTurnState(input => scoreTrust(input, provider)), provider, plan: new Map() });
+      ...createTurnState(input => scoreTrust(input, provider), state.personality?.starting_trust), provider, plan: new Map() });
     if (provider === 'local') speech.prioritize(voiceFor(state.case.id).kokoro);
     prefetchSpeech(provider, state.case.id, state.opening.text);
     res.json({ ...state, voice_provider: provider });
@@ -240,9 +244,11 @@ export function installLiveRoutes(app) {
     const result = await caseApi(`${casePath(id)}/${operation}`, req.body);
     // Pressing on after the patient's pain costs trust in this encounter's ledger, which gates what they say next.
     const session = sessions.get(id);
+    const personality = operation === 'exams' && session ? applyPersonalityEvent(session.ledger, result) : null;
+    if (personality) session.ratings.delete(personality.exchangeId);
     const trust = operation === 'exams' && session ? penalizeRoughExam(session.ledger, result) : null;
     if (trust) session.ratings.delete(trust.exchangeId);
-    res.json(trust ? { ...result, trust } : result);
+    res.json({ ...result, ...(trust && { trust }), ...(personality && { personality_trust: personality }) });
   });
 
   app.post('/api/voice/:id/transcription', async (req, res) => {

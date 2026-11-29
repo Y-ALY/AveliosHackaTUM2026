@@ -16,7 +16,7 @@ from .dialogue import SPECIFIC, TOPICS
 from .evaluation_models import ChartWork, EvaluationRequest, HiddenCues, StudentEvaluation
 from .evaluator import Evaluator, evidence_key, inputs
 from .companions import PERSONALITIES as COMPANION_PERSONALITIES
-from .models import CompanionProfile, Identifier, Input, PainScore, TrustScore, Vital
+from .models import PERSONALITY_TRUST, CompanionProfile, Identifier, Input, PainScore, PersonalityArchetype, PersonalityProfile, TrustScore, Vital
 from .sessions import SessionStore, UnknownSessionError
 from .symptoms import SYMPTOM_PATTERNS
 
@@ -59,6 +59,9 @@ class CaseDraft(Input):
     style: Literal["direct", "reserved", "anxious", "talkative"] = "direct"
     personality_preset: Identifier | None = None
     personality: CaseText | None = None
+    # Trust-only modifiers. Defaults to the preset's archetype (cooperative for a custom personality).
+    personality_archetype: PersonalityArchetype | None = None
+    starting_trust: Annotated[int, Field(ge=0, le=100)] | None = None
     companion: CompanionProfile | None = None
     reassurance_reply: CaseText | None = None
     resting_pain: PainScore
@@ -170,6 +173,13 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
                       for option in casebook.procedures.values() if not option.vital],
         }
 
+    def personality_profile(draft: CaseDraft) -> PersonalityProfile:
+        archetype = draft.personality_archetype or PERSONALITY_TRUST["presets"].get(draft.personality_preset or "", "cooperative")
+        profile = {"archetype": archetype}
+        if draft.starting_trust is not None:
+            profile["starting_trust"] = draft.starting_trust
+        return PersonalityProfile.model_validate(profile)
+
     @router.post("/teaching/cases", status_code=201)
     def publish(draft: CaseDraft):
         preset = PERSONALITY_PRESETS.get(draft.personality_preset)
@@ -223,6 +233,7 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             id=f"custom-{uuid4().hex}", version=1, title=draft.title, patient_name=draft.patient_name,
             asset=template.asset, opening=draft.opening, companion_profile=draft.companion, hidden_cues=draft.hidden_cues,
             personality=preset["personality"] if preset else (draft.personality or draft.style),
+            personality_profile=personality_profile(draft),
             dialogue_style=preset["style"] if preset else draft.style,
             reassurance_reply=preset["reassurance_reply"] if preset else DEFAULT_REASSURANCE[draft.style],
             history=history,

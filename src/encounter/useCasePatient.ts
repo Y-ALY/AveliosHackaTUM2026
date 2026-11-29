@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PatientEvidence, PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
 import { examAffect } from '../../shared/patient-affect.js';
-import { TrustSession, penalizeRoughExam } from '../../shared/trust.js';
+import { TrustSession, applyPersonalityEvent, penalizeRoughExam } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
 import { CaseRequestError, caseRequest, sessionPath, type Session, type UtteranceResult, type EncounterContext, type Withdrawal } from './api';
 import { latestTrustTurn } from './patientExpression';
@@ -56,6 +56,11 @@ export function useCasePatient(): PatientVoice {
       const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId, mood, companion });
       if (token !== generation.current) return;
       session.current = result; setSessionId(result.session_id);
+      // Each patient's personality sets where trust starts (trust only, never grading).
+      if (result.personality) {
+        ledger.current?.close();
+        ledger.current = new TrustSession(requestTrustScore, event => setLog(items => [...items, event]), result.personality.starting_trust);
+      }
       connected.current = true; setStatus('live'); line('patient', result.opening.text, 0, { caseSequence: 0 });
       if (result.companion) companionLine(result.companion.intro, `${result.companion.name}, ${result.companion.relation}`, 0);
     } catch (e) { if (token === generation.current) { setError(String(e instanceof Error ? e.message : e)); setStatus('error'); } }
@@ -120,6 +125,7 @@ export function useCasePatient(): PatientVoice {
         session.current.withdrawal = result.withdrawal;
         setWithdrawal(result.withdrawal);
       }
+      applyPersonalityEvent(score, result);
       score.start(requestId, currentTurn, previousPatient, false, result.conduct_quote);
       void score.student(requestId, text);
       const patientFacts = result.facts_revealed?.filter(id => id !== result.companion_line?.fact_id);
@@ -158,7 +164,9 @@ export function useCasePatient(): PatientVoice {
       }
     },
     noteExamTurn: (id, turn) => {
-      if (id !== session.current?.session_id || !ledger.current || !turn.rough || !turn.event_id) return;
+      if (id !== session.current?.session_id || !ledger.current) return;
+      applyPersonalityEvent(ledger.current, turn);
+      if (!turn.rough || !turn.event_id) return;
       penalizeRoughExam(ledger.current, { ...turn, event_id: turn.event_id, side: turn.side ?? '', region: turn.region ?? '' });
     },
     updateInstructions: () => {},
