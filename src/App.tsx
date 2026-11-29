@@ -625,7 +625,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
                 avatar={avatar} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={returnHome} onRetry={refreshSession} />
             </div>
             <div hidden={phase !== 'exam'}>
-              <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? ''}`}
+              {/* New encounters start at revision 1. Loading their first snapshot must preserve the active input. */}
+              <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? 1}`}
                 session={examSession} voice={voice} persona={persona}
                 asset={asset} live={selectedEngine === 'live'} active={!showEntry && phase === 'exam'} mock={useMock} notes={notes}
                 onFinish={() => finishConsultation(true)} onDiscussFindings={() => changePhase('plan')}
