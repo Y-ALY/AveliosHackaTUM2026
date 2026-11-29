@@ -1,21 +1,49 @@
 import { signInStudent } from './helpers/studentFlow';
 import { expect, test } from '@playwright/test';
 
-test('the entrance places visible labels above the fields and stacks role buttons', async ({ page }) => {
+for (const width of [1280, 320]) {
+  test(`the sign-in fields, role buttons and student streak fit at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/?engine=mock');
+    const form = page.getByRole('form', { name: 'Sign in' });
+    await expect(form.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(form).toBeInViewport({ ratio: 1 });
+    expect((await form.boundingBox())!.width).toBeLessThanOrEqual(512);
+    for (const name of ['Name', 'Password']) {
+      const label = form.getByText(name, { exact: true });
+      await expect(label).toBeVisible();
+      const labelBox = (await label.boundingBox())!;
+      const fieldBox = (await form.getByLabel(name, { exact: true }).boundingBox())!;
+      expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(fieldBox.y);
+    }
+
+    const student = (await form.getByRole('button', { name: 'Sign in as student' }).boundingBox())!;
+    const teacher = (await form.getByRole('button', { name: 'Sign in as teacher' }).boundingBox())!;
+    expect(student.width).toBeCloseTo(teacher.width, 0);
+    expect(student.height).toBeCloseTo(teacher.height, 0);
+    if (width === 320) {
+      const field = (await form.getByLabel('Name', { exact: true }).boundingBox())!;
+      expect(student.x).toBeCloseTo(field.x, 0);
+      expect(student.width).toBeCloseTo(field.width, 0);
+      expect(teacher.x).toBeCloseTo(student.x, 0);
+      expect(teacher.y).toBeGreaterThan(student.y + student.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    } else {
+      expect(teacher.y).toBeCloseTo(student.y, 0);
+      expect(teacher.x).toBeGreaterThan(student.x + student.width);
+    }
+
+    const practice = form.getByRole('region', { name: 'Student practice streak' });
+    await expect(practice.getByRole('heading', { name: 'Student practice streak' })).toBeVisible();
+    await expect(practice.getByText('No active streak', { exact: true })).toBeVisible();
+    expect((await practice.boundingBox())!.y).toBeGreaterThanOrEqual(teacher.y + teacher.height);
+  });
+}
+
+test('student sign-in shows the practice streak and sign-out survives a reload', async ({ page }) => {
   await page.goto('/?engine=mock');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  for (const name of ['Name', 'Password']) {
-    const label = page.locator('label').filter({ hasText: name });
-    await expect(label).toBeVisible();
-    const labelBox = (await label.boundingBox())!;
-    const fieldBox = (await page.getByLabel(name, { exact: true }).boundingBox())!;
-    expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(fieldBox.y);
-  }
-  const student = (await page.getByRole('button', { name: 'Sign in as student' }).boundingBox())!;
-  const teacher = (await page.getByRole('button', { name: 'Sign in as teacher' }).boundingBox())!;
-  expect(student.x).toBe(teacher.x);
-  expect(student.y + student.height).toBeLessThan(teacher.y);
   await signInStudent(page);
+  await expect(page.getByRole('heading', { name: 'Nora Weber, 29' })).toBeVisible();
   await expect(page.locator('.entry-card .streak-badge')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -23,12 +51,12 @@ test('the entrance places visible labels above the fields and stacks role button
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 
-test('teacher sign-in opens the real dashboard with the teacher streak', async ({ page }) => {
+test('teacher sign-in opens the dashboard without a streak', async ({ page }) => {
   await page.goto('/?engine=mock');
   await page.getByLabel('Name', { exact: true }).fill('Alex Teacher');
   await page.getByRole('button', { name: 'Sign in as teacher' }).click();
   await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
-  await expect(page.locator('.teacher .streak-badge')).toHaveAttribute('data-state', 'none');
+  await expect(page.locator('.streak-badge')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Patient case builder' })).toBeVisible();
 });
 

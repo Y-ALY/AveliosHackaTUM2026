@@ -85,7 +85,7 @@ export default function EntryScreen({ persona, personas, onPersona, engine, inpu
               onClick={() => onCompanion(value)}>{label}</button>)}
         </div>}
         {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
-        {preview ? <p className="t-label">Teacher preview</p> : <div data-slot="streak"><StreakBadge role="student" /></div>}
+        {preview ? <p className="t-label">Teacher preview</p> : <div data-slot="streak"><StreakBadge /></div>}
         {error && <p className="entry-error" role="alert">{error}</p>}
         {draftPatient && <div className="entry-draft">
           <p>Unfinished consultation</p>

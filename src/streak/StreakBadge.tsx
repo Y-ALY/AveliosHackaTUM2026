@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { acknowledgeStreakLoss, getStreakStatus, type StreakRole, type StreakStatus } from '../stats/store';
+import { acknowledgeStreakLoss, getStreakStatus, type StreakStatus } from '../stats/store';
 import { formatCountdown } from './countdown';
 import './streak.css';
 
 const minute = 60_000;
 
-export function StreakBadge({ role, now }: { role: StreakRole; now?: Date }) {
+export function StreakBadge({ now }: { now?: Date }) {
   const [clock, setClock] = useState(() => new Date());
-  const [shownLoss, setShownLoss] = useState<{ role: StreakRole; status: StreakStatus; until: number } | null>(null);
+  const [shownLoss, setShownLoss] = useState<{ status: StreakStatus; until: number } | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const current = getStreakStatus(role, now ?? clock);
-  const status = current.state === 'none' && shownLoss?.role === role && clock.getTime() < shownLoss.until
+  const current = getStreakStatus(now ?? clock);
+  const status = current.state === 'none' && shownLoss && clock.getTime() < shownLoss.until
     ? shownLoss.status : current;
   const lossDeadline = status.state === 'lost' ? status.deadline?.getTime() : undefined;
 
@@ -20,20 +20,20 @@ export function StreakBadge({ role, now }: { role: StreakRole; now?: Date }) {
     return () => window.clearInterval(tick);
   }, [now]);
 
-  const rememberLoss = useEffectEvent(() => setShownLoss({ role, status, until: Date.now() + minute }));
+  const rememberLoss = useEffectEvent(() => setShownLoss({ status, until: Date.now() + minute }));
   useEffect(() => {
     if (lossDeadline === undefined) return;
     rememberLoss();
-    acknowledgeStreakLoss(role, new Date(lossDeadline));
+    acknowledgeStreakLoss(new Date(lossDeadline));
     const timeout = window.setTimeout(() => setShownLoss(null), minute);
     return () => window.clearTimeout(timeout);
-  }, [role, lossDeadline]);
+  }, [lossDeadline]);
 
   const title = status.days ? `${status.days}-day streak` : status.state === 'lost' ? 'Streak ended' : 'No active streak';
   const { digits, spoken } = formatCountdown(status.msLeft);
   const detail = status.state === 'lost'
     ? 'You can start a new streak today.'
-    : role === 'teacher' ? 'Open a debrief to start.' : 'Finish a consultation to start.';
+    : 'Finish a consultation to start.';
   const announce = useEffectEvent(() => {
     setAnnouncement(`${title}. ${status.days ? `${spoken} left to keep it.` : detail}`);
   });

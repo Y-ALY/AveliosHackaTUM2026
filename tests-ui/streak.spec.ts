@@ -1,44 +1,52 @@
 import { expect, test } from '@playwright/test';
+import { finishConsultation } from './helpers/studentFlow';
 
-test('both roles show a countdown, switch to red near expiry and report a lost streak', async ({ page }) => {
-  const start = new Date(2026, 10, 28, 20, 59, 57);
-  const activity = new Date(2026, 10, 27, 12);
-  await page.clock.install({ time: start });
-  await page.clock.pauseAt(new Date(start.getTime() + 1000));
-  await page.addInitScript(date => {
+test.use({ timezoneId: 'UTC' });
+
+test('only the student has a streak countdown, expiry warning and loss message', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-28T20:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-11-28T20:59:58Z'));
+  await page.addInitScript(() => {
     localStorage.setItem('avelios.stats.consultations', JSON.stringify([{
-      patientName: 'Nora Weber', caseTitle: 'Wrist pain', finishedAt: date, durationSec: 60, mode: 'text',
+      patientName: 'Nora Weber', caseTitle: 'Wrist pain', finishedAt: '2026-11-27T12:00:00Z', durationSec: 60, mode: 'text',
     }]));
-    const day = new Date(date);
-    localStorage.setItem('avelios.stats.teacher-activity', JSON.stringify([
-      Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / 86_400_000,
-    ]));
-  }, activity.toISOString());
+  });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
   await page.goto('/?engine=mock');
 
-  const badges = page.locator('.entrance-role .streak-badge');
-  await expect(badges).toHaveCount(2);
-  for (const badge of await badges.all()) {
-    await expect(badge).toHaveAttribute('data-state', 'safe');
-    await expect(badge.getByRole('timer')).toBeVisible();
-    await expect(badge.locator('.streak-badge__flame')).toHaveCSS('animation-name', 'streak-flicker');
-    await expect(badge.locator('.streak-badge__digits > span')).toHaveCSS('animation-name', 'streak-roll');
-  }
+  await expect(page.locator('.streak-badge')).toHaveCount(1);
+  const badge = page.getByRole('region', { name: 'Student practice streak' }).locator('.streak-badge');
+  await expect(badge).toHaveAttribute('data-state', 'safe');
+  await expect(badge.getByRole('timer')).toBeVisible();
+  await expect(badge.getByRole('timer')).toHaveText('3 h 1 min left to keep it');
+  const flame = badge.locator('.streak-badge__flame');
+  const digits = badge.locator('.streak-badge__digits > span');
+  await expect(flame).toHaveCSS('animation-name', 'streak-flicker');
+  await expect(digits).toHaveCSS('animation-name', 'streak-roll');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const element of await badges.locator('.streak-badge__flame, .streak-badge__digits > span').all()) {
-    await expect(element).toHaveCSS('animation-name', 'none');
-  }
+  await expect(flame).toHaveCSS('animation-name', 'none');
+  await expect(digits).toHaveCSS('animation-name', 'none');
 
   await page.clock.fastForward(4000);
-  for (const badge of await badges.all()) {
-    await expect(badge).toHaveAttribute('data-state', 'at-risk');
-    await expect(badge.locator('.streak-badge__flame')).toHaveCSS('color', 'rgb(180, 35, 24)');
-  }
+  await expect(badge).toHaveAttribute('data-state', 'at-risk');
+  await expect(badge.getByRole('timer')).toHaveText('3 h left to keep it');
+  await expect(flame).toHaveCSS('color', 'rgb(180, 35, 24)');
   await page.clock.fastForward(3 * 60 * 60 * 1000);
-  for (const badge of await badges.all()) {
-    await expect(badge).toHaveAttribute('data-state', 'lost');
-    await expect(badge).toContainText('Streak ended');
-    await expect(badge.getByRole('timer')).toHaveCount(0);
-  }
+  await expect(badge).toHaveAttribute('data-state', 'lost');
+  await expect(badge).toContainText('Streak ended');
+  await expect(badge.getByRole('timer')).toHaveCount(0);
+});
+
+test('finishing a teacher preview records no practice streak for either role', async ({ page }) => {
+  await page.goto('/?engine=mock&patient=wrist-fall&teacherPreview=1');
+  await expect(page.getByText('Teacher preview', { exact: true })).toBeVisible();
+  await expect(page.locator('.streak-badge')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await finishConsultation(page);
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('avelios.stats.teacher-activity'))).toBeNull();
+  await page.goto('/?engine=mock');
+  const practice = page.getByRole('region', { name: 'Student practice streak' });
+  await expect(practice.getByText('No active streak', { exact: true })).toBeVisible();
 });

@@ -18,7 +18,6 @@
 }
 .teacher-content { width: min(1120px, 92%); margin: 32px auto 0; }
 .teacher-content > h1 { font: var(--font-display); margin: 0; }
-.teacher-content > .streak-badge { width: fit-content; margin-block: var(--space-3); }
 .teacher-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 16px; }
 .teacher-tabs button, .teacher-primary { padding: var(--button-padding-md); }
 .teacher-tabs button, .teacher-list button, .teacher-primary {

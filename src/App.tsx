@@ -11,7 +11,7 @@ import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
 import NotesPanel, { NOTES_KEY, readSavedNotes } from './components/NotesPanel';
 import { StatsScreen } from './stats/StatsScreen';
-import { recordConsultation, recordTeacherActivity } from './stats/store';
+import { recordConsultation } from './stats/store';
 import PatientPortrait from './components/PatientPortrait';
 import { patientExpression } from './encounter/patientExpression';
 import DialoguePanel from './components/DialoguePanel';
@@ -305,8 +305,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const finishConsultation = () => {
     const finishedAt = Date.now();
     if (finished) return;
-    if (teacherPreview) recordTeacherActivity();
-    else recordConsultation({
+    if (!teacherPreview) recordConsultation({
       patientName: session?.case.patient_name ?? persona.name,
       caseTitle: session?.case.title ?? persona.detail ?? persona.name,
       finishedAt: new Date(finishedAt).toISOString(),

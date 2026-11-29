@@ -1,5 +1,3 @@
-import { StreakBadge } from '../streak/StreakBadge';
-import { recordTeacherActivity } from '../stats/store';
 import { useEffect, useState } from 'react';
 import { caseRequest, type Session } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
@@ -30,7 +28,6 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
     </header>
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
-      <StreakBadge role="teacher" />
       <p className="t-label">Demo workspace · Use fictional student and patient names.</p>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">
         <button type="button" aria-pressed={page === 'progress'} onClick={() => setPage('progress')}>Student progress</button>
@@ -71,10 +68,6 @@ function Progress() {
     void caseRequest<Record<string, ReviewSummary>>('/api/v1/teaching/feedback').then(setReviewed, () => setReviewed({}));
   };
   useEffect(refresh, []);
-  const openReview = (id: string) => {
-    recordTeacherActivity();
-    setReviewing(id);
-  };
   const open = submissions?.find(item => item.session.session_id === reviewing);
   if (open) return <AttemptReview key={reviewing} item={open} onBack={() => setReviewing('')}
     onSaved={updated => setReviewed(items => ({ ...items, [reviewing]: updated }))} />;
@@ -154,7 +147,7 @@ function Progress() {
         <tbody>{sorted.map(item => {
           const id = item.session.session_id;
           const turns = turnCount(item);
-          return <tr key={id} onClick={() => openReview(id)}>
+          return <tr key={id} onClick={() => setReviewing(id)}>
             <th scope="row">{item.student}</th>
             <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span></td>
             <td>
@@ -178,7 +171,7 @@ function Progress() {
                 {summary.score != null && <span>{summary.score}/{summary.max_score} points</span>}
               </>;
             })()}</td>
-            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); openReview(id); }}>
+            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); setReviewing(id); }}>
               Open review<span className="visually-hidden"> of {item.student}, {item.session.case.patient_name}</span>
             </button></td>
           </tr>;

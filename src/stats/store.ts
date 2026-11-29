@@ -17,7 +17,7 @@ export type Stats = {
 };
 
 const STORAGE_KEY = 'avelios.stats.consultations';
-const TEACHER_ACTIVITY_KEY = 'avelios.stats.teacher-activity';
+const SEEN_LOSS_KEY = 'avelios.streak.student.seen-loss';
 
 function isConsultation(value: unknown): value is ConsultationSummary {
   if (!value || typeof value !== 'object') return false;
@@ -54,26 +54,6 @@ function dayNumber(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
 }
 
-function readTeacherActivity(): number[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(TEACHER_ACTIVITY_KEY) ?? '[]');
-    return Array.isArray(stored) ? stored.filter(Number.isSafeInteger) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function recordTeacherActivity(now = new Date()): void {
-  const days = readTeacherActivity();
-  const today = dayNumber(now);
-  if (days.includes(today)) return;
-  try {
-    localStorage.setItem(TEACHER_ACTIVITY_KEY, JSON.stringify([...days, today]));
-  } catch {
-    // Storage can be disabled or full.
-  }
-}
-
 function summarizeStreak(days: Iterable<number>, today: number) {
   const activeDays = [...new Set(days)].filter(day => day <= today).sort((a, b) => a - b);
   let longestStreak = 0;
@@ -89,10 +69,6 @@ function summarizeStreak(days: Iterable<number>, today: number) {
     longestStreak,
     daysSinceActivity: today - previous,
   };
-}
-
-export function getTeacherStreak(now = new Date()): ReturnType<typeof summarizeStreak> {
-  return summarizeStreak(readTeacherActivity(), dayNumber(now));
 }
 
 export function getStudentStreak(now = new Date()): ReturnType<typeof summarizeStreak> {
@@ -161,7 +137,6 @@ export function formatPracticeTime(seconds: number): string {
   return remainder ? `${hours} h ${remainder} min` : `${hours} h`;
 }
 
-export type StreakRole = 'student' | 'teacher';
 export type StreakStatus = {
   days: number;
   activeToday: boolean;
@@ -171,7 +146,6 @@ export type StreakStatus = {
 };
 
 const hour = 60 * 60 * 1000;
-const lossKey = (role: StreakRole) => `avelios.streak.${role}.seen-loss`;
 
 export function deriveStreakStatus(
   { currentStreak, daysSinceActivity }: ReturnType<typeof getStudentStreak>,
@@ -195,11 +169,11 @@ export function deriveStreakStatus(
   return { days: 0, activeToday: false, deadline: null, msLeft: 0, state: 'none' };
 }
 
-export function getStreakStatus(role: StreakRole, now = new Date()): StreakStatus {
-  const streak = role === 'teacher' ? getTeacherStreak(now) : getStudentStreak(now);
+export function getStreakStatus(now = new Date()): StreakStatus {
+  const streak = getStudentStreak(now);
   let seenLoss = null;
   try {
-    const stored = localStorage.getItem(lossKey(role));
+    const stored = localStorage.getItem(SEEN_LOSS_KEY);
     if (stored !== null) seenLoss = Number(stored);
   } catch {
     // Storage can be disabled.
@@ -207,9 +181,9 @@ export function getStreakStatus(role: StreakRole, now = new Date()): StreakStatu
   return deriveStreakStatus(streak, now, seenLoss);
 }
 
-export function acknowledgeStreakLoss(role: StreakRole, deadline: Date): void {
+export function acknowledgeStreakLoss(deadline: Date): void {
   try {
-    localStorage.setItem(lossKey(role), String(deadline.getTime()));
+    localStorage.setItem(SEEN_LOSS_KEY, String(deadline.getTime()));
   } catch {
     // Storage can be disabled or full.
   }
