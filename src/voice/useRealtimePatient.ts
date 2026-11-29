@@ -140,7 +140,7 @@ export function useRealtimePatient(): PatientVoice {
     return current.started;
   }, [mark, updateDelivery]);
 
-  const play = (state: Runtime, line: SpokenLine, done?: Playback['done']) => {
+  const play = (state: Runtime, line: SpokenLine) => {
     stopPlayback(state);
     state.retry = undefined;
     setAudioError(undefined);
@@ -151,7 +151,7 @@ export function useRealtimePatient(): PatientVoice {
     });
     const playing: Playback = {
       line, started: false, cancel: () => {},
-      done: played => { settlePlayback(played); done?.(played); },
+      done: settlePlayback,
     };
     state.playing = playing;
     const audio = new Audio();
@@ -269,6 +269,7 @@ export function useRealtimePatient(): PatientVoice {
     } else {
       void playAudio(url).catch(fallback);
     }
+    return state.playback;
   };
 
   const companionLine = (sequence: number, text: string, name: string) => {
@@ -277,7 +278,7 @@ export function useRealtimePatient(): PatientVoice {
     appendLog({ speaker: 'companion', name, text, turn: sequence, t, delivery: 'text', caseSequence: sequence });
   };
 
-  const patientLine = (state: Runtime, text: string, url: string, event: Partial<LogEvent> & { affect?: PatientAffect } = {}, snapshot?: Snapshot, done?: Playback['done']) => {
+  const patientLine = (state: Runtime, text: string, url: string, event: Partial<LogEvent> & { affect?: PatientAffect } = {}, snapshot?: Snapshot) => {
     const id = crypto.randomUUID();
     const t = Date.now();
     const exchangeId = event.exchangeId ?? id;
@@ -287,10 +288,10 @@ export function useRealtimePatient(): PatientVoice {
       delivery: interrupted ? 'interrupted' : 'pending', revealed: interrupted ? undefined : 0 }]);
     appendLog({ speaker: 'patient', text, t, turn: event.caseSequence ?? 0, ...event, exchangeId,
       delivery: 'unconfirmed', factsRevealed: [] });
-    if (!interrupted) play(state, { text, url, lineId: id, exchangeId, sequence: event.caseSequence,
+    if (interrupted) return false;
+    return play(state, { text, url, lineId: id, exchangeId, sequence: event.caseSequence,
       questionEnded: snapshot?.ended, approvedAt: snapshot?.ended === undefined ? undefined : performance.now(),
-      origin: snapshot?.origin, affect: event.affect }, done);
-    else done?.(false);
+      origin: snapshot?.origin, affect: event.affect });
   };
 
   const capture = useCallback((state: Runtime, origin: 'voice' | 'typed' = 'voice'): Snapshot => ({
@@ -688,21 +689,27 @@ export function useRealtimePatient(): PatientVoice {
       patientLine(state, reply.text, speechPath(session, sequence), { caseSequence: sequence, affect: examAffect(reply) }, snapshot);
     },
     sendSystemEvent: systemEvent,
-    sendPlanReaction: (id: string, line: string) => new Promise<boolean>(resolve => {
+    sendPlanReaction: (id: string, line: string) => {
       const state = runtime.current;
       const session = state.session;
-      if (session?.session_id !== id || session.withdrawal || !line.trim()) { resolve(false); return; }
+      if (session?.session_id !== id || session.withdrawal || !line.trim()) return Promise.resolve(false);
       systemEvent(`Plan reaction requested: ${line}`);
-      // The reaction waits for a line that is still playing instead of cutting it off.
-      const current = state.playing ? state.playback : undefined;
-      void post<{ text: string; speech: string }>(`${voicePath(session.session_id)}/plan`, { line }, state.abort.signal)
-        .then(async result => {
-          await current;
-          if (!isCurrent(state) || session.withdrawal) { resolve(false); return; }
-          patientLine(state, result.text, result.speech, {}, undefined, played => resolve(played && result.text === line));
-        })
-        .catch(failure => { if (isCurrent(state)) setError(failure.message); resolve(false); });
-    }),
+      const generation = state.channelGeneration;
+      const current = () => isCurrent(state) && !session.withdrawal && generation === state.channelGeneration;
+      const reaction = state.queue.then(async () => {
+        await state.settling;
+        await state.playback;
+        if (!current() || state.mic?.turns?.active || state.mic?.held || state.mic?.manual) return false;
+        const result = await post<{ text: string; speech: string }>(`${voicePath(id)}/plan`, { line }, state.abort.signal);
+        if (!current() || result.text !== line) return false;
+        return patientLine(state, line, result.speech);
+      }).catch(failure => {
+        if (current()) setError(failure.message);
+        return false;
+      });
+      state.queue = reaction.then(() => {});
+      return reaction;
+    },
     updateInstructions: () => {},
   };
 }
