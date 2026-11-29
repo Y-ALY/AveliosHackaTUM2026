@@ -103,13 +103,21 @@ test('the chart restores unsigned edits across tab history and encounter reload'
   await page.getByRole('tab', { name: 'E-prescription' }).click();
   await expect(page).toHaveURL(/\/prescribe\?[^#]*\bchart=prescription\b/);
   const prescription = page.getByRole('textbox', { name: 'Free-text prescription' });
+  const medication = page.getByLabel('Medication', { exact: true });
+  await medication.fill('Unsigned medication');
   await prescription.fill('My unsigned prescription');
+  await page.getByRole('button', { name: 'Show patient', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]view=patient(?:&|$)/);
+  await expect(page.getByRole('button', { name: 'Show patient chart' })).toBeVisible();
+  await page.goBack();
+  await expect(prescription).toBeVisible();
   await page.getByRole('tab', { name: 'Follow-up' }).click();
   await expect(page).toHaveURL(/[?&]chart=follow-up(?:&|$)/);
   await page.goBack();
   await expect(prescription).toHaveValue('My unsigned prescription');
   await page.reload();
   await expect(prescription).toHaveValue('My unsigned prescription');
+  await expect(medication).toHaveValue('Unsigned medication');
   await page.goBack();
   await expect(entry).toHaveValue('Notes for the chart.');
   await page.goForward();
@@ -118,4 +126,5 @@ test('the chart restores unsigned edits across tab history and encounter reload'
   const { session_id: otherId } = await next.json();
   await page.goto(`/student/encounters/${otherId}/prescribe?engine=local&chart=prescription`);
   await expect(prescription).toHaveValue('');
+  await expect(medication).toHaveValue('');
 });

@@ -35,7 +35,7 @@ const BUILDER_STEPS = ['Patient profile', 'Condition', 'Interview responses', 'E
 const STEP_PATHS = ['', 'condition', 'interview', 'examination', 'companion'];
 const DRAFT_KEY = 'avelios.teacher.case-draft.v1';
 const emptyDraft = {
-  reached: 0, model: String(personas[0].id), patientName: '', nationality: '', gender: '', anatomy: '',
+  reached: 0, model: personas[0].id as string, patientName: '', nationality: '', gender: '', anatomy: '',
   diagnosis: '', diagnosisExample: '', personalityChoice: null as string | null, customPersonality: '', customStyle: 'direct',
   hasCompanion: false, companionPersonality: 'supportive', companionTopic: '',
   history: [] as string[], cueIds: [] as string[], exams: [] as string[],
@@ -65,18 +65,22 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
   }, [draft]);
 
   function field(name: string, fallback = '') {
-    return { name, value: draft.values[name] ?? fallback, onChange(event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
-      const value = event.currentTarget.value;
-      setDraft(current => ({ ...current, values: { ...current.values, [name]: value } }));
-    } };
+    return {
+      name, value: draft.values[name] ?? fallback,
+      onChange(event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
+        edit({ values: { ...draft.values, [name]: event.currentTarget.value } });
+      },
+    };
   }
 
   function checkbox(name: string, value = 'on') {
     const key = name + '/' + value;
-    return { name, value, checked: draft.checks[key] ?? true, onChange(event: ChangeEvent<HTMLInputElement>) {
-      const checked = event.currentTarget.checked;
-      setDraft(current => ({ ...current, checks: { ...current.checks, [key]: checked } }));
-    } };
+    return {
+      name, value, checked: draft.checks[key] ?? true,
+      onChange(event: ChangeEvent<HTMLInputElement>) {
+        edit({ checks: { ...draft.checks, [key]: event.currentTarget.checked } });
+      },
+    };
   }
   /** Randomise persona (AGENTS.md): a fresh card the teacher can preview, edit, reroll and save. It varies how much the
    * patient says, how nervous they sound and how readily they volunteer what they may share. */

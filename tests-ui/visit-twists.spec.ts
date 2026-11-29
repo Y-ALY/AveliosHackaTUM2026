@@ -118,7 +118,16 @@ test('live voice plays companion remarks after the patient and speaks the author
   await expect(page.locator('.plan-reactions')).toContainText('Waiting for Nora');
   await page.evaluate(() => (window as Window & { finishCompanion(): void }).finishCompanion());
   await expect(page.locator('.plan-reactions')).toContainText('Played in the live consultation.');
+  const evaluation = page.waitForRequest(request => request.url().endsWith('/evaluation'));
   await finishConsultation(page);
+  await page.getByText('View transcript', { exact: true }).click();
+  const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
+  await expect(transcript).toContainText("I'm Mia");
+  await expect(transcript).toContainText("She's been fretting");
+  expect((await evaluation).postDataJSON().transcript_refs).toEqual(expect.arrayContaining([
+    { sequence: 0, speaker: 'companion' }, { sequence: 1, speaker: 'companion' },
+  ]));
+  await page.getByText('View transcript', { exact: true }).click();
   const panel = page.getByRole('region', { name: 'Results visit' });
   await panel.getByRole('button', { name: 'Start results visit' }).click();
   await expect.poll(() => clip('/results-opening')).toMatchObject({ voice: 'marin', input: expect.stringContaining('X-ray') });

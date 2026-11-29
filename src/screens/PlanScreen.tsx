@@ -88,7 +88,7 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
   const draftKey = encounterId && 'avelios.chart-inputs.v1.' + encounterId;
   const [draft, setDraft] = useState(() => {
     const initial = {
-      category: 'summary' as keyof Plan, entry: '', prescription: '', code: '', certainty: 'Suspected', side: 'Not applicable',
+      category: 'summary' as keyof Plan, entry: '', prescription: '', medication: '', code: '', certainty: 'Suspected', side: 'Not applicable',
       referral: referralOptions[0]?.label ?? '', priority: 'Soon' as keyof typeof PRIORITY_TIMING,
       referralExplanation: '', referralEdited: false, specialty: options.referral[0].label, timing: TIMINGS[1], followUpEdited: false,
       medicationTimes: {} as Record<string, number>,
@@ -275,6 +275,7 @@ export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPati
         </div>
         <div role="tabpanel" id={`${tabId}-panel-1`} aria-labelledby={`${tabId}-tab-1`} className="plan-forms" tabIndex={0} hidden={tab !== 1}>
           <PrescriptionReview caseId={caseId} management={plan.management} draft={prescription} onDraftChange={value => edit({ prescription: value })}
+            medication={draft.medication} onMedicationChange={medication => edit({ medication })}
             heardMedication={voice?.log.filter(event => event.speaker === 'patient' && (event.delivery === 'played' || event.delivery === 'text') && event.factsRevealed?.includes('medications')).at(-1)?.text}
             onAdd={management => updateField('management', management)} />
         </div>

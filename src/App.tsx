@@ -82,27 +82,32 @@ export default function App() {
   const canonical = url.href;
   useLayoutEffect(() => { if (href !== canonical) navigateTo(canonical, true); }, [href, canonical]);
 
-  const [, role, section, item, step] = url.pathname.split('/');
-  if ((!role || url.hash === '#choose' || url.hash === '#hero') || (role !== 'teacher' && role !== 'student')) return <HeroScreen />;
+  const [, role, section, encodedId, step, ...extra] = url.pathname.replace(/\/+$/, '').split('/');
+  if ((role !== 'teacher' && role !== 'student') || url.hash === '#choose' || url.hash === '#hero') return <HeroScreen />;
   if (role === 'teacher' && !preview) return <TeacherDashboard onExit={() => navigateTo(modeHref())} />;
-  if (section === 'reviews' && item) return <StudentReview key={item} id={decodeURIComponent(item)}
+  let item: string | undefined;
+  try { if (encodedId) item = decodeURIComponent(encodedId); } catch { /* Malformed link. */ }
+  const validSections: Record<string, boolean> = {
+    encounters: Boolean(item) && ['handoff', 'interview', 'exam', 'prescribe', 'debrief'].includes(step),
+    patients: Boolean(item) && !step, reviews: (!encodedId || Boolean(item)) && !step,
+    statistics: !encodedId, 'sample-report': !encodedId,
+  };
+  if ((section && !validSections[section]) || extra.length) return <main className="app-checking"><h1>Consultation page unavailable</h1>
+    <a href={modeHref('/student')}>Back to waiting room</a></main>;
+  if (section === 'reviews' && item) return <StudentReview key={item} id={item}
     onBack={() => navigateTo(destination('/student/reviews'))} />;
   const sampleReview = section === 'sample-report';
   const requested = params.get('engine') ?? import.meta.env.VITE_PATIENT_VOICE;
   const explicit = requested === 'live' || requested === 'local' || requested === 'mock' ? requested : undefined;
   const studentName = !preview && sessionStorage.getItem('avelios.sign-in.role') === 'student'
     ? sessionStorage.getItem('avelios.sign-in.name') ?? undefined : undefined;
-  if (role === 'student' && section && !['statistics', 'reviews', 'sample-report', 'patients', 'encounters'].includes(section)
-      || section === 'encounters' && (!item || !['handoff', 'interview', 'exam', 'prescribe', 'debrief'].includes(step))) {
-    return <main className="app-checking"><h1>Consultation page unavailable</h1><a href={modeHref('/student')}>Back to waiting room</a></main>;
-  }
   return <PatientApp key={`${sampleReview}/${preview}/${params.get('input')}`} explicit={explicit}
-    url={url} section={section} routeId={section === 'encounters' ? decodeURIComponent(item) : undefined}
-    step={step} sampleReview={sampleReview} studentName={studentName} />;
+    url={url} section={section} routeId={section === 'encounters' ? item : undefined}
+    chosenId={section === 'patients' ? item : undefined} step={step} sampleReview={sampleReview} studentName={studentName} />;
 }
 
 type PatientAppProps = {
-  url: URL; section?: string; routeId?: string; step?: string; sampleReview?: boolean; studentName?: string;
+  url: URL; section?: string; chosenId?: string; routeId?: string; step?: string; sampleReview?: boolean; studentName?: string;
 };
 
 function PatientApp({ explicit, ...props }: PatientAppProps & { explicit?: Engine }) {
@@ -139,7 +144,7 @@ function PatientApp({ explicit, ...props }: PatientAppProps & { explicit?: Engin
   return <Consultation key={`${engine}/${workspace.generation}`} seed={workspace.seed} onStarted={id => { resident.current = id; }} selectedEngine={engine} useVoice={engines[engine]} notice={notice} {...props} />;
 }
 
-function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, studentName, url, section, routeId, step, seed, onStarted }: PatientAppProps & {
+function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, studentName, url, section, chosenId, routeId, step, seed, onStarted }: PatientAppProps & {
   seed?: string; onStarted(id: string): void;
   selectedEngine: Engine;
   useVoice: typeof useCasePatient;
@@ -213,7 +218,6 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const [catalog, setCatalog] = useState<readonly Persona[] | null>(null);
   const [catalogError, setCatalogError] = useState('');
   // Free practice lets the student pick any patient; an assigned link (?patient=) stays blind.
-  const chosenId = section === 'patients' ? decodeURIComponent(url.pathname.split('/')[3] ?? '') : undefined;
   const setChosenId = (id?: string) => navigateTo(destination(id ? `/student/patients/${encodeURIComponent(id)}` : '/student'));
   useEffect(() => {
     const controller = new AbortController();
