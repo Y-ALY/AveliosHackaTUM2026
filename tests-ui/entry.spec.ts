@@ -1,4 +1,3 @@
-import { signInStudent } from './helpers/studentFlow';
 import { expect, test } from '@playwright/test';
 import { personas } from '../src/personas';
 import { voiceBrowser } from './helpers/voiceBrowser';
@@ -71,75 +70,6 @@ for (const [role, heading] of [['student', 'Waiting room'], ['teacher', 'Teacher
   });
 }
 
-for (const width of [1280, 320]) {
-  test(`the sign-in fields, role buttons and student streak fit at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto('/?engine=mock');
-    const form = page.getByRole('form', { name: 'Sign in' });
-    await expect(form.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    await expect(form).toBeInViewport({ ratio: 1 });
-    expect((await form.boundingBox())!.width).toBeLessThanOrEqual(512);
-    for (const name of ['Name', 'Password']) {
-      const label = form.getByText(name, { exact: true });
-      await expect(label).toBeVisible();
-      const labelBox = (await label.boundingBox())!;
-      const fieldBox = (await form.getByLabel(name, { exact: true }).boundingBox())!;
-      expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(fieldBox.y);
-    }
-
-    const student = (await form.getByRole('button', { name: 'Sign in as student' }).boundingBox())!;
-    const teacher = (await form.getByRole('button', { name: 'Sign in as teacher' }).boundingBox())!;
-    expect(student.width).toBeCloseTo(teacher.width, 0);
-    expect(student.height).toBeCloseTo(teacher.height, 0);
-    if (width === 320) {
-      const field = (await form.getByLabel('Name', { exact: true }).boundingBox())!;
-      expect(student.x).toBeCloseTo(field.x, 0);
-      expect(student.width).toBeCloseTo(field.width, 0);
-      expect(teacher.x).toBeCloseTo(student.x, 0);
-      expect(teacher.y).toBeGreaterThan(student.y + student.height);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    } else {
-      expect(teacher.y).toBeCloseTo(student.y, 0);
-      expect(teacher.x).toBeGreaterThan(student.x + student.width);
-    }
-
-    const practice = form.getByRole('region', { name: 'Student practice streak' });
-    await expect(practice.getByRole('heading', { name: 'Student practice streak' })).toBeVisible();
-    await expect(practice.getByText('No active streak', { exact: true })).toBeVisible();
-    expect((await practice.boundingBox())!.y).toBeGreaterThanOrEqual(teacher.y + teacher.height);
-  });
-}
-
-test('student sign-in shows the practice streak and sign-out survives a reload', async ({ page }) => {
-  await page.goto('/?engine=mock');
-  await signInStudent(page);
-  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
-  await expect(page.locator('.entry-card .streak-badge')).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-});
-
-test('teacher sign-in opens the dashboard without a streak', async ({ page }) => {
-  await page.goto('/?engine=mock');
-  await page.getByLabel('Name', { exact: true }).fill('Alex Teacher');
-  await page.getByRole('button', { name: 'Sign in as teacher' }).click();
-  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
-  await expect(page.locator('.streak-badge')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Patient case builder' })).toBeVisible();
-});
-
-for (const [role, heading] of [['student', 'Waiting room'], ['teacher', 'Teacher dashboard']]) {
-  test(`the ${role} query bypasses sign-in and sign-out clears it`, async ({ page }) => {
-    await page.goto(`/?engine=mock&role=${role}`);
-    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    expect(new URL(page.url()).searchParams.has('role')).toBe(false);
-  });
-}
-
 const patientDetails = /\b(Nora|Weber|Lena|Ortiz|Sam|Idris|Mia|Dani|Rosa|wrist|ankle|shoulder)\b/i;
 
 test('the Waiting room and its settings keep the queued patient anonymous', async ({ page }) => {
@@ -166,7 +96,7 @@ test('Waiting room header controls align on desktop and fit on a phone', async (
   await page.goto('/?role=student&engine=mock');
   const header = page.locator('header');
   const controls = [header.getByRole('link', { name: 'Virtual Interview Patient' }),
-    ...['View my stats', 'My reviews', 'Open settings', 'Sign out'].map(name => header.getByRole('button', { name, exact: true }))];
+    ...['View my stats', 'My reviews', 'Open settings'].map(name => header.getByRole('button', { name, exact: true }))];
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
     await expect(header).toBeInViewport({ ratio: 1 });
@@ -209,15 +139,14 @@ test('voice mode never claims the microphone is ready before connecting', async 
   await expect(page.getByText(/browser will ask for microphone access/i)).toBeVisible();
 });
 
-test('a failed acceptance keeps the same patient across sign-ins, reload and Voice or Text', async ({ page }) => {
+test('a failed acceptance keeps the same patient across reload and Voice or Text', async ({ page }) => {
   const sessions = '**/case-api/api/v1/sessions';
   const live = '**/api/voice/encounters';
   const unavailable = { status: 503, json: { detail: 'Case service unavailable', error: 'Case service unavailable' } };
   await page.route(sessions, route => route.fulfill({
     status: 503, json: { detail: 'Cannot load wrist injury for Nora Weber.' },
   }), { times: 1 });
-  await page.goto('/?engine=local');
-  await signInStudent(page, 'First student');
+  await page.goto('/student?engine=local');
   const acceptance = page.getByRole('button', { name: 'Accept next patient' });
   const appointments = page.getByRole('list', { name: 'Appointments' }).getByRole('listitem');
   await expect(appointments.first()).toBeVisible();
@@ -228,13 +157,6 @@ test('a failed acceptance keeps the same patient across sign-ins, reload and Voi
   await expect(page.getByRole('alert')).toBeVisible();
   expect(await page.getByRole('alert').innerText()).not.toMatch(patientDetails);
 
-  // A second student taking a case on this browser must leave the first student's place intact.
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await signInStudent(page, 'Second student');
-  await acceptance.click();
-  await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await signInStudent(page, 'First student');
   await page.reload();
   await expect(appointments).toHaveText(original, { useInnerText: true });
   await page.getByRole('link', { name: 'Voice', exact: true }).click();
@@ -306,4 +228,16 @@ test('the kept-waiting practice setting changes the opening and the response to 
   await question.fill("I'm so sorry about the long wait.");
   await question.press('Enter');
   await expect(page.locator('.scene-line')).toContainText("Thanks. Sorry, I'm just fed up with waiting.", { timeout: 20000 });
+});
+
+test('there is no sign-in: the app opens on the mode chooser and each hub opens directly', async ({ page }) => {
+  await page.goto('/?engine=mock');
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Student mode', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await page.goto('/teacher?engine=mock');
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });

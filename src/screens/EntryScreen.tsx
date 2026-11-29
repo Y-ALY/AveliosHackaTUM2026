@@ -25,7 +25,6 @@ interface EntryScreenProps {
   onReviewsBack(): void;
   settingsOpen: boolean;
   onSettings(open: boolean): void;
-  signOutButton: ReactNode;
   draftPatient?: Persona;
   onContinue(): void;
   onHome(): void;
@@ -51,7 +50,7 @@ const waitingRoomErrors = new Set([
 
 export default function EntryScreen({
   persona, appointments, onRestartQueue, engine, inputMode, busy, modelStatus, mood, onMood,
-  preview, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue,
+  preview, error, onBegin, onStats, settings, engineHref, draftPatient, onContinue,
   onHome, followUp, companionName, companion = false, onCompanion, settingsOpen, onSettings, reviewsOpen, onReviews, onReviewsBack,
 }: EntryScreenProps) {
   const brief = moodBrief(persona.id);
@@ -82,7 +81,6 @@ export default function EntryScreen({
         icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
         onClick={() => onSettings(true)}>Settings</SceneTool>}
       <ThemeToggle />
-      {signOutButton}
     </>}
     drawer={<SceneDrawer open={settingsOpen} active="Settings" title="Settings" tabs={[{
       id: 'Settings', label: 'Settings', panel: <div className="entry-settings">

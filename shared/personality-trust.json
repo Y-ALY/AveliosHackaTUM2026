@@ -1,0 +1,74 @@
+{
+  "note": "Personality modifies patient trust (0-100) only. It never changes grade deductions or practice points.",
+  "archetypes": {
+    "impatient": {
+      "label": "Impatient",
+      "summary": "Time-pressured: loses patience with rambling and repeated questions.",
+      "starting_trust": 50,
+      "sensitivities": [
+        {
+          "trigger_id": "rambling_or_repetition",
+          "trigger_label": "rambles (over 60 words) or repeats a question already answered",
+          "trust_delta": -4,
+          "patient_reaction_cue": "Sigh, glance at the clock and cut in: you want the student to get to the point.",
+          "recovery_action": "Summarize concisely and respect their schedule.",
+          "recovery_delta": 4
+        }
+      ]
+    },
+    "anxious": {
+      "label": "Anxious",
+      "summary": "Worried: frightened by unexplained jargon or being examined without warning.",
+      "starting_trust": 45,
+      "sensitivities": [
+        {
+          "trigger_id": "unexplained_jargon",
+          "trigger_label": "uses medical jargon without explaining it",
+          "trust_delta": -5,
+          "patient_reaction_cue": "Sound alarmed by the unfamiliar medical term and ask, worried, what it means.",
+          "recovery_action": "Explain in plain language and ask what worries them most.",
+          "recovery_delta": 5
+        },
+        {
+          "trigger_id": "unannounced_exam",
+          "trigger_label": "examines without explaining first",
+          "trust_delta": -5,
+          "patient_reaction_cue": "Flinch and tense up: nobody said what the examination would involve.",
+          "recovery_action": "Explain in plain language and ask what worries them most.",
+          "recovery_delta": 5
+        }
+      ]
+    },
+    "stoic": {
+      "label": "Stoic",
+      "summary": "Guarded: shuts down when pushed on sensitive topics early or when their pain is minimized.",
+      "starting_trust": 40,
+      "sensitivities": [
+        {
+          "trigger_id": "rushed_sensitive_topic",
+          "trigger_label": "pushes a sensitive topic early without rapport, or minimizes their pain",
+          "trust_delta": -5,
+          "patient_reaction_cue": "Go quiet and give a clipped answer: that felt pushy or dismissive.",
+          "recovery_action": "Validate their perspective and ask permission before probing.",
+          "recovery_delta": 5
+        }
+      ]
+    },
+    "cooperative": {
+      "label": "Cooperative",
+      "summary": "Patient and tolerant: only the standard trust rules apply.",
+      "starting_trust": 50,
+      "sensitivities": []
+    }
+  },
+  "presets": {
+    "calm": "cooperative",
+    "worried": "anxious",
+    "reserved": "stoic",
+    "chatty": "cooperative",
+    "impatient": "impatient",
+    "stoic": "stoic",
+    "frightened": "anxious",
+    "sceptical": "stoic"
+  }
+}

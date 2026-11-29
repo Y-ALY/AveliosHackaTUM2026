@@ -20,6 +20,7 @@ from .casebook import Casebook
 from .conversation import APOLOGY
 from .counseling import assess_counseling, counseling_reply
 from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
+from .personality import evaluate_exam, evaluate_utterance
 from .dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable, TextProvider
 from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
@@ -255,6 +256,10 @@ def create_app(
                 if previous is not None:
                     return previous
                 record = exam.resolve(session.case, request, len(session.history) + 1, session.exams, exam_mood(session))
+                # Personality changes trust only: an anxious patient minds being examined without warning.
+                event = evaluate_exam(session.case.personality_profile, session.history)
+                if event is not None:
+                    record = replace(record, turn=record.turn.model_copy(update={"personality_event": event}))
                 session.exams[record.turn.event_id] = record
                 session.history.append(record.turn)
                 return record_write(session, "exam", request, record.turn)
@@ -298,13 +303,20 @@ def create_app(
                     turn = DialogueTurn(sequence=sequence, student_text=request.text, reply=reply, visit="results")
                     session.history.append(turn)
                     return record_write(session, "dialogue", request, turn)
+                # Personality is judged before the patient replies: it moves trust (never the grade) and gives the
+                # patient a reaction to show in character.
+                personality_event = evaluate_utterance(session.case.personality_profile, session.history, request.text)
                 context = DialogueContext(
                     session.case, tuple(session.history), MappingProxyType(session.exams), selection, session.mood, session.persona,
+                    reaction_cue=personality_event.patient_reaction_cue if personality_event else None,
                 )
                 adapter = generated if generated is not None and session.dialogue.mode == "generated" else authored
                 utterance = request
                 if request.trust_score is None and (request.revision is not None or adapter is generated):
                     utterance = request.model_copy(update={"trust_score": 50})
+                if personality_event is not None and utterance.trust_score is not None:
+                    trust = min(100, max(0, utterance.trust_score + personality_event.trust_delta))
+                    utterance = utterance.model_copy(update={"trust_score": trust})
                 already_eligible = session.withdrawal_outcome is not None
                 # Communication boundaries are decided before the patient model is asked: a boundary or warning line
                 # replaces the reply, whichever adapter (authored or generated) would otherwise answer.
@@ -335,6 +347,7 @@ def create_app(
                     withheld_facts=list(result.refused_topics), companion_line=companion_line,
                     volunteered_fact=result.volunteered,
                     conduct_quote=result.conduct_quote,
+                    personality_event=personality_event,
                 )
                 if result.refused_topics:
                     session.refusals[turn.sequence] = result.refused_topics

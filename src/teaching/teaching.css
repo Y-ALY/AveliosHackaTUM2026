@@ -178,3 +178,13 @@
   .teaching-submission { display: none; }
 }
 .review-code { font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+
+/* Trust Sensitivity Preview: how the chosen personality reacts, in trust only. */
+.teacher-trust-preview { display: grid; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
+.teacher-trust-preview p, .teacher-trust-preview ul { margin: 0; }
+.teacher-trust-preview ul { padding-inline-start: 20px; display: grid; gap: 4px; }
+.teacher-trust-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.teacher-trust-badge { padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--color-text-on-accent, #fff); font-weight: 700; font-size: .85em; }
+.teacher-trust-recovery, .teacher-trust-note { color: var(--muted); }
+.teacher-trust-note { font-size: .85em; }
+.teacher-trust-start { max-width: 12rem; }

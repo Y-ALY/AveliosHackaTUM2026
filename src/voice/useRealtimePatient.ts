@@ -402,7 +402,7 @@ export function useRealtimePatient(): PatientVoice {
       const body = { text, request_id: requestId, revision: session.revision, case_version: session.case.version,
         interrupted: voiceOverlap,
         previous_case_sequence: snapshot.previousSequence, delivered_sequences: snapshot.deliveredSequences, ...context };
-      const request = () => post<UtteranceResult & { trust?: Partial<LogEvent>; affect?: PatientAffect }>(
+      const request = () => post<UtteranceResult & { trust?: Partial<LogEvent>; affect?: PatientAffect; personality_trust?: LogEvent }>(
         `${voicePath(session.session_id)}/answer_student`, body, state.abort.signal, 175000);
       let result;
       try {
@@ -420,6 +420,7 @@ export function useRealtimePatient(): PatientVoice {
         closeMic(mic);
         setMicrophoneReady(false); setMicrophoneError(undefined); setStudentSpeaking(false);
       }
+      if (result.personality_trust) appendLog(result.personality_trust);
       appendLog({ speaker: 'student', text, turn: result.sequence, t: Date.now(), ...result.trust });
       patientLine(state, result.reply.text, speechPath(session, result.sequence), {
         caseSequence: result.sequence, exchangeId: requestId, trustAtDisclosure: result.trust_at_disclosure,
@@ -797,7 +798,9 @@ export function useRealtimePatient(): PatientVoice {
     },
     noteExamTurn: (id, turn) => {
       // The voice server applied the deduction to its own ledger; log it so the debrief shows it.
-      if (runtime.current.session?.session_id === id && turn.trust) appendLog(turn.trust);
+      if (runtime.current.session?.session_id !== id) return;
+      if (turn.personality_trust) appendLog(turn.personality_trust);
+      if (turn.trust) appendLog(turn.trust);
     },
     sendSystemEvent: systemEvent,
     sendPlanReaction: (id: string, line: string) => {

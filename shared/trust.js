@@ -18,6 +18,18 @@ export function roughExamReason(spot, protest) {
   return `Kept pressing the ${spot} after it hurt. The patient said: “${protest}”`;
 }
 
+/**
+ * Apply the trust change the patient's personality caused on a case-service turn (dialogue or exam), once per turn.
+ * Personality moves patient trust only: it never changes grade deductions or practice points.
+ */
+export function applyPersonalityEvent(ledger, turn) {
+  const event = turn?.personality_event;
+  if (!ledger || !event || !Number.isFinite(event.trust_delta)) return null;
+  const cue = event.kind === "penalty" && event.patient_reaction_cue ? " " + event.patient_reaction_cue : "";
+  return ledger.adjust(`personality:${turn.sequence}`, turn.sequence, event.reason, event.reason + cue,
+    event.trust_delta, `personality_${event.trigger_id}`, "personality");
+}
+
 /** Deduct for a rough exam turn from the case service, once per exam event. */
 export function penalizeRoughExam(ledger, turn) {
   if (!turn?.rough) return null;
@@ -297,11 +309,16 @@ export class TrustSession {
    * Returns the logged event, or null if the session is closed or the event was already scored.
    */
   penalize(exchangeId, turn, text, reason) {
+    return this.adjust(exchangeId, turn, text, reason, ROUGH_EXAM_DELTA, ROUGH_EXAM_FLAG, "rule");
+  }
+
+  /** A rule-based trust change outside the scoring of what the student said. Each id counts once. */
+  adjust(exchangeId, turn, text, reason, delta, flag, source) {
     if (this.#closed || this.#seen.has(exchangeId)) return null;
     this.#seen.add(exchangeId);
     const trustAtDisclosure = this.score;
-    const change = trustChange(this.score, { exchangeId, delta: ROUGH_EXAM_DELTA, reason, source: "rule",
-      feedbackFlag: ROUGH_EXAM_FLAG, feedbackExchangeId: exchangeId });
+    const change = trustChange(this.score, { exchangeId, delta, reason, source,
+      feedbackFlag: flag, feedbackExchangeId: exchangeId });
     this.score = change.trustAfter;
     // Not added to the dialogue history the scorer reads, so it is never quoted as something the student said.
     const event = { turn, t: Date.now(), speaker: "system", text, trustAtDisclosure, ...change };

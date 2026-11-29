@@ -116,3 +116,10 @@
 .debrief-cue-list li[data-explored="false"] { border-left-color: var(--color-border-warning, #b7791f); }
 .debrief-cue-list .debrief-note { display: block; margin: 2px 0 0; }
 .debrief-cue-tag { padding: 1px 7px; border-radius: var(--tag-radius, 999px); background: var(--tag-bg, #e7efe9); color: var(--tag-fg, inherit); font: var(--font-label, 13px/1.4 var(--font-sans)); }
+
+/* Patient trust & rapport: the patient's persona and the trust changes it caused. Trust only, never grading. */
+.debrief-persona { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.debrief-persona-badge { padding: 1px 9px; border-radius: 999px; background: var(--color-bg-accent-subtle, #e7efe9); color: var(--ink); font-weight: 700; font-size: .85em; }
+.debrief-trust-moments { margin: 4px 0 0; padding: 0; list-style: none; }
+.debrief-trust-moments li { margin: 0 0 6px; padding-left: 10px; border-left: 3px solid var(--color-border-warning, #b7791f); }
+.debrief-trust-moments li[data-kind="recovery"] { border-left-color: var(--sage, #4c8a5f); }
