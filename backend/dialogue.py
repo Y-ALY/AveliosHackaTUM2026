@@ -7,10 +7,10 @@ from uuid import UUID
 
 from .casebook import Case
 from .conversation import (
-    ANYTHING_ELSE, APOLOGY, calms, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
+    ANYTHING_ELSE, APOLOGY, ASKS_FOR_QUESTIONS, CLARIFY, REALLY, calms, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
     QUESTIONS_DONE, REGION_WORDS, SEEMS_WORRIED, SHOW_WHERE, SIDE_MENTION, TELL_MORE,
     REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY,
-    WAIT_QUESTION, LinePicker, all_lines, jargon_term, line_options, opening_text, reaction, said, small_talk,
+    WAIT_QUESTION, LinePicker, all_lines, has_line, jargon_term, line_options, opening_text, reaction, said, small_talk,
 )
 from .exam import ExamRecord
 from .improvise import ImproviseRequest, Turn
@@ -59,7 +59,7 @@ HOW_PAIN_BEGAN = re.compile(
     r"(?:(?:the|your) pain|it|this) (?:first )?(?:began|started))"
 )
 QUESTION_PREFACE = re.compile(
-    r"^(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see|and)[, ]+(?="
+    r"^(?:(?:hi|hello|hey|okay|ok|so|right|thanks|thank you|i see|and|alright|all right|great|cool|perfect)[, ]+)+(?="
     r"(?:what|when|where|who|why|how|did|do|does|have|are|is|can|could|any|tell)\b)"
 )
 OVERVIEW = re.compile(
@@ -98,9 +98,17 @@ EXAM_REFERENCE = re.compile(
     r"(?:one|press|touch|exam|test|movement|side)|"
     r"(?:first|second|last|previous|earlier|latest) (?:press|touch|exam|test|movement)|"
     r"(?:pressing|palpation|pressure|on touch|to touch)|(?:how|did) (?:did )?(?:the )?movement feel|"
-    r"(?:the|that) (?:press|touch|movement|exam)|did it hurt$"
+    r"(?:the|that) (?:press|touch|movement|exam)|did it hurt$|where (?:exactly )?did you feel (?:it|that)|"
+    r"did (?:it|that) hurt (?:there|here)|(?:does|did) (?:it|that) hurt when i (?:press(?:ed)?|touch(?:ed)?|push(?:ed)?)"
     r")\b"
 )
+EXAM_SHORTHAND = {"and that", "and that one", "that one", "and this", "and this one", "what about that", "how about that",
+                  "and there", "and here", "what about there", "how about there", "how about here", "what about here",
+                  "does it hurt there", "does it hurt here", "does that hurt there"}
+# "Is that where it hurts?" straight after a press on the sore spot.
+SAME_SPOT = re.compile(r"\bis (?:that|this|it) (?:where|the (?:spot|place|bit|area)) (?:it|that|you)? ?(?:usually |normally )?(?:hurts?|is sore|aches?|feel it)\b")
+# "Which one hurt more?" compares the exams done so far.
+WHICH_HURT_MORE = re.compile(r"\bwhich (?:one|spot|side|press|place)? ?(?:hurt|was|felt) (?:more|most|worse|the most|more painful|sorer)\b")
 MEASUREMENT_OR_SOUND = re.compile(r"\b(pulse|blood pressure|temperature|oxygen|heart|lungs)\b")
 RATING = re.compile(r"\b(?:how (?:much|bad|strong|severe|painful)|rate|scale|score|number|out of ten|out of 10)\b")
 REST_CONTEXT = re.compile(
@@ -109,9 +117,14 @@ REST_CONTEXT = re.compile(
 )
 EXAM_LOCATION = re.compile(r"\b(?:what|where|which spot)\b.*\b(?:press|touch|feel|test|move|push)")
 UNCERTAIN_DIAGNOSIS = re.compile(
-    r"\b(?:diagnos\w*|fractur\w*|broken|sprain\w*|tear|torn|dislocat\w*|what(?:'s| is) wrong with it|"
-    r"what do you think (?:is going on|it is|is wrong|happened to it|caused it)|any idea what (?:it is|is going on|is wrong))\b"
+    r"\b(?:diagnos\w*|(?<!previous )(?<!past )(?<!any )fractur\w*|(?<!ever )broken(?! (?:a|any) bones?)|sprain\w*|tear|torn|"
+    r"dislocat\w*|what(?:'s| is) wrong with it|"
+    r"what do you think (?:is going on|it is|is wrong|happened to it|caused it|(?:might|could|may) be (?:wrong|going on|the (?:problem|matter)))|"
+    r"any (?:idea|ideas|thoughts) (?:about |on |as to )?what (?:it is|is going on|is wrong|(?:might|could) be (?:wrong|going on))|"
+    r"what (?:might|could) (?:it|this) be)\b"
 )
+# Broken bones before are past history: "Have you ever broken a bone?"
+PAST_FRACTURE = re.compile(r"\b(?:(?:ever|before) broken|broken (?:a|any) bones?|(?:previous|past|any) fractures?)\b")
 ANATOMICAL_ALIAS = re.compile(r"\b(?:thumb side|snuffbox|thumb base|outer ankle|ankle bone|outer shoulder)\b")
 RATING_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
@@ -147,10 +160,13 @@ TOPICS = {
                 r"(?:can|could) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work)|"
                 r"function|limitations?|daily (?:life|activities)|hinder\w*|difficult\w*|trouble|"
                 r"what can(?:not|'t) you do|what (?:have you had|are you having) trouble with|affect(?:ing|s)? your|"
-                r"(?:put|bear|take) weight|weight.?bearing|climb stairs)\b",
+                r"(?:put|bear|take) weight|weight.?bearing|climb stairs|"
+                r"how (?:are|have) you (?:been )?(?:coping|managing|getting on|getting by)(?! (?:at|with) (?:work|your job))|"
+                r"affect(?:ing|s|ed)? you(?! at work)\b|day to day|day-to-day|everyday (?:life|things|tasks))\b",
     "negatives": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|weakness|fever|hit your head|neck (?:pain|stiffness)|"
                  r"can you (?:feel|move) your (?:fingers|toes)|black(?:ed)? out|lose consciousness|"
                  r"loss of consciousness|other (?:injuries|symptoms)|anything else hurt|"
+                 r"(?:hurt|pain|sore|ache)s? (?:anywhere|somewhere) else|(?:hurt|injure)d? anything else|any other (?:pain|areas?)|"
                  r"anything else (?:bothering|wrong))\b",
     "swelling": r"\b(?:swell\w*|swollen|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
     "medications": r"\b(?:meds?|medications?|medicines?|painkillers?|paracetamol|acetaminophen|"
@@ -169,12 +185,15 @@ TOPICS = {
                   r"(?:other |any )?medical conditions?|"
                   r"before (?:this|the fall)|previous (?:injur\w*|trauma)|"
                   r"(?:past|medical|health) history|health conditions?|medical problems?|"
-                  r"prior (?:injur\w*|trauma)|surger\w*|operation\w*)\b",
+                  r"prior (?:injur\w*|trauma)|surger\w*|operation\w*|(?:other |any )?health (?:problems?|issues?)|"
+                  r"(?:ever )?broken (?:a|any) bones?|(?:previous|past) fractures?|ever been in hospital)\b",
     "social": r"\b(?:job|occupat\w*|employ\w*|where (?:do|you) (?:you )?work|"
               r"(?:do|doing) for (?:work|a living)|what do you do|\bwork\b|dominant|handed|hobb\w*|"
               r"social history|sports?|activity level|smok\w*|alcohol|drink\w*|live with)\b",
     "concern": r"\b(?:worry|worried|worries|concern\w*|hoping|hopes|what (?:do|would) you (?:want|like)|"
-               r"you (?:seem|look|sound) (?:a (?:bit|little) |quite |really |rather )?(?:anxious|nervous|stressed|upset|uneasy))\b",
+               r"you (?:seem|look|sound) (?:a (?:bit|little) |quite |really |rather )?(?:anxious|nervous|stressed|upset|uneasy)|"
+               r"how do you feel about (?:this|it|that|all (?:of )?this|everything|what(?:'s| is) happened)|"
+               r"how (?:is|has) (?:this|it) (?:making you feel|affected you)|how are you feeling about (?:this|it|everything))\b",
     "progress": r"\b(?:since (?:the|it)|getting (?:worse|better)|chang\w*|progress\w*|"
                 r"how has it|is it improving|improv\w*|(?:got|gotten|any|been) (?:better|worse)|settl\w* (?:down|at all))\b",
 }
@@ -202,6 +221,7 @@ SPECIFIC = {
     "hobbies": r"\b(?:hobb\w*|sports?|exercise|instruments?|(?:in|play in) a band|for fun)\b",
     "pain_quality": r"\b(?:describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|quality|"
                     r"constant|come and go|comes and goes|on and off|(?:there )?all the time|"
+                    r"what(?:'s| is) (?:the|your) pain like|how(?:'s| is) (?:the|your) pain|what(?:'s| is) it like|"
                     r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting)(?: pain| ache)? or (?:more (?:of )?)?(?:a )?"
                     r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting))\b",
     "radiation": r"\b(?:radiat\w*|spread|go anywhere else|does it travel|"
@@ -317,8 +337,28 @@ def describe_exam(text: str, record: ExamRecord) -> tuple[str, int | None]:
         location = f"I felt you pressing on {region}." if turn.action == "palpation" else f"That was {region} moving."
         return location, pain
     if not pain:
-        return "That one didn't hurt.", pain
-    return "That one hurt.", pain
+        return "No, that one didn't hurt.", pain
+    if pain >= 6:
+        return "Yeah, that really hurt.", pain
+    if pain >= 3:
+        return "Yeah, that hurt.", pain
+    return "A little, yeah.", pain
+
+
+def compare_exams(context: "DialogueContext") -> str:
+    """ "Which one hurt more?" The patient names the press that hurt most, by where it was."""
+    records = list(context.exams.values())
+    scored = [(record.turn.reply.pain_score or 0, index, record) for index, record in enumerate(records)]
+    worst = max(scored, key=lambda item: (item[0], -item[1]))
+    if not worst[0]:
+        return "Neither of them really hurt."
+    if sum(1 for score, _, _ in scored if score == worst[0]) > 1:
+        return "About the same, honestly."
+    turn = worst[2].turn
+    place = f"my {turn.region}" if turn.side == "midline" else f"my {turn.side} {turn.region}"
+    order = ("first", "second", "third")[worst[1]] if worst[1] < 3 and len(records) <= 3 else "last" if worst[1] == len(records) - 1 else "earlier"
+    how = "That one really hurt." if worst[0] >= 6 else "That one was sore." if worst[0] >= 3 else "That one was a bit tender."
+    return f"The {order} one, on {place}. {how}"
 
 
 def matching_topics(clause: str) -> list[str]:
@@ -427,6 +467,8 @@ CONTRACTIONS = {
     "shouldnt": "shouldn't", "wouldnt": "wouldn't", "youre": "you're", "youve": "you've", "youll": "you'll",
     "im": "i'm", "ive": "i've", "whats": "what's", "wheres": "where's", "hows": "how's", "thats": "that's",
     "theres": "there's",
+    "wehre": "where", "whre": "where", "wher": "where", "waht": "what", "hwat": "what", "wat": "what", "hwo": "how",
+    "teh": "the", "yuo": "you", "yoru": "your", "ur": "your", "u": "you", "pls": "", "plz": "",
 }
 CONTRACTION = re.compile(r"\b(" + "|".join(CONTRACTIONS) + r")\b")
 # An unanswerable question about health or the visit gets "I don't know". Anything else puzzles the patient.
@@ -465,6 +507,18 @@ CONTENT_WORD = re.compile(r"[a-z]{5,}")
 def echoes(addition: str, reply: str) -> bool:
     """Whether a volunteered fact would repeat the reply's own words ("holding it still helps" twice)."""
     return len(set(CONTENT_WORD.findall(addition.lower())) & set(CONTENT_WORD.findall(reply.lower()))) >= 2
+
+
+AFFECTED_PARTS = {"wrist-fall": {"wrist", "hand", "fist", "thumb"}, "ankle-twist": {"ankle", "foot"},
+                  "shoulder-overhead": {"shoulder", "arm"}}
+BODY_PART = re.compile(r"\b(wrist|hand|fist|thumb|ankle|foot|shoulder|arm)s?\b")
+
+
+def moves_elsewhere(case_id: str, clause: str) -> bool:
+    """Whether a movement the student asks for uses a part that isn't the sore one."""
+    parts = {match[1] for match in BODY_PART.finditer(clause)}
+    affected = AFFECTED_PARTS.get(case_id)
+    return bool(parts and affected and not parts & affected)
 
 
 def smooth(parts: list[str]) -> list[str]:
@@ -736,7 +790,7 @@ class LocalDialogueAdapter:
             clause for clause in clauses
             if not (THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause))
             and (QUESTION_START.match(clause) or BRIEF_TOPIC.fullmatch(clause) or clause in asked
-                 or clause in {"how much", "how bad", "did it hurt"})
+                 or clause in {"how much", "how bad", "did it hurt"} or (context.exams and clause in EXAM_SHORTHAND))
             and not (small_talk(clause) or UNRELATED_QUESTION.search(clause))
         ]
         # "If there's anything else bothering you, let me know." on its own is an open invitation too.
@@ -813,8 +867,14 @@ class LocalDialogueAdapter:
             if conversation == "confirm" and any(
                     EXAM_ANNOUNCEMENT.search(other) or PLAN_STATEMENT.search(other) for other in clauses if other != clause):
                 continue
+            if conversation == "try_movement" and moves_elsewhere(context.case.id, clause):
+                replies.append(pick("unaffected_movement"))  # "Make a fist" with a sore ankle is no trouble.
+                continue
             if conversation:
                 replies.append(conversation_reply(conversation))
+                # "Hi, I'm Alex, a medical student, how are you" said in one breath: the patient answers both.
+                if conversation in {"introduction", "greeting"} and re.search(r"\bhow are you|\bhow's it going", clause):
+                    replies.append(pick("wellbeing"))
                 if conversation == "personal":  # "Where did you grow up?" can be answered from the persona card.
                     improvisable.append((replies[-1], clause))
                 continue
@@ -827,7 +887,33 @@ class LocalDialogueAdapter:
                 sure = pick("repeat_request")
                 # A puzzled "Sorry, what do you mean?" is said again as it was, not as "Sure. Sorry, what do you mean?".
                 puzzled = any(said(line, last) for key in ("confused", "unknown") for line in all_lines(key))
-                replies.append(last if puzzled else f"{sure} {last.removeprefix(sure + ' ')}")
+                # Said again, it drops its own "Like I said": "Sure. It happened yesterday evening."
+                plain = re.sub(r"^(?:(?:Yeah|Sure|Okay|Oh),? )?(?:[Ll]ike|[Aa]s) I (?:said|mentioned),? ", "", last.removeprefix(sure + " "))
+                replies.append(last if puzzled else f"{sure} {plain[:1].upper()}{plain[1:]}")
+                continue
+            if CLARIFY.fullmatch(clause) or REALLY.fullmatch(clause):
+                # "What do you mean?" gets the last answer put plainly; "Really?" gets it stood by.
+                recent = list(reversed(context.history))[:1 if REALLY.fullmatch(clause) else 3]
+                last = next((turn.reply.text for turn in recent
+                             if isinstance(turn, ExamTurn) or turn.facts_revealed), None)
+                if last is None:
+                    replies.append(pick("really" if REALLY.fullmatch(clause) else "clarify_nothing"))
+                else:
+                    gist = first_sentence(re.sub(r"^(?:(?:Yeah|Sure|Okay|Oh),? )?(?:[Ll]ike|[Aa]s) I (?:said|mentioned),? ", "", last))
+                    lead = pick("really" if REALLY.fullmatch(clause) else "clarify")
+                    replies.append(mentioned_again(lead + " ", gist) if lead.endswith(",") else f"{lead} {gist}")
+                continue
+            worry_told = "concern" in stated | set(revealed)
+            if ASKS_FOR_QUESTIONS.fullmatch(clause) and worry_told:
+                # Once the worry is out, "Any questions?" gets the question that goes with it, once.
+                asked_before = any(said(line, reply) for reply in prior for line in all_lines("patient_question"))
+                if not asked_before:
+                    replies.append(pick("patient_question"))
+                    continue
+            if (ANYTHING_ELSE.fullmatch(clause) and worry_told and re.search(r"\b(?:worr\w*|concern\w*)", clause)
+                    and not re.search(r"\b(?:else|other|more)\b", clause)):
+                # "Is there anything you're worried about?" after the worry is out: the patient says it again.
+                reveal(["concern"], clause)
                 continue
             if TELL_MORE.fullmatch(clause):
                 elaborate()
@@ -843,7 +929,8 @@ class LocalDialogueAdapter:
             if ANYTHING_ELSE.fullmatch(clause) or (invitation_only and OPEN_INVITATION.fullmatch(clause)):
                 invited()
                 continue
-            if EXAM_ANNOUNCEMENT.search(clause) and clause not in question_like:
+            if EXAM_ANNOUNCEMENT.search(clause) and (clause not in question_like or re.search(
+                    r"(?:is that|if that's|if that is|that) (?:ok|okay|alright|all right|fine)(?: with you)?$", clause)):
                 replies.append(pick("exam_announce"))
                 continue
             if PLAN_STATEMENT.search(clause) and clause not in question_like:
@@ -869,8 +956,14 @@ class LocalDialogueAdapter:
             explicit_reference = utterance.exam_event_id and (
                 RATING.search(clause) or EXAM_REFERENCE.search(clause) or SPOT_REFERENCE.search(clause)
             )
-            ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"}
-            if UNCERTAIN_DIAGNOSIS.search(clause):
+            ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"} | EXAM_SHORTHAND
+            last_exam = next(iter(reversed(context.exams.values())), None)
+            if (SAME_SPOT.search(clause) and last_exam and last_exam.turn.reply.pain_score
+                    and any(isinstance(turn, ExamTurn) for turn in context.history[-4:])):
+                replies.append(pick("same_spot"))  # "Is that where it usually hurts?" right after pressing on it.
+            elif WHICH_HURT_MORE.search(clause) and len(context.exams) >= 2:
+                replies.append(compare_exams(context))
+            elif UNCERTAIN_DIAGNOSIS.search(clause) and not PAST_FRACTURE.search(clause):
                 unconfirmed.append("diagnosis")
                 replies.append(pick("diagnosis"))
             elif context.selection and (SPOT_REFERENCE.search(clause) or EXAM_REFERENCE.search(clause) or ambiguous_shorthand):
@@ -932,7 +1025,9 @@ class LocalDialogueAdapter:
         reply_text = " ".join(smooth(list(dict.fromkeys(replies))))
         style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
         if revealed and trust is not None and trust < TRUST_LEVELS["withdrawnBelow"]:
-            reply_text = "I'll keep it brief. " + reply_text
+            # Said once, the patient's curtness shows in short answers rather than the same words every time.
+            if not any(turn.reply.text.startswith("I'll keep it brief.") for turn in earlier[-2:]):
+                reply_text = "I'll keep it brief. " + reply_text
         elif revealed and context.case.dialogue_style in style_prefix:
             reply_text = style_prefix[context.case.dialogue_style] + reply_text
         return DialogueResult(

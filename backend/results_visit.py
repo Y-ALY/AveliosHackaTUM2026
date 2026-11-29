@@ -63,7 +63,9 @@ MOVES = {key: re.compile(pattern) for key, pattern in MOVES.items()}
 # Saying what a term means right away counts as explaining it.
 EXPLAINS = re.compile(r"\b(?:which (?:means|is)|that means|in other words|in (?:plain|simple) (?:words|terms|english)|"
                       r"basically|a (?:small|little) bone|a bone (?:in|at|near)|a tendon|the (?:tendon|bone|ligament) (?:that|which)|"
-                      r"meaning)\b")
+                      r"meaning|called|known as|one of the (?:small )?bones|a (?:small )?(?:crack|break) in)\b")
+# "How has it been?" before the news: the patient answers, then asks for the result.
+HOW_IS_IT = re.compile(r"\bhow(?:'s| is| has| are)(?: it| the \w+| your \w+| you)(?: been| feeling| doing)?\b")
 
 
 def has_term(text: str, terms: list[str]) -> list[str]:
@@ -178,6 +180,9 @@ class ResultsVisit:
                 if not parts:
                     if greeting in {"greeting", "introduction"}:
                         parts.append(line_options(case_id, "greeting")[0])
+                    elif HOW_IS_IT.search(lowered) and "since" not in state.said:
+                        state.said["since"] = 1
+                        parts.append(data["lines"]["since"][0])
                     parts.append(line("waiting"))
         else:
             if unexplained:
