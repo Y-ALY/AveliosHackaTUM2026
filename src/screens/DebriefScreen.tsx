@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ResultsVisit from '../debrief/ResultsVisitPanel';
 import { personas } from '../personas';
 import type { LogEvent, TranscriptLine } from '../voice/types';
@@ -7,8 +7,12 @@ import { analyzeExams, analyzeFacts, analyzeNotes, compareFacts, isDialogueTurn,
 import type { CaseKey } from '../debrief/caseKeys.js';
 import type { DebriefFixture } from '../debrief/fixture';
 import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
-import { sessionPath } from '../encounter/api';
-import { analyzeCommunication, studentLines } from '../debrief/communication.js';
+import { caseRequest, sessionPath } from '../encounter/api';
+import type { EvaluationRequest, StudentEvaluation } from '../encounter/evaluation';
+import EvaluationCards from '../debrief/EvaluationCards';
+import { deliveredTranscript } from '../debrief/transcriptEvidence';
+import TeachingSubmission from '../teaching/TeachingSubmission';
+import { analyzeCommunication, possibleJargon, studentLines } from '../debrief/communication.js';
 import { nextPractice } from '../debrief/reportCard';
 import { planChoices } from '../plan/planExtras.js';
 import { incidentReason, topicLabel } from '../teaching/reviewDocument';
@@ -22,6 +26,9 @@ export interface DebriefScreenProps {
   plan: string;
   personaId: string;
   patientSessionId?: string;
+  submissionId?: string;
+  clinicalReasoning?: string;
+  chartPlan?: string;
   diagnosis?: string;
   engine?: string;
   preview: boolean;
@@ -42,7 +49,8 @@ function ExamFindings({ exams }: { exams: ExamAnalysis }) {
   </ul>;
 }
 
-export default function DebriefScreen({ log, transcript, notes, plan, personaId, patientSessionId, diagnosis = '', engine, preview, completedPlanSections, mock = false, checkupOnly = false }: DebriefScreenProps) {
+export default function DebriefScreen({ log, transcript, notes, plan, personaId, patientSessionId, submissionId, clinicalReasoning = '', chartPlan,
+  diagnosis = '', engine, preview, completedPlanSections, mock = false, checkupOnly = false }: DebriefScreenProps) {
   const [fixture, setFixture] = useState<DebriefFixture>();
   const [fixtureError, setFixtureError] = useState(false);
   const [keys, setKeys] = useState<{ caseKeyFor(id: string): CaseKey | undefined }>();
@@ -74,6 +82,26 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
   const sourceLog = sample?.log ?? log;
   const sourceNotes = sample?.notes ?? notes;
   const sourcePlan = sample?.plan ?? plan;
+  const evidence = useMemo(() => deliveredTranscript(transcript, log, voice), [transcript, log, voice]);
+  const chart: EvaluationRequest = useMemo(() => ({
+    notes, plan: chartPlan ?? plan, diagnosis, clinical_reasoning: clinicalReasoning, transcript_refs: evidence.map(line => line.ref),
+  }), [notes, chartPlan, plan, diagnosis, clinicalReasoning, evidence]);
+  const evaluationPath = !mock && !preview && !checkupOnly && casePath;
+  const [evaluation, setEvaluation] = useState<StudentEvaluation>();
+  const [evaluationError, setEvaluationError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const request = useRef<{ chart: EvaluationRequest; path: string; attempt: number; result: Promise<StudentEvaluation> } | undefined>(undefined);
+  useEffect(() => {
+    if (!evaluationPath) return;
+    let active = true;
+    setEvaluationError(false);
+    setEvaluation(undefined);
+    if (request.current?.chart !== chart || request.current.path !== evaluationPath || request.current.attempt !== attempt) {
+      request.current = { chart, path: evaluationPath, attempt, result: caseRequest<StudentEvaluation>(`${evaluationPath}/evaluation`, chart) };
+    }
+    request.current.result.then(result => { if (active) setEvaluation(result); }, () => { if (active) setEvaluationError(true); });
+    return () => { active = false; };
+  }, [chart, evaluationPath, attempt]);
 
   const analysis = useMemo(() => {
     const history = view?.history ?? [];
@@ -92,6 +120,8 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
       bookings: planChoices(caseKey?.caseId, sourcePlan).filter(choice => choice.kind !== 'medication' && choice.timings?.length),
       deduction: incidents.reduce((total, incident) => total + incident.points, 0),
       firstIncident: incidents[0],
+      acknowledgments: new Set(sourceLog.filter(event => event.speaker === 'student' && event.exchangeId &&
+        event.feedbackFlag === 'specific_acknowledgment' && event.feedbackExchangeId === event.exchangeId).map(event => event.exchangeId)),
       nextStep: practice?.action ?? (communication?.jargon.count || communication?.judging.count || communication?.stacked.count
         ? communication?.tips[0] : undefined),
     };
@@ -100,10 +130,10 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
   const lines = sample ? sample.log.flatMap((line, index) => line.speaker === 'system' ? [] : [{
     id: String(index),
     speaker: line.speaker,
-    name: undefined,
+    name: undefined, exchangeId: line.exchangeId, voiceOverlap: false,
     text: line.delivery === 'cut_off' ? 'Reply interrupted.' : line.delivery === 'unconfirmed' ? 'Reply could not be confirmed.' : line.text,
   }]) : transcript.flatMap(line => line.final ? [{
-    id: line.id, speaker: line.speaker, name: line.name,
+    id: line.id, speaker: line.speaker, name: line.name, exchangeId: line.exchangeId, voiceOverlap: line.voiceOverlap,
     text: line.delivery === 'interrupted' && !line.revealed ? 'Reply interrupted.' : visibleText(line),
   }] : []);
   const { exams, facts, score, bookings, deduction, firstIncident, nextStep } = analysis;
@@ -115,6 +145,40 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
   const loading = session.status === 'loading' || (preview && !sample && !fixtureError);
   const unavailable = !loading && (fixtureError || (!mock && (checkupOnly ? !exams : !caseFacts)));
 
+  const record = <>
+    {!checkupOnly && (!preview || sample) && <section className="review-abstract debrief-brief" aria-labelledby="debrief-summary">
+      <h2 id="debrief-summary">Summary</h2>
+      <p><strong>Your diagnosis</strong> <span className="debrief-verbatim">{(sample?.diagnosis ?? diagnosis).trim() || 'No diagnosis submitted.'}</span></p>
+      {view?.case_diagnosis && <p><strong>Case diagnosis</strong> {view.case_diagnosis}</p>}
+      {facts && (!!facts.expected.total || (!!withdrawal && !!facts.unassessed.length)) && <p><strong>Key history</strong>
+        {!!facts.expected.total && <> {facts.expected.heard} of {facts.expected.total} confirmed.</>}
+        {!!missed.length && <> <strong>Missed</strong> {missed.join(', ')}.</>}
+        {withdrawal && !!facts.unassessed.length && <> {facts.unassessed.length} remaining topic{facts.unassessed.length === 1 ? ' was' : 's were'} unassessed.</>}
+      </p>}
+      {!!completedPlanSections && <p><strong>Plan</strong> {completedPlanSections}/4 sections completed.
+        {score && !score.empty && <> Practice score {score.score}/{score.max}.</>}</p>}
+      {bookings.length > 0 && <p><strong>Booked</strong> {bookings.map(booking => `${booking.label} (${booking.timings?.join('; ')})`).join(', ')}.</p>}
+      {withdrawal && <p><strong>Patient ended the consultation</strong> “{withdrawal.closing_line}”</p>}
+    </section>}
+
+    {exams && <section className="debrief-brief" aria-labelledby="debrief-exam-title">
+      <h2 id="debrief-exam-title">Exam actions</h2>
+      <p>{performed ? `${performed} completed` : 'No exam actions were recorded.'}{!!exams.expected.length && !withdrawal &&
+        <> · {exams.expected.length - skipped.length}/{exams.expected.length} key exams</>}</p>
+      {!!skipped.length && <p><strong>{withdrawal ? 'Unassessed exams' : 'Key exams not performed'}</strong> {skipped.join('; ')}.</p>}
+      {!!performed && (checkupOnly ? <ExamFindings exams={exams} /> : <details className="debrief-disclosure">
+        <summary>View exam findings</summary>
+        <ExamFindings exams={exams} />
+      </details>)}
+    </section>}
+
+    {!checkupOnly && (nextStep || firstIncident) && <section className="debrief-brief" aria-labelledby="debrief-next">
+      <h2 id="debrief-next">Next practice</h2>
+      {firstIncident && <p><strong>{deduction} communication deduction{deduction === 1 ? '' : 's'}.</strong> You {incidentReason(firstIncident)}: “{firstIncident.quote}”.</p>}
+      {nextStep && <p>{nextStep}</p>}
+    </section>}
+  </>;
+
   return <div className="debrief">
     <article className="review-doc debrief-document" aria-labelledby="debrief-title">
       <header className="review-doc-head">
@@ -125,42 +189,27 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
 
       {loading && <p role="status">Loading your debrief…</p>}
       {unavailable && <p className="debrief-note">{fixtureError ? 'The sample debrief is unavailable.' : 'Case feedback is unavailable for this consultation.'}</p>}
-      {!checkupOnly && (!preview || sample) && <section className="review-abstract debrief-brief" aria-labelledby="debrief-summary">
-        <h2 id="debrief-summary">Summary</h2>
-        <p><strong>Your diagnosis</strong> <span className="debrief-verbatim">{(sample?.diagnosis ?? diagnosis).trim() || 'No diagnosis submitted.'}</span></p>
-        {view?.case_diagnosis && <p><strong>Case diagnosis</strong> {view.case_diagnosis}</p>}
-        {facts && (!!facts.expected.total || (!!withdrawal && !!facts.unassessed.length)) && <p><strong>Key history</strong>
-          {!!facts.expected.total && <> {facts.expected.heard} of {facts.expected.total} confirmed.</>}
-          {!!missed.length && <> <strong>Missed</strong> {missed.join(', ')}.</>}
-          {withdrawal && !!facts.unassessed.length && <> {facts.unassessed.length} remaining topic{facts.unassessed.length === 1 ? ' was' : 's were'} unassessed.</>}
-        </p>}
-        {!!completedPlanSections && <p><strong>Plan</strong> {completedPlanSections}/4 sections completed.
-          {score && !score.empty && <> Practice score {score.score}/{score.max}.</>}</p>}
-        {bookings.length > 0 && <p><strong>Booked</strong> {bookings.map(booking => `${booking.label} (${booking.timings?.join('; ')})`).join(', ')}.</p>}
-        {withdrawal && <p><strong>Patient ended the consultation</strong> “{withdrawal.closing_line}”</p>}
-      </section>}
-
-      {exams && <section className="debrief-brief" aria-labelledby="debrief-exam-title">
-        <h2 id="debrief-exam-title">Exam actions</h2>
-        <p>{performed ? `${performed} completed` : 'No exam actions were recorded.'}{!!exams.expected.length && !withdrawal &&
-          <> · {exams.expected.length - skipped.length}/{exams.expected.length} key exams</>}</p>
-        {!!skipped.length && <p><strong>{withdrawal ? 'Unassessed exams' : 'Key exams not performed'}</strong> {skipped.join('; ')}.</p>}
-        {!!performed && (checkupOnly ? <ExamFindings exams={exams} /> : <details className="debrief-disclosure">
-          <summary>View exam findings</summary>
-          <ExamFindings exams={exams} />
-        </details>)}
-      </section>}
-
-      {!checkupOnly && (nextStep || firstIncident) && <section className="debrief-brief" aria-labelledby="debrief-next">
-        <h2 id="debrief-next">Next practice</h2>
-        {firstIncident && <p><strong>{deduction} communication deduction{deduction === 1 ? '' : 's'}.</strong> You {incidentReason(firstIncident)}: “{firstIncident.quote}”.</p>}
-        {nextStep && <p>{nextStep}</p>}
-      </section>}
+      {evaluationPath && <EvaluationCards evaluation={evaluation} error={evaluationError} retry={() => setAttempt(value => value + 1)}
+        sessionId={submissionId} casePath={evaluationPath} chart={chart} evidence={evidence} />}
+      {evaluation ? <details className="debrief-disclosure debrief-record"><summary>Consultation record</summary>{record}</details> : record}
+      {checkupOnly && submissionId && casePath && !mock && <TeachingSubmission sessionId={submissionId} casePath={casePath} chart={chart} />}
 
       {!checkupOnly && lines.length > 0 && <details className="debrief-disclosure debrief-transcript">
         <summary>View transcript</summary>
         <div role="region" aria-label="Transcript">
-          {lines.map(line => <p key={line.id}><strong>{line.speaker === 'student' ? 'You' : line.speaker === 'companion' ? line.name ?? 'Companion' : 'Patient'}</strong> {line.text}</p>)}
+          {lines.map(line => {
+            const coach = line.speaker === 'student' && (!mock || preview);
+            const terms = !coach ? [] : evaluation
+              ? evaluation.jargon_flags.filter(flag => evidence[flag.transcript_index]?.id === line.id).map(flag => flag.term_used)
+              : [...possibleJargon(line.text).values()];
+            return <p key={line.id}><strong>{line.speaker === 'student' ? 'You' : line.speaker === 'companion' ? line.name ?? 'Companion' : 'Patient'}</strong> {line.text}
+              {terms.length > 0 && <small className="debrief-note">Possible jargon · Try explaining {terms.map(term => `“${term}”`).join(', ')} in everyday words.</small>}
+              {coach && line.exchangeId && analysis.acknowledgments.has(line.exchangeId) &&
+                <small className="debrief-note">You named the patient’s concern and checked that you understood it.</small>}
+              {coach && voice && line.voiceOverlap &&
+                <small className="debrief-note">Patient audio was still playing when you started this voice turn.</small>}
+            </p>;
+          })}
         </div>
       </details>}
     </article>

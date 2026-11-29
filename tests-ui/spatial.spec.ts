@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import type { PatientAsset } from '../src/patientAssets';
+import { finishConsultation } from './helpers/studentFlow';
 const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { assets: PatientAsset[] };
 
 const cases = [
@@ -26,13 +27,77 @@ const movements = { wrist_extension: 'Extend the wrist here', ankle_inversion: '
 const areas = { wrist: 'Arms', shoulder: 'Arms', ankle: 'Legs' };
 
 async function question(page: Page, text: string, phrase: string | RegExp) {
-  const field = page.getByRole('textbox', { name: 'Your question to the patient' });
+  const field = page.getByRole('textbox', { name: /^(Your question to|What you say to) the patient$/ });
   await expect(field).toBeEnabled();
   await field.fill(text);
-  await expect(page.getByRole('button', { name: 'Send question', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Send (question|message)$/ })).toBeEnabled();
   await field.press('Enter');
   await expect(latest(page)).toContainText(phrase, { ignoreCase: true });
 }
+
+test('a student can ask Nora before palpating her wrist in Examine', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await expect(page.getByRole('textbox', { name: 'Your question to the patient', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Bedside communication' })).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'What you say to the patient', exact: true }).fill('Is it okay if I press on your wrist?');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await expect(latest(page)).toContainText("Yes, that's fine.", { timeout: 15000 });
+  await expect(findingsButton(page)).toContainText('0');
+  const palpation = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/exams'));
+  await page.getByRole('button', { name: 'Palpate the right wrist', exact: true }).click();
+  expect(await (await palpation).json()).toMatchObject({ sequence: 2, option_id: 'palpate-right-wrist' });
+  await expect(findingsButton(page)).toContainText('1', { timeout: 15000 });
+});
+
+test('teacher review keeps bedside actions, patient replies and the separate differential reasoning entry', async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Spot', exact: true }).selectOption('right-wrist');
+  const bedside = page.getByRole('group', { name: 'Bedside communication' });
+  for (const [action, reply] of [
+    ['Ask permission to examine', "Yes, that's fine."],
+    ['Explain the exam step', 'Okay, go ahead.'],
+  ]) {
+    await bedside.getByRole('button', { name: action }).click();
+    await expect(latest(page)).toContainText(reply, { timeout: 15000 });
+  }
+  await expect(findingsButton(page)).toContainText('0');
+  await page.getByRole('button', { name: 'Ask the patient to extend the right wrist' }).click();
+  await expect(findingsButton(page)).toContainText('1', { timeout: 15000 });
+  await bedside.getByRole('button', { name: 'Ask if movement reproduces pain' }).click();
+  await expect(latest(page)).toContainText('That one hurt.', { timeout: 15000 });
+
+  const diagnosis = 'Possible scaphoid fracture.';
+  const reasoning = 'Focal wrist tenderness makes a simple sprain less likely.';
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await page.getByLabel('Working diagnosis & alternatives').fill(diagnosis);
+  await page.getByLabel('Differential & reasoning', { exact: true }).fill(reasoning);
+  await finishConsultation(page);
+  const student = `Bedside ${Date.now()}`;
+  await page.getByLabel('Student name or demo ID').fill(student);
+  const submission = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/submission'));
+  await page.getByRole('button', { name: 'Submit for teacher review' }).click();
+  expect((await submission).postDataJSON()).toMatchObject({ diagnosis, clinical_reasoning: reasoning, plan: expect.stringContaining(reasoning) });
+  await expect(page.getByText('Consultation submitted for teacher review.')).toBeVisible();
+  await page.goto('/?role=teacher&engine=local');
+  await page.getByRole('button', { name: `Open review of ${student}, Nora Weber` }).click();
+  const transcript = page.getByRole('region', { name: '1. Transcript' });
+  await expect(transcript.locator('.review-exchange')).toHaveText([
+    /May I examine your right wrist\?.*Yes, that's fine\./s,
+    /I'll look at your right wrist first to check for swelling\..*Okay, go ahead\./s,
+    /Did that movement bring on your usual pain\?.*That one hurt\./s,
+  ]);
+  await expect(transcript.locator('.review-exam')).toHaveCount(1);
+});
 
 function pixels(asset: CaseAsset, box: { width: number; height: number }, point: number[], steps = 0) {
   const preset = asset.cameras.body;

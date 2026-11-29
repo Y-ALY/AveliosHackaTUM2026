@@ -298,7 +298,7 @@ export function useRealtimePatient(): PatientVoice {
     const exchangeId = event.exchangeId ?? id;
     const interrupted = snapshot && snapshot.generation !== state.channelGeneration;
     // Text appears with the voice: hidden until playback starts, then revealed in step with it.
-    setTranscript(items => [...items, { id, speaker: 'patient', text, t, final: true,
+    setTranscript(items => [...items, { id, speaker: 'patient', text, t, final: true, caseSequence: event.caseSequence,
       delivery: interrupted ? 'interrupted' : 'pending', revealed: interrupted ? undefined : 0 }]);
     appendLog({ speaker: 'patient', text, t, turn: event.caseSequence ?? 0, ...event, exchangeId,
       delivery: 'unconfirmed', factsRevealed: [] });
@@ -314,21 +314,22 @@ export function useRealtimePatient(): PatientVoice {
     deliveredSequences: [...state.deliveredSequences],
   }), [stopPlayback]);
 
-  const updateStudent = (id: string, text: string, final: boolean) => {
+  const updateStudent = (id: string, text: string, final: boolean, evidence?: Pick<TranscriptLine, 'exchangeId' | 'voiceOverlap'>) => {
     setTranscript(items => {
       const existing = items.find(line => line.id === id);
       if (existing) {
         const next = final ? text : existing.text + text;
-        return items.flatMap(line => line.id !== id ? [line] : next ? [{ ...line, text: next, final }] : []);
+        return items.flatMap(line => line.id !== id ? [line] : next ? [{ ...line, text: next, final, ...evidence }] : []);
       }
-      return text ? [...items, { id, speaker: 'student', text, final, t: Date.now() }] : items;
+      return text ? [...items, { id, speaker: 'student', text, final, t: Date.now(), ...evidence }] : items;
     });
   };
 
   const submit = (state: Runtime, id: string, requestId: string, text: string, snapshot: Snapshot) => {
     const session = state.session;
     if (!session || session.withdrawal || !isCurrent(state)) return;
-    updateStudent(id, text, true);
+    const voiceOverlap = snapshot.interrupted && snapshot.origin === 'voice';
+    updateStudent(id, text, true, { exchangeId: requestId, ...(voiceOverlap && { voiceOverlap }) });
     state.pending++;
     setWaiting(true);
     setError(undefined);
@@ -336,7 +337,7 @@ export function useRealtimePatient(): PatientVoice {
       const context = await snapshot.settling ?? snapshot.context;
       if (!isCurrent(state) || session.withdrawal) return;
       const body = { text, request_id: requestId, revision: session.revision, case_version: session.case.version,
-        interrupted: snapshot.interrupted && snapshot.origin === 'voice',
+        interrupted: voiceOverlap,
         previous_case_sequence: snapshot.previousSequence, delivered_sequences: snapshot.deliveredSequences, ...context };
       const request = () => post<UtteranceResult & { trust?: Partial<LogEvent>; affect?: PatientAffect }>(
         `${voicePath(session.session_id)}/answer_student`, body, state.abort.signal, 175000);

@@ -21,8 +21,19 @@ const JARGON = [
   ["dyspno?ea", "dyspnoea"], ["tachycardi\\w*", "tachycardia"], ["syncop\\w*", "syncope"], ["a?etiology", "aetiology"],
   ["exacerbat\\w*", "exacerbation"], ["myocardial", "myocardial"], ["isch(a)?emi\\w*", "ischaemia"], ["idiopathic", "idiopathic"],
   ["comorbid\\w*", "comorbidity"], ["contraindicat\\w*", "contraindication"], ["prognos\\w*", "prognosis"], ["bilateral\\w*", "bilateral"],
-].map(([source, label]) => ({ re: new RegExp(`\\b(${source})\\b`), label }));
-const EXPLAINED = /\b((which|that) (means|is)|in (plain|other|simple) words|meaning|i\.e\.|basically|in other words|a fancy (word|way)|what we call|the medical (word|term))\b/;
+].map(([source, label]) => ({ re: new RegExp(`\\b(${source})\\b`, "i"), label }));
+const EXPLAINED_AFTER = /^\s*(?:fracture\b\s*)?[,;:().—– -]*\s*(?:(?:which|that|it|this) (?:means|is)|means|meaning|i mean|i\.e\.,?|short for|basically|(?:is )?(?:a fancy|the medical) (?:word|term) for|in (?:plain|other|simple) (?:words|language))\s+\w/i;
+const NAMED_AFTER = /\b(?:called|known as|what we call|the medical (?:word|term) is)\s+(?:the\s+)?$/i;
+const REFERS_BACK = /^\s*(?:(?:it|that|this)(?:['’]s| is| means)|by that i mean|in (?:plain|other|simple) words)\b/i;
+const PLAIN_WORDS = {
+  scaphoid: /\b(?:(?:small|little|tiny) (?:wrist )?bone|wrist bone|bone (?:at|near|by|below|under|in) (?:the (?:base of|wrist near) )?(?:your|the) (?:thumb|wrist))\b/i,
+  paraesthesia: /\b(?:pins and needles|tingling)\b/i,
+  dyspnoea: /\b(?:shortness of breath|short of breath|trouble breathing)\b/i,
+  syncope: /\b(?:faint(?:ing|ed)?|pass(?:ing|ed)? out)\b/i,
+  radiograph: /\bx[- ]?ray\b/i,
+  oedema: /\bswelling\b/i,
+  contusion: /\bbruis(?:e|ing)\b/i,
+};
 
 const JUDGING = /\b(your (own )?fault|should have known|you should'?ve (known|come|gone)|you should have (come|gone|been)|why didn't you|why did you wait|why would you|irresponsible|you're exaggerating|stop complaining|being dramatic|non-?compliant|just (answer|tell me)|hurry up|make it quick|we don't have time|seriously\?|really\?!|obviously|it's (only|just) a|that's (nothing|silly|stupid))\b/;
 
@@ -40,10 +51,21 @@ export function classifyQuestion(sentence) {
   return s.endsWith("?") ? "closed" : null;
 }
 
-function jargonIn(text) {
-  const t = norm(text);
-  if (EXPLAINED.test(t)) return [];
-  return [...new Set(JARGON.filter(({ re }) => re.test(t)).map(({ label }) => label))];
+export function possibleJargon(text) {
+  const terms = new Map();
+  for (const { re, label } of JARGON) {
+    const match = re.exec(text);
+    if (!match) continue;
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    const [rest, following = ""] = after.split(/[.?!;]+/, 2);
+    const sentence = before.split(/[.?!;]/).pop() + match[0] + rest;
+    const gloss = PLAIN_WORDS[label];
+    if (NAMED_AFTER.test(before) || EXPLAINED_AFTER.test(after) || gloss?.test(sentence)
+        || (REFERS_BACK.test(following) && gloss?.test(following))) continue;
+    terms.set(label, match[0]);
+  }
+  return terms;
 }
 
 /**
@@ -78,7 +100,7 @@ export function analyzeCommunication(lines) {
     if (kinds.length >= 3) { stackedCount++; pushExample(stacked, text); }
     if (feedbackFlag === "specific_acknowledgment") { empathyCount++; pushExample(empathy, text); }
     if (judged) { judgingCount++; pushExample(judging, text); }
-    for (const label of jargonIn(text)) if (!jargon.has(label)) jargon.set(label, text);
+    for (const label of possibleJargon(text).keys()) if (!jargon.has(label)) jargon.set(label, text);
   }
   const questions = openCount + closedCount;
   const openRatio = questions ? openCount / questions : null;

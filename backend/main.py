@@ -22,6 +22,7 @@ from .dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable,
 from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
+from .evaluator import Evaluator
 from .models import (CaseSummary, DebriefView, DialogueSource, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn,
                      FactDecision, FactRequest, Reply, SelectionRequest, SelectionView, SessionView, StartSession, Utterance,
                      UtteranceResult)
@@ -35,6 +36,8 @@ DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:
 
 
 def require_patient_contact(session: Session):
+    if session.completed:
+        raise HTTPException(409, "The consultation is complete.")
     if session.withdrawal:
         raise HTTPException(409, "The patient has ended the consultation.")
 
@@ -68,10 +71,11 @@ def create_app(
     sessions = SessionStore()
     draw = withdrawal_draw if withdrawal_draw is not None else lambda: random() < 0.1
     teaching = TeachingStore(teaching_path or Path(os.getenv("AVELIOS_TEACHING_DB", str(ROOT / "logs" / "teaching.sqlite3"))))
-    app.include_router(teaching_router(teaching, cases, sessions))
-    app.include_router(review_router(teaching, cases))
     authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
     provider = text_provider or ChatProvider.from_env()
+    evaluator = Evaluator(teaching, ChatProvider.for_evaluation(provider))
+    app.include_router(teaching_router(teaching, cases, sessions, evaluator))
+    app.include_router(review_router(teaching, cases, evaluator))
     direct_model = os.getenv("PATIENT_DIALOGUE_DIRECT_MODEL", "").strip()
     direct_provider = None
     if (direct_model and isinstance(provider, ChatProvider) and provider.kind == "ollama"

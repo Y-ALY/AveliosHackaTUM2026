@@ -35,6 +35,24 @@ class ChatProvider:
     context_tokens: int = 4096
 
     @classmethod
+    def for_evaluation(cls, dialogue: TextProvider) -> TextProvider:
+        if not any(os.getenv("EVALUATION_" + key) for key in ("PROVIDER", "URL", "MODEL", "API_KEY", "CONTEXT")):
+            return dialogue
+        kind = os.getenv("EVALUATION_PROVIDER") or (dialogue.kind if dialogue.kind != "authored" else "ollama")
+        if kind not in {"authored", "ollama", "openai-compatible"}:
+            raise ValueError("Unsupported EVALUATION_PROVIDER")
+        if isinstance(dialogue, cls) and dialogue.kind == kind:
+            defaults = dialogue
+        else:
+            defaults = cls(kind, "http://127.0.0.1:11434" if kind == "ollama" else "http://127.0.0.1:8080/v1",
+                           "qwen2.5:3b" if kind == "ollama" else "qwen3-4b-instruct", context_tokens=8192)
+        endpoint = os.getenv("EVALUATION_URL", defaults.endpoint).rstrip("/")
+        # A changed destination must use its own credential.
+        key = os.getenv("EVALUATION_API_KEY", defaults.api_key if endpoint == defaults.endpoint else "")
+        return cls(kind, endpoint, os.getenv("EVALUATION_MODEL", defaults.model), key,
+                   int(os.getenv("EVALUATION_CONTEXT", str(defaults.context_tokens))))
+
+    @classmethod
     def from_env(cls) -> "ChatProvider":
         if not any(os.getenv(name) for name in (
             "PATIENT_DIALOGUE_PROVIDER", "PATIENT_DIALOGUE_URL", "PATIENT_DIALOGUE_MODEL",

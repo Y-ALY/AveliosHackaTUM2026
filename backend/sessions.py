@@ -46,6 +46,7 @@ class Session:
     selections: dict[UUID, SelectionView] = field(default_factory=dict)
     writes: dict[tuple[str, UUID], tuple[EncounterWrite, DialogueTurn | ExamTurn | SelectionView]] = field(default_factory=dict)
     withdrawal: Withdrawal | None = None
+    completed: bool = False
     withdrawal_outcome: bool | None = None
     delivered_dialogue: set[int] = field(default_factory=set)
     refusals: dict[int, tuple[str, ...]] = field(default_factory=dict)

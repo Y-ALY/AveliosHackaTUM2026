@@ -23,6 +23,27 @@ test("an unexplained medical term confuses the patient", () => {
   assert.equal(react(nora, ["I'm afraid it's broken: the scaphoid, a small bone by your thumb."]).key, "news");
 });
 
+test("denying Nora's finding earns no result credit; the actual finding can still follow", () => {
+  for (const denial of ["Your wrist is not broken.", "The film doesn't show a fracture.", "Nothing is broken.", "There is no sign of a break."]) {
+    assert.equal(react(nora, [denial]).key, "waiting");
+    assert.equal(checklist(nora, [denial]).items.some(item => ["news", "plain"].includes(item.id) && item.done), false);
+  }
+  assert.equal(react(nora, ["Your arm isn't broken, but the X-ray shows a crack in your wrist."]).key, "blunt");
+});
+
+test("a student can explain a term after the patient asks what it means", () => {
+  const messages = ["Unfortunately, you have a scaphoid fracture."];
+  const plainCredit = () => checklist(nora, messages).items.find(item => item.id === "plain").done;
+  assert.equal(plainCredit(), false);
+  messages.push("It's the small bone at the base of your thumb.");
+  assert.equal(react(nora, messages).key, "news");
+  assert.equal(plainCredit(), true);
+  messages.push("You'll need a thumb spica.");
+  assert.equal(plainCredit(), false);
+  messages.push("We'll see you in six weeks.");
+  assert.equal(plainCredit(), false);
+});
+
 test("after the news the patient responds to empathy, the plan and a check of understanding", () => {
   const messages = ["Unfortunately the X-ray shows your wrist is broken, a small crack near the thumb."];
   messages.push("I can see this is a lot to take in.");

@@ -10,6 +10,9 @@ export type InputMode = "voice" | "text";
 
 export interface TranscriptLine {
   id: string;
+  exchangeId?: string;
+  /** This finalized voice input stopped patient audio that had already started. */
+  voiceOverlap?: boolean;
   speaker: Speaker;
   text: string;
   final: boolean;
