@@ -1,0 +1,23 @@
+.cue-header-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cue-home-link {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: #10151f;
+  color: #eef1f6;
+  font: 750 16px/1 "Figtree Variable", system-ui, sans-serif;
+  letter-spacing: -.04em;
+  text-decoration: none;
+}
+.cue-home-link:hover { background: #253247; color: #fff; }
+.cue-home-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

@@ -22,7 +22,7 @@ from .dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable,
 from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
-from .models import (CaseSummary, CompanionLine, DebriefView, DialogueSource, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn,
+from .models import (CaseSummary, DebriefView, DialogueSource, DialogueTurn, EncounterWrite, ExamOptions, ExamRequest, ExamTurn,
                      FactDecision, FactRequest, Reply, SelectionRequest, SelectionView, SessionView, StartSession, Utterance,
                      UtteranceResult)
 from .sessions import Session, SessionStore, UnknownSessionError
@@ -153,6 +153,7 @@ def create_app(
         return DebriefView(
             **view.model_dump(), facts=case.history,
             case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,
+            prepared_exams=cases.prepared_exams(case),
         )
 
     def prepare_dialogue(session_id: UUID, background: BackgroundTasks, *, history: bool, starting: bool = False):
@@ -286,20 +287,23 @@ def create_app(
                 # Communication boundaries are decided before the patient model is asked: a boundary or warning line
                 # replaces the reply, whichever adapter (authored or generated) would otherwise answer.
                 line, incident, warning_sequence = session.communication_reply(utterance, draw)
-                result = adapter.reply(utterance, context) if line is None else DialogueResult(
-                    Reply(text=line), unconfirmed_topics=(incident.boundary,) if incident and incident.reason == "pressure" else (),
-                )
-                # A companion in the room says what the patient just held back (never after a boundary line).
-                spoken = session.companion_speaks(result.refused_topics) if line is None else None
-                companion_line = CompanionLine(name=session.companion["name"], relation=session.companion["relation"],
-                                               text=spoken[1], fact_id=spoken[0]) if spoken else None
-                facts_revealed = [*result.facts_revealed, *([spoken[0]] if spoken else [])]
+                if line is not None:
+                    result = DialogueResult(Reply(text=line), unconfirmed_topics=(incident.boundary,)
+                                            if incident and incident.reason == "pressure" else ())
+                elif session.companion_addressed(request.text):
+                    result = DialogueResult(Reply(text="I'll let them answer that."))
+                else:
+                    result = adapter.reply(utterance, context)
+                # A communication boundary takes priority over either speaker's ordinary dialogue.
+                companion_line = session.companion_speaks(request.text, result.refused_topics, result.facts_revealed) if line is None else None
+                companion_fact = companion_line.fact_id if companion_line else None
+                facts_revealed = [*result.facts_revealed, *([companion_fact] if companion_fact else [])]
                 turn = DialogueTurn(
                     sequence=len(session.history) + 1, student_text=request.text,
                     reply=result.reply, exam_event_id=result.exam_event_id,
                     facts_revealed=facts_revealed, interpreter=result.interpreter,
                     trust_at_disclosure=utterance.trust_score if facts_revealed else None,
-                    unconfirmed_topics=[topic for topic in result.unconfirmed_topics if not spoken or topic != spoken[0]],
+                    unconfirmed_topics=[topic for topic in result.unconfirmed_topics if topic != companion_fact],
                     communication_incident=incident, communication_warning_sequence=warning_sequence,
                     withheld_facts=list(result.refused_topics), companion_line=companion_line,
                     conduct_quote=result.conduct_quote,

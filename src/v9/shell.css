@@ -40,6 +40,12 @@
   color: var(--pill-fg);
 }
 .scene-tools > button { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--font-control); }
+.scene-toolbar .cue-header-start { flex-wrap: nowrap; gap: var(--space-1); align-items: center; }
+.scene-toolbar .cue-home-link {
+  min-width: var(--control-size); min-height: var(--control-size);
+  color: var(--color-text); background: var(--color-bg-accent-subtle);
+}
+.consultation-bar .locked-phase .scene-tool-icon { display: none; }
 :where(.scene-bar:not(.scene-toolbar)) .scene-tools > button:hover:enabled, .entry-choose:hover:enabled { background: var(--button-secondary-bg-hover); }
 :where(.scene-bar:not(.scene-toolbar)) .scene-tools > button:focus-visible, .entry-choose:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
 .scene-tool-icon { width: var(--size-icon); height: var(--size-icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -132,7 +138,9 @@
   }
 }
 @media (max-width: 30rem) {
-  .entry-bar .scene-tools {
+  .consultation-bar .locked-phase span { display: none; }
+  .consultation-bar .locked-phase .scene-tool-icon { display: inline; }
+  .entry-bar:not(.teacher-bar) .scene-tools {
     flex-basis: 100%;
     justify-content: flex-end;
     padding-block-start: var(--space-1);

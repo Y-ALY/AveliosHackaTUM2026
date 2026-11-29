@@ -122,16 +122,11 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
         case = casebook.get(summary["id"], summary["version"]) or store.case(summary["id"], summary["version"])
         if case is None:
             raise HTTPException(404, "The case for this submission is no longer available.")
-        labels = {key: procedure.label for key, procedure in casebook.procedures.items()}
-        # Exams with an authored finding: built-in case findings and teacher-written regional findings.
-        prepared = {finding.option_id: finding.finding for finding in case.findings}
-        prepared.update(case.regional_findings)
         return {
             "facts": case.history,
             "expected_facts": case.overview,
             "diagnosis": case.instructor_diagnosis,
-            "prepared_exams": [{"id": key, "label": labels.get(key, key.replace("-", " ")), "finding": text}
-                               for key, text in prepared.items()],
+            "prepared_exams": casebook.prepared_exams(case),
             "feedback": saved,
         }
 

@@ -1,0 +1,51 @@
+.companion-bubble-slot {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + 12px);
+  width: min(100%, 24rem);
+}
+
+.companion-bubble {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 1px solid #84bed3;
+  border-radius: 18px;
+  background: #d5f0fa;
+  color: #173743;
+  box-shadow: 0 8px 28px rgb(11 31 39 / .18);
+  text-align: start;
+  animation: companion-enter 220ms ease-out both;
+}
+
+.companion-bubble::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 20px;
+  inset-block-end: -7px;
+  width: 12px;
+  height: 12px;
+  border: solid #84bed3;
+  border-width: 0 1px 1px 0;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.companion-bubble span { max-height: 25vh; overflow: auto; overflow-wrap: anywhere; }
+.companion-bubble:focus-visible { outline: 2px solid #237897; outline-offset: 3px; }
+
+@keyframes companion-enter {
+  from { opacity: 0; transform: translateX(12px); }
+}
+
+@media (max-width: 650px) {
+  .companion-bubble-slot { position: relative; inset: auto; margin: 0 0 14px auto; }
+  .companion-bubble-slot:empty { margin: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .companion-bubble { animation: none; }
+}

@@ -78,7 +78,7 @@ def audit(supported=True):
 def test_history_reply_without_an_exam_citation_is_validated(encounter):
     client, provider, path = encounter
     provider.drafts.append({"reply": "I fell on my right hand.", "fact_ids": ["mechanism"]})
-    provider.verdicts.append({"verdict": "accept", "issue": "", "fact_ids": ["mechanism"]})
+    provider.verdicts.append({"verdict": "accept", "fact_ids": ["mechanism"]})
     turn = client.post(path + "/utterances", json=request("Which hand did you land on?")).json()
     assert turn["interpreter"] == "generated"
     assert turn["facts_revealed"] == ["mechanism"]

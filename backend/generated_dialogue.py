@@ -196,7 +196,7 @@ class Verdict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     verdict: Literal["reject", "accept"]
     fact_ids: list[str]
-    issue: Annotated[str, Field(max_length=60)]
+    issue: Annotated[str, Field(max_length=60)] = ""
 
 
 class DialogueUnavailable(RuntimeError):
@@ -209,6 +209,8 @@ class DialogueRejected(RuntimeError):
 
 def _fact_schema(model: type[BaseModel], allowed: Collection[str]) -> dict:
     schema = model.model_json_schema()
+    if model is Verdict:
+        schema["required"].append("issue")
     ids = schema["properties"]["fact_ids"]
     if allowed:
         ids["items"]["enum"] = list(allowed)

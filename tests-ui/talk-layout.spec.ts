@@ -35,7 +35,7 @@ test('consultation controls align within one banner on desktop and mobile', asyn
         expect(box.y + box.height / 2).toBeCloseTo(frame.y + frame.height / 2, 0);
       }
     } else {
-      const actions = boxes.slice(3);
+      const actions = await banner.locator('.scene-tools button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
       expect(actions[0].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
       for (const box of actions) {
         expect(box.y).toBeCloseTo(actions[0].y, 0);

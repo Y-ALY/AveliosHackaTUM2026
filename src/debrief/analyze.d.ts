@@ -16,6 +16,7 @@ export interface ExamTurn {
   kind: "exam"; sequence: number; event_id: string; action: string;
   maneuver: string | null; side: "left" | "right" | "midline" | "bilateral"; region: string; reply: Reply;
   finding?: string | null;
+  option_id?: string | null;
 }
 export type HistoryTurn = DialogueTurn | ExamTurn;
 export interface SessionView {
@@ -26,12 +27,14 @@ export interface SessionView {
   history: HistoryTurn[];
   withdrawal?: Withdrawal | null;
 }
+export interface PreparedExam { id: string; label: string; finding: string }
 /** GET /api/v1/sessions/{id}/debrief. */
 export interface DebriefView extends SessionView {
   facts: Record<string, string>;
   case_diagnosis?: string;
   /** Author-designated expected facts (case overview IDs). Only these can be "missed". */
   expected_facts?: string[];
+  prepared_exams?: PreparedExam[];
 }
 
 export type Delivery = "played" | "cut_off" | "unconfirmed" | "text";
@@ -96,13 +99,13 @@ export interface ComparisonRow {
 }
 export function compareFacts(facts: FactAnalysis | null, notes: NotesAnalysis | null): ComparisonRow[];
 
-export interface PerformedExam { turn: ExamTurn; key: ExamKey | null }
+export interface PerformedExam { turn: ExamTurn; key: ExamKey | PreparedExam | null }
 export interface ExamAnalysis {
   performed: PerformedExam[];
-  expected: { key: ExamKey; done: boolean; turns: number[] }[];
+  expected: { key: ExamKey | PreparedExam; done: boolean; turns: number[] }[];
   unmatched: PerformedExam[];
 }
-export function analyzeExams(input: { exams?: ExamKey[]; history?: HistoryTurn[] }): ExamAnalysis;
+export function analyzeExams(input: { exams?: (ExamKey | PreparedExam)[]; history?: HistoryTurn[] }): ExamAnalysis;
 
 export interface ScoredRubricItem extends RubricItem { met: boolean; matched: string | null }
 export interface PlanScore { empty: boolean; items: ScoredRubricItem[]; coverage: number; wrongChoices: number; score: number; max: number; percent: number }

@@ -27,12 +27,32 @@ class AssetRef(Input):
     version: Version
 
 
+CompanionPersonality = Literal["quiet", "supportive", "forthright"]
+CompanionText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+
+
+class CompanionIdentity(BaseModel):
+    name: CompanionText
+    relation: CompanionText
+
+
+class CompanionObservation(Input):
+    fact_id: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class CompanionProfile(CompanionIdentity, Input):
+    personality: CompanionPersonality = "supportive"
+    observation: CompanionObservation | None = None
+
+
 class CaseSummary(BaseModel):
     id: Identifier
     version: Version
     title: str
     patient_name: str
     asset: AssetRef
+    companion: CompanionIdentity | None = None
 
 
 # calm, irritated (kept waiting), and for a follow-up visit: returning (the last visit went well) or wary (it did not).
@@ -45,7 +65,7 @@ class StartSession(Input):
     # How the patient arrives. An irritated patient is curt and guarded until the student acknowledges the wait.
     mood: Mood = "calm"
     # Someone the patient brought along, who speaks up when the patient holds something back.
-    companion: bool = False
+    companion: bool | None = None
 
 
 class EncounterWrite(Input):
@@ -152,16 +172,12 @@ class Withdrawal(BaseModel):
     closing_line: str
 
 
-class CompanionLine(BaseModel):
-    name: str
-    relation: str
+class CompanionLine(CompanionIdentity):
     text: str
-    fact_id: str
+    fact_id: str | None = None
 
 
-class Companion(BaseModel):
-    name: str
-    relation: str
+class Companion(CompanionIdentity):
     intro: str
 
 
@@ -219,7 +235,14 @@ class SessionView(BaseModel):
     companion: Companion | None = None
 
 
+class PreparedExam(BaseModel):
+    id: Identifier
+    label: str
+    finding: str
+
+
 class DebriefView(SessionView):
     case_diagnosis: str
     expected_facts: list[str]
     facts: dict[str, str]
+    prepared_exams: list[PreparedExam] = Field(default_factory=list)

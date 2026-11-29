@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { Phase } from '../voice/types';
+import CueHomeLink from '../components/CueHomeLink';
 import './shell.css';
+
+export type ActivePhase = Exclude<Phase, 'debrief'>;
 
 type SceneShellProps = {
   phase: Phase | 'stats';
@@ -11,28 +14,47 @@ type SceneShellProps = {
   drawer?: ReactNode;
   onHome?(): void;
   children: ReactNode;
-} & ({ showPhases?: true; onPhase(phase: Phase): void } | { showPhases: false; onPhase?: never });
+} & ({ showPhases?: true; onPhase(phase: ActivePhase): void } | { showPhases: false; onPhase?: never });
 
 export function SceneShell({ phase, onPhase, showPhases, entryHeader, tools, timer, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
-  const [hintDismissed, setHintDismissed] = useState(false);
   const toolbar = showPhases !== false ? 'consultation-bar' : entryHeader ? 'entry-bar' : '';
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
-    <header className={toolbar ? `scene-bar scene-toolbar ${toolbar}` : 'scene-bar'}>
-      {showPhases === false ? <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}><span aria-hidden="true">V</span>Virtual Interview Patient</a> :
-      <nav aria-label="Consultation phases">
-        {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
-          <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
-      </nav>}
-      {timer}
-      <div className="scene-tools" {...(toolbar && {
-        'data-hint-dismissed': hintDismissed || undefined,
-        onFocus: () => setHintDismissed(false),
-        onKeyDown: event => { if (event.key === 'Escape') setHintDismissed(true); },
-      })}>{tools}</div>
-    </header>
+    <SceneHeader toolbar={toolbar} tools={tools} timer={timer} onHome={onHome}>
+      {showPhases !== false &&
+        <nav aria-label="Consultation phases">
+          {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
+            <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
+          <button type="button" className="locked-phase" disabled aria-label="Debrief" title="Finish the check-up to unlock Debrief">
+            <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            <span>Debrief</span>
+          </button>
+        </nav>}
+    </SceneHeader>
     <div className="scene-content">{children}</div>
     {drawer}
   </main>;
+}
+
+export function SceneHeader({ toolbar, tools, timer, onHome, children }: {
+  toolbar: '' | 'consultation-bar' | 'entry-bar' | 'entry-bar teacher-bar';
+  tools: ReactNode;
+  timer?: ReactNode;
+  onHome?(): void;
+  children?: ReactNode;
+}) {
+  const [hintDismissed, setHintDismissed] = useState(false);
+  return <header className={toolbar ? `scene-bar scene-toolbar ${toolbar}` : 'scene-bar'}>
+    <div className="cue-header-start">
+      <CueHomeLink />
+      {children || <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}>Virtual Interview Patient</a>}
+    </div>
+    {timer}
+    <div className="scene-tools" {...(toolbar && {
+      'data-hint-dismissed': hintDismissed || undefined,
+      onFocus: () => setHintDismissed(false),
+      onKeyDown: event => { if (event.key === 'Escape') setHintDismissed(true); },
+    })}>{tools}</div>
+  </header>;
 }
 
 export function SceneTool({ label, icon, children, ...props }: ComponentProps<'button'> & { label: string; icon: string }) {

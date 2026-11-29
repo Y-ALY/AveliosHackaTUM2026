@@ -211,6 +211,7 @@
 /* What can be annotated: spoken lines invite selection; examinations are separate boxes that cannot be selected. */
 .review-companion { color: var(--muted); user-select: none; }
 .review-companion strong { margin-right: 8px; }
+.review-companion-relation { color: var(--muted); margin-right: 8px; }
 .review-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: -4px 0 12px; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
 .review-legend li { display: flex; align-items: center; gap: 8px; }
 .review-legend li::before { content: ""; inline-size: 18px; block-size: 12px; border-radius: 3px; flex: none; }

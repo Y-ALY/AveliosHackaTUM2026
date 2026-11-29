@@ -271,18 +271,10 @@ export function useRealtimePatient(): PatientVoice {
     }
   };
 
-  const queueCompanion = (state: Runtime, session: Session, sequence: number, text: string, name: string) => {
-    const id = crypto.randomUUID();
+  const companionLine = (sequence: number, text: string, name: string) => {
     const t = Date.now();
-    // The transcript carries the companion's words even when their audio is skipped.
-    setTranscript(items => [...items, { id, speaker: 'companion', name, text, final: true, t, caseSequence: sequence }]);
-    appendLog({ speaker: 'companion', text, turn: sequence, t, delivery: 'text', caseSequence: sequence });
-    const generation = state.channelGeneration;
-    const patientPlayback = state.playback;
-    void patientPlayback?.then(played => {
-      if (!played || !isCurrent(state) || generation !== state.channelGeneration || state.playing) return;
-      play(state, { text, lineId: id, exchangeId: id, url: speechPath(session, 'companion-' + sequence) });
-    });
+    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker: 'companion', name, text, final: true, t, caseSequence: sequence }]);
+    appendLog({ speaker: 'companion', name, text, turn: sequence, t, delivery: 'text', caseSequence: sequence });
   };
 
   const patientLine = (state: Runtime, text: string, url: string, event: Partial<LogEvent> & { affect?: PatientAffect } = {}, snapshot?: Snapshot, done?: Playback['done']) => {
@@ -357,7 +349,7 @@ export function useRealtimePatient(): PatientVoice {
         affect: result.affect ?? dialogueAffect(text, result.trust?.feedbackFlag, result.trust?.trustAfter),
       }, result.withdrawal ? { ...snapshot, generation: state.channelGeneration } : snapshot);
       const companion = result.companion_line;
-      if (companion) queueCompanion(state, session, result.sequence, companion.text, companion.name + ', ' + companion.relation);
+      if (companion) companionLine(result.sequence, companion.text, companion.name + ', ' + companion.relation);
     });
     state.queue = task.catch(failure => {
       if (isCurrent(state)) setError(failure instanceof Error ? failure.message : 'The patient could not reply. Ask again.');
@@ -571,7 +563,7 @@ export function useRealtimePatient(): PatientVoice {
       setStatus('live');
       patientLine(state, session.opening.text, speechPath(session, 0), { caseSequence: 0 });
       const guest = session.companion;
-      if (guest) queueCompanion(state, session, 0, guest.intro, guest.name + ', ' + guest.relation);
+      if (guest) companionLine(0, guest.intro, guest.name + ', ' + guest.relation);
       // A microphone that failed last time is tried again; Text stays only when the student chose it.
       if (preferences.current.forcedText) { preferences.current.mode = 'voice'; preferences.current.forcedText = false; }
       if (preferences.current.mode === 'voice') void connectMic(state);

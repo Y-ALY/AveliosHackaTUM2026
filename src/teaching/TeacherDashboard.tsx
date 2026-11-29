@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { caseRequest, type Session } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
+import { SceneHeader, SceneTool } from '../v9/SceneShell';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
 import './teaching.css';
@@ -22,10 +23,10 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   const [page, setPage] = useState<'progress' | 'cases'>('progress');
 
   return <main className="teacher">
-    <header className="teacher-bar">
-      <a className="entry-brand" href="/" onClick={event => { event.preventDefault(); onExit(); }}><span aria-hidden="true">V</span>Virtual Interview Patient</a>
-      <div className="teacher-row"><ThemeToggle /><button type="button" className="secondary" onClick={onExit}>Sign out</button></div>
-    </header>
+    <SceneHeader toolbar="entry-bar teacher-bar" onHome={() => setPage('progress')} tools={<>
+      <ThemeToggle compact />
+      <SceneTool className="session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={onExit} />
+    </>} />
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">
@@ -77,7 +78,8 @@ function Progress() {
   const isReviewed = (item: Submission) => !!reviewed[item.session.session_id];
   const visible = (submissions ?? []).filter(item => (!student || item.student.toLowerCase() === student)
     && (!status || (status === 'reviewed') === isReviewed(item))
-    && (!query || [item.student, item.session.case.patient_name, item.session.case.title].some(text => text.toLowerCase().includes(query))));
+    && (!query || [item.student, item.session.case.patient_name, item.session.case.title,
+      item.session.companion?.name, item.session.companion?.relation].some(text => text?.toLowerCase().includes(query))));
   const value = (item: Submission): string | number => ({
     submitted: Date.parse(item.submitted_at),
     student: item.student.toLowerCase(),
@@ -116,7 +118,7 @@ function Progress() {
     {!!submissions?.length && <>
       <div className="progress-filters">
         <label className="teacher-field">Search
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Student, patient or case" />
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Student, patient, companion or case" />
         </label>
         <label className="teacher-field">Student
           <select value={student} onChange={event => setStudent(event.target.value)}>
@@ -146,9 +148,12 @@ function Progress() {
         <tbody>{sorted.map(item => {
           const id = item.session.session_id;
           const turns = turnCount(item);
+          const guest = item.session.companion;
           return <tr key={id} onClick={() => setReviewing(id)}>
             <th scope="row">{item.student}</th>
-            <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span></td>
+            <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span>
+              {guest && <span>With {guest.name} · {guest.relation}</span>}
+            </td>
             <td>
               <span className="progress-length" data-length={lengthLabel(turns).toLowerCase()}>
                 <span className="progress-length-bar" aria-hidden="true"><span style={{ inlineSize: `${Math.max(4, turns / longest * 100)}%` }} /></span>

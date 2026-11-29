@@ -1,3 +1,5 @@
+import type { CompanionIdentity } from './encounter/api';
+
 export const personas = [
   {
     id: 'wrist-fall', name: 'Nora Weber', companionName: 'Mia', age: 29, detail: 'Wrist pain after a fall',
@@ -21,5 +23,6 @@ export interface Persona {
   name: string;
   age?: number;
   detail?: string;
+  companion?: CompanionIdentity | null;
   asset?: { id: string; version: number };
 }

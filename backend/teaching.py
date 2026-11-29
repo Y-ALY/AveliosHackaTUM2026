@@ -13,7 +13,8 @@ from pydantic import Field, StringConstraints, field_validator
 
 from .casebook import Case, Casebook
 from .dialogue import SPECIFIC, TOPICS
-from .models import Identifier, Input, PainScore, TrustScore, Vital
+from .companions import PERSONALITIES as COMPANION_PERSONALITIES
+from .models import CompanionProfile, Identifier, Input, PainScore, TrustScore, Vital
 from .sessions import SessionStore, UnknownSessionError
 from .symptoms import SYMPTOM_PATTERNS
 
@@ -55,6 +56,7 @@ class CaseDraft(Input):
     style: Literal["direct", "reserved", "anxious", "talkative"] = "direct"
     personality_preset: Identifier | None = None
     personality: CaseText | None = None
+    companion: CompanionProfile | None = None
     reassurance_reply: CaseText | None = None
     resting_pain: PainScore
     history: dict[str, CaseText] = Field(default_factory=dict)
@@ -157,6 +159,10 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             "topics": [topic for topic in topics if topic not in {"timing", "location", "radiation"}],
             "symptom_patterns": [{"id": key, **pattern} for key, pattern in SYMPTOM_PATTERNS.items()],
             "personalities": list(PERSONALITY_PRESETS.values()),
+            "companion_personalities": [
+                {"id": key, "label": profile["label"], "description": profile["description"]}
+                for key, profile in COMPANION_PERSONALITIES.items()
+            ],
             "model_bodies": MODEL_BODIES,
             "anatomy_examples": ANATOMY_EXAMPLES,
             "exams": [{"id": option.id, "label": option.label, "region": option.region}
@@ -209,9 +215,12 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             history["clinical_context"] = draft.clinical_context
         if not draft.disclosure_thresholds.keys() <= history.keys() | available_facts:
             raise HTTPException(422, "Disclosure thresholds must refer to patient facts.")
+        if draft.companion and draft.companion.observation:
+            if draft.companion.observation.fact_id not in draft.history.keys() | {"chief_complaint"}:
+                raise HTTPException(422, "Choose a case fact with a written patient response for the companion's observation.")
         case = Case(
             id=f"custom-{uuid4().hex}", version=1, title=draft.title, patient_name=draft.patient_name,
-            asset=template.asset, opening=draft.opening,
+            asset=template.asset, opening=draft.opening, companion_profile=draft.companion,
             personality=preset["personality"] if preset else (draft.personality or draft.style),
             dialogue_style=preset["style"] if preset else draft.style,
             reassurance_reply=preset["reassurance_reply"] if preset else DEFAULT_REASSURANCE[draft.style],

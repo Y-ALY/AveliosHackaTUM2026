@@ -27,6 +27,11 @@ test('the case board credits a companion and the next visit remembers the previo
     await input.press('Enter');
     const turn = await (await reply).json();
     await expect(page.locator('.scene-line .current-utterance')).toContainText(turn.reply.text);
+    if (question === 'What worries you most?') {
+      await expect(page.locator('.current-companion')).toContainText("She's been fretting");
+    } else {
+      await expect(page.locator('.current-companion')).toHaveCount(0);
+    }
   }
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
@@ -46,9 +51,10 @@ test('the case board credits a companion and the next visit remembers the previo
   await page.getByRole('button', { name: 'Close settings' }).click();
   await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line')).toContainText('Oh. Hello again.');
+  await expect(page.locator('.current-companion')).toHaveCount(0);
 });
 
-test('live voice uses a distinct companion voice and speaks the authored results visit', async ({ page }) => {
+test('live voice keeps companion remarks silent and speaks the authored results visit', async ({ page }) => {
   test.skip(['gemini', 'local'].includes(process.env.TEST_VOICE_PROVIDER ?? ''), 'Uses the OpenAI audio stub');
   await page.addInitScript(() => {
     const clips: { url: string; voice: string; input: string }[] = [];
@@ -84,7 +90,7 @@ test('live voice uses a distinct companion voice and speaks the authored results
   }, suffix);
   await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect.poll(() => clip('/0')).toMatchObject({ voice: 'marin', input: 'Hello.' });
-  await expect.poll(() => clip('/companion-0')).toMatchObject({ voice: 'sage', input: expect.stringContaining("I'm Mia") });
+  await expect(page.locator('.current-companion')).toContainText("I'm Mia");
 
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
@@ -96,6 +102,7 @@ test('live voice uses a distinct companion voice and speaks the authored results
   await panel.getByRole('button', { name: 'Say it' }).click();
   await expect(panel.getByText(/Wait\. It's broken\?/)).toBeVisible();
   await expect.poll(() => clip('/results-blunt')).toMatchObject({ voice: 'marin', input: expect.stringContaining("It's broken?") });
+  expect(await clip('/companion-0')).toBeUndefined();
   await panel.getByRole('button', { name: 'Finish visit' }).click();
   await expect(panel.getByRole('heading', { name: /Breaking news checklist/ })).toContainText('2 of 7');
   await panel.getByRole('button', { name: 'Try again' }).click();

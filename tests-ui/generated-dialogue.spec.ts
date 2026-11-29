@@ -8,10 +8,10 @@ test('a teacher-created patient uses its own saved case in the browser', async (
     patient_name: 'Taylor Demo', age: 44, title: 'Heel discomfort',
     template_id: 'ankle-twist', diagnosis: 'Private instructor diagnosis', opening: 'Hello.',
     complaint: 'My left heel hurts.', style: 'reserved', personality: 'Quiet, answers briefly.',
-    resting_pain: 2, history: {}, expected_facts: ['chief_complaint'],
+    resting_pain: 2, history: { timing: 'It started this morning.' }, expected_facts: ['chief_complaint'],
     regional_findings: {}, measurements: {},
   } });
-  expect(created.status()).toBe(201);
+  expect(created.status(), await created.text()).toBe(201);
   const patient = await created.json();
   await page.goto(`/?role=student&engine=local&patient=${patient.id}`);
   await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
