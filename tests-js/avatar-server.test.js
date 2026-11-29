@@ -105,3 +105,45 @@ test('a beacon with no JSON body ends the session', async () => {
     await close();
   }
 });
+
+test('the green screen is uploaded once per key, put behind the avatar and reported as keyed', async () => {
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const backgroundCache = `${await mkdtemp(`${tmpdir()}/avatar-`)}/background.json`;
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push(url);
+    if (url.endsWith('/assets/backgrounds')) {
+      assert.ok(init.body instanceof FormData && init.body.get('image'));
+      return Response.json({ id: 'green-1' }, { status: 201 });
+    }
+    return Response.json({ session_token: 'token', warnings: [] });
+  };
+  const env = { AVATAR_PROVIDER: 'simli', SIMLI_API_KEY: KEY };
+  const first = await createAvatarService({ env, fetch, backgroundCache }).start('wrist-fall');
+  assert.equal(first.keyed, true);
+  // A restarted server reuses the cached background.
+  const tokenBodies = [];
+  const again = await createAvatarService({ env, backgroundCache, fetch: async (url, init) => {
+    calls.push(url);
+    tokenBodies.push(JSON.parse(init.body));
+    return Response.json({ session_token: 'token', warnings: [] });
+  } }).start('wrist-fall');
+  assert.equal(again.keyed, true);
+  assert.equal(calls.filter(url => url.endsWith('/assets/backgrounds')).length, 1);
+  assert.equal(tokenBodies[0].background_id, 'green-1');
+});
+
+test('without a background the patient keeps their own setting and nothing is keyed', async () => {
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const backgroundCache = `${await mkdtemp(`${tmpdir()}/avatar-`)}/background.json`;
+  const fetch = async url => url.endsWith('/assets/backgrounds')
+    ? new Response('{"detail":"not on your plan"}', { status: 403 })
+    : Response.json({ session_token: 'token', warnings: [] });
+  const session = await createAvatarService({ env: { AVATAR_PROVIDER: 'simli', SIMLI_API_KEY: KEY }, fetch, backgroundCache }).start('wrist-fall');
+  assert.equal(session.keyed, false);
+  const dropped = await createAvatarService({ env: { AVATAR_PROVIDER: 'simli', SIMLI_API_KEY: KEY, SIMLI_BACKGROUND_ID: 'other' },
+    fetch: async () => Response.json({ session_token: 'token', warnings: ['background_id dropped: not your account'] }) }).start('wrist-fall');
+  assert.equal(dropped.keyed, false);
+});

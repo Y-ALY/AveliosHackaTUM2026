@@ -41,3 +41,20 @@ test('patient audio becomes little-endian PCM16 mono in Simli-sized chunks', () 
   const sizes = [...chunks(new Uint8Array(CHUNK_BYTES * 2 + 10))].map(chunk => chunk.length);
   assert.deepEqual(sizes, [CHUNK_BYTES, CHUNK_BYTES, 10]);
 });
+
+test('the green screen keys out, skin and clothes stay, and green spill on edges is pulled back', async () => {
+  const { keyGreen } = await import('../src/avatar/chromaKey.js');
+  const pixels = Uint8ClampedArray.from([
+    0, 177, 64, 255, // The uploaded green, after compression: background.
+    20, 160, 70, 255, // Darker compressed green: background.
+    226, 188, 170, 255, // Skin: kept as it is.
+    180, 182, 186, 255, // Grey sweater: kept.
+    120, 170, 110, 255, // Hair edge blended with green: half transparent, green pulled back.
+  ]);
+  keyGreen(pixels);
+  assert.equal(pixels[3], 0);
+  assert.equal(pixels[7], 0);
+  assert.deepEqual(Array.from(pixels.slice(8, 16)), [226, 188, 170, 255, 180, 182, 186, 255]);
+  assert.ok(pixels[19] > 0 && pixels[19] < 255);
+  assert.equal(pixels[17], 120);
+});

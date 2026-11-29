@@ -15,6 +15,8 @@ export interface AvatarSession {
   showing: boolean;
   /** The browser blocked the patient's sound until the student clicks. */
   soundBlocked: boolean;
+  /** The video has a green screen to key out, so the patient stands in the room rather than in a card. */
+  keyed: boolean;
   /** The media elements, created once so the stream survives the Talk view being remounted. */
   video?: HTMLVideoElement;
   audio?: HTMLAudioElement;
@@ -56,6 +58,7 @@ export function useAvatarSession({ caseId, available, live, visible, activity }:
   const [machine, dispatch] = useReducer(transition, INITIAL);
   const [showing, setShowing] = useState(false);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [keyed, setKeyed] = useState(false);
   const [media] = useState(() => {
     if (typeof document === 'undefined') return {};
     const video = document.createElement('video');
@@ -135,6 +138,7 @@ export function useAvatarSession({ caseId, available, live, visible, activity }:
           void open(true);
         } else close('failed');
       });
+      setKeyed(Boolean(grant.keyed));
       await provider.connect(media.video, media.audio, grant);
       if (!current()) { stopEnd(); void provider.disconnect(); endSession(grant.id); return; }
       media.audio.play().then(() => setSoundBlocked(false), error => setSoundBlocked(blocked(error)));
@@ -226,6 +230,6 @@ export function useAvatarSession({ caseId, available, live, visible, activity }:
     close('closed');
   }, [close, unlock]);
 
-  return { enabled, provider: config?.provider ?? undefined, machine, showing, soundBlocked, video: media.video,
+  return { enabled, provider: config?.provider ?? undefined, machine, showing, soundBlocked, keyed, video: media.video,
     audio: media.audio, unlock, reconnect, enableSound };
 }

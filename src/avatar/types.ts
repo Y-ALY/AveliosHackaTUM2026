@@ -7,6 +7,8 @@ export interface AvatarGrant {
   id: string;
   provider: AvatarProviderName;
   session_token?: string;
+  /** The avatar is filmed against the green screen, so the browser keys it out (src/avatar/chromaKey.js). */
+  keyed?: boolean;
   max_seconds: number;
   idle_seconds: number;
 }

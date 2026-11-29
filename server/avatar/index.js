@@ -9,8 +9,47 @@
 //   2. the provider ends it on its own after AVATAR_MAX_SESSION_S or AVATAR_IDLE_S of no audio,
 //   3. this registry refuses new sessions past AVATAR_MAX_CONCURRENT and forgets expired ones.
 import crypto from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 
 const SIMLI_URL = "https://api.simli.ai";
+const BACKGROUND_CACHE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../logs/simli-background.json");
+/** The green the avatar is filmed against, so the browser can key it out and stand the patient in the exam room. */
+export const KEY_GREEN = [0, 177, 64];
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = bytes => {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+
+/** A square PNG of one colour: the green screen behind the avatar (Simli takes 1:1 images of 512 to 1080 px). */
+export function solidPng([red, green, blue], size = 1080) {
+  const row = Buffer.alloc(1 + size * 3);
+  for (let x = 0; x < size; x++) row.set([red, green, blue], 1 + x * 3);
+  const raw = Buffer.concat(Array.from({ length: size }, () => row));
+  const chunk = (type, data) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
 const CASES = {
   // case id: the env variable that can name another face for the patient.
   "wrist-fall": "SIMLI_FACE_WRIST_FALL",
@@ -52,7 +91,7 @@ export function avatarConfig(env = process.env) {
   };
 }
 
-export function createAvatarService({ env = process.env, fetch: request = globalThis.fetch, now = Date.now } = {}) {
+export function createAvatarService({ env = process.env, fetch: request = globalThis.fetch, now = Date.now, backgroundCache = BACKGROUND_CACHE } = {}) {
   const config = avatarConfig(env);
   const sessions = new Map();
 
@@ -60,7 +99,33 @@ export function createAvatarService({ env = process.env, fetch: request = global
     for (const [id, session] of sessions) if (session.expires <= now()) sessions.delete(id);
   };
 
+  // The green screen's id: from SIMLI_BACKGROUND_ID, else uploaded once and cached per API key in logs/.
+  // null when the account can't take backgrounds: the patient then shows in their own setting, as a card.
+  const keyHash = crypto.createHash("sha256").update(config.apiKey).digest("hex").slice(0, 16);
+  let background;
+  async function greenBackground() {
+    if (env.SIMLI_BACKGROUND_ID?.trim()) return env.SIMLI_BACKGROUND_ID.trim();
+    background ??= (async () => {
+      const cached = await readFile(backgroundCache, "utf8").then(JSON.parse).catch(() => null);
+      if (cached?.key === keyHash && typeof cached.id === "string") return cached.id;
+      const form = new FormData();
+      form.append("image", new Blob([solidPng(KEY_GREEN)], { type: "image/png" }), "avelios-green-screen.png");
+      const response = await request(`${SIMLI_URL}/assets/backgrounds`, {
+        method: "POST", headers: { "x-simli-api-key": config.apiKey }, body: form, signal: AbortSignal.timeout(20000),
+      }).catch(() => null);
+      const data = response?.ok ? await response.json().catch(() => null) : null;
+      if (typeof data?.id !== "string") return null;
+      await mkdir(path.dirname(backgroundCache), { recursive: true }).catch(() => {});
+      await writeFile(backgroundCache, JSON.stringify({ key: keyHash, id: data.id })).catch(() => {});
+      return data.id;
+    })();
+    const id = await background;
+    if (!id) background = undefined; // Try again on the next session rather than never.
+    return id;
+  }
+
   async function simliToken(faceId) {
+    const backgroundId = await greenBackground();
     const response = await request(`${SIMLI_URL}/compose/token`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-simli-api-key": config.apiKey },
@@ -72,6 +137,7 @@ export function createAvatarService({ env = process.env, fetch: request = global
         // Square video: the Talk view crops it with object-fit: cover, face in the upper part.
         streaming_width: 768,
         streaming_height: 768,
+        ...(backgroundId && { background_id: backgroundId }),
       }),
       signal: AbortSignal.timeout(10000),
     }).catch(() => null);
@@ -85,10 +151,44 @@ export function createAvatarService({ env = process.env, fetch: request = global
     if (typeof data.session_token !== "string" || !data.session_token) {
       throw new AvatarError("The video patient service returned no session.", 502);
     }
-    return data.session_token;
+    // A background Simli dropped comes back as a warning; then there's no green to key out.
+    const dropped = (data.warnings ?? []).some(warning => /background/i.test(String(warning)));
+    return { token: data.session_token, keyed: Boolean(backgroundId) && !dropped };
   }
 
   return {
+    /**
+     * Check the API key without starting anything: list the account's faces. Minting a session token instead would
+     * hold one of the plan's concurrent sessions until it expires.
+     */
+    async checkKey() {
+      if (config.provider !== "simli") throw new AvatarError("The video patient is not configured.", 404);
+      const response = await request(`${SIMLI_URL}/faces`, {
+        headers: { "x-simli-api-key": config.apiKey }, signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      if (response?.status === 401 || response?.status === 403) throw new AvatarError("Simli rejected the API key.", 502);
+      if (!response?.ok) throw new AvatarError("The video patient service is unavailable.", 502);
+      return true;
+    },
+
+    /** Upload the green screen now, so the first consultation doesn't wait for it. */
+    async prepareBackground() {
+      return config.provider === "simli" ? greenBackground() : null;
+    },
+
+    /** How many sessions Simli counts as open for this account; the free plan allows few at once. */
+    async openSessions() {
+      if (config.provider !== "simli") return null;
+      const response = await request(`${SIMLI_URL}/ratelimiter/sessions`, {
+        headers: { "x-simli-api-key": config.apiKey }, signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      if (!response?.ok) return null;
+      const data = await response.json().catch(() => null);
+      if (typeof data === "number") return data;
+      const count = data && Object.values(data).find(value => typeof value === "number");
+      return count ?? null;
+    },
+
     /** Public settings for the browser: whether a video patient is available, and the session limits. */
     status() {
       return { provider: config.provider, max_seconds: config.maxSeconds, idle_seconds: config.idleSeconds };
@@ -107,8 +207,8 @@ export function createAvatarService({ env = process.env, fetch: request = global
       const id = crypto.randomUUID();
       sessions.set(id, { caseId, provider: config.provider, expires: now() + config.maxSeconds * 1000 });
       try {
-        const token = config.provider === "simli" ? await simliToken(faceId) : null;
-        return { id, provider: config.provider, ...(token && { session_token: token }),
+        const minted = config.provider === "simli" ? await simliToken(faceId) : null;
+        return { id, provider: config.provider, ...(minted && { session_token: minted.token, keyed: minted.keyed }),
           max_seconds: config.maxSeconds, idle_seconds: config.idleSeconds };
       } catch (error) {
         sessions.delete(id);

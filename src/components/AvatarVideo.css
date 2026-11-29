@@ -33,6 +33,24 @@
   background: transparent;
 }
 .avatar-layer audio { display: none; }
+/* Keyed: the patient is drawn without the green screen onto the canvas, straight into the room. The video stays
+   laid out (invisibly) so the browser keeps decoding its frames. */
+.avatar-layer canvas { display: none; }
+.avatar-layer[data-keyed="true"] canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  margin: 0 auto;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: 50% 22%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+}
+.avatar-layer[data-keyed="true"] video { opacity: 0; }
 .portrait-stage.has-video > .patient-model { opacity: 0; transition: opacity .4s ease-out; }
 @media (max-width: 760px) {
   .avatar-layer { width: 86%; margin-left: 4%; }

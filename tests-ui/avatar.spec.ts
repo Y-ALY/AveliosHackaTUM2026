@@ -17,14 +17,14 @@ const tone = (seconds: number) => {
   return monoPcmWav(pcm, rate);
 };
 
-async function setUp(page: Page, { idle = 180, seconds = 1.2 } = {}) {
+async function setUp(page: Page, { idle = 180, seconds = 1.2, keyed = false } = {}) {
   const sessions: string[] = [];
   const ended: string[] = [];
   await page.context().route('**/api/avatar', route => route.fulfill({ json: { provider: 'fake', max_seconds: 900, idle_seconds: idle } }));
   await page.context().route('**/api/avatar/sessions', route => {
     const id = `avatar-${sessions.length + 1}`;
     sessions.push(id);
-    return route.fulfill({ status: 201, json: { id, provider: 'fake', max_seconds: 900, idle_seconds: idle } });
+    return route.fulfill({ status: 201, json: { id, provider: 'fake', keyed, max_seconds: 900, idle_seconds: idle } });
   });
   await page.context().route('**/api/avatar/sessions/*/end', route => {
     ended.push(route.request().url().split('/').at(-2)!);
@@ -149,4 +149,16 @@ test('the provider closing the session offers a reconnect instead of reconnectin
   await page.getByRole('button', { name: 'Reconnect video' }).click();
   await expect(status(page)).toHaveText('Video test signal');
   expect(sessions).toHaveLength(2);
+});
+
+test('a keyed video drops its green screen so the patient stands in the room', async ({ page }) => {
+  await setUp(page, { keyed: true });
+  await expect(page.locator('.avatar-layer')).toHaveAttribute('data-keyed', 'true');
+  await expect(page.locator('.avatar-layer canvas')).toBeVisible();
+  await expect(page.locator('.avatar-layer video')).toHaveCSS('opacity', '0');
+  const alpha = (x: number, y: number) => page.locator('.avatar-layer canvas').evaluate((canvas: HTMLCanvasElement, [x, y]) =>
+    canvas.getContext('2d')!.getImageData(canvas.width * x, canvas.height * y, 1, 1).data[3], [x, y]);
+  // The green corner is transparent; the card in the middle, standing in for the patient, is not.
+  await expect.poll(() => alpha(.03, .03)).toBe(0);
+  expect(await alpha(.5, .6)).toBe(255);
 });

@@ -14,16 +14,22 @@ export function createFakeProvider(): AvatarProvider {
   const endListeners = new Set<(cause: 'ended' | 'dropped') => void>();
   const levels = new Array(24).fill(0);
 
+  let keyed = false;
   const draw = (canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d')!;
     const { width, height } = canvas;
     const paint = (time: number) => {
       if (closed) return;
+      // A keyed session is filmed against the green screen, like the real avatar.
       const background = context.createLinearGradient(0, 0, 0, height);
       background.addColorStop(0, '#2c3a36');
       background.addColorStop(1, '#1d2725');
-      context.fillStyle = background;
+      context.fillStyle = keyed ? 'rgb(0, 177, 64)' : background;
       context.fillRect(0, 0, width, height);
+      if (keyed) {
+        context.fillStyle = '#2c3a36';
+        context.fillRect(width * .12, height * .3, width * .76, height * .58);
+      }
       context.textAlign = 'center';
       context.fillStyle = '#e9efe9';
       context.font = '600 30px "DM Sans", Arial, sans-serif';
@@ -53,8 +59,9 @@ export function createFakeProvider(): AvatarProvider {
 
   const provider: AvatarProvider = {
     name: 'fake',
-    async connect(video, audio) {
+    async connect(video, audio, grant) {
       closed = false;
+      keyed = Boolean(grant.keyed);
       output = audio;
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 512;

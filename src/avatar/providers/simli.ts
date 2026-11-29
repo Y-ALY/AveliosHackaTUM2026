@@ -29,7 +29,9 @@ export function createSimliProvider(): AvatarProvider {
     name: 'simli',
     async connect(video, audio, grant) {
       if (!grant.session_token) throw new Error('The video session has no token.');
-      const { SimliClient, LogLevel } = await import('simli-client');
+      // simli-client is CommonJS: Vite's dev server exposes it only as the default export, a build as named ones.
+      const module = await import('simli-client') as unknown as typeof import('simli-client') & { default?: typeof import('simli-client') };
+      const { SimliClient, LogLevel } = module.SimliClient ? module : module.default!;
       closing = false;
       // LiveKit transport: Simli's default, relayed by its media servers, which copes better with venue networks.
       client = new SimliClient(grant.session_token, video, audio, null, LogLevel.ERROR, 'livekit');
