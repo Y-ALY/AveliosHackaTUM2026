@@ -68,6 +68,14 @@ SMALL_TALK = {
     "call_me": r"(?:(?:is it|would it be) (?:ok|okay|all right|alright)|do you mind|would you mind) if i call you [a-z]+|"
                r"(?:can|may|could) i call you [a-z]+|what (?:would you like|do you (?:want|prefer)|should i)(?: me)? (?:to )?call you|"
                r"how (?:would you like me to|should i|do you (?:like|prefer) to be) (?:address|call)(?:ed)?(?: you)?",
+    # "Can you make a fist for me?" During history taking the patient tries it and says how it went.
+    "try_movement": r"(?:(?:okay|ok|now|so|and),? )?(?:(?:can|could) you|(?:please |just )?try to|i(?:'d| would) like you to)(?: just| please)? "
+                    r"(?:make a fist|(?:bend|straighten|rotate|twist|raise|lift|flex|extend|turn|circle|point) "
+                    r"(?:your |the |it|that|this)(?! (?:fingers|toes)))[^?]*",
+    # "The nurse will be with you shortly." Handing over to someone else.
+    "handover": r"(?:(?:okay|ok|right|great|so),? )?(?:the |a |my |our )?(?:nurse|doctor|consultant|radiographer|physio(?:therapist)?|"
+                r"colleague|registrar|someone|somebody) will (?:be with you|come|see you|be in|be back|take (?:you|it) from here|call you)\b.*|"
+                r"(?:please )?(?:wait|take a seat) (?:here|outside|in the waiting room)\b.*",
     "farewell": r"(?:(?:okay|ok|right|alright|all right|thanks|thank you),? )?(?:bye(?: bye| for now)?|goodbye|see you(?: later| soon| next time)?|take care(?: of yourself)?|"
                 r"(?:have|enjoy) a (?:good|nice|great) (?:day|evening|weekend))(?:,? (?:bye(?: bye)?|goodbye|take care(?: of yourself)?|"
                 r"see you(?: later| soon)?|(?:have|enjoy) a (?:good|nice|great) (?:day|evening|weekend)))*(?:,? [a-z]+)?",
@@ -88,11 +96,21 @@ SMALL_TALK = {
 }
 SMALL_TALK = {key: re.compile(pattern) for key, pattern in SMALL_TALK.items()}
 
+# "What do you mean?" The patient puts the last answer another way.
+CLARIFY = re.compile(r"(?:sorry,? )?(?:what do you mean(?: by that)?|meaning|what does that mean|how do you mean|in what sense)")
+# "Really?" The patient stands by what they said.
+REALLY = re.compile(r"(?:oh,? )?(?:really|seriously|is that so|are you sure|honestly)")
+
 # Asking the patient to say the last reply again.
 REPEAT_REQUEST = re.compile(
     r"(?:sorry,? )?(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
     r"(?:can|could) you say that one more time|what did you (?:just )?say|(?:sorry|pardon)(?: me)?|come again|what|huh|"
     r"i didn't (?:quite )?(?:catch|hear) (?:that|you|what you said))"
+)
+
+ASKS_FOR_QUESTIONS = re.compile(
+    r"(?:(?:and |so |okay,? )?(?:is there )?anything (?:you(?:'d| would) like|you want) to ask(?: me)?(?: about)?|"
+    r"(?:do you have|have you got) any questions(?: for me)?(?: at all| so far)?)"
 )
 
 # Noticing the patient's mood: "You seem a bit worried." The patient owns up to it and says what about.
@@ -107,7 +125,7 @@ TELL_MORE = re.compile(
     r"(?:(?:can|could|would) you )?(?:tell me|say) (?:a (?:bit|little) )?more(?: about (?:that|it|this|what happened))?|"
     r"(?:can|could) you (?:elaborate|expand)(?: (?:on|a bit on) (?:that|it|this))?|talk me through (?:it|that|this|what happened)|"
     r"(?:okay,? |and )?(?:go on|carry on|keep going|and then(?: what)?|what happened (?:next|then|after that)|"
-    r"what else|anything more|is there more)"
+    r"what else|anything more|is there more|how so|in what way|like what|such as|why|why's that|why is that)"
 )
 # Asking the patient to point: "Can you show me where?", "Point to where it hurts."
 SHOW_WHERE = re.compile(r"\b(?:show me|point (?:to|at|out)|put your finger on)\b")
@@ -203,7 +221,7 @@ JARGON = re.compile(
 # The student explains what happens next: "We'll get an X-ray of your wrist."
 PLAN_STATEMENT = re.compile(
     r"\b(?:we(?:'ll| will| are going to|'re going to| need to| should)|i(?:'ll| will| am going to|'m going to| want to| would like to)|"
-    r"let's|you(?:'ll| will) need(?: to)?) (?:probably |definitely |also |just |first |likely )?(?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
+    r"let's|you(?:'ll| will) need(?: to)?|i(?:'d| would) like to|we(?:'d| would) like to) (?:probably |definitely |also |just |first |likely )?(?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
     r"put|try)\b.*\b(?:x-?rays?|scans?|mri|ct|ultrasound|tests?|bloods?|referral|specialist|physio\w*|splint|cast|sling|"
     r"brace|painkillers?|pain relief|ibuprofen|paracetamol|medication|prescription|follow-?up|appointment|imaging|"
     r"dressing|bandage|ice)\b"
