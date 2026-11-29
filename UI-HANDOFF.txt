@@ -2,7 +2,7 @@ AVELIOS INTERVIEW UI
 
 V9 INTERFACE (2026-11-28)
 Spec: docs/superpowers/specs/2026-11-28-fe-redesign-design.md. Board: design/board/index.html.
-Flow: sign-in or mode chooser -> numbered queue or assigned appointment (src/screens/EntryScreen.tsx) ->
+Flow: mode chooser -> patient cards and patient page, or a blind assigned appointment (src/screens/EntryScreen.tsx) ->
 Talk -> Examine -> Prescribe -> Debrief. src/v9/SceneShell.tsx provides the phase controls,
 toolbar and right-hand SceneDrawer. Settings holds the engine controls. The theme switch is
 in the toolbar. Prescribe uses src/v9/ChartWindow.tsx. The read-only sample report is at
