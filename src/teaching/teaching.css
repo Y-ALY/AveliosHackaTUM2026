@@ -79,7 +79,7 @@
   border-radius: 50%;
   font-weight: 600;
 }
-.teacher-step-optional { display: block; font-size: .85em; }
+.teacher-step-optional { display: block; font-size: var(--t-label); }
 .teacher-step-status {
   position: absolute;
   width: 1px;
