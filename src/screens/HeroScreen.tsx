@@ -1,27 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import '@fontsource-variable/figtree';
 import { modeHref } from '../roleNavigation';
 import ParticleField from './ParticleField';
 import './hero.css';
 
-type Step = 'hero' | 'choose';
-const stepFromHash = (): Step => location.hash === '#hero' ? 'hero' : 'choose';
-
-/**
- * The Cue link opens the mode chooser. The particle intro remains available at #hero.
- */
-export default function HeroScreen() {
-  const [step, setStep] = useState<Step>(stepFromHash);
+export default function HeroScreen({ hero }: { hero: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (!hero) heading.current?.focus(); }, [hero]);
 
-  useEffect(() => {
-    const follow = () => setStep(stepFromHash());
-    window.addEventListener('hashchange', follow);
-    return () => window.removeEventListener('hashchange', follow);
-  }, []);
-  useEffect(() => { if (step === 'choose') heading.current?.focus(); }, [step]);
-
-  if (step === 'hero') return <main className="cue cue--hero">
+  if (hero) return <main className="cue cue--hero">
     <ParticleField word="Cue" />
     <h1 className="cue-visually-hidden">Cue</h1>
     <div className="cue-hero-foot">

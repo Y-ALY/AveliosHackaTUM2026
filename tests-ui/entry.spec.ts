@@ -284,8 +284,15 @@ test('arrows and arrow keys move between patients like a carousel and wrap aroun
   await expect(heading).toHaveText(names[0]);
 });
 
-test('there is no sign-in: the app opens on the mode chooser and each hub opens directly', async ({ page }) => {
+test('the home page opens the hero before the mode chooser and each hub opens directly', async ({ page }) => {
   await page.goto('/?engine=mock');
+  await expect(page).toHaveURL('/?engine=mock#hero');
+  const start = page.getByRole('link', { name: 'Get started' });
+  await start.click();
+  await expect(page).toHaveURL('/?engine=mock#choose');
+  await page.goBack();
+  await expect(start).toBeVisible();
+  await page.goForward();
   await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Student mode', exact: true }).click();

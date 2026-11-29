@@ -102,12 +102,12 @@ export default function App() {
   if (params.get('panel') === 'notes' && (section === 'sample-report' || (section === 'encounters' && step === 'debrief'))) {
     params.delete('panel');
   }
+  if (url.pathname === '/' && !url.hash) url.hash = '#hero';
   const canonical = url.href;
   useLayoutEffect(() => { if (href !== canonical) navigateTo(canonical, true); }, [href, canonical]);
 
-  // No sign-in: the mode chooser is the front door, and each hub opens directly.
-  if ((role !== 'teacher' && role !== 'student') || url.hash === '#choose' || url.hash === '#hero') return <HeroScreen />;
-  if (role === 'teacher' && !preview) return <TeacherDashboard onExit={() => navigateTo(modeHref())} />;
+  if ((role !== 'teacher' && role !== 'student') || url.hash === '#choose' || url.hash === '#hero') return <HeroScreen hero={url.hash === '#hero'} />;
+  if (role === 'teacher' && !preview) return <TeacherDashboard onExit={() => navigateTo(modeHref() + '#choose')} />;
   let item: string | undefined;
   try { if (encodedId) item = decodeURIComponent(encodedId); } catch { /* Malformed link. */ }
   const validSections: Record<string, boolean> = {
