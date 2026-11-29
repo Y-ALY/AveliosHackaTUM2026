@@ -16,7 +16,7 @@ import './review.css';
 export type { ReviewSubmission };
 export type { Criterion, Rating };
 /** What the server returns after a save or send, and lists per submission. */
-export interface ReviewSummary { updated_at: string; rating: Rating | null; score: number | null; max_score: number | null; sent_at: string | null; rubric_scores?: Grade['scores'] }
+export interface ReviewSummary { updated_at: string; rating: Rating | null; score: number | null; max_score: number | null; sent_at: string | null; rubric_scores?: Grade['scores']; ai_draft?: boolean }
 
 const draftCriteria = { history: 'history_taking', communication: 'communication_and_empathy',
   examination: 'examination', reasoning: 'clinical_reasoning' } as const;

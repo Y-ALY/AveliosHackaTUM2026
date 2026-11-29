@@ -8,7 +8,7 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
 
-Text = Annotated[str, StringConstraints(min_length=1, max_length=4000)]
+Text = Annotated[str, StringConstraints(min_length=1, max_length=4000, pattern=r"\S")]
 CueType = Literal["clinical", "patient"]
 
 
@@ -72,8 +72,14 @@ class RubricDraft(StrictModel):
 
 
 class TeacherFeedbackDraft(StrictModel):
-    what_went_well: list[Text]
-    what_to_improve: list[Text]
+    what_went_well: Annotated[list[Text], Field(min_length=1)]
+    what_to_improve: Annotated[list[Text], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def fit_feedback_form(self):
+        if any(len("\n".join(bullets)) > 4000 for bullets in (self.what_went_well, self.what_to_improve)):
+            raise ValueError("Each feedback list must fit in the teacher's 4000-character feedback field.")
+        return self
 
 
 class StudentEvaluation(StrictModel):

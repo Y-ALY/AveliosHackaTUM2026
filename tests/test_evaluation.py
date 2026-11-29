@@ -150,6 +150,11 @@ def test_output_rejects_wrong_speaker_index_quotes_and_scores():
     validate_evidence(caught, data)
     with pytest.raises(ValidationError):
         EvaluationPayload.model_validate({**result, "private_summary": "extra"})
+    for bullets in ([], ["   "], ["a" * 2000, "b" * 2000]):
+        with pytest.raises(ValidationError):
+            EvaluationPayload.model_validate({**result, "teacher_feedback_draft": {
+                **result["teacher_feedback_draft"], "what_went_well": bullets,
+            }})
 
 
 def test_evaluation_model_can_run_alongside_authored_dialogue(monkeypatch):

@@ -78,7 +78,7 @@ function CohortInsights({ submissions, reviewed, pendingOnly, toggle }: { submis
     return scores.length ? [{ label, average: scores.reduce((sum, n) => sum + n, 0) / scores.length, count: scores.length }] : [];
   }).sort((a, b) => a.average - b.average);
   const lowest = averages[0];
-  const pending = submissions.filter(item => !reviewed[item.session.session_id]).length;
+  const pending = submissions.filter(item => !hasTeacherReview(reviewed[item.session.session_id])).length;
   return <section className="cohort-insights" aria-label="Cohort insights">
     <div><h3>Most missed clinical cue</h3>{blindSpot ? <p><strong>{Math.round(100 * blindSpot.missed / blindSpot.total)}%</strong> missed “{blindSpot.label}” in {blindSpot.title} ({blindSpot.missed} of {blindSpot.total}).</p>
       : <p>{clinical.size ? 'Students followed up on every evaluated clinical cue.' : 'No evaluated clinical cues yet.'}</p>}</div>
@@ -87,6 +87,10 @@ function CohortInsights({ submissions, reviewed, pendingOnly, toggle }: { submis
     <div><h3>Pending reviews</h3><p><strong>{pending}</strong> to review</p>
       <button className="secondary" type="button" aria-pressed={pendingOnly} onClick={toggle}>Filter unreviewed</button></div>
   </section>;
+}
+
+function hasTeacherReview(summary: ReviewSummary | undefined) {
+  return !!summary && !summary.ai_draft;
 }
 
 function Progress() {
@@ -100,8 +104,11 @@ function Progress() {
   const [reviewed, setReviewed] = useState<Record<string, ReviewSummary>>({});
   const refresh = () => {
     setError('');
-    void caseRequest<Submission[]>('/api/v1/teaching/submissions').then(setSubmissions, e => setError(teachingError(e)));
-    void caseRequest<Record<string, ReviewSummary>>('/api/v1/teaching/feedback').then(setReviewed, () => setReviewed({}));
+    void Promise.all([caseRequest<Submission[]>('/api/v1/teaching/submissions'),
+      caseRequest<Record<string, ReviewSummary>>('/api/v1/teaching/feedback')]).then(([list, feedback]) => {
+      setSubmissions(list);
+      setReviewed(feedback);
+    }, e => setError(teachingError(e)));
   };
   useEffect(refresh, []);
   const open = submissions?.find(item => item.session.session_id === reviewing);
@@ -111,7 +118,7 @@ function Progress() {
   const students = new Map<string, string>();
   for (const item of submissions ?? []) students.set(item.student.toLowerCase(), item.student);
   const query = search.trim().toLowerCase();
-  const isReviewed = (item: Submission) => !!reviewed[item.session.session_id];
+  const isReviewed = (item: Submission) => hasTeacherReview(reviewed[item.session.session_id]);
   const visible = (submissions ?? []).filter(item => (!student || item.student.toLowerCase() === student)
     && (!status || (status === 'reviewed') === isReviewed(item))
     && (!query || [item.student, item.session.case.patient_name, item.session.case.title,
@@ -150,10 +157,10 @@ function Progress() {
     </div>
     {error && <p role="alert" className="progress-error">{error}</p>}
     {!submissions && !error && <p role="status">Loading consultations…</p>}
+    {submissions && <CohortInsights submissions={submissions} reviewed={reviewed} pendingOnly={status === 'pending'}
+      toggle={() => setStatus(status === 'pending' ? '' : 'pending')} />}
     {submissions?.length === 0 && <p>No submissions yet.</p>}
     {!!submissions?.length && <>
-      <CohortInsights submissions={submissions} reviewed={reviewed} pendingOnly={status === 'pending'}
-        toggle={() => setStatus(status === 'pending' ? '' : 'pending')} />
       <div className="progress-filters">
         <label className="teacher-field">Search
           <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Student, patient, companion or case" />

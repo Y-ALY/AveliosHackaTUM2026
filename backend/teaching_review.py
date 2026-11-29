@@ -236,9 +236,10 @@ def penalty_points(session: dict, feedback: dict) -> int:
 
 def summary(feedback: dict, session: dict) -> dict:
     # Grades saved before the overall grade was computed may still hold a hand-picked "rating": it is ignored.
-    scores = (feedback.get("grade") or {}).get("scores") or {}
+    scores = {} if feedback.get("ai_draft") else (feedback.get("grade") or {}).get("scores") or {}
     penalty = penalty_points(session, feedback)
     grade = overall_grade(scores, penalty)
     return {"updated_at": feedback["updated_at"], "rating": grade["rating"] if grade else None,
             "score": grade["points"] if grade else None, "max_score": grade["max"] if grade else None,
-            "penalty": penalty, "sent_at": feedback.get("sent_at"), "rubric_scores": scores}
+            "penalty": penalty, "sent_at": feedback.get("sent_at"), "rubric_scores": scores,
+            "ai_draft": bool(feedback.get("ai_draft"))}

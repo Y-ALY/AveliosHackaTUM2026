@@ -102,6 +102,14 @@ test('a teacher-authored cue reaches the student report, reviewed draft and coho
   for (const [category, score] of [['History taking', 3], ['Communication and empathy', 4], ['Examination', 1], ['Clinical reasoning', 2]] as const) {
     await expect(teacher.getByRole('group', { name: category, exact: true }).locator(`input[value="${score}"]`)).toBeChecked();
   }
+  await expect(teacher.locator('.review-status')).toContainText('Saved');
+  await teacher.getByRole('button', { name: 'All submissions' }).click();
+  await teacher.getByRole('button', { name: 'Filter unreviewed' }).click();
+  const waiting = teacher.getByRole('row').filter({ has: teacher.getByRole('rowheader', { name: student }) });
+  await expect(waiting).toContainText('To review');
+  await expect(waiting).toContainText('Not graded');
+  await waiting.getByRole('button', { name: /Open review/ }).click();
+  await expect(teacher.getByText('AI Draft — review before sending')).toBeVisible();
   await positive.fill('My own feedback.');
   await generate.click();
   await expect(positive).toHaveValue('My own feedback.');
@@ -118,6 +126,6 @@ test('a teacher-authored cue reaches the student report, reviewed draft and coho
   const strip = teacher.getByRole('region', { name: 'Cohort insights' });
   await expect(strip).toContainText('My fingers went numb.');
   await expect(strip).toContainText('Examination');
-  await strip.getByRole('button', { name: 'Filter unreviewed' }).click();
+  await expect(strip.getByRole('button', { name: 'Filter unreviewed' })).toHaveAttribute('aria-pressed', 'true');
   await expect(teacher.getByRole('button', { name: `Open review of ${student}, ${patient}` })).toHaveCount(0);
 });
