@@ -340,8 +340,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       aria-haspopup="dialog" onClick={() => setDrawer('Exam findings')}>Findings <span className="exam-count">{examCount}</span>
     </SceneTool>}
     {(phase === 'interview' || phase === 'exam' || phase === 'plan') && asset && ['Notes', transcriptLabel].map(name =>
-      <SceneTool key={name} label={`Open ${name.toLowerCase()}`} aria-haspopup="dialog"
-        icon={name === 'Notes' ? 'M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6' : 'M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7'}
+      <SceneTool key={name} className="record-tool" label={`Open ${name.toLowerCase()}`} aria-haspopup="dialog"
+        icon={name === 'Notes' ? 'M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M16 5l3 3m-9 9-4 1 1-4L17 4a2.1 2.1 0 0 1 3 3z' : 'M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7'}
         onClick={() => { setQuoted(''); setDrawer(name); }}>{name}</SceneTool>)}
     {finished && !teacherPreview && <button type="button" onClick={() => { setDrawer(null); setShowStats(true); }}>View my stats</button>}
     {phase === 'debrief' && <>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { Phase } from '../voice/types';
 import './shell.css';
 
@@ -13,6 +13,7 @@ type SceneShellProps = {
 } & ({ showPhases?: true; onPhase(phase: Phase): void } | { showPhases: false; onPhase?: never });
 
 export function SceneShell({ phase, onPhase, showPhases, tools, timer, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
+  const [hintDismissed, setHintDismissed] = useState(false);
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
     <header className={showPhases === false ? 'scene-bar' : 'scene-bar consultation-bar'}>
       {showPhases === false ? <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}><span aria-hidden="true">V</span>Virtual Interview Patient</a> :
@@ -21,7 +22,11 @@ export function SceneShell({ phase, onPhase, showPhases, tools, timer, backdrop 
           <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
       </nav>}
       {timer}
-      <div className="scene-tools">{tools}</div>
+      <div className="scene-tools" {...(showPhases !== false && {
+        'data-hint-dismissed': hintDismissed || undefined,
+        onFocus: () => setHintDismissed(false),
+        onKeyDown: event => { if (event.key === 'Escape') setHintDismissed(true); },
+      })}>{tools}</div>
     </header>
     <div className="scene-content">{children}</div>
     {drawer}

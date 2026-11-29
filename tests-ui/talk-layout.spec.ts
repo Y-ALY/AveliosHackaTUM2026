@@ -6,8 +6,14 @@ test('consultation controls align within one banner on desktop and mobile', asyn
   await signInStudent(page);
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const banner = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Consultation phases' }) });
-  await expect(banner.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'View case handoff' })).toBeVisible();
+  await expect(banner.getByRole('button', { name: 'View case handoff' })).toContainText('Handoff');
+  for (const name of ['Open notes', 'Open transcript', 'Open settings', 'Sign out']) {
+    const action = banner.getByRole('button', { name, exact: true });
+    await expect(action.locator('svg')).toBeVisible();
+    const box = (await action.boundingBox())!;
+    expect(box.width, name).toBeCloseTo(box.height, 0);
+  }
+  await expect(banner.getByRole('timer', { name: 'Elapsed time' })).toHaveText(/^\s*\d+:\d{2}\s*$/);
   for (const [width, phase] of [[1504, 'Talk'], [1100, 'Examine'], [600, 'Examine'], [390, 'Prescribe'], [320, 'Examine']] as const) {
     await page.setViewportSize({ width, height: 900 });
     await banner.getByRole('button', { name: phase, exact: true }).click();
