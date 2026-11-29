@@ -161,8 +161,8 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
 
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
-  await page.getByText('View review', { exact: true }).click();
-  await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();
+  await page.getByText('View transcript', { exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));

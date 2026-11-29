@@ -31,9 +31,8 @@ test('the bundled sample debrief opens as white paper in dark mode without the c
   await page.route('**/api/v1/**', route => route.abort());
   await page.goto('/?engine=local&debrief=fixture');
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Debrief' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await page.getByText('View review', { exact: true }).click();
-  await expect(page.getByRole('table', { name: 'Case, responses and notes' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Debrief' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
 });
 
 test('the entry screen offers student stats', async ({ page }) => {
@@ -72,32 +71,24 @@ test.describe('phone width', () => {
   });
 });
 
-test('the offline sample report card shows the evidence and opens its full review by keyboard on a phone', async ({ page }) => {
+test('the offline sample report card shows a short summary and opens the transcript by keyboard on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/case-api/**', route => route.abort());
   await page.route('**/api/v1/**', route => route.abort());
   await page.goto('/?engine=local&debrief=fixture');
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
   const card = page.getByRole('region', { name: 'Summary' });
-  await expect(card.getByRole('heading', { name: 'Suspected scaphoid fracture following acute trauma.' })).toHaveCSS('font-size', '36px');
-  await expect(card.getByText('No imaging result is part of the encounter.', { exact: true })).toBeVisible();
-  expect(await card.locator('.debrief-verbatim').textContent()).toBe('Suspected scaphoid fracture after a fall on the outstretched hand.\nAlternatives: distal radius fracture, wrist sprain.');
-  await expect(card).toContainText('4 of 4 confirmed · mechanism, timing, location, function');
-  await expect(card).toContainText('Turn 1 · Audio played');
-  await expect(card.getByRole('heading', { name: 'Next practice' })).toHaveCount(1);
-  await expect(card).toContainText('Ask the patient to repeat the answer about medications before recording it.');
-  await expect(card).toContainText('Turn 10 · Audio cut off · Your question · “Do you take any medications?”');
-  const table = page.getByRole('table', { name: 'Case, responses and notes' });
-  await expect(table).toBeHidden();
-  const toggle = page.getByText('View review', { exact: true });
+  await expect(card).toContainText('Suspected scaphoid fracture following acute trauma.');
+  await expect(card).toContainText('4 of 4 confirmed');
+  await expect(page.getByRole('region', { name: 'Next practice' })).toContainText('Ask the patient to repeat the answer about medications');
+  const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
+  await expect(transcript).toBeHidden();
+  const toggle = page.getByText('View transcript', { exact: true });
   await toggle.focus();
   await page.keyboard.press('Enter');
-  await expect(table).toBeVisible();
-  const findings = page.getByRole('region', { name: 'What the patient told you' });
-  await expect(findings).toContainText('Missed (0)');
-  expect((await findings.boundingBox())!.y).toBeLessThan((await table.boundingBox())!.y);
+  await expect(transcript).toContainText('Do you take any medications?');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.keyboard.press('Space');
-  await expect(table).toBeHidden();
+  await expect(transcript).toBeHidden();
   await expect(toggle).toBeFocused();
 });

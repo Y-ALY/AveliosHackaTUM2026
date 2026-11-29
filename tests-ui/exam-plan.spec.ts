@@ -55,11 +55,11 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   await expect(page.locator('.plan-reactions blockquote')).toBeVisible();
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
-  await page.getByText('View review', { exact: true }).click();
   const reviewedExams = page.getByRole('region', { name: 'Exam actions' });
+  await reviewedExams.getByText('View exam findings', { exact: true }).click();
   await expect(reviewedExams).toContainText('118/76 mmHg');
   await expect(reviewedExams).toContainText('1/3 key exams');
-  await expect(page.getByRole('region', { name: 'Plan score' })).toContainText('Fracture clinic');
+  await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Fracture clinic');
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
@@ -181,8 +181,8 @@ test('finish check-up waits for the exam and reviews the teacher-authored checkl
   const exams = page.getByRole('region', { name: 'Exam actions' });
   await expect(exams).toContainText('1/2 key exams');
   await expect(exams).toContainText('Tender over the left wrist.');
-  await expect(exams.getByRole('heading', { name: 'Key exams not performed' })).toBeVisible();
+  await expect(exams.getByText('Key exams not performed', { exact: true })).toBeVisible();
   await expect(exams).toContainText('Ask the patient to extend the left wrist');
   await expect(exams).not.toContainText('Limited active wrist extension.');
-  await expect(page.getByRole('region', { name: 'Plan score' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Summary' })).toHaveCount(0);
 });

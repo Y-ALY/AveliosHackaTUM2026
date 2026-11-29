@@ -23,7 +23,7 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   const [page, setPage] = useState<'progress' | 'cases'>('progress');
 
   return <main className="teacher">
-    <SceneHeader toolbar="entry-bar teacher-bar" onHome={() => setPage('progress')} tools={<>
+    <SceneHeader toolbar="entry-bar teacher-bar" onHome={onExit} tools={<>
       <ThemeToggle compact />
       <SceneTool className="session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={onExit} />
     </>} />

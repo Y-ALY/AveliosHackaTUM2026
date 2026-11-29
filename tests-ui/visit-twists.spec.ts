@@ -35,11 +35,11 @@ test('the case board credits a companion and the next visit remembers the previo
   }
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
-  await page.getByText('View review', { exact: true }).click();
-  const row = page.getByRole('row').filter({ hasText: 'What worries you most?' });
-  await expect(row).toContainText("Mia: She's been fretting");
-  await expect(row).toContainText('Heard');
-  await expect(page.locator('.debrief-cost')).toContainText('smoking');
+  await page.getByText('View transcript', { exact: true }).click();
+  const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
+  await expect(transcript).toContainText('What worries you most?');
+  await expect(transcript).toContainText("She's been fretting");
+  await expect(transcript).toContainText('Mia');
 
   await expect.poll(async () => page.evaluate(() => {
     const visits = JSON.parse(localStorage.getItem('avelios.lastVisits') ?? '{}');

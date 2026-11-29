@@ -78,7 +78,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300,
       await finishConsultation(page);
       await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
       await expectClean(page, 'Report card');
-      await page.getByText('View review', { exact: true }).click();
+      await page.getByText('View transcript', { exact: true }).click();
       await expectClean(page, 'Report card with review open');
       await page.getByRole('button', { name: 'View my stats' }).click();
       await expect(page.getByRole('region', { name: 'Consultations' })).toContainText('Nora Weber');

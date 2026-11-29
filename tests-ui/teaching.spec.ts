@@ -49,7 +49,8 @@ test('teacher and student use the same compact header with keyboard-accessible c
   await expect(focusLabel).toBeHidden();
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   await brand.click();
-  await expect(page.getByRole('heading', { name: 'Submitted consultations' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in as teacher' }).click();
   await signOut.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toHaveCount(0);
