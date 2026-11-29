@@ -9,7 +9,8 @@ LINES = json.loads((Path(__file__).resolve().parents[1] / "shared/patient-lines.
 
 SMALL_TALK = {
     # A greeting with a self-introduction gets a reply to the introduction, so it is matched first.
-    "introduction": r"(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? )?"
+    "introduction": r"(?:(?:sorry|oh|oops),? )?(?:i should have|i forgot to|i didn't|let me|i'd like to) introduce(?:d)? myself\b.*|"
+                    r"(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? )?"
                     r"(?:my name(?: is|'s) .+|"
                     r"i(?:'m| am) (?:dr|doctor|the (?:student|doctor)|one of the (?:students|doctors)|"
                     r"an? (?:[a-z-]+ )?(?:medical )?student)\b.*)|"
@@ -22,7 +23,7 @@ SMALL_TALK = {
     "weather": r".*\b(?:weather|sunny|raining|rainy|snowing|(?:nice|lovely|cold|warm) (?:day|out(?:side)?))\b.*",
     "thanks_for_coming": r"(?:(?:okay|ok|right|well),? )?(?:thanks|thank you)(?: (?:so|very) much)? for (?:coming(?: in)?(?: today)?|"
                          r"(?:your|the) (?:visit|time)|(?:waiting|being here|seeing me))\b.*",
-    "thanks": r"(?:thanks|thank you)\b.*",
+    "thanks": r"(?:thanks|thank you)\b(?!.*\b(?:bye|goodbye|take care|see you)\b).*",
     # Empathy for the pain itself: "That must be really painful."
     "empathy": r"(?:oh(?: no| dear)?,? |aw,? |ouch,? )?(?:i(?:'m| am) (?:so |really |very )?sorry(?: to hear (?:that|about that|it))?|"
                r"that (?:must (?:be|have been)|sounds|looks) (?:really |so |very |quite |pretty )?(?:painful|sore|awful|horrible|"
@@ -103,7 +104,7 @@ REALLY = re.compile(r"(?:oh,? )?(?:really|seriously|is that so|are you sure|hone
 
 # Asking the patient to say the last reply again.
 REPEAT_REQUEST = re.compile(
-    r"(?:sorry,? )?(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
+    r"(?:(?:okay|ok|sorry|um|uh|so|i'm sorry|sorry about that),? )*(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
     r"(?:can|could) you say that one more time|what did you (?:just )?say|(?:sorry|pardon)(?: me)?|come again|what|huh|"
     r"i didn't (?:quite )?(?:catch|hear) (?:that|you|what you said))"
 )
@@ -138,7 +139,8 @@ QUESTIONS_DONE = re.compile(
 
 # Telling the patient what comes next, e.g. "Okay, I'm going to examine your wrist now."
 EXAM_ANNOUNCEMENT = re.compile(
-    r"\b(?:i(?:'m| am) (?:going to|gonna|about to)|i(?:'ll| will)|let me|i(?:'d| would) like to|i want to|"
+    r"\b(?:what i(?:'m| am| would like to|'d like to) (?:going to |gonna )?do (?:now |next )?is(?: to)?|"
+    r"i(?:'m| am) (?:going to|gonna|about to)|i(?:'ll| will)|let me|i(?:'d| would) like to|i want to|"
     r"we(?:'re| are) going to|we(?:'ll| will)|let's)(?: just| now| quickly)? "
     r"(?:examine|take a (?:quick )?look|have a (?:quick )?look|look at|check|feel|press|palpate|test|move)\b"
 )
@@ -222,7 +224,7 @@ JARGON = re.compile(
 PLAN_STATEMENT = re.compile(
     r"\b(?:we(?:'ll| will| are going to|'re going to| need to| should)|i(?:'ll| will| am going to|'m going to| want to| would like to)|"
     r"let's|you(?:'ll| will) need(?: to)?|i(?:'d| would) like to|we(?:'d| would) like to) (?:probably |definitely |also |just |first |likely )?(?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
-    r"put|try)\b.*\b(?:x-?rays?|scans?|mri|ct|ultrasound|tests?|bloods?|referral|specialist|physio\w*|splint|cast|sling|"
+    r"put|try)\b.*\b(?:x[- ]?rays?|scans?|mri|ct|ultrasound|tests?|bloods?|referral|specialist|physio\w*|splint|cast|sling|"
     r"brace|painkillers?|pain relief|ibuprofen|paracetamol|medication|prescription|follow-?up|appointment|imaging|"
     r"dressing|bandage|ice)\b"
 )
@@ -279,8 +281,15 @@ def jargon_term(clause: str) -> str | None:
     return found[1] if found else None
 
 
+SPOKEN_FILLER = re.compile(r"^(?:(?:okay|ok|alright|all right|right|so|um|uh|er|well|yeah|great|cool|perfect|lovely)[, ]+)+")
+
+
 def small_talk(clause: str) -> str | None:
-    return next((topic for topic, pattern in SMALL_TALK.items() if pattern.fullmatch(clause)), None)
+    for text in dict.fromkeys((clause, SPOKEN_FILLER.sub("", clause))):
+        topic = next((topic for topic, pattern in SMALL_TALK.items() if pattern.fullmatch(text)), None)
+        if topic:
+            return topic
+    return None
 
 
 def line_options(case_id: str, key: str, mood: str | None = None) -> list[str]:

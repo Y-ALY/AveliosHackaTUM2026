@@ -153,10 +153,12 @@ TOPICS = {
                 r"function|limitations?|daily (?:life|activities)|hinder\w*|difficult\w*|trouble|"
                 r"what can(?:not|'t) you do|what (?:have you had|are you having) trouble with|affect(?:ing|s)? your|"
                 r"(?:put|bear|take) weight|weight.?bearing|climb stairs|"
-                r"how (?:are|have) you (?:been )?(?:coping|managing|getting on|getting by)(?! (?:at|with) (?:work|your job)))\b",
+                r"how (?:are|have) you (?:been )?(?:coping|managing|getting on|getting by)(?! (?:at|with) (?:work|your job))|"
+                r"affect(?:ing|s|ed)? you(?! at work)\b|day to day|day-to-day|everyday (?:life|things|tasks))\b",
     "negatives": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|weakness|fever|hit your head|neck (?:pain|stiffness)|"
                  r"can you (?:feel|move) your (?:fingers|toes)|black(?:ed)? out|lose consciousness|"
                  r"loss of consciousness|other (?:injuries|symptoms)|anything else hurt|"
+                 r"(?:hurt|pain|sore|ache)s? (?:anywhere|somewhere) else|(?:hurt|injure)d? anything else|any other (?:pain|areas?)|"
                  r"anything else (?:bothering|wrong))\b",
     "swelling": r"\b(?:swell\w*|swollen|bruise\w*|bruising|puff\w*|skin colo[u]?r|look different)\b",
     "medications": r"\b(?:meds?|medications?|medicines?|painkillers?|paracetamol|acetaminophen|"
@@ -840,6 +842,9 @@ class LocalDialogueAdapter:
                 continue
             if conversation:
                 replies.append(conversation_reply(conversation))
+                # "Hi, I'm Alex, a medical student, how are you" said in one breath: the patient answers both.
+                if conversation in {"introduction", "greeting"} and re.search(r"\bhow are you|\bhow's it going", clause):
+                    replies.append(pick("wellbeing"))
                 if conversation == "personal":  # "Where did you grow up?" can be answered from the persona card.
                     improvisable.append((replies[-1], clause))
                 continue
@@ -852,7 +857,9 @@ class LocalDialogueAdapter:
                 sure = pick("repeat_request")
                 # A puzzled "Sorry, what do you mean?" is said again as it was, not as "Sure. Sorry, what do you mean?".
                 puzzled = any(said(line, last) for key in ("confused", "unknown") for line in all_lines(key))
-                replies.append(last if puzzled else f"{sure} {last.removeprefix(sure + ' ')}")
+                # Said again, it drops its own "Like I said": "Sure. It happened yesterday evening."
+                plain = re.sub(r"^(?:(?:Yeah|Sure|Okay|Oh),? )?(?:[Ll]ike|[Aa]s) I (?:said|mentioned),? ", "", last.removeprefix(sure + " "))
+                replies.append(last if puzzled else f"{sure} {plain[:1].upper()}{plain[1:]}")
                 continue
             if CLARIFY.fullmatch(clause) or REALLY.fullmatch(clause):
                 # "What do you mean?" gets the last answer put plainly; "Really?" gets it stood by.
@@ -862,7 +869,7 @@ class LocalDialogueAdapter:
                 if last is None:
                     replies.append(pick("really" if REALLY.fullmatch(clause) else "clarify_nothing"))
                 else:
-                    gist = first_sentence(re.sub(r"^(?:(?:Yeah|Sure|Okay|Oh),? )?(?:like|as) I (?:said|mentioned),? ", "", last))
+                    gist = first_sentence(re.sub(r"^(?:(?:Yeah|Sure|Okay|Oh),? )?(?:[Ll]ike|[Aa]s) I (?:said|mentioned),? ", "", last))
                     lead = pick("really" if REALLY.fullmatch(clause) else "clarify")
                     replies.append(mentioned_again(lead + " ", gist) if lead.endswith(",") else f"{lead} {gist}")
                 continue
@@ -892,7 +899,8 @@ class LocalDialogueAdapter:
             if ANYTHING_ELSE.fullmatch(clause) or (invitation_only and OPEN_INVITATION.fullmatch(clause)):
                 invited()
                 continue
-            if EXAM_ANNOUNCEMENT.search(clause) and clause not in question_like:
+            if EXAM_ANNOUNCEMENT.search(clause) and (clause not in question_like or re.search(
+                    r"(?:is that|if that's|if that is|that) (?:ok|okay|alright|all right|fine)(?: with you)?$", clause)):
                 replies.append(pick("exam_announce"))
                 continue
             if PLAN_STATEMENT.search(clause) and clause not in question_like:
@@ -981,7 +989,9 @@ class LocalDialogueAdapter:
         reply_text = " ".join(smooth(list(dict.fromkeys(replies))))
         style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
         if revealed and trust is not None and trust < TRUST_LEVELS["withdrawnBelow"]:
-            reply_text = "I'll keep it brief. " + reply_text
+            # Said once, the patient's curtness shows in short answers rather than the same words every time.
+            if not any(turn.reply.text.startswith("I'll keep it brief.") for turn in earlier[-2:]):
+                reply_text = "I'll keep it brief. " + reply_text
         elif revealed and context.case.dialogue_style in style_prefix:
             reply_text = style_prefix[context.case.dialogue_style] + reply_text
         return DialogueResult(

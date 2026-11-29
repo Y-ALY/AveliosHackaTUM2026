@@ -201,3 +201,38 @@ def test_requests_and_handovers_get_a_patients_answer(client, case_id, remark, k
 def test_a_planned_splint_is_heard(client):
     reply = ask(client, start(client, "wrist-fall"), "I'd like to put a splint on it for now.")["reply"]["text"]
     assert reply in line_options("wrist-fall", "plan_heard")
+
+
+@pytest.mark.parametrize("utterance, key", [
+    ("okay sorry can you say that again", None), ("okay thank you so much", "thanks"), ("thanks bye", "farewell"),
+    ("so what i'm going to do now is examine your wrist is that okay", "exam_announce"),
+    ("okay i think we'll get an x ray", "plan_heard"),
+])
+def test_spoken_wording_without_punctuation(client, utterance, key):
+    session = start(client, "wrist-fall")
+    location = facts(client, session)["location"]
+    ask(client, session, "Where does it hurt?")
+    reply = ask(client, session, utterance)["reply"]["text"]
+    if key:
+        assert reply in line_options("wrist-fall", key)
+    else:
+        assert reply == f"Sure. {location}"
+
+
+def test_a_spoken_introduction_with_how_are_you_gets_both_answers(client):
+    reply = ask(client, start(client, "wrist-fall"), "hi there my name is alex im a medical student how are you")["reply"]["text"]
+    assert any(reply.endswith(line) for line in line_options("wrist-fall", "wellbeing"))
+
+
+@pytest.mark.parametrize("question, topic", [
+    ("okay um does it hurt anywhere else", "negatives"), ("okay so how is it affecting you day to day", "function"),
+])
+def test_spoken_history_questions_reach_their_fact(client, question, topic):
+    assert ask(client, start(client, "wrist-fall"), question, trust_score=60)["facts_revealed"][0] == topic
+
+
+def test_a_withdrawn_patient_says_they_will_keep_it_brief_once(client):
+    session = start(client, "wrist-fall")
+    first = ask(client, session, "When did it start?", trust_score=35)["reply"]["text"]
+    second = ask(client, session, "Where does it hurt?", trust_score=35)["reply"]["text"]
+    assert first.startswith("I'll keep it brief.") and not second.startswith("I'll keep it brief.")
