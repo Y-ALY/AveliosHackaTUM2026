@@ -15,28 +15,46 @@ const EMPATHY = any("\\bi (?:can )?(?:see|understand|imagine)\\b", "\\bthat'?s (
 const CHECK = any("\\bdoes (?:that|this|it) make sense\\b", "\\bany questions\\b", "\\bwhat questions\\b", "\\bis (?:that|this) clear\\b",
   "\\bcan you tell me (?:what|how) you understood\\b", "\\bin your own words\\b", "\\bwhat (?:did you|have you) (?:take|taken|understood)\\b");
 
-/** Per case: the test, what it shows, and the patient's authored reactions. */
+const wristVisit = {
+  test: "wrist X-ray", badNews: true,
+  summary: "The X-ray shows a fracture of the scaphoid, a small bone at the base of the thumb. It needs a splint for about six weeks.",
+  opening: "Hi again. So... did the X-ray show anything?",
+  deniedFinding: /\b(?:no(?: (?:sign|evidence) of)?|without(?: (?:sign|evidence) of)?|not|isn['’]t|nothing(?: is)?|(?:doesn['’]t|does not|didn['’]t|did not) (?:show|see|have))\s+(?:(?:a|any|scaphoid|wrist)\s+)*(?:broken|break|fracture[ds]?|crack(?:ed)?)\b/gi,
+  news: any("\\bbroken\\b", "\\bbreak\\b", "\\bfractur", "\\bcrack"),
+  plain: any("\\bbroken\\b", "\\bbreak\\b", "\\bcrack", "\\bsmall bone\\b", "\\bbone (?:at|near|by) (?:the base of )?(?:your|the) thumb\\b"),
+  jargon: any("\\bscaphoid\\b", "\\bcarpal\\b", "\\bdistal radius\\b", "\\bimmobili[sz]", "\\bthumb spica\\b", "\\bundisplaced\\b"),
+  nextSteps: any("\\bsplint\\b", "\\bcast\\b", "\\bweeks?\\b", "\\bfracture clinic\\b", "\\bpain ?killers?\\b", "\\brest\\b", "\\bfollow[- ]up\\b"),
+  reactions: {
+    waiting: { line: "So... what did it show?", affect: "guarded" },
+    warned: { line: "Okay... you're making me nervous. Just tell me.", affect: "guarded" },
+    knows: { line: "Only that it really hurts. I was hoping it's just a sprain.", affect: "guarded" },
+    blunt: { line: "Wait. It's broken? I... I've got a shift tomorrow. I can't be off work.", affect: "distressed" },
+    jargon: { line: "The what? Sorry, I don't know what that means. Is it bad?", affect: "guarded" },
+    news: { line: "Oh no. I was hoping it was just a sprain. How long will it take to heal?", affect: "distressed" },
+    empathy: { line: "Thanks. It's just a lot to take in, with work and everything.", affect: "open" },
+    nextSteps: { line: "A splint for six weeks... Okay. I'll have to talk to my manager about the trays.", affect: "open" },
+    check: { line: "I think so. It's a small bone by my thumb, and it needs time in a splint to heal properly.", affect: "open" },
+    followUp: { line: "Will I still be able to work at the bakery?", affect: "guarded" },
+  },
+};
+
+/** Per patient: the test, what it shows, and the patient's authored reactions. */
 export const RESULTS_VISITS = {
-  "wrist-fall": {
-    test: "wrist X-ray", badNews: true,
-    summary: "The X-ray shows a fracture of the scaphoid, a small bone at the base of the thumb. It needs a splint for about six weeks.",
-    opening: "Hi again. So... did the X-ray show anything?",
-    deniedFinding: /\b(?:no(?: (?:sign|evidence) of)?|without(?: (?:sign|evidence) of)?|not|isn['’]t|nothing(?: is)?|(?:doesn['’]t|does not|didn['’]t|did not) (?:show|see|have))\s+(?:(?:a|any|scaphoid|wrist)\s+)*(?:broken|break|fracture[ds]?|crack(?:ed)?)\b/gi,
-    news: any("\\bbroken\\b", "\\bbreak\\b", "\\bfractur", "\\bcrack"),
-    plain: any("\\bbroken\\b", "\\bbreak\\b", "\\bcrack", "\\bsmall bone\\b", "\\bbone (?:at|near|by) (?:the base of )?(?:your|the) thumb\\b"),
-    jargon: any("\\bscaphoid\\b", "\\bcarpal\\b", "\\bdistal radius\\b", "\\bimmobili[sz]", "\\bthumb spica\\b", "\\bundisplaced\\b"),
-    nextSteps: any("\\bsplint\\b", "\\bcast\\b", "\\bweeks?\\b", "\\bfracture clinic\\b", "\\bpain ?killers?\\b", "\\brest\\b", "\\bfollow[- ]up\\b"),
+  "wrist-fall": wristVisit,
+  "wrist-fall-maya": {
+    ...wristVisit,
+    opening: "Hi, you're back! Can you tell me what the X-ray showed?",
     reactions: {
-      waiting: { line: "So... what did it show?", affect: "guarded" },
-      warned: { line: "Okay... you're making me nervous. Just tell me.", affect: "guarded" },
-      knows: { line: "Only that it really hurts. I was hoping it's just a sprain.", affect: "guarded" },
-      blunt: { line: "Wait. It's broken? I... I've got a shift tomorrow. I can't be off work.", affect: "distressed" },
-      jargon: { line: "The what? Sorry, I don't know what that means. Is it bad?", affect: "guarded" },
-      news: { line: "Oh no. I was hoping it was just a sprain. How long will it take to heal?", affect: "distressed" },
-      empathy: { line: "Thanks. It's just a lot to take in, with work and everything.", affect: "open" },
-      nextSteps: { line: "A splint for six weeks... Okay. I'll have to talk to my manager about the trays.", affect: "open" },
-      check: { line: "I think so. It's a small bone by my thumb, and it needs time in a splint to heal properly.", affect: "open" },
-      followUp: { line: "Will I still be able to work at the bakery?", affect: "guarded" },
+      waiting: { line: "I've been wondering about that X-ray. What did you see?", affect: "guarded" },
+      warned: { line: "Oh, that makes me nervous. I'm ready. Please tell me.", affect: "guarded" },
+      knows: { line: "I know you wanted to see if there's a break. I'm really hoping it's only a sprain.", affect: "guarded" },
+      blunt: { line: "Oh, wait. It's actually broken? I wasn't expecting that.", affect: "distressed" },
+      jargon: { line: "Could you explain what that means? I'm a bit lost.", affect: "guarded" },
+      news: { line: "Oh no. I was really hoping to hear something different.", affect: "distressed" },
+      empathy: { line: "Thank you. I'm worried I won't be able to afford the time off.", affect: "open" },
+      nextSteps: { line: "Okay, that helps. Could you tell me how long you think it'll take?", affect: "open" },
+      check: { line: "I think so. The small bone by my thumb needs time to heal in a splint.", affect: "open" },
+      followUp: { line: "I still need to figure out what to tell work about tomorrow. Can we talk about that?", affect: "guarded" },
     },
   },
   "ankle-twist": {

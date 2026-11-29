@@ -23,7 +23,7 @@ export function navigateTo(href: string, replace = false): void {
 
 export function modeHref(path: '/' | '/student' | '/teacher' = '/') {
   const params = new URLSearchParams(location.search);
-  for (const key of ['role', 'review', 'debrief', 'teacherPreview', 'panel', 'chart', 'view', 'period', 'activity']) params.delete(key);
+  for (const key of ['role', 'review', 'debrief', 'teacherPreview', 'panel', 'chart', 'view', 'period', 'activity', 'company']) params.delete(key);
   if (path !== '/student' || location.pathname !== '/') params.delete('choose');
   if (path !== '/student') params.delete('patient');
   return params.size ? `${path}?${params}` : path;

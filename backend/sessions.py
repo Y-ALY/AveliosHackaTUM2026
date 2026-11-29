@@ -49,6 +49,7 @@ class Session:
     writes: dict[tuple[str, UUID], tuple[EncounterWrite, DialogueTurn | ExamTurn | SelectionView]] = field(default_factory=dict)
     withdrawal: Withdrawal | None = None
     completed: bool = False
+    case_text: bool = False
     withdrawal_outcome: bool | None = None
     delivered_dialogue: set[int] = field(default_factory=set)
     refusals: dict[int, tuple[str, ...]] = field(default_factory=dict)
@@ -193,6 +194,7 @@ class Session:
     def view(self) -> SessionView:
         return SessionView(
             session_id=self.id,
+            case_text=self.case_text,
             case=self.case.summary(),
             mood=self.mood,
             revision=self.revision,
@@ -218,7 +220,7 @@ class SessionStore:
         self.lock = Lock()
 
     def start(self, case: Case, mood: str = "calm", dialogue: DialogueSource | None = None,
-              companion: bool | None = None) -> Session:
+              companion: bool | None = None, case_text: bool = False) -> Session:
         # A patient-built case has no irritated lines, so it arrives calm; follow-up moods have default lines.
         if mood != "calm" and f"{case.id}:{mood}" not in LINES and f"default:{mood}" not in LINES:
             mood = "calm"
@@ -241,7 +243,8 @@ class SessionStore:
             guest = Companion(name=profile.name, relation=profile.relation, intro=intro)
         elif companion and case.id in COMPANIONS:
             guest = Companion.model_validate(COMPANIONS[case.id])
-        session = Session(case, mood, dialogue=dialogue or DialogueSource(), persona=speaking_style(case), companion=guest)
+        session = Session(case, mood, dialogue=DialogueSource() if case_text else dialogue or DialogueSource(),
+                          case_text=case_text, persona=speaking_style(case), companion=guest)
         with self.lock:
             self.sessions[session.id] = session
         return session

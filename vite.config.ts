@@ -23,7 +23,8 @@ export default defineConfig(({ mode }) => {
       watch: { ignored: ["**/.local-voice/**", "**/.local-models/**", "**/logs/**"] },
       fs: {
         deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local-voice/**", "**/.local-models/**", "**/*.gguf",
-          "**/backend/cases/**", "**/backend/landmarks/**", "**/docs/eval/**", "**/logs/**", "**/*.sqlite3*"],
+          "**/backend/cases/**", "**/backend/patients/**", "**/backend/landmarks/**", "**/backend/results/**",
+          "**/docs/eval/**", "**/logs/**", "**/*.sqlite3*"],
       },
       proxy: {
         "/case-api": { target: caseApi, changeOrigin: true, rewrite: path => path.replace(/^\/case-api/, ""), configure: reportUnavailable("case service") },

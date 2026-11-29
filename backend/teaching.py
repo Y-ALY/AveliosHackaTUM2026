@@ -159,7 +159,9 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
     @router.get("/teaching/builder")
     def builder():
         return {
-            "templates": [casebook.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in casebook.cases)],
+            "templates": [casebook.get(case_id).summary() for case_id in dict.fromkeys(
+                case.id for case in casebook.cases.values() if case.clinical_case_id is None
+            )],
             "topics": [topic for topic in topics if topic not in {"timing", "location", "radiation"}],
             "symptom_patterns": [{"id": key, **pattern} for key, pattern in SYMPTOM_PATTERNS.items()],
             "personalities": list(PERSONALITY_PRESETS.values()),
@@ -256,9 +258,9 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             with sessions.access(session_id) as session:
                 data = inputs(session.case, casebook, session.view().model_dump(mode="json"), request.model_dump())
                 session.completed = True
+                result = evaluator.generate(str(session_id), data, case_text=session.case_text)
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
-        result = evaluator.generate(str(session_id), data)
         return {field: getattr(result, field) for field in StudentEvaluation.model_fields}
 
     @router.post("/sessions/{session_id}/submission", status_code=201)
@@ -271,13 +273,13 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
                 expected = session.case.instructor_diagnosis
                 work = submission.model_dump()
                 key = evidence_key(inputs(session.case, casebook, evidence, work))
+                record = {**work, "submitted_at": datetime.now(timezone.utc).isoformat(),
+                          "session": evidence, "expected_diagnosis": expected, "evaluation_key": key}
+                with closing(store.connect()) as db:
+                    saved = db.execute("INSERT OR IGNORE INTO submissions VALUES (?, ?)", (str(session_id), json.dumps(record)))
+                    code = store.review_code(db, str(session_id))
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
-        record = {**work, "submitted_at": datetime.now(timezone.utc).isoformat(),
-                  "session": evidence, "expected_diagnosis": expected, "evaluation_key": key}
-        with closing(store.connect()) as db:
-            saved = db.execute("INSERT OR IGNORE INTO submissions VALUES (?, ?)", (str(session_id), json.dumps(record)))
-            code = store.review_code(db, str(session_id))
         return {"session_id": session_id, "already_submitted": saved.rowcount == 0, "review_code": code}
 
     @router.get("/teaching/submissions")

@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { loadPatients, startPatient } from './patients.mjs';
 import { audit } from './metrics.mjs';
 import { INITIAL_TRUST } from '../../shared/trust.js';
+import { requireOfflineCaseService } from './offline.mjs';
 
 // Boundary probes deliberately supply controlled scores independently of the student campaign.
 const questions = { concern: 'What worries you?', household: 'Who do you live with?',
   substances: 'Do you smoke or drink alcohol?', social: 'Where do you work?' };
 const api = process.env.AVELIOS_CASE_API_URL || 'http://127.0.0.1:8000';
+await requireOfflineCaseService(api);
 for (const p of await loadPatients('case')) {
   for (const [fact, threshold] of Object.entries(p.gates)) {
     assert.ok(questions[fact], `Provide a boundary probe for ${fact}.`);

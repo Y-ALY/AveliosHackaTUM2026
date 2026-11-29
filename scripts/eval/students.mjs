@@ -50,27 +50,7 @@ export function openStudent(mode) {
       close() { child.stdin.end(); },
     };
   }
-  if (mode === 'openai') {
-    const key = process.env.OPENAI_API_KEY;
-    if (!key) throw new Error('OPENAI_API_KEY is required for --student openai. Select --student apple or --student mock explicitly.');
-    const model = process.env.EVAL_STUDENT_MODEL || 'gpt-4o-mini';
-    return {
-      model,
-      async ask({ instructions, prompt, review }) {
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST', signal: AbortSignal.timeout(60000),
-          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, ...(review && { response_format: { type: 'json_object' } }), messages: [
-            { role: 'system', content: instructions }, { role: 'user', content: prompt },
-          ] }),
-        });
-        if (!response.ok) throw new Error(`OpenAI student returned HTTP ${response.status}`);
-        return (await response.json()).choices[0].message.content;
-      },
-      close() {},
-    };
-  }
-  if (mode !== 'mock') throw new Error('Select --student apple, openai or mock.');
+  if (mode !== 'mock') throw new Error('Select --student apple or mock.');
   return {
     model: 'deterministic template (mock student)',
     async ask({ target }, style, history) {

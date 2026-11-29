@@ -43,6 +43,33 @@ class Model:
         return json.dumps(answer)
 
 
+def test_presentation_assessment_uses_its_selected_openai_model_once(monkeypatch, tmp_path):
+    monkeypatch.setenv("PRESENTATION_MODE", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "demo-test-only")
+    monkeypatch.setenv("EVALUATION_MODEL", "demo-assessment")
+    monkeypatch.setenv("EVALUATION_URL", "http://127.0.0.1:11434")
+    model = Model()
+
+    def completion(provider, path, timeout, body):
+        assert provider.endpoint == "https://api.openai.com/v1" and path == "/chat/completions"
+        assert body["model"] == "demo-assessment" and body["max_completion_tokens"] == 2800
+        system, user = body["messages"]
+        schema = body["response_format"]["json_schema"]["schema"]
+        output = model.generate(system["content"], json.loads(user["content"]), schema)
+        return {"choices": [{"message": {"content": output}}]}
+
+    monkeypatch.setattr(ChatProvider, "_request", completion)
+    with TestClient(create_app(teaching_path=tmp_path / "evaluation.db")) as api:
+        session = api.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+        base = "/api/v1/sessions/" + session["session_id"]
+        work = {"notes": "Wrist pain.", "plan": "", "diagnosis": "", "transcript_refs": []}
+        report = api.post(base + "/evaluation", json=work)
+        report.raise_for_status()
+        assert set(report.json()) == {"cues_analysis", "ice_coverage", "jargon_flags"}
+        assert api.post(base + "/evaluation", json=work).json() == report.json()
+        assert len(model.calls) == 1
+
+
 def test_delivered_cues_drafts_and_review_survive_restart(tmp_path):
     model = Model()
     db = tmp_path / "review.db"

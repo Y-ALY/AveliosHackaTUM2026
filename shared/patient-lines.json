@@ -1,6 +1,7 @@
 {
   "_comment": "Conversational patient lines that never disclose case history. Each key lists variants: the patient uses them in order and cycles once all have been said, so a repeated question gets a different reply. A case entry overrides the default for that patient, and a case:irritated entry overrides it while that patient is irritated. {term} is the student's own word.",
   "default": {
+    "ask_again": ["Could we focus on what brought me in? What would you like to know?"],
     "greeting": ["Hello.", "Hi."],
     "introduction": ["Hi, nice to meet you."],
     "wellbeing": ["I'm doing all right, thanks for asking."],
@@ -150,7 +151,42 @@
     "tender_near": ["That's sore."],
     "pressed_too_hard": ["Ow! Stop. That hurts."]
   },
+  "wrist-fall-maya": {
+    "greeting": ["Hi. Thanks for coming in.", "Hi there."],
+    "introduction": ["Hi, it's good to meet you."],
+    "wellbeing": ["I'm glad you're here. Thanks for asking.", "I'm hanging in there."],
+    "thanks": ["Of course.", "Sure, anytime."],
+    "reassurance": ["Thanks. It helps to hear that.", "I appreciate you taking the time."],
+    "empathy": ["Yeah, it really is. Thanks for saying that.", "Thank you for noticing."],
+    "acknowledge": ["Okay, I'm with you.", "Yeah, okay."],
+    "confused": ["Hang on, I'm not sure I follow. Can you say that again?", "Could you put that another way?"],
+    "ask_again": ["Hang on, I missed what you were asking. Could you say it another way?"],
+    "refusal": ["I'm going to leave that for now, if that's okay.", "Can we come back to that later?"],
+    "personal": ["I'm happy to talk about why I'm here. What would you like to ask about that?"],
+    "call_me": ["Maya is fine, thanks."],
+    "consent": ["Yes. Can you tell me before you start?"],
+    "exam_announce": ["Okay. A heads-up before you start would help.", "Sure. Tell me when you're ready."],
+    "nothing_else": ["I think that's everything I can think of right now."],
+    "repeat_lead": ["What I said was, "],
+    "repeat_request": ["Sure, happy to."],
+    "volunteer_lead": ["There is one thing I should mention.", "Actually, one more thing comes to mind."],
+    "other_side": ["Oh, it's the other side."],
+    "show_where": ["Right here. I can show you."],
+    "light_tender": ["Ah, yes, I feel that. Go gently there, please.", "Careful, please. I can feel it right there."],
+    "tender_near": ["Ooh, that's sore there.", "Ah, I can feel that one."],
+    "pressed_too_hard": ["Ow! Please stop. That really hurts.", "Ah! I need you to stop pressing, please."]
+  },
+  "wrist-fall-maya:irritated": {
+    "opening": ["Hi. I'm glad someone's here. I've been waiting a while."],
+    "wellbeing": ["Honestly, the wait has been getting to me."],
+    "refusal": ["I don't feel up to talking about that right now."],
+    "softened": ["Thanks for saying that. I feel better now that we're talking."],
+    "nag": ["Can you give me an idea of how much longer this will take?"],
+    "wait": ["Quite a while. I was starting to wonder when someone would come."],
+    "brief": ["Maya has been waiting a while and says the wait is getting to her."]
+  },
   "ankle-twist": {
+    "ask_again": ["Hang on, you've lost me! What did you want to know?"],
     "greeting": ["Hello.", "Hi!"],
     "introduction": ["Hi! Nice to meet you."],
     "wellbeing": ["Honestly? Been better. Thanks for asking!", "Hanging in there, thanks!"],
@@ -254,6 +290,7 @@
     "pressed_too_hard": ["Ow! Stop it!"]
   },
   "shoulder-overhead": {
+    "ask_again": ["I didn't quite follow. Could you rephrase the question, please?"],
     "introduction": ["Hello. Nice to meet you."],
     "wellbeing": ["I'm all right, thank you.", "Fine, thank you."],
     "reassurance": ["Thank you. I appreciate that.", "Thank you."],

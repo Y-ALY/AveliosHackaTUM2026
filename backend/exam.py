@@ -13,6 +13,7 @@ from collections.abc import Mapping
 
 from .casebook import Case, Casebook, Finding
 from .conversation import line_options
+from .persona import CLINICAL_WORDING
 from .models import (
     AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Palpation, Point, Regional, Reply, Side,
 )
@@ -219,7 +220,7 @@ class ExamResolver:
         for key, case in casebook.cases.items():
             if (case.asset.id, case.asset.version) not in self.assets:
                 raise ValueError(f"Unknown examination asset for {key}")
-            if case.findings and key not in self.landmarks:
+            if case.findings and (case.clinical_id, case.version) not in self.landmarks:
                 raise ValueError(f"Clinical landmarks require a map for {key}")
 
     def contact(self, case: Case, request: Contact) -> tuple[Side, str]:
@@ -292,7 +293,7 @@ class ExamResolver:
             observation = case.measurements[procedure.vital] if procedure.vital else procedure.finding
             if case.dialogue_style and not procedure.vital:
                 observation = case.regional_findings.get(procedure.id)
-            reply = finding.patient_reply() if finding else procedure.reply
+            reply = finding_reply(case, finding) if finding else procedure.reply
             if case.dialogue_style and not procedure.vital:
                 reply = Reply(text="Okay, I'll do that." if observation else "No response was recorded for this exam.")
             region = procedure.site or procedure.region
@@ -316,7 +317,7 @@ class ExamResolver:
             if option:
                 return self.resolve_contact(case, Regional(asset=request.asset, action="regional", option_id=option.id), sequence)
         matches = []
-        for region, finding in self.landmarks.get((case.id, case.version), []):
+        for region, finding in self.landmarks.get((case.clinical_id, case.version), []):
             if (finding.action, finding.maneuver) != (request.action, maneuver) or side != finding.side:
                 continue
             if request.protocol == 1 and region.node != request.node:
@@ -344,7 +345,7 @@ class ExamResolver:
             )
             return ExamRecord(turn, request, None, near=True)
         if finding:
-            reply = finding.patient_reply()
+            reply = finding_reply(case, finding)
         elif case.dialogue_style:
             reply = Reply(text="I don't have a response recorded for this exam.")
         elif maneuver:
@@ -362,10 +363,16 @@ class ExamResolver:
     def near(self, case: Case, request: Contact, side: Side, point: np.ndarray) -> Finding | None:
         """The tender spot a palpation is near, when it misses the spot itself."""
         nearby = [(float(np.linalg.norm(point - region.center)), finding)
-                  for region, finding in self.landmarks.get((case.id, case.version), [])
+                  for region, finding in self.landmarks.get((case.clinical_id, case.version), [])
                   if region.near_m is not None and finding.side == side and region.node == request.node
                   and float(np.linalg.norm(point - region.center)) <= region.near_m]
         return min(nearby, key=lambda candidate: (candidate[0], candidate[1].id), default=(0, None))[1]
+
+
+def finding_reply(case: Case, finding: Finding) -> Reply:
+    reply = finding.patient_reply()
+    text = CLINICAL_WORDING.get(case.id, {}).get("exams", {}).get(finding.id)
+    return reply.model_copy(update={"text": text}) if text else reply
 
 
 def pick(case: Case, key: str, mood: str, index: int) -> str:

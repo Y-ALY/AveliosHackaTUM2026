@@ -177,17 +177,26 @@ class Evaluator:
         # The student's report and teacher's review can request the same generation at the same time.
         self.locks = defaultdict(Lock)
 
-    def generate(self, session_id: str, data: dict) -> EvaluationPayload:
+    def disable_for_submitted_encounter(self, session_id: str):
+        # A submission may already exist when voice fails. Keep teacher review offline after a restart.
+        with self.locks[session_id], closing(self.store.connect()) as db:
+            db.execute("UPDATE submissions SET data=json_set(data,'$.session.case_text',json('true')) WHERE id=?",
+                       (session_id,))
+
+    def generate(self, session_id: str, data: dict, *, case_text: bool = False) -> EvaluationPayload:
         key = evidence_key(data)
         with self.locks[session_id]:
             with closing(self.store.connect()) as db:
                 row = db.execute("SELECT data FROM evaluations WHERE id=? AND evidence_key=?", (session_id, key)).fetchone()
-            if row:
-                return EvaluationPayload.model_validate_json(row[0])
-            if self.provider.kind == "authored":
+                if row:
+                    return EvaluationPayload.model_validate_json(row[0])
+                submitted_offline = db.execute("SELECT 1 FROM submissions WHERE id=? AND json_extract(data,'$.session.case_text')",
+                                               (session_id,)).fetchone()
+            if case_text or submitted_offline or self.provider.kind == "authored":
                 raise HTTPException(503, "The evaluation model is unavailable.")
             try:
-                raw = self.provider.generate(SYSTEM, data, grounded_schema(data), timeout=120, tokens=2800)
+                timeout = 20 if self.provider.kind == "openai" else 120
+                raw = self.provider.generate(SYSTEM, data, grounded_schema(data), timeout=timeout, tokens=2800)
                 fields = json.loads(raw)
                 if not isinstance(fields, dict):
                     raise InvalidOutput("Expected an evaluation object.")

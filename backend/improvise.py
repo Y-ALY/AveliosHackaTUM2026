@@ -204,7 +204,7 @@ class PatientImproviser:
             return None  # A teacher-built case has no persona card yet, so it keeps the authored line.
         # The same question in the same state gets the same answer, so the persona doesn't drift.
         key = (request.case.id, request.case.version, request.mood, request.known_facts,
-               request.utterance.lower().strip(), request.targets, request.other_replies)
+               request.history[-6:], request.utterance.lower().strip(), request.targets, request.other_replies)
         with self.lock:
             if key in self.cache:
                 self.cache.move_to_end(key)

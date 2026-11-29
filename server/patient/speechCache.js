@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { authoredPlanLines } from '../../src/plan/planExtras.js';
 import { monoPcmWav } from './wav.js';
-import { affectDelivery } from '../../shared/patient-affect.js';
+import { affectDelivery, examAffect } from '../../shared/patient-affect.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 // Kokoro pads each line with about 0.35 s of silence before and 0.45 s after. Replies trim that and use
@@ -75,8 +75,9 @@ export async function authoredSpeech() {
   const byCase = JSON.parse(stdout);
   const lines = [];
   for (const [caseId, segments] of Object.entries(byCase)) {
-    for (const { text, affect } of segments) {
-      for (const each of affect ? [affect] : RECORDED_DIALOGUE_AFFECTS) lines.push({ caseId, text, affect: each });
+    for (const { text, exam } of segments) {
+      const affects = exam ? [examAffect(exam, caseId)] : RECORDED_DIALOGUE_AFFECTS;
+      for (const affect of affects) lines.push({ caseId, text, affect });
     }
     for (const text of authoredPlanLines(caseId)) {
       for (const affect of RECORDED_DIALOGUE_AFFECTS) lines.push({ caseId, text, affect });
@@ -85,9 +86,18 @@ export async function authoredSpeech() {
   return lines;
 }
 
+// A cached line must have the same actual local delivery settings as live synthesis.
+function prosodyKey(affect, prosody) {
+  const settings = prosody ?? affectDelivery(affect);
+  return [settings.rate, settings.pitch, settings.gain, settings.pause].join('|');
+}
+
 /** Where a recording of one line lives. */
-export const speechFile = (directory, voice, affect, text) =>
-  join(directory, voice, `${String(affect).replace('.', '_')}-${createHash('sha1').update(text).digest('hex').slice(0, 16)}.wav`);
+export function speechFile(directory, voice, affect, text, prosody) {
+  const key = prosodyKey(affect, prosody);
+  const content = key === prosodyKey(affect) ? text : JSON.stringify([key, text]);
+  return join(directory, voice, `${String(affect).replace('.', '_')}-${createHash('sha1').update(content).digest('hex').slice(0, 16)}.wav`);
+}
 
 /**
  * Record queued lines one at a time. The queue may be reordered while this runs, and recording waits while
@@ -98,16 +108,16 @@ export async function recordLines({ directory, queue, synthesize, paused = () =>
   let failed = 0;
   while (queue.length) {
     while (paused()) await new Promise(resolve => setTimeout(resolve, 50));
-    const { voice, affect, text } = queue.shift();
-    const file = speechFile(directory, voice, affect, text);
+    const { voice, affect, text, prosody } = queue.shift();
+    const file = speechFile(directory, voice, affect, text, prosody);
     try {
-      const wav = await synthesize(text, voice, affect);
+      const wav = await synthesize(text, voice, affect, prosody);
       readMonoPcm(wav);
       mkdirSync(join(directory, voice), { recursive: true });
       writeFileSync(`${file}.tmp`, wav);
       renameSync(`${file}.tmp`, file);
       done++;
-      onRecorded({ voice, affect, text });
+      onRecorded({ voice, affect, text, prosody });
     } catch (error) {
       failed++;
       log.warn?.(`[voice] could not prepare "${text}": ${error.message}`);
@@ -121,10 +131,9 @@ export async function recordLines({ directory, queue, synthesize, paused = () =>
  * recordings joined with short pauses. A reply with any unrecorded part is synthesized live instead.
  */
 export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'), log = console } = {}) {
-  const recorded = new Map(); // `${voice}|${affect}` -> Map(text -> file)
-  const known = new Map(); // `${voice}|${affect}` -> Set(text), every line worth recording
-  const group = (voice, affect) => `${voice}|${affect}`;
-  const fileFor = (voice, affect, text) => speechFile(directory, voice, affect, text);
+  const recorded = new Map(); // Voice, affect and prosody -> Map(text -> file)
+  const known = new Map(); // Voice, affect and prosody -> Set(text), every line worth recording
+  const group = (voice, affect, prosody) => `${voice}|${affect}|${prosodyKey(affect, prosody)}`;
   const files = new Map();
   const pcm = file => {
     if (!files.has(file)) files.set(file, readMonoPcm(readFileSync(file)));
@@ -135,11 +144,11 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
   let worker;
   let queue = [];
 
-  function remember(voice, affect, text) {
-    const key = group(voice, affect);
+  function remember(voice, affect, text, prosody) {
+    const key = group(voice, affect, prosody);
     if (!known.has(key)) known.set(key, new Set());
     known.get(key).add(text);
-    const file = fileFor(voice, affect, text);
+    const file = speechFile(directory, voice, affect, text, prosody);
     if (existsSync(file)) {
       if (!recorded.has(key)) recorded.set(key, new Map());
       recorded.get(key).set(text, file);
@@ -153,8 +162,8 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     && text[at].toLowerCase() === line[0].toLowerCase() && text.startsWith(line.slice(1), at + 1);
 
   /** The fewest recorded lines that make up the text, or null. */
-  function split(voice, affect, text) {
-    const lines = [...(recorded.get(group(voice, affect)) ?? new Map())].sort(([a], [b]) => b.length - a.length);
+  function split(voice, affect, text, prosody) {
+    const lines = [...(recorded.get(group(voice, affect, prosody)) ?? new Map())].sort(([a], [b]) => b.length - a.length);
     if (!lines.length || !text) return null;
     const best = new Array(text.length + 1).fill(null);
     best[0] = [];
@@ -170,8 +179,8 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     return best[text.length];
   }
 
-  function compose(voice, affect, text) {
-    const parts = split(voice, affect, text);
+  function compose(voice, affect, text, prosody = affectDelivery(affect)) {
+    const parts = split(voice, affect, text, prosody);
     if (!parts?.length) return null;
     const audio = parts.map(({ file }) => pcm(file));
     const sampleRate = audio[0].sampleRate;
@@ -181,7 +190,7 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
       if (index) {
         // A hesitant affect leaves a longer beat between sentences, as live synthesis does.
         const pause = parts[index - 1].line.endsWith(',') ? PAUSE_SECONDS.comma
-          : PAUSE_SECONDS.sentence + (affectDelivery(affect)?.pause ?? 0) / 1000;
+          : PAUSE_SECONDS.sentence + prosody.pause / 1000;
         chunks.push(Buffer.alloc(Math.round(sampleRate * pause) * 2));
       }
       chunks.push(trimSilence(audio[index].pcm, sampleRate));
@@ -201,7 +210,7 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
   }
 
   function pending(entries) {
-    queue = entries.filter(({ voice, affect, text }) => !remember(voice, affect, text));
+    queue = entries.filter(({ voice, affect, text, prosody }) => !remember(voice, affect, text, prosody));
     return queue.length;
   }
 
@@ -213,7 +222,7 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     if (!pending(entries) || warming) return warming;
     log.info?.(`[voice] preparing ${queue.length} patient lines in the background`);
     warming = recordLines({ directory, queue, synthesize, paused: () => active > 0, log,
-      onRecorded: ({ voice, affect, text }) => remember(voice, affect, text) })
+      onRecorded: ({ voice, affect, text, prosody }) => remember(voice, affect, text, prosody) })
       .then(({ done, failed }) => log.info?.(`[voice] prepared ${done} patient lines${failed ? `, ${failed} failed` : ''}`))
       .finally(() => { warming = undefined; });
     return warming;
@@ -229,7 +238,10 @@ export function createSpeechCache({ directory = join(ROOT, '.local-voice/speech'
     worker = fork(workerPath, [], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
     try { setPriority(worker.pid, 19); } catch { /* Lower priority is a nicety where the OS allows it. */ }
     worker.on('message', message => {
-      if (message.recorded) remember(message.recorded.voice, message.recorded.affect, message.recorded.text);
+      if (message.recorded) {
+        const { voice, affect, text, prosody } = message.recorded;
+        remember(voice, affect, text, prosody);
+      }
       if (message.finished) log.info?.(`[voice] prepared ${message.finished.done} patient lines`
         + `${message.finished.failed ? `, ${message.finished.failed} failed` : ''}`);
     });

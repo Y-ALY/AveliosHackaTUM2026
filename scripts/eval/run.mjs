@@ -4,19 +4,21 @@ import { dirname } from 'node:path';
 import os from 'node:os';
 import { parseArgs } from 'node:util';
 import { INITIAL_TRUST, mockTrustScore, trustChange } from '../../shared/trust.js';
-import { scoreTrust } from '../../server/trust/index.js';
+import { requireOfflineCaseService } from './offline.mjs';
 import { loadPatients, startPatient } from './patients.mjs';
 import { openStudent, studentRequest } from './students.mjs';
 
 const { values } = parseArgs({ options: Object.fromEntries(
-  Object.entries({ student: 'openai', trust: 'mock', personas: 'all', interviews: '20', turns: '4',
+  Object.entries({ student: 'mock', trust: 'mock', personas: 'all', interviews: '20', turns: '4',
     seed: '421', out: 'logs/eval/interviews.jsonl', api: process.env.AVELIOS_CASE_API_URL || 'http://127.0.0.1:8000' })
     .map(([key, value]) => [key, { type: 'string', default: value }])) });
 const count = Number(values.interviews), turns = Number(values.turns), seed = Number(values.seed);
 if (!Number.isSafeInteger(count) || count < 2 || !Number.isSafeInteger(turns) || turns < 2 ||
     !Number.isSafeInteger(seed) || seed < 0) throw new Error('Use at least two interviews and turns, and a nonnegative integer seed.');
-if (!['mock', 'model'].includes(values.trust)) throw new Error('Select --trust model or mock.');
-if (values.trust === 'model' && !process.env.OPENAI_API_KEY) throw new Error('--trust model requires OPENAI_API_KEY. Use --trust mock offline.');
+if (values.trust !== 'mock' || !['mock', 'apple'].includes(values.student)) {
+  throw new Error('Bulk evaluations run offline. Select --student mock or apple and --trust mock.');
+}
+await requireOfflineCaseService(values.api);
 const patients = await loadPatients(values.personas);
 const student = openStudent(values.student);
 try {
@@ -61,7 +63,7 @@ try {
           const input = { exchangeId, text, previousPatientText: history.at(-1).text, patientReply: reply.patient,
             history: record.turns.map(t => ({ exchangeId: t.exchangeId, text: t.student, patientReply: t.patient,
               delta: t.delta, feedbackExchangeId: t.feedbackExchangeId })) };
-          const rating = values.trust === 'mock' ? mockTrustScore(input) : await scoreTrust(input);
+          const rating = mockTrustScore(input);
           if (rating.exchangeId !== exchangeId) throw new Error('Trust scorer must return the ID of the current exchange.');
           const change = trustChange(trust, rating);
           record.turns.push({ turn, exchangeId, target: request.target, student: text, ...(rejected.length && { rejected }),

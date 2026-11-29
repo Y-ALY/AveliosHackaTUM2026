@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from .evaluation_models import HiddenCues
+from .persona import CARDS, CLINICAL_WORDING
 
 from .models import (
     Action, CaseSummary, CompanionIdentity, CompanionProfile, ExamOption, ExamSide, Expression, Identifier, Maneuver,
@@ -85,6 +86,10 @@ class Case(CaseSummary):
     symptom_area_mode: Literal["all", "one"] = "all"
     regional_findings: dict[Identifier, str] = Field(default_factory=dict)
 
+    @property
+    def clinical_id(self) -> str:
+        return self.clinical_case_id or self.id
+
     @model_validator(mode="after")
     def verify_references(self):
         source_ids = {source.id for source in self.sources}
@@ -119,6 +124,7 @@ class Case(CaseSummary):
     def summary(self) -> CaseSummary:
         return CaseSummary(
             id=self.id,
+            clinical_case_id=self.clinical_case_id,
             version=self.version,
             title=self.title,
             patient_name=self.patient_name,
@@ -155,6 +161,32 @@ class Casebook:
             if len({finding.option_id for finding in case.findings}) != len(case.findings):
                 raise ValueError(f"Multiple findings for one exam option in {key}")
             self.cases[key] = case
+        authored_cases = tuple(self.cases.values())
+        for patient_id, card in CARDS.items():
+            if "clinicalCaseId" not in card:
+                continue
+            for base in authored_cases:
+                if base.id != card["clinicalCaseId"]:
+                    continue
+                key = patient_id, base.version
+                if key in self.cases:
+                    raise ValueError(f"Duplicate case version {key}")
+                wording = CLINICAL_WORDING[patient_id]
+                if not wording["history"].keys() <= base.history.keys():
+                    raise ValueError(f"Unknown history topic in persona wording for {key}")
+                if not wording["exams"].keys() <= {finding.id for finding in base.findings}:
+                    raise ValueError(f"Unknown exam finding in persona wording for {key}")
+                self.cases[key] = base.model_copy(update={
+                    "id": patient_id,
+                    "clinical_case_id": base.id,
+                    "patient_name": card["name"],
+                    "opening": card["opening"],
+                    "personality": card["voice"],
+                    "history": {**base.history, **wording["history"]},
+                    "asides": {},
+                    "reassurance_reply": None,
+                    "companion_profile": None,
+                })
 
     def get(self, case_id: str, version: int | None = None) -> Case | None:
         if version is not None:

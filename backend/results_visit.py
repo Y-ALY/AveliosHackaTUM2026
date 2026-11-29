@@ -21,6 +21,13 @@ from .models import Reply
 RESULTS = {path.stem: json.loads(path.read_text(encoding="utf-8"))
            for path in sorted((Path(__file__).resolve().parent / "results").glob("*.json"))}
 
+for case_id, data in tuple(RESULTS.items()):
+    if clinical_case_id := data.get("clinical_case_id"):
+        source = RESULTS[clinical_case_id]
+        if data["lines"].keys() != source["lines"].keys():
+            raise ValueError(f"Results visit reactions do not match the clinical case for {case_id}")
+        RESULTS[case_id] = {**source, **data, "report": {**source["report"], **data["report"]}}
+
 MOVES = {
     # S: a private moment, the patient comfortable, someone with them if they want.
     "setting": r"\b(?:is (?:now|this) (?:a good|an ok(?:ay)?|an all right) time|(?:have|take) a seat|sit down|"

@@ -54,6 +54,7 @@ function readChart(id?: string): Chart | undefined {
 
 function destination(path: string, params = new URLSearchParams(location.search)) {
   for (const key of ['role', 'review', 'debrief', 'choose', 'panel']) params.delete(key);
+  if (path !== location.pathname) params.delete('company');
   if (!path.endsWith('/prescribe')) { params.delete('chart'); params.delete('view'); }
   if (path !== '/student/statistics') { params.delete('period'); params.delete('activity'); }
   return params.size ? `${path}?${params}` : path;
@@ -83,6 +84,14 @@ export default function App() {
     params.delete('choose');
   }
   const [, role, section, encodedId, step, ...extra] = url.pathname.replace(/\/+$/, '').split('/');
+  const nextEngine = params.get('nextEngine');
+  if (nextEngine !== null && !Object.hasOwn(engines, nextEngine)) params.delete('nextEngine');
+  else if (nextEngine && (role === 'student' || preview) && (!section || section === 'patients') && params.get('panel') !== 'settings') {
+    // Apply the preference at the next waiting room. Existing encounter links keep their original engine.
+    params.set('engine', nextEngine);
+    if (nextEngine !== 'live') params.delete('input');
+    params.delete('nextEngine');
+  }
   if (params.get('panel') === 'notes' && (section === 'sample-report' || (section === 'encounters' && step === 'debrief'))) {
     params.delete('panel');
   }
@@ -211,15 +220,13 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     const timer = setInterval(check, 10000);
     return () => { controller.abort(); clearInterval(timer); };
   }, [checkDialogue]);
-  const [mood, setMoodState] = useState<Mood>(() => query.get('mood') === 'irritated' ? 'irritated' : 'calm');
-  // The URL keeps the mood, so engine links and a reload start the same consultation.
-  const setMood = (next: Mood) => {
-    setMoodState(next);
-    const params = new URLSearchParams(location.search);
-    if (next === 'irritated') params.set('mood', next); else params.delete('mood');
-    navigateTo(`?${params}`, true);
+  const requestedMood = query.get('mood');
+  const mood: Mood = requestedMood === 'irritated' || requestedMood === 'returning' || requestedMood === 'wary' ? requestedMood : 'calm';
+  const setVisitOption = (key: 'mood' | 'company', value: string | null) => {
+    const target = new URL(url);
+    if (value === null) target.searchParams.delete(key); else target.searchParams.set(key, value);
+    navigateTo(target.href, true);
   };
-  const [companionChoice, setCompanionChoice] = useState<boolean>();
   const [catalog, setCatalog] = useState<readonly Persona[] | null>(null);
   const [catalogError, setCatalogError] = useState('');
   // Free practice lets the student pick any patient; an assigned link (?patient=) stays blind.
@@ -233,7 +240,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       if (controller.signal.aborted) return;
       open(cases.map(item => {
         const demo = personas.find(person => person.id === item.id);
-        return { ...demo, id: item.id, name: item.patient_name, asset: item.asset, companion: item.companion, detail: demo?.detail ?? item.title };
+        return { ...demo, id: item.id, name: item.patient_name, asset: item.asset, companion: item.companion,
+          clinicalCaseId: item.clinical_case_id ?? demo?.clinicalCaseId, detail: demo?.detail ?? item.title };
       }));
     }, error => {
       if (controller.signal.aborted) return;
@@ -246,13 +254,23 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const companionFor = (patient?: Persona) => useMock || !patient ? undefined
     : patient.companion?.name ?? personas.find(item => item.id === patient.id)?.companionName;
   const companionName = companionFor(nextPersona);
-  const companion = companionChoice ?? Boolean(nextPersona?.companion);
+  const company = query.get('company');
+  const companion = company === 'with' || (company !== 'alone' && Boolean(nextPersona?.companion));
   const previousVisit = !nextPersona || useMock || teacherPreview ? null : lastVisit(nextPersona.id);
   const followUp = previousVisit && nextPersona ? {
     mood: followUpMood(previousVisit), note: followUpNote(nextPersona.name.split(' ')[0], previousVisit),
   } : null;
   const [connectError, setConnectError] = useState('');
   const consultationPersonaId = persona.id;
+  const demoChoices = !requestedPatient && !catalogError
+    ? personas.flatMap(({ id, name, detail }) => {
+        if (!catalog?.some(patient => patient.id === id)) return [];
+        const params = new URLSearchParams(location.search);
+        params.set('patient', id);
+        params.delete('mood');
+        return [{ id, name, detail, href: `?${params}` }];
+      })
+    : [];
   // A background tab is not looking at the patient, so its video session can close like a hidden Talk view.
   const [pageVisible, setPageVisible] = useState(() => document.visibilityState !== 'hidden');
   useEffect(() => {
@@ -263,7 +281,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   // The video patient (AVATAR_PROVIDER): Live voice on a built-in patient only. Otherwise the 3D patient as always.
   const avatar = useAvatarSession({
     caseId: consultationPersonaId,
-    available: selectedEngine === 'live' && !consultationPersonaId.startsWith('custom-'),
+    available: selectedEngine === 'live' && !consultationPersonaId.startsWith('custom-') && consultationPersonaId !== 'wrist-fall-maya',
     // Connect alongside the consultation, so the video is ready for the patient's opening line.
     live: voice.status === 'live' || voice.status === 'connecting',
     visible: (!showEntry || starting.current) && !showStats && phase === 'interview' && pageVisible,
@@ -403,7 +421,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     return destination(path, params);
   };
   const draftPatient = encounterId && !finished && !expired && !restorePending.current ? persona : undefined;
-  const pinnedEngineCase = requestedPatient ?? draftPatient?.id;
+  const pinnedEngineCase = requestedPatient ?? chosenId ?? draftPatient?.id;
   const canUseMock = !pinnedEngineCase || personas.some(item => item.id === pinnedEngineCase);
   const goToStep = (next: Phase | 'handoff', continueChart = false) => {
     const params = new URLSearchParams(location.search);
@@ -412,7 +430,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   };
   const waitingRoom = () => {
     const params = new URLSearchParams(location.search);
-    for (const key of ['patient', 'teacherPreview', 'mood']) params.delete(key);
+    for (const key of ['patient', 'teacherPreview', 'mood', 'company']) params.delete(key);
     navigateTo(destination(teacherPreview ? '/teacher' : '/student', params));
   };
   const returnHome = () => {
@@ -445,14 +463,15 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setStartedAt(null);
     setEndedAt(null);
     try {
-      await voice.connect(patient.id, mood, Boolean(companionFor(patient)) && (companionChoice ?? Boolean(patient.companion)));
+      await voice.connect(patient.id, mood, Boolean(companionFor(patient)) && companion);
       window.scrollTo(0, 0);
     }
     catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); }
   };
   const exportSession = () => {
     const log = [...voice.log, ...chartEvents].sort((a, b) => a.t - b.t);
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, planActions: planActions(plan.management, referralLines, consultationPersonaId), phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
+    const clinicalCaseId = session?.case.clinical_case_id ?? persona.clinicalCaseId ?? consultationPersonaId;
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ engine: selectedEngine, session, personaId: consultationPersonaId, patientSessionId, plan, planActions: planActions(plan.management, referralLines, clinicalCaseId), phase, notes, startedAt, endedAt, transcript: voice.transcript, latencies: voice.latencies, log }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = 'avelios-session.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   // The imaging result is back: the student goes back in to tell the patient (the results visit).
@@ -545,12 +564,17 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     {!showEntry && !showStats && <ThemeToggle />}
   </>;
   const settings = <div className="scene-settings">
-    <nav className="settings-engines" aria-label="Session engine">
+    <div className="settings-engines" role="group" aria-label="Session engine">
       {([['local', 'Case text'], ['live', 'Live voice'], ...(canUseMock ? [['mock', 'Scripted preview']] : [])]).map(([value, label]) =>
-        <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={engineHref(value)}>{label}</a>)}
-    </nav>
-    <p>{notice ? `${notice} ` : ''}Changing mode starts a new session. Export first to keep your chart.</p>
-    {!teacherPreview && <ConnectionSettings />}
+        <button key={value} type="button" aria-pressed={(query.get('nextEngine') ?? selectedEngine) === value} onClick={() => {
+          const target = new URL(url);
+          if (value === selectedEngine) target.searchParams.delete('nextEngine');
+          else target.searchParams.set('nextEngine', value);
+          navigateTo(target.href);
+        }}>{label}</button>)}
+    </div>
+    <p>{notice ? `${notice} ` : ''}This mode applies to your next consultation.</p>
+    {!teacherPreview && import.meta.env.VITE_PRESENTATION_MODE !== 'openai' && <ConnectionSettings />}
     {(startedAt !== null || sampleReview) && <button className="secondary" onClick={exportSession}>Export session ↗</button>}
     {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && !showStats && phase === 'interview' && asset && <>
@@ -609,9 +633,11 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       assignedAppointment={Boolean(requestedPatient)}
       patients={requestedPatient ? [] : (catalog ?? []).map(patient => ({ persona: patient, accompanied: Boolean(companionFor(patient)) }))}
       selectedId={requestedPatient ? undefined : nextPersona?.id}
-      onSelect={id => { setChosenId(id); setCompanionChoice(undefined); }}
-      mood={mood} onMood={setMood} followUp={followUp}
-      companionName={companionName} companion={companion} onCompanion={setCompanionChoice} onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}
+      onSelect={setChosenId}
+      demoChoices={demoChoices}
+      mood={mood} onMood={value => setVisitOption('mood', value === 'calm' ? null : value)} followUp={followUp}
+      companionName={companionName} companion={companion} onCompanion={withCompanion => setVisitOption('company', withCompanion ? 'with' : 'alone')}
+      onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}
       engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
       draftPatient={step === 'handoff' || reviewsOpen ? draftPatient : undefined} onContinue={() => goToStep(lastPhase, true)}
       busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}

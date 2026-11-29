@@ -2,8 +2,8 @@ import type { ExamKey, RubricItem } from "./caseKeys.js";
 import type { CaseSummary, DialogueTurn, EncounterTurn as HistoryTurn, ExamTurn, Session } from '../encounter/api';
 export type { EncounterTurn as HistoryTurn } from '../encounter/api';
 
-export interface SessionView extends Pick<Session, 'session_id' | 'opening' | 'history' | 'withdrawal' | 'visit' | 'personality'> {
-  case: Pick<CaseSummary, 'id' | 'version' | 'title' | 'patient_name'>;
+export interface SessionView extends Pick<Session, 'session_id' | 'opening' | 'history' | 'withdrawal' | 'visit' | 'case_text' | 'personality'> {
+  case: Pick<CaseSummary, 'id' | 'version' | 'title' | 'patient_name' | 'clinical_case_id'>;
   revision?: number;
 }
 export interface PreparedExam { id: string; label: string; finding: string }

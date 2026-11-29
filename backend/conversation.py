@@ -154,7 +154,8 @@ ANYTHING_ELSE = re.compile(
     r"any other (?:concerns?|worries|questions?|problems?)|any (?:concerns?|worries|questions?)"
     r"(?: (?:for me|you(?:'d| would) like to (?:ask|raise|mention)))?|"
     r"anything (?:on your mind|you(?:'re| are) worried about))"
-    r"(?: (?:that )?(?:you(?:'d| would) like to (?:tell me|mention|add|share|ask|talk about)|you want(?: me)? to "
+    r"(?: (?:that )?(?:you(?:'d| would) like me to know|you want me to know|"
+    r"you(?:'d| would) like to (?:tell me|mention|add|share|ask|talk about)|you want(?: me)? to "
     r"(?:tell me|mention|add|know)|i should know|on your mind|bothering you|worrying you|you(?:'re| are) worried about|"
     r"we should (?:talk about|discuss)))?(?: (?:at all|today|before we (?:start|go on|finish)))?"
 )

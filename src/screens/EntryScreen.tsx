@@ -22,6 +22,7 @@ interface EntryScreenProps {
   onSelect?(id: string | undefined): void;
   /** A teacher-assigned patient stays blind: one anonymous appointment. */
   assignedAppointment?: boolean;
+  demoChoices: readonly { id: string; name: string; detail?: string; href: string }[];
   engine: 'local' | 'live' | 'mock';
   inputMode: InputMode;
   busy: boolean;
@@ -120,10 +121,11 @@ function PatientPage({ card: { persona: patient, accompanied }, patients, busy, 
 }
 
 export default function EntryScreen({
-  persona, patients = [], selectedId, onSelect, assignedAppointment = false, engine, inputMode, busy, modelStatus, mood, onMood,
+  persona, demoChoices, patients = [], selectedId, onSelect, assignedAppointment = false, engine, inputMode, busy, modelStatus, mood, onMood,
   preview, error, onBegin, onStats, settings, engineHref, draftPatient, onContinue,
   onHome, followUp, companionName, companion = false, onCompanion, settingsOpen, onSettings, reviewsOpen, onReviews, onReviewsBack,
 }: EntryScreenProps) {
+  const [demoOpen, setDemoOpen] = useState(false);
   const brief = moodBrief(persona.id);
   const assigned = new URLSearchParams(location.search).has('patient');
   const practiceControls = <>
@@ -224,6 +226,15 @@ export default function EntryScreen({
               {engine === 'live' && <span className="t-label">{inputMode === 'text' ? 'Type your questions. The patient replies aloud.'
                 : 'Voice: your browser will ask for microphone access when you begin. You can switch to text any time.'}</span>}
             </> : null}
+            {demoChoices.length > 0 && <>
+              <button type="button" className="secondary entry-demo-toggle" aria-expanded={demoOpen} disabled={busy}
+                onClick={() => setDemoOpen(open => !open)}>Demo patients</button>
+              {demoOpen && <nav className="entry-demo-choices" aria-label="Demo patients">
+                {demoChoices.map(patient => <a href={patient.href} key={patient.id}>
+                  <strong>{patient.name}</strong>{patient.detail && <span>{patient.detail}</span>}
+                </a>)}
+              </nav>}
+            </>}
           </>}
           {!preview && <div className="entry-streak" data-slot="streak"><StreakBadge /></div>}
         </>}
