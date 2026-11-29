@@ -5,6 +5,17 @@
   overflow-wrap: anywhere;
 }
 
+@media screen and (min-width: 64rem) {
+  .debrief:has(> .results-visit) {
+    display: grid;
+    width: min(100% - 24px, 79rem);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+  }
+  .debrief > .results-visit { margin: 0; }
+}
+
 .debrief .debrief-document {
   padding: clamp(18px, 3vw, 32px);
   font: var(--font-body, 16px/1.5 var(--font-sans));
@@ -73,7 +84,7 @@
 }
 
 /* Results visit: breaking news to the patient after the consultation. */
-.results-visit { display: grid; gap: 14px; margin: 18px 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.results-visit { container: results-visit / inline-size; display: grid; gap: 14px; margin: 18px 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .results-visit-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .results-visit-head h2 { margin: 0 0 4px; }
 .results-visit-head p { margin: 0; }
@@ -85,14 +96,17 @@
 .results-visit-lines { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; max-height: 340px; overflow-y: auto; }
 .results-visit-lines .transcript-line { margin: 0; padding: 12px 14px; }
 .results-visit-form { display: flex; flex-wrap: wrap; gap: 8px; }
-.results-visit-form input { flex: 1; min-width: 200px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.results-visit-form input { flex: 1 1 200px; min-width: 0; padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .results-visit-score ul { display: grid; gap: 6px; margin: 8px 0 12px; padding: 0; list-style: none; }
 .results-visit-score li { display: flex; gap: 8px; }
 .results-visit-score li[data-done="true"] span:first-child { color: var(--success); font-weight: 700; }
 .results-visit-score li[data-done="false"] { color: var(--muted); }
 .results-visit-score li[data-done="false"] span:first-child { color: var(--danger); font-weight: 700; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 760px) { .results-visit-body { grid-template-columns: 1fr; } .results-visit-patient { max-width: 260px; } }
+@container results-visit (max-width: 40rem) {
+  .results-visit-body { grid-template-columns: minmax(0, 1fr); }
+  .results-visit-patient { width: min(100%, 16rem); aspect-ratio: 4 / 3; }
+}
 
 /* Missed & caught cues. */
 .debrief-cues h3 { margin: 12px 0 2px; font: var(--font-control, 600 16px/1.4 var(--font-sans)); }
