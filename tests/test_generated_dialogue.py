@@ -103,16 +103,42 @@ def test_opening_uses_only_the_eligible_patient_complaint(routed_encounter, text
     assert provider.inputs[1][1]["facts"] == {"chief_complaint": "My wrist hurts."}
 
 
-def test_reason_after_transcribed_opening_uses_encounter_complaint(routed_encounter):
+@pytest.mark.parametrize("follow_up", ["why", "What's the reason?"])
+def test_reason_after_opening_uses_only_that_encounters_dialogue(routed_encounter, follow_up):
     client, provider, path = routed_encounter
-    provider.routes.extend([{"requested_facts": ['chief_complaint']}, {"requested_facts": ['mechanism']}])
+    opening = "What made you decide to come in today?"
+    provider.routes.append({"requested_facts": ["chief_complaint"]})
     provider.drafts.extend([draft("My wrist hurts.", ["chief_complaint"]),
                             draft("I slipped on wet steps.", ["mechanism"])])
     provider.verdicts.append(audit())
-    for question in ["What's the problem to do?", "What's the reason?"]:
-        assert client.post(path + "/utterances", json=request(question)).status_code == 200
-    assert [set(data["facts"]) for kind, data in provider.inputs if kind == "Draft"] == [
-        {"chief_complaint"}, {"mechanism"}]
+    assert client.post(path + "/utterances", json=request(opening)).json()["facts_revealed"] == ["chief_complaint"]
+    follow_up_turn = client.post(path + "/utterances", json=request(follow_up)).json()
+    assert follow_up_turn["reply"]["text"] == "I slipped on wet steps."
+    assert follow_up_turn["facts_revealed"] == ["mechanism"]
+    assert follow_up_turn["student_text"] == follow_up
+    exchange = {"learner": opening, "patient": "My wrist hurts.", "fact_ids": ["chief_complaint"]}
+    for _, data in provider.inputs[-2:]:
+        assert data["learner"] == "What caused the symptom you just mentioned?"
+        assert data["recent_dialogue"] == [exchange]
+    assert set(provider.inputs[-2][1]["facts"]) == {"mechanism"}
+
+    provider.routes.append({"requested_facts": ["mechanism"]})
+    provider.drafts.append(draft("My right hand.", ["mechanism"]))
+    provider.verdicts.append(audit())
+    assert client.post(path + "/utterances", json=request("Which hand was that?")).json()["facts_revealed"] == ["mechanism"]
+    for _, data in provider.inputs[-3:]:
+        assert data["recent_dialogue"] == [exchange, {
+            "learner": follow_up, "patient": "I slipped on wet steps.", "fact_ids": ["mechanism"],
+        }]
+
+    state = client.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+    assert ask(client, state, follow_up).json()["reply"]["text"] == "What are you asking about?"
+    provider.routes.append({"requested_facts": [None]})
+    provider.drafts.append(draft("What do you mean?"))
+    provider.verdicts.append(audit())
+    assert ask(client, state, "Which hand was that?").json()["facts_revealed"] == []
+    assert provider.inputs[-3][1]["recent_dialogue"] == []
+    assert provider.inputs[-2][1]["recent_dialogue"] == []
 
 
 def test_personal_invitation_uses_no_clinical_evidence(routed_encounter):
@@ -166,7 +192,9 @@ def test_direct_question_uses_one_eligible_fact_and_retries_with_full_context(ro
 
 def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypatch, tmp_path):
     primary, direct = StubProvider(), StubProvider()
-    direct.routes.extend({"requested_facts": [key]} for key in ["timing", None, None, "mechanism", None, "mechanism"])
+    direct.routes.extend({"requested_facts": [key]} for key in [
+        "timing", None, None, "mechanism", "chief_complaint", None, "mechanism",
+    ])
     monkeypatch.setattr("backend.main.GeneratedDialogue",
                         lambda provider, **options: GeneratedDialogue(provider, direct_provider=direct))
     app = create_app(teaching_path=tmp_path / "teacher.db", text_provider=primary)
@@ -233,7 +261,7 @@ def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypa
         assert history_turn["facts_revealed"] == ["mechanism"]
         assert history_turn["exam_event_id"] is None
         assert direct.inputs[-2][1]["recorded_exams"] == {}
-        assert len(direct.inputs[-2][1]["recent_patient_turns"]) <= 2
+        assert len(direct.inputs[-2][1]["recent_dialogue"]) <= 2
 
         teacher = client.post("/api/v1/teaching/cases", json={
             "patient_name": "Alex Test", "age": 35, "title": "Ankle pain", "template_id": "ankle-twist",
@@ -243,10 +271,13 @@ def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypa
             "disclosure_thresholds": {"mechanism": 70}, "regional_findings": {}, "measurements": {},
         }).json()
         alex = client.post("/api/v1/sessions", json={"case_id": teacher["id"]}).json()
+        direct.drafts.append(draft("My ankle hurts.", ["chief_complaint"]))
+        assert ask(client, alex, "What brings you in?").json()["facts_revealed"] == ["chief_complaint"]
         primary.drafts.append(draft("I'd rather leave that for later."))
         primary.verdicts.append(audit())
-        assert ask(client, alex, "How did you fall?", trust=69).json()["facts_revealed"] == []
-        assert len(direct.inputs) == 9
+        assert ask(client, alex, "Why?", trust=69).json()["facts_revealed"] == []
+        assert len(direct.inputs) == 11
+        assert "mechanism" not in direct.inputs[-1][1]["available_fact_ids"]
         assert "ladder" not in json.dumps(primary.inputs[-2:])
 
         direct.drafts.append(draft("I slipped on a ladder.", ["mechanism"]))
@@ -330,7 +361,10 @@ def test_new_case_file_and_older_version_use_the_same_generator(monkeypatch, tmp
         assert "dreading" not in second["facts"]["function"]
         assert "rockets" not in json.dumps(first)
         assert "Private diagnosis marker" not in json.dumps(provider.inputs)
-        assert second["recent_patient_turns"] == [] and third["recent_patient_turns"] == ["It's my heel."]
+        assert second["recent_dialogue"] == []
+        assert third["recent_dialogue"] == [
+            {"learner": "What's acting up?", "patient": "It's my heel.", "fact_ids": ["chief_complaint"]},
+        ]
 
 
 def test_large_case_scans_each_batch_for_evidence(encounter):
@@ -387,8 +421,8 @@ def test_generation_uses_trust_and_only_eligible_encounter_context(encounter):
     assert "household" not in second["facts"] and "substances" not in second["facts"]
     assert "dreading" not in second["facts"]["function"]
     assert "scaphoid" not in json.dumps(second).lower()
-    assert "shift" not in json.dumps(second["recent_patient_turns"])
-    assert "Earlier you said" not in json.dumps(third["recent_patient_turns"])
+    assert "shift" not in json.dumps(second["recent_dialogue"])
+    assert "Earlier you said" not in json.dumps(third["recent_dialogue"])
     assert third["learner"] == "Which one took the impact?"
     assert third["facts"]["timing"] and third["facts"]["function"]
     turns = client.get(path).json()["history"]
@@ -509,7 +543,7 @@ def test_exam_context_uses_the_record_and_honors_explicit_reference(encounter):
     assert result.json()["exam_event_id"] == event_id
     assert result.json()["reply"]["pain_score"] == 7
     assert set(provider.inputs[2][1]["recorded_exams"]) == {event_id}
-    assert provider.inputs[2][1]["recent_patient_turns"] == []
+    assert provider.inputs[2][1]["recent_dialogue"] == []
     recall = client.post(path + "/utterances", json=request("How much did that hurt?"))
     assert recall.json()["exam_event_id"] == event_id
     assert set(provider.inputs[4][1]["recorded_exams"]) == {event_id}
