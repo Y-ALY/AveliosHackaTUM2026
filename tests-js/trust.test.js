@@ -222,4 +222,10 @@ test("a server-identified personal advance costs trust even after a neutral redi
   await session.student("clinical", "When did this start?");
   await session.patient("clinical", "Yesterday.");
   assert.equal(session.score, 45);
+
+  session.start("recognized", 3, "", false, "go out with me");
+  await session.student("recognized", "Would you go out with me?");
+  await session.patient("recognized", "Please keep this professional.");
+  assert.equal(session.score, 40);
+  assert.equal(events[2].feedbackFlag, "unprofessional");
 });

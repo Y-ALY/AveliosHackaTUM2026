@@ -112,8 +112,12 @@ function rating(input, delta, reason, flag = null, origin = input.exchangeId) {
 
 export function communicationTrustScore(input) {
   const cue = communicationCue(input.text);
+  const positive = cue?.flag === "rapport" || cue?.flag === "repair";
+  const quote = input.conductQuote;
+  if ((!cue || positive) && quote?.trim() && input.text.includes(quote)) {
+    return { ...rating(input, -5, "Unprofessional wording: “" + quote + "”.", "unprofessional_conduct"), source: "model" };
+  }
   if (!cue) return;
-  const positive = cue.flag === "rapport" || cue.flag === "repair";
   if (positive && input.history?.some(turn => communicationCue(turn.text)?.phrase === cue.phrase)) {
     return rating(input, 0, "This reassurance or apology was already offered.");
   }
@@ -264,12 +268,7 @@ export class TrustSession {
         if (!entry.text) { this.#pending.delete(entry.exchangeId); continue; }
         const input = this.#context(entry);
         let result;
-        try {
-          const quote = input.conductQuote;
-          result = quote && input.text.includes(quote)
-            ? { ...rating(input, -5, "Unprofessional wording: “" + quote + "”.", "unprofessional_conduct"), source: "model" }
-            : communicationTrustScore(input) ?? await this.#evaluate(input);
-        } catch { result = mockTrustScore(input); }
+        try { result = communicationTrustScore(input) ?? await this.#evaluate(input); } catch { result = mockTrustScore(input); }
         if (this.#closed) return;
         this.#apply(entry, result);
       }
