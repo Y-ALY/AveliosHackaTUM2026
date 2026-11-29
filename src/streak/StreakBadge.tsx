@@ -31,11 +31,13 @@ export function StreakBadge({ now }: { now?: Date }) {
 
   const title = status.days ? `${status.days}-day streak` : status.state === 'lost' ? 'Streak ended' : 'No active streak';
   const { digits, spoken } = formatCountdown(status.msLeft);
+  const timerPrefix = status.activeToday ? 'Practiced today. Next day in ' : '';
+  const timerSuffix = status.activeToday ? '' : ' left to keep it';
   const detail = status.state === 'lost'
     ? 'You can start a new streak today.'
     : 'Finish a consultation to start.';
   const announce = useEffectEvent(() => {
-    setAnnouncement(`${title}. ${status.days ? `${spoken} left to keep it.` : detail}`);
+    setAnnouncement(`${title}. ${status.days ? `${timerPrefix}${spoken}${timerSuffix}.` : detail}`);
   });
   useEffect(() => {
     const tick = window.setInterval(() => announce(), minute);
@@ -53,9 +55,10 @@ export function StreakBadge({ now }: { now?: Date }) {
         <div className="streak-badge__detail">
           {status.days ? (
             <span role="timer">
+              {timerPrefix}
               <span className="streak-badge__digits">
                 <span key={digits}>{digits}</span>
-              </span>{' left to keep it'}
+              </span>{timerSuffix}
             </span>
           ) : detail}
         </div>

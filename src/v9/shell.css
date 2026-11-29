@@ -29,6 +29,7 @@
   justify-content: space-between;
 }
 .scene-tools { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.scene-header-end { display: contents; }
 .entry-brand, .scene-corner .latency-badge {
   padding: var(--pill-padding);
   border: var(--border-width) solid var(--color-border-control);
@@ -116,6 +117,33 @@
   font: var(--font-control);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+@media (min-width: 64rem) {
+  .consultation-bar {
+    display: grid;
+    align-self: stretch;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .consultation-bar > :is(.cue-header-start, .scene-header-end) {
+    display: flex;
+    align-items: center;
+    padding: var(--space-1);
+    border: var(--border-width) solid var(--card-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-raised);
+    box-shadow: var(--shadow-1);
+  }
+  .consultation-bar > .scene-header-end { gap: var(--space-1); min-inline-size: 0; justify-self: end; }
+  .consultation-bar .scene-tools { min-inline-size: 0; }
+  .consultation-bar .timer { border-inline-start: 0; }
+}
+@media (64rem <= width < 72rem) {
+  .consultation-bar nav button { padding-inline: var(--space-2); }
 }
 @media (hover: hover) {
   .scene-toolbar button:hover:enabled:not([aria-current], [aria-pressed="true"]), .entry-bar a.entry-brand:hover { background: var(--color-bg-canvas); }
@@ -220,8 +248,8 @@
 
 .scene-settings { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .settings-engines { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.settings-engines a { border: var(--border-width) solid transparent; border-radius: var(--radius-sm); padding: var(--button-padding-sm); color: var(--color-text-accent); }
-.settings-engines a[aria-current] { border-color: var(--color-border-selected); background: var(--color-bg-accent-subtle); font-weight: var(--font-weight-medium); }
+.settings-engines button { border: var(--border-width) solid transparent; border-radius: var(--radius-sm); padding: var(--button-padding-sm); background: transparent; color: var(--color-text-accent); font: inherit; }
+.settings-engines button[aria-pressed="true"] { border-color: var(--color-border-selected); background: var(--color-bg-accent-subtle); font-weight: var(--font-weight-medium); }
 
 @media (min-width: 1100px) {
   .scene-shell:has(.scene-drawer[open]) :is(.scene-bar, .scene-dialogue) { margin-right: calc(var(--drawer-width) + var(--space-4)); }

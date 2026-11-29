@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { startConsultation } from './helpers/studentFlow';
 
-test('consultation controls align within one banner on desktop and mobile', async ({ page }) => {
+test('consultation navigation and tools split across desktop and fit on mobile', async ({ page }) => {
   await page.goto('/student?engine=mock');
   await startConsultation(page);
   const banner = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Consultation phases' }) });
@@ -15,10 +15,11 @@ test('consultation controls align within one banner on desktop and mobile', asyn
     }, { message: `${name} has a square control at rest` }).toBeLessThan(0.5);
   }
   await expect(banner.getByRole('timer', { name: 'Elapsed time' })).toHaveText(/^\s*\d+:\d{2}\s*$/);
-  for (const [width, phase] of [[1504, 'Talk'], [1100, 'Examine'], [600, 'Examine'], [390, 'Prescribe'], [320, 'Examine']] as const) {
+  const navigation = banner.locator('.cue-header-start');
+  const tools = banner.locator('.scene-header-end');
+  for (const [width, phase] of [[1504, 'Talk'], [1100, 'Examine'], [1024, 'Prescribe'], [600, 'Examine'], [390, 'Prescribe'], [320, 'Examine']] as const) {
     await page.setViewportSize({ width, height: 900 });
     await banner.getByRole('button', { name: phase, exact: true }).click();
-    await expect(banner).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(banner).toBeInViewport({ ratio: 1 });
     const frame = (await banner.boundingBox())!;
     const buttons = await banner.getByRole('button').all();
@@ -30,12 +31,21 @@ test('consultation controls align within one banner on desktop and mobile', asyn
       expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
       expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height);
     }
-    if (width >= 1100) {
+    if (width >= 1024) {
+      await expect(navigation).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(tools).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      const left = (await navigation.boundingBox())!;
+      const right = (await tools.boundingBox())!;
+      expect(left.x).toBeCloseTo(frame.x, 0);
+      expect(right.x + right.width).toBeCloseTo(frame.x + frame.width, 0);
+      expect(right.x).toBeGreaterThan(left.x + left.width);
+      expect(timer.x).toBeGreaterThanOrEqual(right.x);
       for (const box of boxes) expect(box.height).toBeCloseTo(boxes[0].height, 0);
       for (const box of [...boxes, timer]) {
         expect(box.y + box.height / 2).toBeCloseTo(frame.y + frame.height / 2, 0);
       }
     } else {
+      await expect(banner).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       const actions = await banner.locator('.scene-tools button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
       expect(actions[0].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
       for (const box of actions) {

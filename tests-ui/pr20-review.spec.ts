@@ -21,9 +21,20 @@ test('engine links keep the explicit assignment and other URL settings', async (
   expect(voice.pathname).toBe('/student');
   expect(Object.fromEntries(voice.searchParams)).toEqual({ engine: 'live', patient: 'ankle-twist', lang: 'en', input: 'voice' });
   await page.getByRole('button', { name: 'Open settings' }).click();
-  const mock = new URL(await page.getByRole('link', { name: 'Scripted preview' }).getAttribute('href') ?? '', page.url());
-  expect(mock.pathname).toBe('/student');
-  expect(Object.fromEntries(mock.searchParams)).toEqual({ engine: 'mock', patient: 'ankle-twist', lang: 'en' });
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.getByRole('radio', { name: 'With companion' }).check();
+  await settings.getByText('Scripted preview', { exact: true }).click();
+  await expect(settings).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Scripted preview' })).toBeFocused();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  const url = new URL(page.url());
+  expect(url.pathname).toBe('/student');
+  expect(Object.fromEntries(url.searchParams)).toEqual({ engine: 'mock', patient: 'ankle-twist', lang: 'en', company: 'with' });
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await settings.getByRole('button', { name: 'Case text' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await expect(settings.getByRole('radio', { name: 'With companion' })).toBeChecked();
 });
 
 test('the bundled sample debrief opens as white paper in dark mode without the case service', async ({ page }) => {

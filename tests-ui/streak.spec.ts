@@ -3,6 +3,28 @@ import { finishConsultation } from './helpers/studentFlow';
 
 test.use({ timezoneId: 'UTC' });
 
+test('a completed day counts down to midnight and the next day offers to extend the same streak', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-28T23:59:57Z') });
+  await page.clock.pauseAt(new Date('2026-11-28T23:59:58Z'));
+  await page.addInitScript(() => {
+    localStorage.setItem('avelios.stats.consultations', JSON.stringify([{
+      patientName: 'Nora', caseTitle: 'Wrist', finishedAt: '2026-11-28T11:00:00Z', durationSec: 60, mode: 'text',
+    }]));
+  });
+  await page.goto('/student?engine=mock');
+  const badge = page.locator('.streak-badge');
+  await expect(badge).toContainText('1-day streak');
+  await expect(badge.getByRole('timer')).toHaveText('Practiced today. Next day in 0:00:02');
+  await page.clock.fastForward(2000);
+  await expect(badge).toContainText('1-day streak');
+  await expect(badge.getByRole('timer')).toHaveText('24 h left to keep it');
+  await page.getByRole('button', { name: 'View my stats' }).click();
+  const streak = page.getByText('Current streak', { exact: true }).locator('..').locator('dd');
+  await expect(streak).toHaveText('1 day');
+  await page.clock.fastForward('24:00:00');
+  await expect(streak).toHaveText('0 days');
+});
+
 test('only the student has a streak countdown, expiry warning and loss message', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-28T20:00:00Z') });
   await page.clock.pauseAt(new Date('2026-11-28T20:59:58Z'));

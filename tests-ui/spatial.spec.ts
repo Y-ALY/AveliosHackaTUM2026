@@ -74,7 +74,8 @@ test('teacher review keeps bedside actions, patient replies and the separate dif
   await page.getByRole('button', { name: 'Ask the patient to extend the right wrist' }).click();
   await expect(findingsButton(page)).toContainText('1', { timeout: 15000 });
   await bedside.getByRole('button', { name: 'Ask if movement reproduces pain' }).click();
-  await expect(latest(page)).toContainText('That one hurt.', { timeout: 15000 });
+  const painReply = 'Yeah, that really hurt.';
+  await expect(latest(page)).toContainText(painReply, { timeout: 15000 });
 
   const diagnosis = 'Possible scaphoid fracture.';
   const reasoning = 'Focal wrist tenderness makes a simple sprain less likely.';
@@ -94,8 +95,9 @@ test('teacher review keeps bedside actions, patient replies and the separate dif
   await expect(transcript.locator('.review-exchange')).toHaveText([
     /May I examine your right wrist\?.*Yes, that's fine\./s,
     /I'll look at your right wrist first to check for swelling\..*Okay, go ahead\./s,
-    /Did that movement bring on your usual pain\?.*That one hurt\./s,
+    /Did that movement bring on your usual pain\?/,
   ]);
+  await expect(transcript.locator('.review-exchange').last()).toContainText(painReply);
   await expect(transcript.locator('.review-exam')).toHaveCount(1);
 });
 
