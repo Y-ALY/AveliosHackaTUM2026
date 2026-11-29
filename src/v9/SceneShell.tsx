@@ -1,29 +1,38 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react';
 import type { Phase } from '../voice/types';
 import './shell.css';
 
 type SceneShellProps = {
   phase: Phase | 'stats';
   tools: ReactNode;
+  timer?: ReactNode;
   backdrop?: 'clear' | 'blurred';
   drawer?: ReactNode;
   onHome?(): void;
   children: ReactNode;
 } & ({ showPhases?: true; onPhase(phase: Phase): void } | { showPhases: false; onPhase?: never });
 
-export function SceneShell({ phase, onPhase, showPhases, tools, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
+export function SceneShell({ phase, onPhase, showPhases, tools, timer, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
-    <header className="scene-bar">
+    <header className={showPhases === false ? 'scene-bar' : 'scene-bar consultation-bar'}>
       {showPhases === false ? <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}><span aria-hidden="true">V</span>Virtual Interview Patient</a> :
       <nav aria-label="Consultation phases">
         {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
           <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
       </nav>}
+      {timer}
       <div className="scene-tools">{tools}</div>
     </header>
     <div className="scene-content">{children}</div>
     {drawer}
   </main>;
+}
+
+export function SceneTool({ label, icon, children, ...props }: ComponentProps<'button'> & { label: string; icon: string }) {
+  return <button type="button" aria-label={label} title={label} {...props}>
+    <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+    <span className="scene-tool-label">{children ?? label}</span>
+  </button>;
 }
 
 interface SceneDrawerProps {

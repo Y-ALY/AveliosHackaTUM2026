@@ -31,24 +31,8 @@
   gap: var(--space-3);
   padding: var(--space-bar) var(--space-gutter);
 }
-.scene-bar nav, .scene-tools { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
-.scene-bar nav {
-  padding: var(--space-1-5);
-  border-radius: var(--radius-pill);
-  background: var(--phase-bg);
-}
-.scene-bar nav button {
-  padding: var(--pill-padding);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--phase-fg);
-  font: var(--font-control);
-}
-.scene-bar nav button:hover:enabled:not([aria-current]) { background: color-mix(in srgb, var(--phase-fg) 14%, transparent); }
-.scene-bar nav [aria-current="step"] { background: var(--phase-current-bg); color: var(--phase-current-fg); }
-.scene-bar nav button:focus-visible { outline-color: var(--phase-focus-ring); }
-.scene-tools { align-items: baseline; justify-content: flex-end; margin-left: auto; }
-.scene-tools > button, .scene-tools .timer, .entry-brand, .scene-corner .latency-badge {
+.scene-tools { display: flex; flex-wrap: wrap; gap: var(--space-1-5); align-items: baseline; justify-content: flex-end; margin-left: auto; }
+:where(.scene-bar:not(.consultation-bar)) .scene-tools > button, .entry-brand, .scene-corner .latency-badge {
   padding: var(--pill-padding);
   border: var(--border-width) solid var(--color-border-control);
   border-radius: var(--radius-pill);
@@ -56,15 +40,90 @@
   color: var(--pill-fg);
 }
 .scene-tools > button { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--font-control); }
-.scene-tools > button:hover:enabled, .entry-choose:hover:enabled { background: var(--button-secondary-bg-hover); }
-.scene-tools > button:is([aria-pressed="true"], [aria-expanded="true"]) {
-  background: var(--color-bg-selected);
-  color: var(--color-text-on-selected);
+:where(.scene-bar:not(.consultation-bar)) .scene-tools > button:hover:enabled, .entry-choose:hover:enabled { background: var(--button-secondary-bg-hover); }
+:where(.scene-bar:not(.consultation-bar)) .scene-tools > button:focus-visible, .entry-choose:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+.scene-tool-icon { width: var(--size-icon); height: var(--size-icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.scene-bar:not(.consultation-bar) .session-tool .scene-tool-icon { display: none; }
+
+.consultation-bar {
+  container: consultation / inline-size;
+  --control-size: var(--space-10);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-gutter);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--dialogue-bg);
+  box-shadow: var(--shadow-2);
+}
+.consultation-bar nav, .consultation-bar .scene-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+.consultation-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--control-size);
+  min-inline-size: var(--control-size);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: var(--font-control);
+}
+.consultation-bar .session-tool { padding-inline: var(--space-2); color: var(--color-text-muted); }
+.consultation-bar .session-tool[aria-haspopup] { margin-inline-start: var(--space-2); }
+.consultation-bar button:is([aria-current="step"], [aria-pressed="true"]) {
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
   border-color: var(--color-border-selected);
 }
-.scene-tools > button:focus-visible, .entry-choose:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
-.scene-tool-icon { width: var(--size-icon); height: var(--size-icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.scene-tools .timer { white-space: nowrap; }
+.consultation-bar button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+.consultation-bar .timer {
+  align-items: baseline;
+  padding-inline: var(--space-3);
+  border-inline-start: var(--border-width) solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font: var(--font-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .consultation-bar button:hover:enabled:not([aria-current], [aria-pressed="true"]) { background: var(--color-bg-canvas); }
+}
+@media (pointer: coarse) {
+  .consultation-bar { --control-size: 44px; }
+}
+@container consultation (max-width: 54rem) {
+  .consultation-bar .timer { margin-inline-start: auto; }
+  .consultation-bar .scene-tools {
+    flex-basis: 100%;
+    justify-content: space-around;
+    padding-block-start: var(--space-1);
+    border-block-start: var(--border-width) solid var(--color-border-subtle);
+  }
+  .consultation-bar .scene-tools > button { padding-inline: var(--space-1); }
+  .consultation-bar .session-tool[aria-haspopup] { margin-inline-start: 0; }
+}
+@container consultation (max-width: 30rem) {
+  .consultation-bar nav button { padding-inline: var(--space-2); }
+  .consultation-bar .timer { flex-direction: column; align-items: flex-start; gap: 0; padding-inline: var(--space-2); }
+  .consultation-bar .scene-tools > button { position: relative; flex-direction: column; gap: 0; padding: var(--space-0-5) 0; font: var(--font-label); }
+  .consultation-bar .exam-count { position: absolute; inset-block-start: 0; inset-inline-start: 58%; }
+}
+@container consultation (max-width: 21rem) {
+  .consultation-bar .scene-tools { gap: 0; }
+  .consultation-bar .scene-tools > button { border-inline-width: 0; }
+  .consultation-bar .scene-tools:has(> :nth-child(6)) .session-tool .scene-tool-label { display: none; }
+}
+@media (forced-colors: active) {
+  .consultation-bar button:is([aria-current="step"], [aria-pressed="true"]) { border-color: Highlight; }
+}
 .scene-drawer {
   position: fixed;
   z-index: var(--z-drawer);
@@ -126,8 +185,12 @@
   .scene-shell:has(.scene-drawer[open]) :is(.scene-bar, .scene-dialogue) { margin-right: calc(var(--drawer-width) + var(--space-4)); }
 }
 @media (max-width: 760px) {
-  .scene-bar { padding: var(--space-3); }
-  .scene-bar nav button, .scene-tools > button, .scene-tools .timer { padding: var(--button-padding-sm); }
+  .scene-bar:not(.consultation-bar) { padding: var(--space-3); }
+  :where(.scene-bar:not(.consultation-bar)) .scene-tools > button { padding: var(--button-padding-sm); }
+  .consultation-bar { margin: var(--space-2); gap: var(--space-1); }
+}
+@media (max-width: 360px) {
+  .consultation-bar { margin-inline: var(--space-1); }
 }
 @media print {
   .scene-shell { display: block; min-height: 0; }

@@ -17,7 +17,7 @@ import { patientExpression } from './encounter/patientExpression';
 import DialoguePanel from './components/DialoguePanel';
 import FullscreenButton from './components/FullscreenButton';
 import InterviewTimer from './components/InterviewTimer';
-import { SceneDrawer, SceneShell } from './v9/SceneShell';
+import { SceneDrawer, SceneShell, SceneTool } from './v9/SceneShell';
 import ThemeToggle from './components/ThemeToggle';
 import { useCasePatient } from './encounter/useCasePatient';
 import { caseRequest, sessionPath, type CaseSummary, type DialogueHealth, type Session, type EncounterContext } from './encounter/api';
@@ -262,10 +262,10 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   };
   const showEntry = !sampleReview && (newConsultation || (voice.status !== 'live' && startedAt === null));
   const draftPatient = startedAt !== null && !finished ? catalog.find(item => item.id === consultationPersonaId) : undefined;
-  const signOutButton = <button type="button" className="sign-out" onClick={() => {
+  const signOutButton = <SceneTool className="sign-out session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={() => {
     voice.disconnect();
     onSignOut();
-  }}>Sign out</button>;
+  }} />;
   const onStart = async () => {
     const patient = showEntry ? nextPersona : persona;
     setPersona(patient);
@@ -288,6 +288,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setEndedAt(null);
     try {
       await voice.connect(patient.id, mood, companion && !useMock && personas.some(item => item.id === patient.id));
+      window.scrollTo(0, 0);
     }
     catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); }
   };
@@ -327,33 +328,33 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     });
   }, [finished, sampleReview, session, encounterId, startedAt, consultationPersonaId, trust]);
   const transcriptLabel = 'Transcript';
+  const examCount = examSession?.history.filter(turn => turn.kind === 'exam').length ?? 0;
   const tools = <>
-    {!sampleReview && draftPatient && <button type="button" onClick={() => {
+    {!sampleReview && draftPatient && <SceneTool label="View case handoff" icon="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12h8m-8 4h5" onClick={() => {
       setDrawer(null);
       setNewConsultation(true);
-    }}>View case handoff</button>}
-    {phase === 'plan' && <button type="button" className="prescribe-peek" aria-pressed={peekPatient}
-      onClick={() => setPeekPatient(value => !value)}>{peekPatient ? 'Show patient chart' : 'Show patient'}</button>}
-    {phase === 'exam' && asset && <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Exam findings')}>
-      <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12Z" /><circle cx="12" cy="9" r="2" /></svg>
-      View exam findings <span className="exam-count">{examSession?.history.filter(turn => turn.kind === 'exam').length ?? 0}</span>
-    </button>}
+    }}>Handoff</SceneTool>}
+    {phase === 'plan' && <SceneTool className="prescribe-peek" label={peekPatient ? 'Show patient chart' : 'Show patient'}
+      icon={peekPatient ? 'M5 4h14v16H5zM8 9h8m-8 5h5' : 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21v-2a8 8 0 0 1 16 0v2'}
+      aria-pressed={peekPatient} onClick={() => setPeekPatient(value => !value)}>{peekPatient ? 'Chart' : 'Patient'}</SceneTool>}
+    {phase === 'exam' && asset && <SceneTool label={`View exam findings ${examCount}`} icon="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12ZM10 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0"
+      aria-haspopup="dialog" onClick={() => setDrawer('Exam findings')}>Findings <span className="exam-count">{examCount}</span>
+    </SceneTool>}
     {(phase === 'interview' || phase === 'exam' || phase === 'plan') && asset && ['Notes', transcriptLabel].map(name =>
-      <button type="button" key={name} aria-haspopup="dialog" onClick={() => { setQuoted(''); setDrawer(name); }}>
-        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">{name === 'Notes'
-          ? <path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6" />
-          : <path d="M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7" />}</svg>Open {name.toLowerCase()}
-      </button>)}
+      <SceneTool key={name} label={`Open ${name.toLowerCase()}`} aria-haspopup="dialog"
+        icon={name === 'Notes' ? 'M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h6' : 'M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7'}
+        onClick={() => { setQuoted(''); setDrawer(name); }}>{name}</SceneTool>)}
     {finished && !teacherPreview && <button type="button" onClick={() => { setDrawer(null); setShowStats(true); }}>View my stats</button>}
-    {phase === 'debrief' ? <>
+    {phase === 'debrief' && <>
       <button type="button" onClick={() => window.print()}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z" /></svg>Print or save as PDF
       </button>
       <button type="button" onClick={exportSession}>
         <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-7 5-5 5 5M5 15v6h14v-6" /></svg>Export my session (JSON)
       </button>
-    </> : <InterviewTimer startedAt={startedAt} endedAt={endedAt} />}
-    <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Open settings</button>
+    </>}
+    <SceneTool className="session-tool" label="Open settings" icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
+      aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>{phase === 'debrief' ? 'Open settings' : 'Settings'}</SceneTool>
     {signOutButton}
   </>;
   const settings = <div className="scene-settings">
@@ -407,6 +408,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
 
     {((!showEntry && !showStats) || draftPatient) && <div ref={scene} hidden={showEntry || showStats}>
       <SceneShell phase={phase} {...((sampleReview || finished) ? { showPhases: false } : { onPhase: changePhase })}
+        timer={phase !== 'debrief' && <InterviewTimer startedAt={startedAt} endedAt={endedAt} />}
         tools={tools} onHome={onSignOut} drawer={showStats ? null : panel} backdrop={phase === 'debrief' ? 'blurred' : 'clear'}>
         {voice.microphoneError && <div className="error-banner" role="alert">{voice.microphoneError}
           {voice.retryMicrophone && <button onClick={voice.retryMicrophone}>Retry microphone</button>}</div>}
