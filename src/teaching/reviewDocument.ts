@@ -5,6 +5,7 @@ import type { EncounterTurn, Session } from '../encounter/api';
 import type { EvaluationPayload } from '../encounter/evaluation';
 import { overallGrade, bandRanges, type Criterion } from '../../shared/grading.js';
 import type { TranscriptAnnotation } from './TranscriptLine';
+import { analyzeCues, CUE_LABELS, type CueTurn, type PatientCue } from '../debrief/cues';
 
 export interface ReviewSubmission {
   student: string;
@@ -55,6 +56,7 @@ export interface Review {
   expected_facts: string[];
   diagnosis: string;
   prepared_exams: { id: string; label: string; finding: string }[];
+  asides?: string[];
   feedback: (Feedback & { updated_at: string; sent_at?: string | null }) | null;
 }
 
@@ -85,6 +87,16 @@ export function summarise(submission: ReviewSubmission, review: Pick<Review, 'ex
     skippedExams: (review?.prepared_exams ?? []).filter(exam => !examined.has(exam.id)),
   };
 }
+
+/** Cue highlights: moments the patient or a companion dropped a cue, and whether the student followed it up. */
+export function reviewCues(submission: ReviewSubmission, review: Pick<Review, 'facts' | 'expected_facts' | 'asides'> | undefined) {
+  return analyzeCues({ history: submission.session.history as CueTurn[], facts: review?.facts, expected: review?.expected_facts,
+    asides: review?.asides, endedAt: withdrawalOf(submission)?.sequence });
+}
+export const cueTag = (cue: PatientCue) => `${cue.speaker === 'Patient' ? 'Patient' : cue.speaker} cue · ${CUE_LABELS[cue.kind]}`;
+export const cueVerdict = (cue: PatientCue) => cue.explored
+  ? `Picked up${cue.followUp ? `: "${cue.followUp.text}"` : ''}`
+  : cue.followUp ? 'Glossed over: the next question moved on' : 'Not followed up';
 
 // The PDF's built-in fonts cover Latin-1 and Windows-1252 punctuation; anything else would print as junk.
 const WINDOWS_1252 = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
@@ -142,6 +154,7 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
   };
 
   const facts = summarise(submission, review);
+  const cues = review ? reviewCues(submission, review).patient : [];
   const penalties = communicationPenalties(submission, feedback);
   const withdrawal = withdrawalOf(submission);
   const grade = overallGrade(feedback.grade.scores, penalties.points);
@@ -166,6 +179,7 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
   write(review?.diagnosis ?? submission.expected_diagnosis, { label: 'Case diagnosis:', indent: 12 });
   write(`${facts.found.map(topicLabel).join(', ') || 'none'}.${facts.missed.length ? ` Missed: ${facts.missed.map(topicLabel).join(', ')}.` : ''}`,
     { label: `Case checklist (${facts.found.length} of ${facts.expected.length} captured):`, indent: 12 });
+  if (cues.length) write(`${cues.filter(cue => cue.explored).length} of ${cues.length} picked up.`, { label: 'Cue highlights:', indent: 12 });
   if (facts.skippedExams.length) write(facts.skippedExams.map(exam => exam.label).join(', ') + '.', { label: 'Examinations not performed:', indent: 12 });
   if (penalties.incidents.length) write(`${penalties.points} point${penalties.points === 1 ? '' : 's'} deducted${penalties.incidents.some(item => item.dismissed) ? ' (some dismissed by the teacher)' : ''}.`,
     { label: 'Communication deductions:', indent: 12 });
@@ -206,7 +220,10 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
     if (incident) write(`The student ${incidentReason(incident.incident)}: "${incident.incident.quote}".${incident.dismissed ? ' Dismissed by the teacher.' : ' 1 point deducted.'}`,
       { label: 'Communication deduction:', size: 9, color: [179, 38, 30], indent: 18, after: 2 });
     line(turn.sequence, 'patient', turn.reply.text);
+    const cueNote = (cue: PatientCue) => write(`"${cue.quote}" ${cueVerdict(cue)}.`, { label: `${cueTag(cue)}:`, size: 9, color: cue.explored ? green : [138, 90, 0], indent: 18, after: 2 });
+    cues.filter(cue => cue.sequence === turn.sequence && cue.speaker === 'Patient').forEach(cueNote);
     if (turn.companion_line) write(turn.companion_line.text, { label: turn.companion_line.name, color: muted, after: 2 });
+    cues.filter(cue => cue.sequence === turn.sequence && cue.speaker !== 'Patient').forEach(cueNote);
     if (withdrawal?.sequence === turn.sequence) write('The patient ended the consultation here.', { size: 9, style: 'bold', color: muted, indent: 18, after: 2 });
     const mark = feedback.turns[turn.sequence]?.mark;
     if (mark) write(mark === 'good' ? 'Good' : 'To improve', { label: 'Teacher mark:', size: 9, color: mark === 'good' ? green : [138, 90, 0], indent: 18, after: 2 });

@@ -1,4 +1,4 @@
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { expect, test } from '@playwright/test';
 import { voiceBrowser } from './helpers/voiceBrowser';
 
@@ -16,7 +16,7 @@ test('the case board credits a companion and the next visit remembers the previo
   await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'With companion' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.current-companion')).toContainText("Nora's sister");
 
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
@@ -49,7 +49,7 @@ test('the case board credits a companion and the next visit remembers the previo
   await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'Follow-up visit' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Oh. Hello again.');
   await expect(page.locator('.current-companion')).toHaveCount(0);
 });
@@ -90,7 +90,7 @@ test('live voice shows companion remarks as text and speaks the patient and resu
     const clips = (window as Window & { clips?: { url: string; voice: string; input: string }[] }).clips;
     return clips?.find(item => item.url.endsWith(url));
   }, suffix);
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect.poll(() => clip('/0')).toMatchObject({ voice: 'marin', input: 'Hello.' });
   await expect(page.locator('.current-companion')).toContainText("I'm Mia");
 
@@ -155,7 +155,7 @@ test('browser speech reads only the patient while companion remarks stay visible
   await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'With companion' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const spoken = () => page.evaluate(() => (window as Window & { spoken: string[] }).spoken);
   await expect.poll(spoken).toEqual(['Hello.']);
   await expect(page.locator('.current-companion')).toContainText("I'm Mia");

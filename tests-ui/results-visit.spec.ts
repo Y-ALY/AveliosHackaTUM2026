@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 
 const latest = (page: Page) => page.locator('.scene-line .current-utterance:visible').last();
 
@@ -13,7 +13,7 @@ async function say(page: Page, text: string, reply: string | RegExp) {
 
 test('the student goes back with the X-ray, breaks the news to Nora and gets a SPIKES review', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await say(page, 'What happened?', 'wet steps');
   const phases = page.getByRole('navigation', { name: 'Consultation phases' });
   await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
@@ -46,7 +46,7 @@ test('the student goes back with the X-ray, breaks the news to Nora and gets a S
 
 test('blunt news with jargon is reviewed with the moments to practise', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=shoulder-overhead');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const phases = page.getByRole('navigation', { name: 'Consultation phases' });
   await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('button', { name: 'The ultrasound is back: tell Sam' }).click();

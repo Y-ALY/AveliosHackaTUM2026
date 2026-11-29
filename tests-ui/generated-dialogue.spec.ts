@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { startConsultation } from './helpers/studentFlow';
 
 test.skip(process.env.TEST_GENERATED_DIALOGUE !== '1', 'Requires a real local dialogue model');
 
@@ -19,7 +20,7 @@ test('a teacher-created patient uses its own saved case in the browser', async (
   await page.getByRole('button', { name: 'Open settings' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Dialogue model ready' })).toBeVisible();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.getByRole('heading', { name: 'Taylor Demo' })).toBeVisible();
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
   const posted = page.waitForResponse(response => response.url().endsWith('/utterances'), { timeout: 175000 });

@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import type { PatientAsset } from '../src/patientAssets';
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { assets: PatientAsset[] };
 
 const cases = [
@@ -38,7 +38,7 @@ async function question(page: Page, text: string, phrase: string | RegExp) {
 test('a student can ask Nora before palpating her wrist in Examine', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.getByRole('textbox', { name: 'Your question to the patient', exact: true })).toBeVisible({ timeout: 20000 });
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
@@ -58,7 +58,7 @@ test('teacher review keeps bedside actions, patient replies and the separate dif
   test.slow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
   await page.getByRole('combobox', { name: 'Spot', exact: true }).selectOption('right-wrist');
@@ -128,7 +128,7 @@ for (const item of cases) {
     const regions = 'regions' in asset ? asset.regions! : [];
     const landmark = JSON.parse(readFileSync(`backend/landmarks/${item.id}-v2.json`, 'utf8')).regions[0];
     await page.goto(`/?role=student&engine=local&patient=${item.id}`);
-    await page.getByRole('button', { name: 'Accept next patient' }).click();
+    await startConsultation(page);
     await expect(latest(page)).toBeVisible();
     for (const [text, reply] of item.questions) await question(page, text, reply);
 
@@ -196,7 +196,7 @@ test('narrow touch selection works and a pinch, drag and zoom write no examinati
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(latest(page)).toBeVisible();
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
   const viewer = bodyView(page);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { finishConsultation, signInStudent } from './helpers/studentFlow';
+import { finishConsultation, signInStudent, startConsultation } from './helpers/studentFlow';
 import { auditLayout } from './helpers/layoutAudit';
 
 const SIZES = [13, 16, 20, 24, 36];
@@ -18,7 +18,7 @@ async function expectClean(page: Page, where: string) {
 
 async function begin(page: Page) {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Hello.');
 }
 
@@ -107,7 +107,7 @@ test.describe('long copy', () => {
       await route.fulfill({ response, json: { ...session, opening: { ...session.opening, text: LONG_LINE } } });
     });
     await page.goto('/?role=student&engine=local');
-    await page.getByRole('button', { name: 'Accept next patient' }).click();
+    await startConsultation(page);
     await expect(page.locator('.scene-line')).toContainText('rolling pin');
     await expectClean(page, 'Talk with a long line');
 

@@ -1,4 +1,4 @@
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { test, expect } from '@playwright/test';
 import type { EncounterTurn, Session, UtteranceResult } from '../src/encounter/api';
 import { voiceBrowser } from './helpers/voiceBrowser';
@@ -35,7 +35,7 @@ test('text warnings drive withdrawal, leaving findings and written diagnosis ava
   });
 
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line .transcript-line.patient')).toHaveText('Hello.');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
@@ -104,7 +104,7 @@ test.describe('live voice delivery', () => {
       Object.defineProperty(window, 'Audio', { value: ControlledAudio });
     });
     await page.goto('/?role=student&engine=live&input=text&patient=wrist-fall');
-    await page.getByRole('button', { name: 'Accept next patient' }).click();
+    await startConsultation(page);
     const question = page.getByRole('textbox', { name: 'Your question to the patient' });
     const ask = async (input: string, expected: number) => {
       const answer = page.waitForResponse(response => response.url().endsWith('/answer_student'));

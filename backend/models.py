@@ -284,3 +284,5 @@ class DebriefView(SessionView):
     expected_facts: list[str]
     facts: dict[str, str]
     prepared_exams: list[PreparedExam] = Field(default_factory=list)
+    # Authored personality asides: unprompted remarks the debrief tags as patient cues.
+    asides: list[str] = Field(default_factory=list)
