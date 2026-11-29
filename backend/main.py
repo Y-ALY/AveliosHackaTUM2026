@@ -278,6 +278,7 @@ def create_app(
                     unconfirmed_topics=[topic for topic in result.unconfirmed_topics if topic != companion_fact],
                     communication_incident=incident, communication_warning_sequence=warning_sequence,
                     withheld_facts=list(result.refused_topics), companion_line=companion_line,
+                    volunteered_fact=result.volunteered,
                 )
                 if result.refused_topics:
                     session.refusals[turn.sequence] = result.refused_topics

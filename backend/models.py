@@ -202,6 +202,8 @@ class DialogueTurn(TurnBase):
     communication_warning_sequence: int | None = None
     # Facts the patient held back on this turn because trust was too low (the debrief links them to trust drops).
     withheld_facts: list[str] = Field(default_factory=list)
+    # The fact the patient offered unasked on this turn, if any.
+    volunteered_fact: str | None = None
     companion_line: CompanionLine | None = None
 
 
