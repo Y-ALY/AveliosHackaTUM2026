@@ -116,6 +116,10 @@ test('live voice plays companion remarks after the patient and speaks the author
   await panel.getByRole('button', { name: 'Start results visit' }).click();
   await expect.poll(() => clip('/results-opening')).toMatchObject({ voice: 'marin', input: expect.stringContaining('X-ray') });
 
+  await panel.getByRole('textbox').fill('Your wrist is not broken.');
+  await panel.getByRole('button', { name: 'Say it' }).click();
+  await expect.poll(() => clip('/results-waiting')).toMatchObject({ voice: 'marin', input: 'So... what did it show?' });
+
   await panel.getByRole('textbox').fill('There is a break in a small bone in your wrist.');
   await panel.getByRole('button', { name: 'Say it' }).click();
   await expect(panel.getByText(/Wait\. It's broken\?/)).toBeVisible();

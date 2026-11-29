@@ -105,11 +105,14 @@ test('Talk opens at the face camera and shares the clinic room with Exam', async
 });
 
 test('debrief gives one next step and prints a compact summary', async ({ page }, testInfo) => {
+  await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
   await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.', { timeout: 20000 });
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
-  for (const text of ['Any paraesthesia distal to the injury?', 'Why didn\'t you come in yesterday?', 'Where does it hurt?']) {
+  const acknowledgment = "You're worried about lifting trays at work. Did I get that right?";
+  const translation = 'The scaphoid, a small bone by your thumb, may be broken.';
+  for (const text of ['What have you had trouble with?', acknowledgment, translation, 'Any paraesthesia distal to the injury?', "Why didn't you come in yesterday?", 'Where does it hurt?']) {
     await question.fill(text);
     await question.press('Enter');
     await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
@@ -125,6 +128,12 @@ test('debrief gives one next step and prints a compact summary', async ({ page }
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Key history');
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toBeHidden();
+  await page.getByText('View transcript', { exact: true }).click();
+  const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
+  await expect(transcript.locator('p').filter({ hasText: acknowledgment })).toContainText('You named the patient’s concern');
+  await expect(transcript.locator('p').filter({ hasText: translation })).not.toContainText('Possible jargon');
+  await expect(transcript.locator('p').filter({ hasText: 'Any paraesthesia distal' })).toContainText('Try explaining “paraesthesia”, “distal”');
+  await expect(transcript.getByText(/Patient audio was still playing/)).toHaveCount(0);
   const diagnosis = page.getByText('No diagnosis submitted.', { exact: true });
   await expect(diagnosis).toBeVisible();
   await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
@@ -136,11 +145,14 @@ test('debrief gives one next step and prints a compact summary', async ({ page }
 });
 
 test('printing keeps the summary compact when the transcript is open', async ({ page }, testInfo) => {
-  await page.goto('/?engine=local&debrief=fixture');
+  await page.goto('/?debrief=fixture');
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
   await page.getByText('View transcript', { exact: true }).click();
   const transcript = page.getByRole('region', { name: 'Transcript' });
   await expect(transcript).toContainText('Reply interrupted.');
+  await expect(transcript.locator('p').filter({ hasText: 'get it checked last night' })).toContainText('Try explaining “paresthesia”');
+  await expect(transcript.getByText(/Patient audio was still playing|You named the patient’s concern/)).toHaveCount(0);
+  await expect(transcript).not.toContainText('500-milligram');
   await page.emulateMedia({ media: 'print' });
   await expect(transcript).toBeHidden();
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();

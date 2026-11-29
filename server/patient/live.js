@@ -231,7 +231,7 @@ export function installLiveRoutes(app) {
 
   app.post('/api/voice/:id/case/:operation', async (req, res) => {
     const { id, operation } = req.params;
-    if (!uuid.test(id) || !['selections', 'exams'].includes(operation)) return res.sendStatus(404);
+    if (!uuid.test(id) || !['selections', 'exams', 'evaluation', 'submission'].includes(operation)) return res.sendStatus(404);
     res.json(await caseApi(`${casePath(id)}/${operation}`, req.body));
   });
 

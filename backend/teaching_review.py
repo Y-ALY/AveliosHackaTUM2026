@@ -14,6 +14,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field, StringConstraints, model_validator
 
 from .casebook import Casebook
+from .evaluation_models import EvaluationPayload
+from .evaluator import Evaluator, evidence_key, inputs
 from .models import Input
 from .teaching import TeachingStore, normalise_code
 
@@ -84,6 +86,7 @@ def overall_grade(scores: dict, penalty: int = 0) -> dict | None:
 
 
 class Feedback(Input):
+    ai_draft: bool = False
     went_well: Comment = ""
     to_improve: Comment = ""
     notes: Comment = ""
@@ -95,7 +98,7 @@ class Feedback(Input):
     dismissed_penalties: Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=400)] = []
 
 
-def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
+def review_router(store: TeachingStore, casebook: Casebook, evaluator: Evaluator) -> APIRouter:
     router = APIRouter(prefix="/api/v1/teaching")
 
     connect = store.connect
@@ -115,13 +118,35 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
         with closing(connect()) as db:
             record = submission(db, session_id)
             saved = saved_feedback(db, session_id)
-        return case_key(record, saved)
+            row = db.execute("SELECT data FROM evaluations WHERE id=? AND evidence_key=?",
+                             (str(session_id), record.get("evaluation_key"))).fetchone()
+        evaluation = json.loads(row[0]) if row else None
+        case = submitted_case(record)
+        heard = {cue["id"] for cue in evaluation["cues_analysis"]} if evaluation else set()
+        unheard = [cue.model_dump(include={"id", "cue_type", "trigger"}) for cue in case.hidden_cues
+                   if cue.id not in heard] if evaluation else []
+        return {**case_key(case, saved), "evaluation": evaluation, "unheard_cues": unheard}
 
-    def case_key(record: dict, saved: dict | None) -> dict:
+    def submitted_case(record: dict):
         summary = record["session"]["case"]
         case = casebook.get(summary["id"], summary["version"]) or store.case(summary["id"], summary["version"])
         if case is None:
             raise HTTPException(404, "The case for this submission is no longer available.")
+        return case
+
+    @router.post("/submissions/{session_id}/evaluation", response_model=EvaluationPayload)
+    def evaluate(session_id: UUID):
+        with closing(connect()) as db:
+            record = submission(db, session_id)
+        data = inputs(submitted_case(record), casebook, record["session"], record)
+        payload = evaluator.generate(str(session_id), data)
+        key = evidence_key(data)
+        if record.get("evaluation_key") != key:
+            with closing(connect()) as db:
+                db.execute("UPDATE submissions SET data=json_set(data,'$.evaluation_key',?) WHERE id=?", (key, str(session_id)))
+        return payload
+
+    def case_key(case, saved: dict | None) -> dict:
         return {
             "facts": case.history,
             "expected_facts": case.overview,
@@ -139,6 +164,7 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
             previous = saved_feedback(db, session_id)
             if previous and previous.get("sent_at"):
                 record["sent_at"] = previous["sent_at"]
+                record["ai_draft"] = False
             dialogue = {(0, "patient"): session["opening"]["text"]}
             for turn in session["history"]:
                 if turn["kind"] == "dialogue":
@@ -163,6 +189,7 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
             if saved is None:
                 raise HTTPException(409, "Write some feedback or a grade before sending the review.")
             saved.setdefault("sent_at", datetime.now(timezone.utc).isoformat())
+            saved["ai_draft"] = False
             db.execute("UPDATE feedback SET data = ? WHERE id = ?", (json.dumps(saved), str(session_id)))
         return summary(saved, session)
 
@@ -183,7 +210,8 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
             saved = saved_feedback(db, session_id)
         if not saved or not saved.get("sent_at"):
             raise HTTPException(404, "Your teacher has not sent this review yet.")
-        return {"submission": record, "review": case_key(record, saved)}
+        record.pop("evaluation_key", None)
+        return {"submission": record, "review": case_key(submitted_case(record), saved)}
 
     @router.get("/feedback")
     def reviewed():
@@ -213,4 +241,4 @@ def summary(feedback: dict, session: dict) -> dict:
     grade = overall_grade(scores, penalty)
     return {"updated_at": feedback["updated_at"], "rating": grade["rating"] if grade else None,
             "score": grade["points"] if grade else None, "max_score": grade["max"] if grade else None,
-            "penalty": penalty, "sent_at": feedback.get("sent_at")}
+            "penalty": penalty, "sent_at": feedback.get("sent_at"), "rubric_scores": scores}

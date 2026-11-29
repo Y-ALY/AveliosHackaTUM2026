@@ -4,10 +4,13 @@ import ThemeToggle from '../components/ThemeToggle';
 import { SceneHeader, SceneTool } from '../v9/SceneShell';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
+import { CRITERIA } from './reviewDocument';
+import type { CueAnalysis } from '../encounter/evaluation';
 import './teaching.css';
 import './progress.css';
 
 interface Submission {
+  cue_outcomes?: (Pick<CueAnalysis, 'id' | 'cue_type' | 'quote' | 'status'> & { trigger?: string })[];
   student: string;
   submitted_at: string;
   session: Session;
@@ -53,6 +56,39 @@ const lengthLabel = (turns: number) => turns <= 3 ? 'Short' : turns <= 9 ? 'Medi
 const turnCount = (item: Submission) => item.session.history.filter(turn => turn.kind === 'dialogue').length;
 const examCount = (item: Submission) => item.session.history.filter(turn => turn.kind === 'exam').length;
 
+function CohortInsights({ submissions, reviewed, pendingOnly, toggle }: { submissions: Submission[];
+  reviewed: Record<string, ReviewSummary>; pendingOnly: boolean; toggle(): void }) {
+  const clinical = new Map<string, { label: string; title: string; missed: number; total: number }>();
+  for (const { session, cue_outcomes } of submissions) {
+    for (const cue of cue_outcomes ?? []) {
+      if (cue.cue_type !== 'clinical') continue;
+      const key = JSON.stringify([session.case.id, session.case.version, cue.id]);
+      const count = clinical.get(key) ?? { label: cue.trigger ?? cue.quote, title: session.case.title, total: 0, missed: 0 };
+      count.total++;
+      if (cue.status === 'missed') count.missed++;
+      clinical.set(key, count);
+    }
+  }
+  const blindSpot = [...clinical.values()].filter(cue => cue.missed > 0)
+    .sort((a, b) => b.missed / b.total - a.missed / a.total || b.total - a.total)[0];
+  const recent = [...submissions].sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at))
+    .flatMap(item => reviewed[item.session.session_id]?.rubric_scores ?? []).filter(scores => Object.keys(scores).length).slice(0, 20);
+  const averages = CRITERIA.flatMap(({ key, label }) => {
+    const scores = recent.flatMap(grade => grade[key] ?? []);
+    return scores.length ? [{ label, average: scores.reduce((sum, n) => sum + n, 0) / scores.length, count: scores.length }] : [];
+  }).sort((a, b) => a.average - b.average);
+  const lowest = averages[0];
+  const pending = submissions.filter(item => !reviewed[item.session.session_id]).length;
+  return <section className="cohort-insights" aria-label="Cohort insights">
+    <div><h3>Most missed clinical cue</h3>{blindSpot ? <p><strong>{Math.round(100 * blindSpot.missed / blindSpot.total)}%</strong> missed “{blindSpot.label}” in {blindSpot.title} ({blindSpot.missed} of {blindSpot.total}).</p>
+      : <p>{clinical.size ? 'Students followed up on every evaluated clinical cue.' : 'No evaluated clinical cues yet.'}</p>}</div>
+    <div><h3>Communication trend</h3>{lowest ? <p><strong>{averages.filter(item => item.average === lowest.average).map(item => item.label).join(' / ')}</strong> averaged {lowest.average.toFixed(1)}/5, the lowest across the latest {recent.length} graded {recent.length === 1 ? 'consultation' : 'consultations'}.</p>
+      : <p>No teacher rubric scores yet.</p>}</div>
+    <div><h3>Pending reviews</h3><p><strong>{pending}</strong> to review</p>
+      <button className="secondary" type="button" aria-pressed={pendingOnly} onClick={toggle}>Filter unreviewed</button></div>
+  </section>;
+}
+
 function Progress() {
   const [submissions, setSubmissions] = useState<Submission[]>();
   const [error, setError] = useState('');
@@ -69,7 +105,7 @@ function Progress() {
   };
   useEffect(refresh, []);
   const open = submissions?.find(item => item.session.session_id === reviewing);
-  if (open) return <AttemptReview key={reviewing} item={open} onBack={() => setReviewing('')}
+  if (open) return <AttemptReview key={reviewing} item={open} onBack={() => { setReviewing(''); refresh(); }}
     onSaved={updated => setReviewed(items => ({ ...items, [reviewing]: updated }))} />;
 
   const students = new Map<string, string>();
@@ -116,6 +152,8 @@ function Progress() {
     {!submissions && !error && <p role="status">Loading consultations…</p>}
     {submissions?.length === 0 && <p>No submissions yet.</p>}
     {!!submissions?.length && <>
+      <CohortInsights submissions={submissions} reviewed={reviewed} pendingOnly={status === 'pending'}
+        toggle={() => setStatus(status === 'pending' ? '' : 'pending')} />
       <div className="progress-filters">
         <label className="teacher-field">Search
           <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Student, patient, companion or case" />

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBooking, appendLine, appointmentsIn, bookingsIn, examChartRows, medicationLine, medicationsIn, pickList, planChoices, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
+import { addBooking, appendLine, appointmentsIn, bookingsIn, chartToText, examChartRows, medicationLine, medicationsIn, pickList, planChoices, planReactions, planToText, PICK_LISTS, PLAN_REACTIONS } from "../src/plan/planExtras.js";
 import { CASE_KEYS } from "../src/debrief/caseKeys.js";
 import { scorePlan } from "../src/debrief/analyze.js";
 
@@ -25,6 +25,15 @@ test("a booking still scores in the debrief rubric", () => {
   const met = result.items.filter(i => i.met).map(i => i.id);
   assert.ok(met.includes("rehab"));
   assert.ok(met.includes("review"));
+});
+
+test("the written chart saves differential reasoning without suggesting treatment to the patient", () => {
+  const reasoning = "A normal X-ray would not exclude a fracture.";
+  const plan = { ...empty, clinical_reasoning: reasoning };
+  assert.equal(chartToText(plan), `Differential & reasoning: ${reasoning}`);
+  assert.equal(planToText(plan), "");
+  assert.deepEqual(planReactions("wrist-fall", plan), []);
+  assert.equal(chartToText({ differential: "Possible fracture" }), "differential: Possible fracture");
 });
 
 test("empty plan gets no reaction", () => {

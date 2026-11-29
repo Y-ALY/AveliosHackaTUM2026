@@ -24,13 +24,12 @@ import ThemeToggle from './components/ThemeToggle';
 import { useCasePatient } from './encounter/useCasePatient';
 import { caseRequest, sessionPath, type CaseSummary, type DialogueHealth, type Session, type EncounterContext } from './encounter/api';
 import { emptyPlan, type Plan } from './screens/PlanScreen';
-import { planActions, planToText } from './plan/planExtras.js';
+import { chartToText, planActions, planToText } from './plan/planExtras.js';
 import InterviewControls from './components/InterviewControls';
 import { getPatientAsset } from './patientAssets';
 import { personas, type Persona } from './personas';
 import TeacherDashboard from './teaching/TeacherDashboard';
 import StudentReview from './teaching/StudentReview';
-import TeachingSubmission from './teaching/TeachingSubmission';
 import { latestTrustTurn } from './encounter/patientExpression';
 import { INITIAL_TRUST } from '../shared/trust.js';
 import './workflow.css';
@@ -488,7 +487,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
                 onQuote={quote}
                 onNotesChange={value => { onNotesChange(value); setDrawer('Notes'); }} onRefresh={refreshSession} reference={reference} onReference={onReference}
                 findingsOpen={drawer === 'Exam findings'} onFindingsOpenChange={open => setDrawer(open ? 'Exam findings' : null)}>
-                {phase === 'exam' && voice.status === 'live' && <InterviewControls voice={voice} visible={drawer !== 'Settings'} />}
+                {phase === 'exam' && voice.status === 'live' && <InterviewControls exam voice={voice} visible={drawer !== 'Settings'} />}
               </ExamScreen>
             </div>
           </>
@@ -510,9 +509,9 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
           }])}
           voice={voice} live={selectedEngine === 'live'} /></div>}
         {phase === 'debrief' && <DebriefScreen checkupOnly={checkupOnly} log={voice.log} transcript={voice.transcript} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
-          patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} preview={sampleReview} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
-        {phase === 'debrief' && encounterId && !teacherPreview && !sampleReview && !useMock && <TeachingSubmission
-          key={encounterId} sessionId={encounterId} notes={notes} plan={planToText(plan)} diagnosis={plan.differential} />}
+          key={encounterId ?? 'sample'} patientSessionId={patientSessionId} submissionId={teacherPreview ? undefined : encounterId}
+          diagnosis={plan.differential} clinicalReasoning={plan.clinical_reasoning} chartPlan={chartToText(plan)}
+          engine={selectedEngine} preview={sampleReview} completedPlanSections={Object.entries(plan).filter(([key, value]) => key !== 'clinical_reasoning' && value.trim()).length} mock={useMock} />}
       </SceneShell>
     </div>}
   </>;

@@ -89,6 +89,14 @@ Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"re
 
 Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. Match `PATIENT_DIALOGUE_CONTEXT` to the runtime context size. See [the evaluation runbook](docs/EVALUATION.md#generated-patient-dialogue) for the local configuration and comparison commands.
 
+### Consultation coaching and teacher review
+
+In **Patient case builder → Interview responses**, write two to four cues and the follow-up each one invites. Select where the patient says each cue, or mark a phrase already present in a patient or companion line. The debrief uses delivered dialogue to show cues, jargon and ICE coverage. A separate reasoning field in the chart travels with the student's submission.
+
+In **Consultation review**, **Generate AI Draft** proposes four scores and written feedback. The physician can edit the draft, add feedback chips and send the review. **Student progress** counts missed clinical cues only in consultations where those cues were heard.
+
+The evaluator uses the configured dialogue model by default. To run it alongside authored patient dialogue, set `EVALUATION_PROVIDER`, `EVALUATION_MODEL` and the model's `EVALUATION_URL` in the case service environment. The browser acceptance test runs through publishing a case, student debrief and teacher release with a local model fixture: `TEST_CUE_EVALUATION=1 npm run test:ui -- cue-evaluation.spec.ts`.
+
 ## Verify
 
 ```sh

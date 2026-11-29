@@ -33,7 +33,7 @@ export async function caseApi(path, body) {
     method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(path.endsWith("/utterances") ? 165000 : 5000),
+    signal: AbortSignal.timeout(/\/(utterances|evaluation)$/.test(path) ? 165000 : 5000),
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);

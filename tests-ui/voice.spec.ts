@@ -160,12 +160,21 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   expect(requests).toHaveLength(3);
 
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  const evaluation = page.waitForRequest(request => request.url().endsWith('/case/evaluation'));
   await finishConsultation(page);
   await page.getByText('View transcript', { exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toBeVisible();
+  const report = page.getByRole('region', { name: 'Transcript', exact: true });
+  const repeated = report.locator('p').filter({ hasText: 'What were you doing just before you put your hand out?' });
+  await expect(repeated).toHaveCount(2);
+  await expect(repeated.first()).not.toContainText('Patient audio was still playing');
+  await expect(repeated.last()).toContainText('Patient audio was still playing');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  const refs = (await evaluation).postDataJSON().transcript_refs;
+  const evaluatedPatients = refs.filter((ref: { speaker: string }) => ref.speaker === 'patient').map((ref: { sequence: number }) => ref.sequence);
+  const heard = (saved.log as LogEvent[]).filter(event => event.speaker === 'patient' && event.delivery === 'played').map(event => event.caseSequence);
+  expect(evaluatedPatients).toEqual(heard);
   const mechanisms = (saved.log as LogEvent[]).filter(e => e.speaker === 'patient' && e.text.includes('wet steps'));
   expect(mechanisms).toMatchObject([
     { delivery: 'played', factsRevealed: ['mechanism'] },

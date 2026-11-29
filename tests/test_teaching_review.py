@@ -49,7 +49,7 @@ def test_review_returns_the_case_key_and_round_trips_teacher_feedback(tmp_path):
         assert {key: stored[key] for key in feedback} == feedback
         # Not every criterion is scored yet, so there is no overall grade.
         assert saved.json() == {"updated_at": saved.json()["updated_at"], "rating": None, "score": None, "max_score": None,
-                                "penalty": 0, "sent_at": None}
+                                "penalty": 0, "sent_at": None, "rubric_scores": feedback["grade"]["scores"]}
         assert api.get("/api/v1/teaching/feedback").json() == {session_id: saved.json()}
 
 

@@ -1,0 +1,7 @@
+.cue-outcomes { display: grid; gap: .8rem; }
+.cue-outcomes h4, .cue-outcomes p { margin: .25rem 0; }
+.cue-outcomes ul { list-style: none; margin: 0; padding: 0; }
+.cue-outcomes li { margin-block: .5rem; overflow-wrap: anywhere; }
+.cue-status { display: inline-block; padding: .1em .5em; border: 1px solid currentColor; border-radius: 1em; font-weight: 650; font-size: .85em; }
+.cue-status[data-status="caught"] { color: var(--success); }
+.cue-status[data-status="missed"] { color: var(--warning); }

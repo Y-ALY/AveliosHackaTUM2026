@@ -8,6 +8,10 @@
     "version": 2
   },
   "opening": "Hello.",
+  "hidden_cues": [
+    {"id": "shoulder-shelving", "cue_type": "clinical", "trigger": "higher shelves", "expected_follow_up": "Ask which movements cause pain and how it changes during overhead work."},
+    {"id": "shoulder-work-goal", "cue_type": "patient", "trigger": "full shelving shift", "expected_follow_up": "Explore the patient's work goal and what help is available during recovery."}
+  ],
   "personality": "Sam is methodical and reserved. They report small, concrete details and try to downplay how frustrating it is to ask for help at work.",
   "history": {
     "chief_complaint": "My shoulder hurts.",

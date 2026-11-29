@@ -11,8 +11,55 @@ test.use({ timezoneId: 'UTC' });
 async function begin(page: Page) {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
   await page.getByRole('button', { name: 'Accept next patient' }).click();
-  await expect(page.locator('.scene-line')).toContainText('Hello.');
+  await expect(page.getByRole('button', { name: 'Hello.', exact: true })).toBeVisible({ timeout: 20000 });
 }
+
+test('the diagnostic comparison reaches the teacher rubric and the student’s written review', async ({ page }) => {
+  const student = `Reasoning Student ${Date.now()}`;
+  const diagnosis = 'Possible scaphoid fracture.';
+  const comparison = 'Snuffbox tenderness favors fracture over a sprain.';
+  const answer = `${diagnosis}\n${comparison}`;
+  await begin(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  const differential = page.getByRole('textbox', { name: 'Working diagnosis & alternatives' });
+  await expect(differential).toHaveAccessibleDescription(/alternative.*finding/i);
+  await differential.fill(diagnosis);
+  const form = page.getByRole('form', { name: 'Add chart entry' });
+  await form.getByLabel('Category').selectOption('differential');
+  const entry = form.getByLabel('Entry', { exact: true });
+  await expect(entry).toHaveAccessibleDescription(/alternative.*finding/i);
+  await entry.fill(comparison);
+  await form.getByRole('button', { name: 'Save entry' }).click();
+  await expect(differential).toHaveValue(answer);
+  await finishConsultation(page);
+  const summary = page.getByRole('region', { name: 'Summary' });
+  await expect(summary).toContainText('1/4 sections completed');
+  await expect(summary).toContainText(comparison);
+
+  const download = await exportSession(page);
+  const exported = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(exported.plan.differential).toBe(answer);
+  await page.getByLabel('Student name or demo ID').fill(student);
+  await page.getByRole('button', { name: 'Submit for teacher review' }).click();
+  await expect(page.getByText('Consultation submitted for teacher review.')).toBeVisible();
+  await page.goto('/?role=teacher&engine=local');
+  await page.getByRole('button', { name: `Open review of ${student}, Nora Weber` }).click();
+  const rubric = page.getByRole('row').filter({ has: page.getByRole('group', { name: 'Clinical reasoning' }) });
+  await rubric.getByText('View submitted diagnosis').click();
+  await expect(rubric.getByText(answer)).toBeVisible();
+  await expect(rubric.getByRole('radio', { checked: true })).toHaveCount(0);
+  await rubric.getByRole('radio', { name: '4 Good' }).check();
+  await page.getByRole('button', { name: 'Send to student' }).click();
+  await expect(page.getByRole('button', { name: /Copy student link/ })).toBeVisible();
+  await page.goto('/?role=student&engine=local');
+  await page.getByRole('button', { name: 'My reviews' }).click();
+  await page.getByRole('link', { name: /Wrist pain after a fall/ }).click();
+  await expect(page.getByRole('region', { name: 'Your written work' })).toContainText(comparison);
+  const pdf = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  const pdfPath = await (await pdf).path();
+  expect(await readFile(pdfPath!, 'latin1')).toContain(comparison);
+});
 
 test('signing records exactly the typed prescription in Management and the exported plan', async ({ page }) => {
   await begin(page);

@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
+from .evaluation_models import HiddenCues
+
 from .models import (
     Action, CaseSummary, CompanionIdentity, CompanionProfile, ExamOption, ExamSide, Expression, Identifier, Maneuver,
     PainScore, PreparedExam, Reply, Side, Sound, Vital,
@@ -56,6 +58,7 @@ class Aside(BaseModel):
 
 class Case(CaseSummary):
     opening: str
+    hidden_cues: HiddenCues = Field(default_factory=list)
     personality: str
     companion_profile: CompanionProfile | None = None
     history: dict[str, str]

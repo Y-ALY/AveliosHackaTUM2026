@@ -21,6 +21,7 @@ export const RESULTS_VISITS = {
     test: "wrist X-ray", badNews: true,
     summary: "The X-ray shows a fracture of the scaphoid, a small bone at the base of the thumb. It needs a splint for about six weeks.",
     opening: "Hi again. So... did the X-ray show anything?",
+    deniedFinding: /\b(?:no(?: (?:sign|evidence) of)?|without(?: (?:sign|evidence) of)?|not|isn['’]t|nothing(?: is)?|(?:doesn['’]t|does not|didn['’]t|did not) (?:show|see|have))\s+(?:(?:a|any|scaphoid|wrist)\s+)*(?:broken|break|fracture[ds]?|crack(?:ed)?)\b/gi,
     news: any("\\bbroken\\b", "\\bbreak\\b", "\\bfractur", "\\bcrack"),
     plain: any("\\bbroken\\b", "\\bbreak\\b", "\\bcrack", "\\bsmall bone\\b", "\\bbone (?:at|near|by) (?:the base of )?(?:your|the) thumb\\b"),
     jargon: any("\\bscaphoid\\b", "\\bcarpal\\b", "\\bdistal radius\\b", "\\bimmobili[sz]", "\\bthumb spica\\b", "\\bundisplaced\\b"),
@@ -84,9 +85,11 @@ export const RESULTS_VISITS = {
 
 /** What one student message does, by SPIKES step. */
 export function classify(visit, text) {
-  const jargon = visit.jargon.test(text) && !visit.plain.test(text);
+  const finding = visit.deniedFinding ? text.replace(visit.deniedFinding, "") : text;
+  const plain = visit.plain.test(finding);
+  const jargon = visit.jargon.test(finding) && !plain;
   return {
-    warning: WARNING.test(text), invite: INVITE.test(text), news: visit.news.test(text), jargon,
+    warning: WARNING.test(text), invite: INVITE.test(text), news: visit.news.test(finding), plain, jargon,
     empathy: EMPATHY.test(text), nextSteps: visit.nextSteps.test(text), check: CHECK.test(text),
   };
 }
@@ -99,6 +102,7 @@ export function react(visit, messages) {
   const warned = earlier.some(step => step.warning) || now.warning;
   const pick = key => ({ key, ...visit.reactions[key] });
   if (now.jargon) return pick("jargon");
+  if (earlier.at(-1)?.jargon && earlier.at(-1)?.news && now.plain) return pick("news");
   if (now.news && !delivered) return visit.badNews && !warned ? pick("blunt") : pick("news");
   if (!delivered && !now.news) return now.invite ? pick("knows") : now.warning ? pick("warned") : pick("waiting");
   if (now.check) return pick("check");
@@ -115,7 +119,8 @@ export function checklist(visit, messages) {
     { id: "warning", label: "Gave a warning shot before the news", done: !visit.badNews || (newsAt >= 0 && steps.slice(0, newsAt + 1).some(step => step.warning)) },
     { id: "invite", label: "Asked what the patient knows or wants to know", done: steps.slice(0, newsAt < 0 ? undefined : newsAt + 1).some(step => step.invite) },
     { id: "news", label: `Explained the ${visit.test} result`, done: newsAt >= 0 },
-    { id: "plain", label: "Used plain words, or explained medical terms", done: newsAt >= 0 && !steps.some(step => step.jargon) },
+    { id: "plain", label: "Used plain words, or explained medical terms", done: newsAt >= 0 && steps.some(step => step.plain)
+      && steps.every((step, i) => !step.jargon || (step.news && steps[i + 1]?.plain)) },
     { id: "empathy", label: "Acknowledged how the patient feels", done: steps.some(step => step.empathy) },
     { id: "nextSteps", label: "Explained what happens next", done: steps.some(step => step.nextSteps) },
     { id: "check", label: "Checked the patient understood", done: steps.some(step => step.check) },

@@ -13,6 +13,8 @@ from pydantic import Field, StringConstraints, field_validator
 
 from .casebook import Case, Casebook
 from .dialogue import SPECIFIC, TOPICS
+from .evaluation_models import ChartWork, EvaluationRequest, HiddenCues, StudentEvaluation
+from .evaluator import Evaluator, evidence_key, inputs
 from .companions import PERSONALITIES as COMPANION_PERSONALITIES
 from .models import CompanionProfile, Identifier, Input, PainScore, TrustScore, Vital
 from .sessions import SessionStore, UnknownSessionError
@@ -52,6 +54,7 @@ class CaseDraft(Input):
     diagnosis: CaseText
     anatomy_example: ShortText | None = None
     opening: CaseText
+    hidden_cues: HiddenCues = Field(default_factory=list)
     complaint: CaseText
     style: Literal["direct", "reserved", "anxious", "talkative"] = "direct"
     personality_preset: Identifier | None = None
@@ -73,16 +76,13 @@ class CaseDraft(Input):
         return value
 
 
-class Submission(Input):
+class Submission(ChartWork):
     student: ShortText
-    notes: Annotated[str, Field(max_length=40000)]
-    plan: Annotated[str, Field(max_length=40000)]
-    diagnosis: Annotated[str, Field(max_length=20000)]
 
 
 # Review codes avoid letters and digits that are easy to confuse when read aloud or copied (0/O, 1/I/L).
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def normalise_code(code: str) -> str:
@@ -117,6 +117,8 @@ class TeachingStore:
         db.execute("CREATE TABLE IF NOT EXISTS teaching_cases (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS evaluations (id TEXT NOT NULL, evidence_key TEXT NOT NULL, "
+                   "data TEXT NOT NULL, triggers TEXT NOT NULL, PRIMARY KEY (id, evidence_key))")
         # Version 2: a short code per submission, so a student can open their review on any device.
         db.execute("CREATE TABLE IF NOT EXISTS review_codes (code TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE)")
         for (session_id,) in db.execute(
@@ -148,7 +150,7 @@ class TeachingStore:
             return Case.model_validate_json(row[0]) if row else None
 
 
-def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionStore) -> APIRouter:
+def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionStore, evaluator: Evaluator) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
     topics = sorted((TOPICS.keys() | SPECIFIC.keys()) - {"chief_complaint", "identity", "nationality", "gender", "clinical_context"})
 
@@ -220,7 +222,7 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
                 raise HTTPException(422, "Choose a case fact with a written patient response for the companion's observation.")
         case = Case(
             id=f"custom-{uuid4().hex}", version=1, title=draft.title, patient_name=draft.patient_name,
-            asset=template.asset, opening=draft.opening, companion_profile=draft.companion,
+            asset=template.asset, opening=draft.opening, companion_profile=draft.companion, hidden_cues=draft.hidden_cues,
             personality=preset["personality"] if preset else (draft.personality or draft.style),
             dialogue_style=preset["style"] if preset else draft.style,
             reassurance_reply=preset["reassurance_reply"] if preset else DEFAULT_REASSURANCE[draft.style],
@@ -238,18 +240,31 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             db.execute("INSERT INTO teaching_cases VALUES (?, ?)", (case.id, case.model_dump_json()))
         return case.summary()
 
+    @router.post("/sessions/{session_id}/evaluation", response_model=StudentEvaluation)
+    def evaluate_session(session_id: UUID, request: EvaluationRequest):
+        try:
+            with sessions.access(session_id) as session:
+                data = inputs(session.case, casebook, session.view().model_dump(mode="json"), request.model_dump())
+                session.completed = True
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
+        result = evaluator.generate(str(session_id), data)
+        return {field: getattr(result, field) for field in StudentEvaluation.model_fields}
+
     @router.post("/sessions/{session_id}/submission", status_code=201)
     def submit(session_id: UUID, submission: Submission):
         try:
             with sessions.access(session_id) as session:
-                if not session.history and not any(text.strip() for text in (submission.notes, submission.plan, submission.diagnosis)):
+                if not session.history and not any(text.strip() for text in (submission.notes, submission.plan, submission.diagnosis, submission.clinical_reasoning)):
                     raise HTTPException(422, "Add interview, examination, or written work before submitting.")
                 evidence = session.view().model_dump(mode="json")
                 expected = session.case.instructor_diagnosis
+                work = submission.model_dump()
+                key = evidence_key(inputs(session.case, casebook, evidence, work))
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None
-        record = {**submission.model_dump(), "submitted_at": datetime.now(timezone.utc).isoformat(),
-                  "session": evidence, "expected_diagnosis": expected}
+        record = {**work, "submitted_at": datetime.now(timezone.utc).isoformat(),
+                  "session": evidence, "expected_diagnosis": expected, "evaluation_key": key}
         with closing(store.connect()) as db:
             saved = db.execute("INSERT OR IGNORE INTO submissions VALUES (?, ?)", (str(session_id), json.dumps(record)))
             code = store.review_code(db, str(session_id))
@@ -258,6 +273,16 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
     @router.get("/teaching/submissions")
     def submissions():
         with closing(store.connect()) as db:
-            return [json.loads(data) for (data,) in db.execute("SELECT data FROM submissions ORDER BY rowid DESC")]
+            rows = db.execute("SELECT s.data,e.data,e.triggers FROM submissions s LEFT JOIN evaluations e "
+                              "ON e.id=s.id AND e.evidence_key=json_extract(s.data,'$.evaluation_key') ORDER BY s.rowid DESC")
+            records = []
+            for data, payload, triggers in rows:
+                record = json.loads(data)
+                record.pop("evaluation_key", None)
+                labels = json.loads(triggers) if triggers else {}
+                outcomes = [{**{k: cue[k] for k in ("id", "cue_type", "status", "quote")}, "trigger": labels[cue["id"]]}
+                            for cue in json.loads(payload)["cues_analysis"]] if payload else []
+                records.append({**record, "evaluation_status": "ready" if payload else "pending", "cue_outcomes": outcomes})
+            return records
 
     return router

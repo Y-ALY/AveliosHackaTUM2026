@@ -44,7 +44,7 @@ export class CaseRequestError extends Error {
 }
 export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
   const url = path.startsWith('/api/v1/') ? `/case-api${path}` : path;
-  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 175000 : 15000) });
+  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(/\/(utterances|evaluation)$/.test(path) ? 175000 : 15000) });
   if (!response.ok) {
     const data = await response.json().catch(() => undefined);
     const detail = data?.detail;

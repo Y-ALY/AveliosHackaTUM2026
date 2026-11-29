@@ -12,5 +12,7 @@ export interface CommunicationAnalysis {
 }
 
 export function classifyQuestion(sentence: string): "open" | "closed" | null;
+/** Canonical term mapped to the student's original wording. */
+export function possibleJargon(text: string): Map<string, string>;
 export function studentLines(input: { log?: DebriefLogEvent[]; history?: HistoryTurn[] }): StudentLine[];
 export function analyzeCommunication(lines: StudentLine[]): CommunicationAnalysis | null;

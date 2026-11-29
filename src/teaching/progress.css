@@ -6,6 +6,10 @@
 .progress code { font-size: var(--t-label); padding: 1px 5px; border-radius: 5px; background: var(--paper); }
 
 .progress-filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(150px, 1fr)); gap: 12px; }
+.cohort-insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; }
+.cohort-insights > div, .teacher-cue { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.cohort-insights h3 { font-size: var(--t-body); }
+.cohort-insights p { margin-block: .4rem; }
 
 .progress-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--t-body); }
 .progress-table th, .progress-table td { padding: 12px 10px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); }
