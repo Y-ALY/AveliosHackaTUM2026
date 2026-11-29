@@ -1,6 +1,6 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
-![Cue virtual patient simulator. A black-and-white illustration of Nora supporting her wrist.](design/assets/cue-project-cover.png)
+![Cue](design/assets/cue-project-cover.png)
 
 Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
