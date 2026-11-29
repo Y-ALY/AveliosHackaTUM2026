@@ -43,36 +43,52 @@ test.describe('on a phone', () => {
   });
 });
 
-test('the debrief keeps the consultation toolbar and its report actions accessible', async ({ page }) => {
+test('the debrief separates the report actions and keeps them usable on a phone', async ({ page }) => {
   await page.goto('/student?engine=mock');
   await startConsultation(page);
   const header = page.locator('header.consultation-bar');
   const phases = header.getByRole('navigation', { name: 'Consultation phases' });
   const timer = header.getByRole('timer', { name: 'Elapsed time' });
   await phases.getByRole('button', { name: 'Prescribe' }).click();
-  const widths = [1440, 320];
-  const prescribeHeights: number[] = [];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 800 });
-    prescribeHeights.push((await header.boundingBox())!.height);
-  }
-  await page.setViewportSize({ width: widths[0], height: 800 });
   await finishConsultation(page);
   await expect(phases.getByRole('button', { name: 'Debrief' })).toHaveAttribute('aria-current', 'step');
   await expect(phases.getByRole('button', { name: 'Prescribe' })).toBeDisabled();
-  for (const [index, width] of widths.entries()) {
+  const stats = header.getByRole('button', { name: 'View my stats' });
+  const pdf = header.getByRole('button', { name: 'Print or save as PDF' });
+  const exportButton = header.getByRole('button', { name: 'Export my session (JSON)' });
+  for (const width of [1440, 768, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(header).toBeInViewport({ ratio: 1 });
-    expect((await header.boundingBox())!.height).toBeCloseTo(prescribeHeights[index], 0);
     await expect(timer).toBeInViewport({ ratio: 1 });
     await expect(header.getByRole('link', { name: /Cue/ })).toBeInViewport({ ratio: 1 });
-    for (const name of ['View my stats', 'Print or save as PDF', 'Export my session (JSON)', 'Open settings', /^Switch to/]) {
-      await expect(header.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+    for (const button of [stats, pdf, exportButton]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await expect(button.locator('.scene-tool-label')).toBeVisible();
+    }
+    await expect(header.getByRole('button', { name: 'Open settings' })).toBeInViewport({ ratio: 1 });
+    await expect(header.getByRole('button', { name: /^Switch to/ })).toBeInViewport({ ratio: 1 });
+    const actions = (await stats.boundingBox())!;
+    const elapsed = (await timer.boundingBox())!;
+    const current = phases.getByRole('button', { name: 'Debrief' });
+    await expect(current.getByText('Debrief')).toBeVisible();
+    const step = (await current.boundingBox())!;
+    expect(elapsed.y).toBeLessThan(step.y + step.height);
+    if (width === 1440) {
+      expect(actions.x).toBeGreaterThan(width / 2);
+      expect(actions.y).toBeLessThan(elapsed.y + elapsed.height);
+    } else {
+      expect(actions.y).toBeGreaterThan(elapsed.y + elapsed.height);
     }
   }
   const download = page.waitForEvent('download');
-  await header.getByRole('button', { name: 'Export my session (JSON)' }).click();
+  await exportButton.click();
   expect((await download).suggestedFilename()).toMatch(/\.json$/);
+  const print = page.evaluate(() => new Promise<void>(resolve => { window.print = resolve; }));
+  await pdf.click();
+  await print;
   await page.emulateMedia({ media: 'print' });
   await expect(header).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await stats.click();
+  await expect(page).toHaveURL(/\/student\/statistics/);
 });

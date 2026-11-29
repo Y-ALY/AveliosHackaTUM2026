@@ -19,7 +19,7 @@ export function SceneShell({ phase, onPhase, showPhases, tools, timer, backdrop 
   const toolbar = showPhases === false ? 'entry-bar' : 'consultation-bar';
   const inDebrief = phase === 'debrief';
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
-    <SceneHeader toolbar={toolbar} tools={tools} timer={timer} onHome={onHome}>
+    <SceneHeader toolbar={toolbar} tools={tools} timer={timer} onHome={onHome} split={inDebrief}>
       {showPhases !== false &&
         <nav aria-label="Consultation phases">
           {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
@@ -38,20 +38,22 @@ export function SceneShell({ phase, onPhase, showPhases, tools, timer, backdrop 
   </main>;
 }
 
-export function SceneHeader({ toolbar, tools, timer, onHome, children }: {
+export function SceneHeader({ toolbar, tools, timer, onHome, children, split = false }: {
   toolbar: 'consultation-bar' | 'entry-bar' | 'entry-bar teacher-bar';
   tools: ReactNode;
   timer?: ReactNode;
+  split?: boolean;
   onHome?(): void;
   children?: ReactNode;
 }) {
   const [hintDismissed, setHintDismissed] = useState(false);
-  return <header className={`scene-bar scene-toolbar ${toolbar}`}>
+  return <header className={`scene-bar scene-toolbar ${toolbar}${split ? ' split-toolbar' : ''}`}>
     <div className="cue-header-start">
       <CueHomeLink />
       {children || <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}>Virtual Interview Patient</a>}
+      {split && timer}
     </div>
-    {timer}
+    {!split && timer}
     <div className="scene-tools" data-hint-dismissed={hintDismissed || undefined}
       onFocus={() => setHintDismissed(false)}
       onKeyDown={event => { if (event.key === 'Escape') setHintDismissed(true); }}>{tools}</div>

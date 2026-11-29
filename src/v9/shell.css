@@ -52,6 +52,8 @@
   align-items: center;
   gap: var(--space-1);
   margin: var(--space-3) var(--space-gutter);
+}
+.scene-toolbar:not(.split-toolbar), .split-toolbar > div {
   padding: var(--space-1);
   border: var(--border-width) solid var(--card-border);
   border-radius: var(--radius-lg);
@@ -166,6 +168,32 @@
 @media (forced-colors: active) {
   .consultation-bar button:is([aria-current="step"], [aria-pressed="true"]) { border-color: Highlight; }
 }
+
+.split-toolbar {
+  align-self: stretch;
+  gap: var(--space-2) var(--space-4);
+}
+.split-toolbar .cue-header-start { flex-wrap: wrap; }
+.split-toolbar .timer { border-inline-end: 0; }
+.split-toolbar .scene-tools {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+@media (max-width: 48rem) {
+  .split-toolbar .cue-header-start { flex-basis: 100%; }
+}
+@media (max-width: 30rem) {
+  .split-toolbar nav button:disabled:not([aria-current]) { display: none; }
+  .split-toolbar .debrief-phase span { display: inline; }
+  .split-toolbar .debrief-phase .scene-tool-icon { display: none; }
+}
+@media (max-width: 23rem) {
+  .split-toolbar .scene-tools > button { flex: none; min-inline-size: var(--control-size); }
+  .split-toolbar .scene-tools button:not(.session-tool) .scene-tool-label { display: inline; }
+}
+
 .scene-drawer {
   position: fixed;
   z-index: var(--z-drawer);
