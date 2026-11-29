@@ -11,6 +11,7 @@ import { sessionPath } from '../encounter/api';
 import { analyzeCommunication, studentLines } from '../debrief/communication.js';
 import { nextPractice } from '../debrief/reportCard';
 import { planChoices } from '../plan/planExtras.js';
+import { analyzeCues, CUE_LABELS, type CueAnalysis } from '../debrief/cues';
 import { incidentReason, topicLabel } from '../teaching/reviewDocument';
 import '../teaching/review.css';
 import '../debrief.css';
@@ -40,6 +41,32 @@ function ExamFindings({ exams }: { exams: ExamAnalysis }) {
       </li>;
     })}
   </ul>;
+}
+
+const list = (items: { topic: string; label: string; redFlag: boolean }[], flag = true) =>
+  items.map(item => item.label + (flag && item.redFlag && item.topic !== 'negatives' ? ' (red flag)' : '')).join(', ') + '.';
+
+function CueSection({ cues }: { cues: CueAnalysis }) {
+  const { caught, missed, unscreened } = cues.clinical;
+  const explored = cues.patient.filter(cue => cue.explored).length;
+  return <section className="debrief-brief debrief-cues" aria-labelledby="debrief-cues">
+    <h2 id="debrief-cues">Missed &amp; caught cues</h2>
+    <h3>Clinical cues</h3>
+    <p className="debrief-note">Symptoms and red flags the patient revealed.</p>
+    <p><strong>Caught</strong> {caught.length ? list(caught) : 'None yet.'}</p>
+    {!!missed.length && <p><strong>Missed</strong> {list(missed)}</p>}
+    {!!unscreened.length && <p><strong>Red flags not screened</strong> {list(unscreened, false)}</p>}
+    <h3>Patient cues</h3>
+    <p className="debrief-note">Worries, hesitations and remarks from the patient or a companion.
+      {!!cues.patient.length && <> You explored {explored} of {cues.patient.length}.</>}</p>
+    {cues.patient.length ? <ul className="debrief-cue-list">
+      {cues.patient.map(cue => <li key={cue.id} data-explored={cue.explored}>
+        <span className="debrief-cue-tag">{cue.explored ? 'Explored' : 'Glossed over'}</span>
+        {' '}<strong>{cue.speaker === 'Patient' ? CUE_LABELS[cue.kind] : cue.speaker}</strong> “{cue.quote}”
+        <span className="debrief-note"> {cue.followUp ? <>You asked next: “{cue.followUp.text}”</> : 'No question followed.'}</span>
+      </li>)}
+    </ul> : <p>No worries or personal cues came up in this consultation.</p>}
+  </section>;
 }
 
 export default function DebriefScreen({ log, transcript, notes, plan, personaId, patientSessionId, diagnosis = '', engine, preview, completedPlanSections, mock = false, checkupOnly = false }: DebriefScreenProps) {
@@ -85,8 +112,10 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     const incidents = dialogue.flatMap(turn => turn.communication_incident ? [turn.communication_incident] : []);
     const communication = analyzeCommunication(studentLines({ log: sourceLog, history }));
     const practice = nextPractice(compareFacts(facts, analyzeNotes(sourceNotes, facts?.items)), caseKey?.caseId);
+    const cues = view ? analyzeCues({ history, facts: caseFacts, expected: view.expected_facts ?? caseKey?.coreTopics ?? [],
+      asides: view.asides, endedAt: withdrawal?.sequence }) : null;
     return {
-      facts,
+      facts, cues,
       exams: view ? analyzeExams({ exams: caseKey?.exams ?? view.prepared_exams, history }) : null,
       score: caseKey && !mock ? scorePlan(sourcePlan, caseKey.planRubric, caseKey.caseId) : null,
       bookings: planChoices(caseKey?.caseId, sourcePlan).filter(choice => choice.kind !== 'medication' && choice.timings?.length),
@@ -106,8 +135,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     id: line.id, speaker: line.speaker, name: line.name,
     text: line.delivery === 'interrupted' && !line.revealed ? 'Reply interrupted.' : visibleText(line),
   }] : []);
-  const { exams, facts, score, bookings, deduction, firstIncident, nextStep } = analysis;
-  const missed = facts?.missed.map(item => topicLabel(item.topic)) ?? [];
+  const { exams, facts, cues, score, bookings, deduction, firstIncident, nextStep } = analysis;
   const skipped = exams?.expected.filter(item => !item.done).map(item => item.key.label) ?? [];
   const performed = exams?.performed.length ?? 0;
   const patientName = view?.case.patient_name ?? personas.find(person => person.id === (sample?.personaId ?? personaId))?.name;
@@ -131,7 +159,6 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
         {view?.case_diagnosis && <p><strong>Case diagnosis</strong> {view.case_diagnosis}</p>}
         {facts && (!!facts.expected.total || (!!withdrawal && !!facts.unassessed.length)) && <p><strong>Key history</strong>
           {!!facts.expected.total && <> {facts.expected.heard} of {facts.expected.total} confirmed.</>}
-          {!!missed.length && <> <strong>Missed</strong> {missed.join(', ')}.</>}
           {withdrawal && !!facts.unassessed.length && <> {facts.unassessed.length} remaining topic{facts.unassessed.length === 1 ? ' was' : 's were'} unassessed.</>}
         </p>}
         {!!completedPlanSections && <p><strong>Plan</strong> {completedPlanSections}/4 sections completed.
@@ -150,6 +177,8 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
           <ExamFindings exams={exams} />
         </details>)}
       </section>}
+
+      {!checkupOnly && cues && <CueSection cues={cues} />}
 
       {!checkupOnly && (nextStep || firstIncident) && <section className="debrief-brief" aria-labelledby="debrief-next">
         <h2 id="debrief-next">Next practice</h2>

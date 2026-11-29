@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DebriefView, SessionView } from './analyze.js';
 
-export type LoadedSession = SessionView & Partial<Pick<DebriefView, 'case_diagnosis' | 'expected_facts' | 'prepared_exams'>>;
+export type LoadedSession = SessionView & Partial<Pick<DebriefView, 'case_diagnosis' | 'expected_facts' | 'prepared_exams' | 'asides'>>;
 
 export type LiveSession =
   | { status: 'no-session' }

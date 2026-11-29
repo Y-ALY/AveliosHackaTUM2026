@@ -127,6 +127,7 @@ def review_router(store: TeachingStore, casebook: Casebook) -> APIRouter:
             "expected_facts": case.overview,
             "diagnosis": case.instructor_diagnosis,
             "prepared_exams": casebook.prepared_exams(case),
+            "asides": case.aside_texts(),
             "feedback": saved,
         }
 

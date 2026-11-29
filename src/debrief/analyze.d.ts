@@ -35,6 +35,8 @@ export interface DebriefView extends SessionView {
   /** Author-designated expected facts (case overview IDs). Only these can be "missed". */
   expected_facts?: string[];
   prepared_exams?: PreparedExam[];
+  /** Authored personality asides: unprompted remarks tagged as patient cues. */
+  asides?: string[];
 }
 
 export type Delivery = "played" | "cut_off" | "unconfirmed" | "text";

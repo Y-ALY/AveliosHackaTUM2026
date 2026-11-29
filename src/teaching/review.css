@@ -276,3 +276,17 @@
 .body-diagram-labels text { font: var(--font-label); fill: var(--color-text-muted); text-anchor: middle; }
 .whiteboard-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .whiteboard-canvas--eraser { cursor: cell; }
+
+/* Cue highlights: a deliberate cue from the patient or a companion, and whether the student picked it up. */
+.review-doc .review-cue {
+  margin: 2px 0 4px 1.6em; padding: 5px 10px; border-left: 3px solid var(--accent); border-radius: 3px;
+  background: #eef5f2; color: var(--ink); font-size: 13.5px; user-select: none;
+}
+.review-doc .review-cue[data-explored="false"] { border-left-color: var(--warning, #b7791f); background: #fdf6e8; }
+.review-doc .review-cue b { font-weight: 700; color: var(--accent); }
+.review-doc .review-cue[data-explored="false"] b { color: var(--warning, #8a5a00); }
+.review-cue-tag {
+  display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: #fff;
+  border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ink);
+}
+.review-legend li[data-kind="cue"]::before { background: #eef5f2; border-left: 3px solid var(--accent); }

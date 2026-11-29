@@ -140,7 +140,7 @@ def create_app(
         return DebriefView(
             **view.model_dump(), facts=case.history,
             case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,
-            prepared_exams=cases.prepared_exams(case),
+            prepared_exams=cases.prepared_exams(case), asides=case.aside_texts(),
         )
 
     @app.get("/api/v1/sessions/{session_id}/exam-options")

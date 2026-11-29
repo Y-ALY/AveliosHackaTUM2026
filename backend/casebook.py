@@ -107,6 +107,10 @@ class Case(CaseSummary):
             raise ValueError("Case citations must refer to authored sources")
         return self
 
+    def aside_texts(self) -> list[str]:
+        """Every authored aside, once each: the debrief tags them as patient cues."""
+        return list(dict.fromkeys(aside.text for entries in self.asides.values() for aside in entries))
+
     def summary(self) -> CaseSummary:
         return CaseSummary(
             id=self.id,
