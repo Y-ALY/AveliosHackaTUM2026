@@ -151,6 +151,26 @@ def test_reason_after_opening_uses_only_that_encounters_dialogue(routed_encounte
     assert provider.inputs[-2][1]["recent_dialogue"] == []
 
 
+def test_time_follow_up_after_turning_a_key_uses_the_activity_history(routed_encounter):
+    client, provider, path = routed_encounter
+    provider.routes.append({"requested_facts": ["function"]})
+    provider.drafts.extend([
+        draft("I could barely turn the front-door key this morning.", ["function"]),
+        draft("This morning.", ["function"]),
+    ])
+    provider.verdicts.extend([audit(), audit()])
+
+    first = client.post(path + "/utterances", json=request("What about when you turn a key?")).json()
+    assert first["facts_revealed"] == ["function"]
+    reply = client.post(path + "/utterances", json=request("When was that?")).json()
+    assert reply["reply"]["text"] == "This morning."
+    assert reply["student_text"] == "When was that?"
+    assert reply["facts_revealed"] == ["function"]
+    assert [kind for kind, _ in provider.inputs] == ["Route", "Draft", "Verdict", "Draft", "Verdict"]
+    assert set(provider.inputs[-2][1]["facts"]) == {"function"}
+    assert provider.inputs[-2][1]["recent_dialogue"][-1]["patient"] == first["reply"]["text"]
+
+
 def test_personal_invitation_uses_no_clinical_evidence(routed_encounter):
     client, provider, path = routed_encounter
     provider.routes.append({"requested_facts": []})
