@@ -1,15 +1,60 @@
 import { expect, test } from '@playwright/test';
+import { signInStudent } from './helpers/studentFlow';
+
+test('consultation controls align within one banner on desktop and mobile', async ({ page }) => {
+  await page.goto('/?engine=mock');
+  await signInStudent(page);
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  const banner = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Consultation phases' }) });
+  await expect(banner.getByRole('button', { name: 'View case handoff' })).toContainText('Handoff');
+  for (const name of ['Open notes', 'Open transcript', 'Open settings', 'Sign out']) {
+    const action = banner.getByRole('button', { name, exact: true });
+    await expect(action.locator('svg')).toBeVisible();
+    const box = (await action.boundingBox())!;
+    expect(box.width, name).toBeCloseTo(box.height, 0);
+  }
+  await expect(banner.getByRole('timer', { name: 'Elapsed time' })).toHaveText(/^\s*\d+:\d{2}\s*$/);
+  for (const [width, phase] of [[1504, 'Talk'], [1100, 'Examine'], [600, 'Examine'], [390, 'Prescribe'], [320, 'Examine']] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await banner.getByRole('button', { name: phase, exact: true }).click();
+    await expect(banner).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(banner).toBeInViewport({ ratio: 1 });
+    const frame = (await banner.boundingBox())!;
+    const buttons = await banner.getByRole('button').all();
+    const boxes = await Promise.all(buttons.map(async button => (await button.boundingBox())!));
+    const timer = (await banner.getByLabel('Elapsed time').boundingBox())!;
+    for (const box of [...boxes, timer]) {
+      expect(box.x).toBeGreaterThanOrEqual(frame.x);
+      expect(box.y).toBeGreaterThanOrEqual(frame.y);
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height);
+    }
+    if (width >= 1100) {
+      for (const box of boxes) expect(box.height).toBeCloseTo(boxes[0].height, 0);
+      for (const box of [...boxes, timer]) {
+        expect(box.y + box.height / 2).toBeCloseTo(frame.y + frame.height / 2, 0);
+      }
+    } else {
+      const actions = await banner.locator('.scene-tools button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
+      expect(actions[0].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
+      for (const box of actions) {
+        expect(box.y).toBeCloseTo(actions[0].y, 0);
+        expect(box.height).toBeCloseTo(actions[0].height, 0);
+      }
+    }
+  }
+});
 
 test('Talk keeps the scene visible while the transcript can be quoted into notes', async ({ page }) => {
   const keyWarnings: string[] = [];
   page.on('console', message => {
     if (/same key|unique "key" prop/.test(message.text())) keyWarnings.push(message.text());
   });
-  await page.goto('/?role=student&engine=local');
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
   const notes = page.getByRole('button', { name: 'Open notes', exact: true });
   const transcript = page.getByRole('button', { name: 'Open transcript', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await expect(page.getByRole('heading', { name: 'Nora Weber' })).toHaveCSS('font-size', '20px');
   await expect(page.getByLabel('Response delay')).toContainText('Response delay');
@@ -49,8 +94,8 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
 });
 
 test('the patient name shows when the patient is responding', async ({ page }) => {
-  await page.goto('/?role=student&engine=mock');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=mock&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const interview = page.getByRole('region', { name: 'Interview with your patient' });
   const status = interview.locator('.scene-nametag span');
   await expect(interview.locator('.current-utterance')).toHaveText('Hello.', { timeout: 20000 });

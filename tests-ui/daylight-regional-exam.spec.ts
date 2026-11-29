@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 test('the regional wrist exam shows the case-authored reaction in the clinic room', async ({ page }) => {
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toContainText('Hello.');
   await expect(page.getByRole('img', { name: /face view of Nora/ })).toBeVisible();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
@@ -25,7 +25,7 @@ test('the regional wrist exam shows the case-authored reaction in the clinic roo
 test('a mesh palpation remains available when regional actions need a retry', async ({ page }) => {
   await page.route('**/exam-options', route => route.fulfill({ status: 503, json: { detail: 'Regional actions unavailable.' } }));
   await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view/ });
   await expect(body).toHaveAttribute('aria-busy', 'false');

@@ -37,22 +37,17 @@ try {
         const url = new URL(response.url());
         if (url.pathname.endsWith('.glb') && !url.search) assets.push({ url: url.pathname, status: response.status() });
       });
-      let start = performance.now();
-      await page.goto(new URL('/?engine=local', base).href);
+      await page.goto(new URL(`/?role=student&engine=local&patient=${caseId}`, base).href);
+      const start = performance.now();
+      await page.getByRole('button', { name: 'Accept next patient' }).click();
       const face = page.locator('.patient-model--face .patient-model-viewport');
       await face.and(page.locator('[aria-busy=false]')).waitFor();
-      if (caseId !== 'wrist-fall') {
-        start = performance.now();
-        await page.getByLabel('Choose a patient').selectOption(caseId);
-        await face.and(page.locator('[aria-busy=false]')).waitFor();
-      }
       const readyMs = +(performance.now() - start).toFixed(1);
       if (!(await face.getAttribute('aria-label'))?.toLowerCase().includes(patient)) throw new Error('Wrong patient rendered');
       await face.screenshot({ path: `${output}/${patient}-face-${width}.png` });
-      await page.getByRole('button', { name: /Start interview/ }).click();
       await page.locator('.transcript-line.patient').first().waitFor();
       if (width === 1440) await face.screenshot({ path: `${output}/${patient}-close-${width}.png` });
-      await page.getByRole('button', { name: 'View full body' }).click();
+      await page.getByRole('button', { name: 'Examine', exact: true }).click();
       const body = page.locator('.exam-model-panel .patient-model-viewport');
       await body.and(page.locator('[aria-busy=false]')).waitFor();
       await body.screenshot({ path: `${output}/${patient}-front-${width}.png` });
@@ -79,7 +74,9 @@ try {
         element.dispatchEvent(move);
         requestAnimationFrame(sample);
       }));
-      await page.getByRole('button', { name: /03.*Plan|^Plan$/ }).click();
+      await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+      await page.getByRole('button', { name: 'Finish consultation', exact: true }).click();
+      await page.getByRole('button', { name: 'Finish consultation and view report card' }).click();
       await page.locator('main canvas:visible').waitFor({ state: 'detached' });
       await page.waitForFunction(() => window.viewerContexts.allocated === window.viewerContexts.lost);
       const metrics = await page.evaluate(asset => {

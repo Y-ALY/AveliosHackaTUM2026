@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acknowledgeStreakLoss, deriveStreakStatus, getStreakStatus, getTeacherStreak, loadStats, recordConsultation, recordTeacherActivity } from '../src/stats/store.ts';
+import { acknowledgeStreakLoss, getStreakStatus, loadStats, recordConsultation } from '../src/stats/store.ts';
 import { formatCountdown } from '../src/streak/countdown.ts';
 
 const date = (day, hour = 0, minute = 0, second = 0) => new Date(2026, 10, day, hour, minute, second);
@@ -28,51 +28,37 @@ test('student streak carries through yesterday and finishing today moves the dea
   recordStudent(date(26, 12));
   recordStudent(date(26, 14));
   const now = date(27, 11);
-  assert.deepEqual(getStreakStatus('student', now), {
+  assert.deepEqual(getStreakStatus(now), {
     days: 2, activeToday: false, state: 'safe', deadline: date(28), msLeft: 13 * 3_600_000,
   });
   recordStudent(now);
-  assert.deepEqual(getStreakStatus('student', now), {
+  assert.deepEqual(getStreakStatus(now), {
     days: 3, activeToday: true, state: 'safe', deadline: date(29), msLeft: 37 * 3_600_000,
   });
-  assert.equal(getStreakStatus('student', now).days, loadStats(now).currentStreak);
+  assert.equal(getStreakStatus(now).days, loadStats(now).currentStreak);
 });
 
 test('threshold is strictly below three hours and midnight breaks an unextended streak', () => {
   recordStudent(date(26, 12));
-  assert.equal(getStreakStatus('student', date(27, 21)).state, 'safe');
-  assert.equal(getStreakStatus('student', date(27, 21, 0, 1)).state, 'at-risk');
-  assert.equal(getStreakStatus('student', date(27, 23, 59, 59)).msLeft, 1000);
-  assert.deepEqual(getStreakStatus('student', date(28)), {
+  assert.equal(getStreakStatus(date(27, 21)).state, 'safe');
+  assert.equal(getStreakStatus(date(27, 21, 0, 1)).state, 'at-risk');
+  assert.equal(getStreakStatus(date(27, 23, 59, 59)).msLeft, 1000);
+  assert.deepEqual(getStreakStatus(date(28)), {
     days: 0, activeToday: false, state: 'lost', deadline: date(28), msLeft: 0,
   });
 });
 
 test('reads are repeatable until a displayed loss is acknowledged, and a new streak can be lost later', () => {
-  assert.equal(getStreakStatus('student', date(28)).state, 'none');
+  assert.equal(getStreakStatus(date(28)).state, 'none');
   recordStudent(date(26, 12));
-  assert.equal(getStreakStatus('student', date(28)).state, 'lost');
-  assert.equal(getStreakStatus('student', date(29)).state, 'lost');
-  acknowledgeStreakLoss('student', date(28));
-  assert.equal(getStreakStatus('student', date(29)).state, 'none');
+  assert.equal(getStreakStatus(date(28)).state, 'lost');
+  assert.equal(getStreakStatus(date(29)).state, 'lost');
+  acknowledgeStreakLoss(date(28));
+  assert.equal(localStorage.getItem('avelios.streak.student.seen-loss'), String(date(28).getTime()));
+  assert.equal(getStreakStatus(date(29)).state, 'none');
   recordStudent(date(29, 12));
-  assert.equal(getStreakStatus('student', date(29, 12)).days, 1);
-  assert.equal(getStreakStatus('student', date(31)).state, 'lost');
-});
-
-test('teacher activity is deduplicated by local day and kept apart from consultations and student losses', () => {
-  recordStudent(date(26, 12));
-  assert.equal(getStreakStatus('teacher', date(26, 12)).state, 'none');
-  recordTeacherActivity(date(26, 15));
-  recordTeacherActivity(date(26, 18));
-  recordTeacherActivity(date(27, 17));
-  assert.equal(getTeacherStreak(date(27, 17)).currentStreak, 2);
-  assert.equal(getStreakStatus('teacher', date(27, 17)).activeToday, true);
-  assert.equal(getStreakStatus('student', date(27, 17)).days, 1);
-  acknowledgeStreakLoss('student', date(28));
-  assert.equal(getStreakStatus('teacher', date(29)).state, 'lost');
-  acknowledgeStreakLoss('teacher', date(29));
-  assert.equal(getStreakStatus('teacher', date(29)).state, 'none');
+  assert.equal(getStreakStatus(date(29, 12)).days, 1);
+  assert.equal(getStreakStatus(date(31)).state, 'lost');
 });
 
 test('calendar-day deadlines account for spring and autumn DST transitions', () => {
@@ -80,13 +66,13 @@ test('calendar-day deadlines account for spring and autumn DST transitions', () 
   process.env.TZ = 'Europe/Berlin';
   try {
     for (const [month, day, hours] of [[2, 29, 23], [9, 25, 25]]) {
-      recordTeacherActivity(new Date(2026, month, day - 1, 12));
+      recordStudent(new Date(2026, month, day - 1, 12));
       const now = new Date(2026, month, day);
-      const status = getStreakStatus('teacher', now);
+      const status = getStreakStatus(now);
       assert.equal(status.days, 1);
       assert.equal(status.deadline.getTime(), new Date(2026, month, day + 1).getTime());
       assert.equal(status.msLeft, hours * 3_600_000);
-      assert.equal(deriveStreakStatus(getTeacherStreak(now), now, null).state, 'safe');
+      assert.equal(status.state, 'safe');
     }
   } finally {
     if (originalTZ === undefined) delete process.env.TZ;

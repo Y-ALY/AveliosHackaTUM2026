@@ -293,7 +293,7 @@ export default function CaseBuilder() {
             setStep(nextStep);
             setNextStep(null);
           }}>
-        <fieldset disabled={saving} hidden={step !== 0} className="teacher-form teacher-step" aria-label="Patient profile">
+        <fieldset disabled={saving} hidden={step !== 0} className="teacher-form teacher-step teacher-profile" aria-label="Patient profile">
           <label className="teacher-field">Patient name<input name="patient_name" value={patientName} onChange={event => setPatientName(event.target.value)} required maxLength={160} /></label>
           <label className="teacher-field">Nationality<input name="nationality" value={nationality} onChange={event => setNationality(event.target.value)} maxLength={160} placeholder="Optional" /></label>
           <label className="teacher-field">Gender identity

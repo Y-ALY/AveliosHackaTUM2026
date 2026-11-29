@@ -30,6 +30,16 @@ def chat(content):
     return {"choices": [{"message": {"content": content}}]}
 
 
+def test_ollama_receives_the_answer_schema_in_its_prompt_and_format(monkeypatch):
+    sent = fake_server(monkeypatch, lambda url, body: (200, {"message": {"content": '```json\n{"text":"Hello."}\n```'}}))
+    provider = ChatProvider("ollama", "http://localhost:11434", "qwen3.5:4b")
+    result = provider.generate("Be Nora.", {"question": "How are you?"}, SCHEMA, timeout=5, tokens=60)
+    assert json.loads(result) == {"text": "Hello."}
+    body = sent[0][1]
+    assert body["format"] == SCHEMA
+    assert json.loads(body["messages"][0]["content"].splitlines()[-1]) == SCHEMA
+
+
 def test_a_refused_strict_schema_is_retried_in_json_mode(monkeypatch):
     def reply_to(url, body):
         if body["response_format"]["type"] == "json_schema":

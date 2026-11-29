@@ -3,12 +3,11 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import manifest from '../assets/manifest.json' with { type: 'json' };
 import ankle from '../backend/landmarks/ankle-twist-v2.json' with { type: 'json' };
 import wrist from '../backend/landmarks/wrist-fall-v2.json' with { type: 'json' };
-import { choosePatient } from './helpers/entry';
 
 const leftAnkle = ankle.regions.find(region => region.finding_id === 'left-lateral-ankle-press')!;
 
 async function selectMeshPoint(page: Page, assetId: string, center: number[]) {
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view/ });
@@ -26,8 +25,7 @@ async function selectMeshPoint(page: Page, assetId: string, center: number[]) {
 }
 
 test('regional ankle exams leave no pins and palpating the selected ankle adds one', async ({ page }) => {
-  await page.goto('/?role=student&engine=local');
-  await choosePatient(page, 'Lena Ortiz · 24');
+  await page.goto('/?role=student&engine=local&patient=ankle-twist');
   await selectMeshPoint(page, ankle.asset.id, leftAnkle.center);
 
   const findings = page.getByRole('button', { name: /^View exam findings/ });
@@ -45,7 +43,7 @@ test('regional ankle exams leave no pins and palpating the selected ankle adds o
 });
 
 test('extending the wrist at Nora’s right hand sends the mesh point and adds one pin', async ({ page }) => {
-  await page.goto('/?role=student&engine=local');
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
   const site = wrist.regions.find(region => region.finding_id === 'right-wrist-extension')!;
   await selectMeshPoint(page, wrist.asset.id, site.center);
 
@@ -66,8 +64,7 @@ test('extending the wrist at Nora’s right hand sends the mesh point and adds o
 
 test('the left ankle pin hides behind the right shin and reappears when rotated back', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?role=student&engine=local');
-  await choosePatient(page, 'Lena Ortiz · 24');
+  await page.goto('/?role=student&engine=local&patient=ankle-twist');
   await selectMeshPoint(page, ankle.asset.id, leftAnkle.center);
   await page.getByRole('button', { name: 'Palpate here' }).click();
   const body = page.getByRole('group', { name: /full body view of Lena/ });

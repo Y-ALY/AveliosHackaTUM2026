@@ -1,9 +1,7 @@
-import { StreakBadge } from '../streak/StreakBadge';
-import { recordTeacherActivity } from '../stats/store';
 import { useEffect, useState } from 'react';
 import { caseRequest, type Session } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
-import CueHomeLink from '../components/CueHomeLink';
+import { SceneHeader, SceneTool } from '../v9/SceneShell';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
 import './teaching.css';
@@ -25,17 +23,12 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   const [page, setPage] = useState<'progress' | 'cases'>('progress');
 
   return <main className="teacher">
-    <header className="teacher-bar">
-      <div className="cue-header-start">
-        <CueHomeLink />
-        <a className="entry-brand" href="/" onClick={event => { event.preventDefault(); onExit(); }}><span aria-hidden="true">V</span>Virtual Interview Patient</a>
-      </div>
-      <div className="teacher-row"><ThemeToggle /><button type="button" className="secondary" onClick={onExit}>Sign out</button></div>
-    </header>
+    <SceneHeader toolbar="entry-bar teacher-bar" onHome={onExit} tools={<>
+      <ThemeToggle compact />
+      <SceneTool className="session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={onExit} />
+    </>} />
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
-      <StreakBadge role="teacher" />
-      <p className="t-label">Demo workspace · Use fictional student and patient names.</p>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">
         <button type="button" aria-pressed={page === 'progress'} onClick={() => setPage('progress')}>Student progress</button>
         <button type="button" aria-pressed={page === 'cases'} onClick={() => setPage('cases')}>Patient case builder</button>
@@ -75,10 +68,6 @@ function Progress() {
     void caseRequest<Record<string, ReviewSummary>>('/api/v1/teaching/feedback').then(setReviewed, () => setReviewed({}));
   };
   useEffect(refresh, []);
-  const openReview = (id: string) => {
-    recordTeacherActivity();
-    setReviewing(id);
-  };
   const open = submissions?.find(item => item.session.session_id === reviewing);
   if (open) return <AttemptReview key={reviewing} item={open} onBack={() => setReviewing('')}
     onSaved={updated => setReviewed(items => ({ ...items, [reviewing]: updated }))} />;
@@ -125,7 +114,7 @@ function Progress() {
     </div>
     {error && <p role="alert" className="progress-error">{error}</p>}
     {!submissions && !error && <p role="status">Loading consultations…</p>}
-    {submissions?.length === 0 && <p>When a student submits from Debrief, their consultation appears here. For demo data, run <code>npm run seed:teaching -- --reset</code>.</p>}
+    {submissions?.length === 0 && <p>No submissions yet.</p>}
     {!!submissions?.length && <>
       <div className="progress-filters">
         <label className="teacher-field">Search
@@ -160,10 +149,10 @@ function Progress() {
           const id = item.session.session_id;
           const turns = turnCount(item);
           const guest = item.session.companion;
-          return <tr key={id} onClick={() => openReview(id)}>
+          return <tr key={id} onClick={() => setReviewing(id)}>
             <th scope="row">{item.student}</th>
             <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span>
-              {guest && <span>With {guest.name} ? {guest.relation}</span>}
+              {guest && <span>With {guest.name} · {guest.relation}</span>}
             </td>
             <td>
               <span className="progress-length" data-length={lengthLabel(turns).toLowerCase()}>
@@ -186,7 +175,7 @@ function Progress() {
                 {summary.score != null && <span>{summary.score}/{summary.max_score} points</span>}
               </>;
             })()}</td>
-            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); openReview(id); }}>
+            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); setReviewing(id); }}>
               Open review<span className="visually-hidden"> of {item.student}, {item.session.case.patient_name}</span>
             </button></td>
           </tr>;

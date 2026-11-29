@@ -29,9 +29,9 @@ async function question(page: Page, text: string, phrase: string | RegExp) {
   const field = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(field).toBeEnabled();
   await field.fill(text);
+  await expect(page.getByRole('button', { name: 'Send question', exact: true })).toBeEnabled();
   await field.press('Enter');
   await expect(latest(page)).toContainText(phrase, { ignoreCase: true });
-  await expect(field).toBeEnabled();
 }
 
 function pixels(asset: CaseAsset, box: { width: number; height: number }, point: number[], steps = 0) {
@@ -63,7 +63,7 @@ for (const item of cases) {
     const regions = 'regions' in asset ? asset.regions! : [];
     const landmark = JSON.parse(readFileSync(`backend/landmarks/${item.id}-v2.json`, 'utf8')).regions[0];
     await page.goto(`/?role=student&engine=local&patient=${item.id}`);
-    await page.getByRole('button', { name: 'Begin consultation' }).click();
+    await page.getByRole('button', { name: 'Accept next patient' }).click();
     await expect(latest(page)).toBeVisible();
     for (const [text, reply] of item.questions) await question(page, text, reply);
 
@@ -131,7 +131,7 @@ test('narrow touch selection works and a pinch, drag and zoom write no examinati
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(latest(page)).toBeVisible();
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
   const viewer = bodyView(page);

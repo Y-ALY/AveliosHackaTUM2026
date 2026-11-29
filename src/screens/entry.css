@@ -13,9 +13,8 @@
 .entry-layout {
   flex: 1;
   display: grid;
-  grid-template: 1fr auto / minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  gap: var(--space-6);
   padding: var(--space-4) var(--space-5) var(--space-gutter);
 }
 .entry-card {
@@ -31,32 +30,62 @@
   overflow-wrap: anywhere;
 }
 .entry-card p { text-align: left; }
-.entry-actions { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); }
-.entry-begin, .entry-choose { border-radius: var(--button-radius); font: var(--button-font); }
-.entry-begin { padding: var(--button-padding-lg); background: var(--button-primary-bg); color: var(--button-primary-fg); }
+.entry-station { gap: var(--space-4); }
+.entry-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); }
+.entry-begin {
+  justify-self: start;
+  padding: var(--button-padding-lg);
+  border-radius: var(--button-radius);
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+  font: var(--button-font);
+}
 .entry-begin:hover:enabled { background: var(--button-primary-bg-hover); }
-.entry-choose { padding: var(--button-padding-md); border: var(--border-width) solid var(--button-secondary-border); color: var(--button-secondary-fg); background: var(--button-secondary-bg); }
 .entry-card .entry-error { color: var(--color-text-danger); }
-.entry-patients { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
-.entry-patients legend { font: var(--font-title); margin-bottom: var(--space-2); }
-.entry-patients label { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-3); border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-md); cursor: pointer; }
-.entry-patients label:has(:checked) { border-color: var(--color-border-selected); background: var(--color-bg-accent-subtle); }
-
-.entry-draft { display: grid; justify-items: start; gap: var(--space-2); }
-.entry-draft p { color: var(--color-text-muted); font: var(--font-body); }
-.scene-tools > .sign-out:focus-visible { box-shadow: none; }
-
-.entry-mood { justify-self: start; }
-.entry-mood button { padding: 7px 18px; color: var(--muted); background: none; border: 0; border-radius: inherit; font: inherit; cursor: pointer; }
-.entry-mood button[aria-checked="true"] { background: var(--paper-card); box-shadow: 0 1px 5px #3a2a121a; color: var(--ink); }
-.entry-card .entry-brief { color: var(--color-text); }
-.entry-begin { padding: 13px 26px; background: var(--teal); color: white; }
-.entry-choose { padding: 10px 22px; color: var(--ink); background: var(--paper); }
-.entry-card .entry-error { color: var(--danger); }
-.entry-patients { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.entry-patients legend { font: 500 var(--t-title)/1.5 var(--font-serif); margin-bottom: 8px; }
-.entry-patients label { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
-.entry-patients input { accent-color: var(--teal); }
+.entry-appointments {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--card-radius);
+}
+.entry-appointments li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+.entry-appointments li + li { border-block-start: var(--border-width) solid var(--card-border); }
+.entry-appointments li:first-child { background: var(--color-bg-accent-subtle); }
+.entry-appointments li span { color: var(--color-text-muted); font: var(--font-label); }
+.entry-appointments li:first-child span { color: var(--color-text); }
+.entry-streak { border-block-start: var(--border-width) solid var(--card-border); padding-block-start: var(--space-4); }
+.entry-streak .streak-badge { padding: 0; }
+.entry-streak .streak-badge__title { font: var(--font-control); }
+.entry-settings { display: grid; gap: var(--space-4); }
+.entry-options {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.entry-options legend { margin-block-end: var(--space-1); font: var(--font-control); }
+.entry-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding-block: var(--space-2);
+  margin-inline-end: var(--space-4);
+  cursor: pointer;
+}
+.entry-options input { margin: 0; }
+@media (max-width: 32rem) {
+  .entry-actions { flex-direction: column; align-items: start; }
+  .entry-begin { width: 100%; }
+}
 
 /* My reviews: consultations this browser submitted, with the teacher's review once sent. */
 .my-reviews { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

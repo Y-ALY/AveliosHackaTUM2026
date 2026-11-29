@@ -24,10 +24,11 @@ export interface EncounterTurn {
 }
 export interface CompanionLine extends CompanionIdentity { text: string; fact_id?: string | null }
 export interface Companion extends CompanionIdentity { intro: string }
-export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null }
+export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null; conduct_quote?: string | null }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
+export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }
 export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null }
 /** Versioned writes carry the encounter revision and a request ID so a retry cannot apply twice. */
 type EncounterWrite = { revision?: number; request_id?: string };

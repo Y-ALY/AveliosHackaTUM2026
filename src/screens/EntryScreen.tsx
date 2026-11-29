@@ -3,17 +3,19 @@ import { StreakBadge } from '../streak/StreakBadge';
 import type { Persona } from '../personas';
 import type { InputMode, Mood } from '../voice/types';
 import patientLines from '../../shared/patient-lines.json';
-import { SceneDrawer, SceneShell } from '../v9/SceneShell';
+import { SceneDrawer, SceneShell, SceneTool } from '../v9/SceneShell';
 import { MyReviews } from '../teaching/StudentReview';
+import ThemeToggle from '../components/ThemeToggle';
 import './entry.css';
 
 interface EntryScreenProps {
   persona: Persona;
-  personas: readonly Persona[];
-  onPersona(persona: Persona): void;
+  appointments: readonly number[];
+  onRestartQueue?: () => void;
   engine: 'local' | 'live' | 'mock';
   inputMode: InputMode;
   busy: boolean;
+  modelStatus?: string;
   error?: string;
   onBegin(): void;
   preview?: boolean;
@@ -23,94 +25,125 @@ interface EntryScreenProps {
   onContinue(): void;
   onHome(): void;
   settings: ReactNode;
-  /** Link for another engine that keeps the current URL settings and selected patient. */
   engineHref(engine: 'local' | 'live', input?: InputMode): string;
-  /** How the patient arrives: calm, or irritated after a long wait. */
   mood: Mood;
   onMood(mood: Mood): void;
-  /** Offered when this browser has a previous visit with the patient. */
   followUp?: { mood: Extract<Mood, 'returning' | 'wary'>; note: string } | null;
-  /** Someone the patient can bring along, and whether they come. */
-  companionAvailable?: boolean;
+  companionName?: string | null;
   companion?: boolean;
   onCompanion?(companion: boolean): void;
 }
 
 const LINES = patientLines as unknown as Record<string, Record<string, string[]> | undefined>;
-/** What the station brief tells the student about an irritated patient, from the patient's own lines. */
 export const moodBrief = (personaId: string) => LINES[`${personaId}:irritated`]?.brief?.[0];
 
-export default function EntryScreen({ persona, personas, onPersona, engine, inputMode, busy, mood, onMood, preview, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue, onHome, followUp, companionAvailable, companion = false, onCompanion }: EntryScreenProps) {
-  const brief = moodBrief(persona.id);
-  const [drawer, setDrawer] = useState<'Patients' | 'Settings' | 'My reviews' | null>(null);
-  const active = drawer ?? 'Settings';
-  const patients = <fieldset role="radiogroup" aria-labelledby="patient-list-title" className="entry-patients" disabled={busy}>
-    <legend id="patient-list-title">Patients</legend>
-    {personas.map(item => <label key={item.id}>
-      <input type="radio" name="patient" value={item.id} checked={item.id === persona.id} onChange={() => onPersona(item)} />
-      {item.name}{item.age ? ` · ${item.age}` : ''}
-    </label>)}
-  </fieldset>;
+// Other server errors can mention the selected case.
+const waitingRoomErrors = new Set([
+  'Case service unavailable',
+  'The case service is not running. Restart npm run dev.',
+  'The voice server is not running. Restart npm run dev.',
+]);
 
-  return <SceneShell phase="interview" showPhases={false} backdrop="blurred" onHome={onHome}
+export default function EntryScreen({
+  persona, appointments, onRestartQueue, engine, inputMode, busy, modelStatus, mood, onMood,
+  preview, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue,
+  onHome, followUp, companionName, companion = false, onCompanion,
+}: EntryScreenProps) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
+  const brief = moodBrief(persona.id);
+  const assigned = new URLSearchParams(location.search).has('patient');
+  const practiceControls = <>
+    {(brief || followUp) && <fieldset className="entry-options" role="radiogroup" disabled={busy}>
+      <legend>How the patient arrives</legend>
+      <label><input type="radio" name="arrival" checked={mood === 'calm'} onChange={() => onMood('calm')} />Calm</label>
+      {brief && <label><input type="radio" name="arrival" checked={mood === 'irritated'} onChange={() => onMood('irritated')} />Kept waiting</label>}
+      {followUp && <label><input type="radio" name="arrival" checked={mood === followUp.mood} onChange={() => onMood(followUp.mood)} />Follow-up visit</label>}
+    </fieldset>}
+    {preview && brief && mood === 'irritated' && <p className="entry-brief">{brief}</p>}
+    {preview && followUp && mood === followUp.mood && <p className="entry-brief">{followUp.note}</p>}
+    {companionName && onCompanion && <fieldset className="entry-options" role="radiogroup" disabled={busy}>
+      <legend>Who comes in</legend>
+      <label><input type="radio" name="company" checked={!companion} onChange={() => onCompanion(false)} />Alone</label>
+      <label><input type="radio" name="company" checked={companion} onChange={() => onCompanion(true)} />{preview ? `With ${companionName}` : 'With companion'}</label>
+    </fieldset>}
+  </>;
+  const canBegin = preview || appointments.length > 0 || Boolean(error);
+
+  return <SceneShell phase="interview" entryHeader showPhases={false} backdrop="blurred" onHome={onHome}
     tools={<>
-      {!preview && <button type="button" disabled={busy} onClick={onStats}>View my stats</button>}
-      {!preview && <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('My reviews')}>My reviews</button>}
-      <button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>
-        <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" /></svg>Open settings
-      </button>
+      {!preview && <SceneTool label="View my stats" icon="M4 20h16M6 16v-4m6 4V5m6 11V9" disabled={busy} onClick={onStats}>Stats</SceneTool>}
+      {!preview && <SceneTool label="My reviews" icon="M7 3h10l3 3v15H5V3zM9 10h7m-7 4h7" disabled={busy}
+        onClick={() => { setSettingsOpen(false); setReviewsOpen(true); }}>Reviews</SceneTool>}
+      <SceneTool className="session-tool" label="Open settings" aria-haspopup="dialog"
+        icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
+        onClick={() => setSettingsOpen(true)}>Settings</SceneTool>
       {signOutButton}
     </>}
-    drawer={<SceneDrawer open={drawer !== null} active={active} title={active} tabs={[{
-      id: active, label: active, panel: active === 'Patients' ? patients : active === 'My reviews' ? <MyReviews /> : settings,
-    }]} onActive={() => setDrawer(active)} onClose={() => setDrawer(null)} />}>
+    drawer={<SceneDrawer open={settingsOpen} active="Settings" title="Settings" tabs={[{
+      id: 'Settings', label: 'Settings', panel: <div className="entry-settings">
+        {draftPatient ? <ThemeToggle /> : settings}
+        {assigned && !preview && !draftPatient && appointments.length > 0 && practiceControls}
+        {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
+      </div>,
+    }]} onActive={() => setSettingsOpen(true)} onClose={() => setSettingsOpen(false)} />}>
     <div className="entry-layout">
-      <section className="entry-card" aria-labelledby="entry-name">
-        <h1 id="entry-name">{persona.name}{persona.age ? `, ${persona.age}` : ''}</h1>
-        {persona.detail && <h2>{persona.detail}</h2>}
-        <p>Take a focused history, examine the patient and prescribe. Review your report card when you finish.</p>
-        <span className="t-label">About 10 minutes</span>
-        {(brief || followUp) && <div className="entry-modes entry-mood" role="radiogroup" aria-label="How the patient arrives">
-          {([['calm', 'Calm'], ...(brief ? [['irritated', 'Kept waiting']] : []),
-            ...(followUp ? [[followUp.mood, 'Follow-up visit']] : [])] as [Mood, string][]).map(([value, label]) =>
-            <button key={value} type="button" role="radio" aria-checked={mood === value} disabled={busy}
-              onClick={() => onMood(value)}>{label}</button>)}
-        </div>}
-        {brief && mood === 'irritated' && <span className="t-label entry-brief">{brief}</span>}
-        {followUp && mood === followUp.mood && <span className="t-label entry-brief">{followUp.note}</span>}
-        {companionAvailable && onCompanion && <div className="entry-modes entry-mood" role="radiogroup" aria-label="Who comes in">
-          {([[false, 'Alone'], [true, 'With someone']] as const).map(([value, label]) =>
-            <button key={label} type="button" role="radio" aria-checked={companion === value} disabled={busy}
-              onClick={() => onCompanion(value)}>{label}</button>)}
-        </div>}
-        {preview ? <p className="t-label">Teacher preview</p> : <div data-slot="streak"><StreakBadge role="student" /></div>}
-        {error && <p className="entry-error" role="alert">{error}</p>}
-        {draftPatient && <div className="entry-draft">
-          <p>Unfinished consultation</p>
-          <button type="button" className="entry-begin" onClick={onContinue} disabled={busy}>
-            Continue consultation with {draftPatient.name}
+      <section className="entry-card entry-station" aria-labelledby="entry-name">
+        {reviewsOpen ? <>
+          <h1 id="entry-name">My reviews</h1>
+          <MyReviews />
+          <button className="secondary" type="button" onClick={() => setReviewsOpen(false)}>
+            {draftPatient ? 'Back to handoff' : 'Back to waiting room'}
           </button>
-        </div>}
-        <div className="entry-actions">
-          <nav className="entry-modes" aria-label="Consultation mode">
-            <a href={engineHref('live', 'voice')} aria-current={engine === 'live' && inputMode === 'voice' ? 'page' : undefined}>
-              <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" /></svg>Voice
-            </a>
-            <a href={engine === 'live' ? engineHref('live', 'text') : engineHref('local')}
-              aria-current={engine === 'local' || (engine === 'live' && inputMode === 'text') ? 'page' : undefined}>
-              <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h1m3 0h1m3 0h1m3 0h1M7 14h10" /></svg>Text
-            </a>
-          </nav>
-          <button className={draftPatient ? 'entry-choose' : 'entry-begin'} type="button" onClick={onBegin} disabled={busy}>
-            {busy ? 'Connecting…' : error ? 'Retry connection' : draftPatient ? 'Start new consultation' : 'Begin consultation'}
-          </button>
-        </div>
-        {engine === 'live' && <span className="t-label">{inputMode === 'text' ? 'Type your questions. The patient replies aloud.'
-          : 'Voice: your browser will ask for microphone access when you begin. You can switch to text any time.'}</span>}
+        </> : <>
+          {draftPatient ? <>
+            <div><p className="t-label">Unfinished consultation</p><h1 id="entry-name">{draftPatient.name}</h1></div>
+            <button className="entry-begin" type="button" onClick={onContinue} disabled={busy}>
+              Continue consultation with {draftPatient.name}
+            </button>
+          </> : <>
+            {preview ? <>
+              <div><p className="t-label">Teacher preview</p>
+                <h1 id="entry-name">{persona.name}{persona.age ? `, ${persona.age}` : ''}</h1>
+                {persona.detail && <h2>{persona.detail}</h2>}
+              </div>
+              <p>Take a focused history, examine the patient and prescribe. Review your report card when you finish.</p>
+              <span className="t-label">About 10 minutes</span>
+              {practiceControls}
+            </> : <>
+              <h1 id="entry-name">Waiting room</h1>
+              {appointments.length > 0 ? <ol className="entry-appointments" role="list" aria-label="Appointments">
+                {appointments.map((ticket, index) => <li key={ticket}>
+                  <strong>Appointment {String(ticket).padStart(2, '0')}</strong>
+                  <span>{index === 0 ? 'Up next' : 'Waiting'}</span>
+                </li>)}
+              </ol> : !error && <p role="status">No appointments remaining.</p>}
+            </>}
+            {error && <p className="entry-error" role="alert">
+              {preview || waitingRoomErrors.has(error) ? error : 'Unable to connect to the consultation.'}
+            </p>}
+            {canBegin ? <>
+              <div className="entry-actions">
+                <nav className="entry-modes" aria-label="Consultation mode">
+                  <a href={engineHref('live', 'voice')} aria-current={engine === 'live' && inputMode === 'voice' ? 'page' : undefined}>
+                    <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" /></svg>Voice
+                  </a>
+                  <a href={engine === 'live' ? engineHref('live', 'text') : engineHref('local')}
+                    aria-current={engine === 'local' || (engine === 'live' && inputMode === 'text') ? 'page' : undefined}>
+                    <svg aria-hidden="true" className="scene-tool-icon" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h1m3 0h1m3 0h1m3 0h1M7 14h10" /></svg>Text
+                  </a>
+                </nav>
+                <button className="entry-begin" type="button" onClick={onBegin} disabled={busy}>
+                  {busy ? 'Connecting…' : error ? 'Retry connection' : preview ? 'Begin consultation' : 'Accept next patient'}
+                </button>
+              </div>
+              {engine === 'live' && <span className="t-label">{inputMode === 'text' ? 'Type your questions. The patient replies aloud.'
+                : 'Voice: your browser will ask for microphone access when you begin. You can switch to text any time.'}</span>}
+            </> : onRestartQueue && <button className="entry-begin" type="button" onClick={onRestartQueue} disabled={busy}>Start new queue</button>}
+          </>}
+          {!preview && <div className="entry-streak" data-slot="streak"><StreakBadge /></div>}
+        </>}
       </section>
-      <button type="button" className="entry-choose" aria-haspopup="dialog" disabled={busy} onClick={() => setDrawer('Patients')}>
-        Choose another patient <span aria-hidden="true">→</span>
-      </button>
     </div>
   </SceneShell>;
 }

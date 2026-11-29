@@ -5,7 +5,6 @@ __pycache__/
 node_modules/
 dist/
 .env
-AGENTS.local.md
 .local-voice/
 .local-models/
 *.gguf

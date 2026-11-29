@@ -31,24 +31,8 @@
   gap: var(--space-3);
   padding: var(--space-bar) var(--space-gutter);
 }
-.scene-bar nav, .scene-tools { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
-.scene-bar nav {
-  padding: var(--space-1-5);
-  border-radius: var(--radius-pill);
-  background: var(--phase-bg);
-}
-.scene-bar nav button {
-  padding: var(--pill-padding);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--phase-fg);
-  font: var(--font-control);
-}
-.scene-bar nav button:hover:enabled:not([aria-current]) { background: color-mix(in srgb, var(--phase-fg) 14%, transparent); }
-.scene-bar nav [aria-current="step"] { background: var(--phase-current-bg); color: var(--phase-current-fg); }
-.scene-bar nav button:focus-visible { outline-color: var(--phase-focus-ring); }
-.scene-tools { align-items: baseline; justify-content: flex-end; margin-left: auto; }
-.scene-tools > button, .scene-tools .timer, .entry-brand, .scene-corner .latency-badge {
+.scene-tools { display: flex; flex-wrap: wrap; gap: var(--space-1-5); align-items: baseline; justify-content: flex-end; margin-left: auto; }
+:where(.scene-bar:not(.scene-toolbar)) .scene-tools > button, .entry-brand, .scene-corner .latency-badge {
   padding: var(--pill-padding);
   border: var(--border-width) solid var(--color-border-control);
   border-radius: var(--radius-pill);
@@ -56,15 +40,135 @@
   color: var(--pill-fg);
 }
 .scene-tools > button { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--font-control); }
-.scene-tools > button:hover:enabled, .entry-choose:hover:enabled { background: var(--button-secondary-bg-hover); }
-.scene-tools > button:is([aria-pressed="true"], [aria-expanded="true"]) {
-  background: var(--color-bg-selected);
-  color: var(--color-text-on-selected);
+.scene-toolbar .cue-header-start { flex-wrap: nowrap; gap: var(--space-1); align-items: center; }
+.scene-toolbar .cue-home-link {
+  min-width: var(--control-size); min-height: var(--control-size);
+  color: var(--color-text); background: var(--color-bg-accent-subtle);
+}
+.consultation-bar .locked-phase .scene-tool-icon { display: none; }
+:where(.scene-bar:not(.scene-toolbar)) .scene-tools > button:hover:enabled, .entry-choose:hover:enabled { background: var(--button-secondary-bg-hover); }
+:where(.scene-bar:not(.scene-toolbar)) .scene-tools > button:focus-visible, .entry-choose:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+.scene-tool-icon { width: var(--size-icon); height: var(--size-icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.scene-bar:not(.scene-toolbar) .session-tool .scene-tool-icon { display: none; }
+
+.scene-toolbar {
+  --control-size: var(--space-10);
+  --group-gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-3) var(--space-gutter);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-1);
+}
+.consultation-bar { align-self: flex-start; justify-content: flex-start; }
+.consultation-bar nav, .scene-toolbar .scene-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+.consultation-bar .scene-tools { justify-content: flex-start; margin: 0; }
+.scene-toolbar button, .entry-bar .entry-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--control-size);
+  min-inline-size: var(--control-size);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: var(--font-control);
+}
+.entry-bar a.entry-brand { padding-block: 0; box-shadow: none; }
+.scene-toolbar :is(.record-tool, .session-tool) {
+  position: relative;
+  inline-size: var(--control-size);
+  padding: 0;
+}
+.scene-toolbar :is(.record-tool, .session-tool) .scene-tool-label { display: none; }
+.scene-toolbar .scene-tools:not([data-hint-dismissed]) :is(.record-tool, .session-tool):focus-visible .scene-tool-label {
+  display: block;
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-overlay);
+  color: var(--color-text-on-overlay);
+  font: var(--font-label);
+  white-space: nowrap;
+}
+.consultation-bar .scene-tools > :not(.record-tool) + .record-tool,
+.scene-toolbar .scene-tools > :not(.session-tool) + .session-tool { margin-inline-start: var(--group-gap); }
+.consultation-bar button:is([aria-current="step"], [aria-pressed="true"]) {
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
   border-color: var(--color-border-selected);
 }
-.scene-tools > button:focus-visible, .entry-choose:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
-.scene-tool-icon { width: var(--size-icon); height: var(--size-icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.scene-tools .timer { white-space: nowrap; }
+.scene-toolbar :is(button, .entry-brand):focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-ring-offset); }
+.consultation-bar .timer {
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-3);
+  border-inline: var(--border-width) solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font: var(--font-control);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .scene-toolbar button:hover:enabled:not([aria-current], [aria-pressed="true"]), .entry-bar a.entry-brand:hover { background: var(--color-bg-canvas); }
+}
+@media (pointer: coarse) {
+  .scene-toolbar { --control-size: 44px; }
+}
+@media (max-width: 48rem) {
+  .consultation-bar { align-self: stretch; }
+  .consultation-bar .timer { margin-inline-start: auto; border-inline-end: 0; }
+  .consultation-bar .scene-tools {
+    flex-basis: 100%;
+    padding-block-start: var(--space-1);
+    border-block-start: var(--border-width) solid var(--color-border-subtle);
+  }
+}
+@media (max-width: 30rem) {
+  .consultation-bar .locked-phase span { display: none; }
+  .consultation-bar .locked-phase .scene-tool-icon { display: inline; }
+  .entry-bar:not(.teacher-bar) .scene-tools {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    padding-block-start: var(--space-1);
+    border-block-start: var(--border-width) solid var(--color-border-subtle);
+  }
+  .entry-bar .scene-tools button:not(.session-tool) { padding-inline: var(--space-2); }
+  .consultation-bar nav button { padding-inline: var(--space-2); }
+  .consultation-bar .timer { padding-inline: var(--space-2); }
+  .consultation-bar .scene-tools { justify-content: center; }
+  .consultation-bar .scene-tools button:not(.record-tool, .session-tool) {
+    position: relative;
+    flex-direction: column;
+    gap: 0;
+    padding: 0 var(--space-1);
+    border-block-width: 0;
+    font: var(--font-label);
+  }
+  .consultation-bar .exam-count { position: absolute; inset-block-start: 0; inset-inline-start: 56%; }
+}
+@media (max-width: 23rem) {
+  .consultation-bar { --group-gap: var(--space-1); }
+  .consultation-bar nav button { padding-inline: var(--space-1); }
+  .consultation-bar .scene-tools { gap: 0; }
+  .consultation-bar .scene-tools button:not(.record-tool, .session-tool) { padding-inline: var(--space-0-5); }
+}
+@media (forced-colors: active) {
+  .consultation-bar button:is([aria-current="step"], [aria-pressed="true"]) { border-color: Highlight; }
+}
 .scene-drawer {
   position: fixed;
   z-index: var(--z-drawer);
@@ -126,8 +230,12 @@
   .scene-shell:has(.scene-drawer[open]) :is(.scene-bar, .scene-dialogue) { margin-right: calc(var(--drawer-width) + var(--space-4)); }
 }
 @media (max-width: 760px) {
-  .scene-bar { padding: var(--space-3); }
-  .scene-bar nav button, .scene-tools > button, .scene-tools .timer { padding: var(--button-padding-sm); }
+  .scene-bar:not(.scene-toolbar) { padding: var(--space-3); }
+  :where(.scene-bar:not(.scene-toolbar)) .scene-tools > button { padding: var(--button-padding-sm); }
+  .scene-toolbar { margin: var(--space-2); }
+}
+@media (max-width: 360px) {
+  .scene-toolbar { margin-inline: var(--space-1); }
 }
 @media print {
   .scene-shell { display: block; min-height: 0; }
