@@ -91,7 +91,7 @@ export function analyzeCommunication(lines) {
     turns: lines.length,
     questions: { open: openCount, closed: closedCount, total: questions, openRatio, openExamples: open, closedExamples: closed },
     empathy: { count: empathyCount, examples: empathy },
-    jargon: { count: jargon.size, terms: [...jargon].map(([term, quote]) => ({ term, quote })) },
+    jargon: { count: jargon.size, terms: [...jargon].map(([term, quote]) => ({ term, quote, plain: glossary.find(entry => entry.term === term)?.plain })) },
     judging: { count: judgingCount, examples: judging },
     stacked: { count: stackedCount, examples: stacked },
     tips,

@@ -1,34 +1,10 @@
 import type { ExamKey, RubricItem } from "./caseKeys.js";
-import type { CompanionLine, CommunicationIncident, CounselingAssessment, Withdrawal } from '../encounter/api';
+import type { CaseSummary, DialogueTurn, EncounterTurn as HistoryTurn, ExamTurn, Session } from '../encounter/api';
+export type { EncounterTurn as HistoryTurn } from '../encounter/api';
 
-export type Expression = "neutral" | "concerned" | "wince";
-export interface Reply { text: string; expression?: Expression; pain_score?: number | null }
-export interface DialogueTurn {
-  kind: "dialogue"; sequence: number; student_text: string; reply: Reply;
-  exam_event_id?: string | null; facts_revealed?: string[]; withheld_facts?: string[]; companion_line?: CompanionLine | null;
-  /** Topics the student asked about that the patient did not confirm (unknown, withheld, or unmatched questions). */
-  unconfirmed_topics?: string[];
-  /** Trust score frozen at the start of this turn, present when facts were revealed. */
-  trust_at_disclosure?: number | null;
-  communication_incident?: CommunicationIncident | null;
-  counseling?: CounselingAssessment | null;
-}
-export interface ExamTurn {
-  kind: "exam"; sequence: number; event_id: string; action: string;
-  maneuver: string | null; side: "left" | "right" | "midline" | "bilateral"; region: string; reply: Reply;
-  finding?: string | null;
-  option_id?: string | null;
-}
-export type HistoryTurn = DialogueTurn | ExamTurn;
-export interface SessionView {
-  session_id: string;
+export interface SessionView extends Pick<Session, 'session_id' | 'opening' | 'history' | 'withdrawal' | 'visit'> {
+  case: Pick<CaseSummary, 'id' | 'version' | 'title' | 'patient_name'>;
   revision?: number;
-  case: { id: string; version: number; title: string; patient_name: string };
-  opening: Reply;
-  history: HistoryTurn[];
-  withdrawal?: Withdrawal | null;
-  /** "results" once the student came back to break the imaging result. */
-  visit?: 'history' | 'results';
 }
 export interface PreparedExam { id: string; label: string; finding: string }
 /** GET /api/v1/sessions/{id}/debrief. */

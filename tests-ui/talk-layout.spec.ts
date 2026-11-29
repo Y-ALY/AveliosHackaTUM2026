@@ -1,17 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { signInStudent, startConsultation } from './helpers/studentFlow';
+import { startConsultation } from './helpers/studentFlow';
 
 test('consultation controls align within one banner on desktop and mobile', async ({ page }) => {
-  await page.goto('/?engine=mock');
-  await signInStudent(page);
+  await page.goto('/student?engine=mock');
   await startConsultation(page);
   const banner = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Consultation phases' }) });
   await expect(banner.getByRole('button', { name: 'View case handoff' })).toContainText('Handoff');
-  for (const name of ['Open notes', 'Open transcript', 'Open settings', 'Sign out']) {
+  for (const name of ['Open notes', 'Open transcript', 'Open settings', /^Switch to (light|dark) mode$/]) {
     const action = banner.getByRole('button', { name, exact: true });
     await expect(action.locator('svg')).toBeVisible();
-    const box = (await action.boundingBox())!;
-    expect(box.width, name).toBeCloseTo(box.height, 0);
+    await expect.poll(async () => {
+      const box = (await action.boundingBox())!;
+      return Math.abs(box.width - box.height);
+    }, { message: `${name} has a square control at rest` }).toBeLessThan(0.5);
   }
   await expect(banner.getByRole('timer', { name: 'Elapsed time' })).toHaveText(/^\s*\d+:\d{2}\s*$/);
   for (const [width, phase] of [[1504, 'Talk'], [1100, 'Examine'], [600, 'Examine'], [390, 'Prescribe'], [320, 'Examine']] as const) {
@@ -82,7 +83,7 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
   await notes.click();
   const notebook = page.getByRole('dialog', { name: 'Notes' });
   await expect(notebook.getByRole('textbox')).toHaveValue('Patient: “Hello.”');
-  await expect(notebook.getByRole('status')).toHaveText('Saved on this device');
+  await expect(notebook.getByRole('status')).toHaveText('Saved in this tab');
   await expect(notebook.getByText('Private', { exact: true })).toHaveCount(0);
   await notebook.getByRole('button', { name: 'Close notes' }).click();
   await expect(notes).toBeFocused();

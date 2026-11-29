@@ -8,12 +8,12 @@ Interview a fictional patient, examine the 3D model, and review your practice in
 | Lena Ortiz | Ankle pain after a twist |
 | Sam Idris | Shoulder pain with overhead use |
 
-Once the app is running (below), it opens on a **sign-in screen**. Enter your name and choose a role. The password field is for the demo and is ignored.
+Choose a mode on the home page, or bookmark either view for your next visit.
 
-- **Sign in as student** opens your waiting room. Choose **Voice** or **Text**, then **Accept next patient** to meet the patient and hear their concern. Each student’s numbered queue is saved in this browser. During an interview, **Handoff** lets you pause and return to the same consultation in the current page session.
-- **Sign in as teacher** opens the dashboard. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
+- **Student mode** opens the waiting room at `/student`. Choose a patient, review their details, select **Voice** or **Text**, and choose **Begin consultation**. Teacher-assigned links show one anonymous appointment with an **Accept next patient** button. During an interview, **Handoff** lets you pause and return to the consultation. The browser keeps your chart draft in this tab when you refresh.
+- **Teacher mode** opens the dashboard at `/teacher`. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
-Use `?role=student` or `?role=teacher` to skip sign-in with a default name. Role and name survive reloads in the same tab. **Sign out** in the top-right tools returns to the entrance.
+Open Statistics at `/student/statistics`, saved reviews at `/student/reviews`, or the example debrief at `/student/sample-report`. Each encounter phase and teacher review has its own URL. Select **Cue** to return to the mode chooser. Existing `?role=student` and `?role=teacher` links also work.
 
 The student consultation has three phases:
 
@@ -30,9 +30,9 @@ The student consultation has three phases:
   follow-up, then **Explain to the patient** to hear their reaction.
   **Finish consultation** records the visit and opens the report card.
 
-Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, only the patient speaks. Companion remarks appear in a floating text bubble and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
+Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, a companion can speak after the patient finishes. Their remarks are also displayed under their name and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
 
-**Open settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
+The sun or moon in the toolbar switches the theme. **Open settings** holds the demo engine (Case text, Live voice, Scripted preview). Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
 add a draft when the check is unavailable.
 

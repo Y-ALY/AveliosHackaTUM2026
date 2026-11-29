@@ -4,13 +4,13 @@ import BadNewsSection from '../debrief/BadNewsSection';
 import { personas } from '../personas';
 import type { LogEvent, TranscriptLine } from '../voice/types';
 import { visibleText } from '../voice/visibleText';
-import { analyzeExams, analyzeFacts, analyzeNotes, compareFacts, isDialogueTurn, scorePlan, type ExamAnalysis } from '../debrief/analyze.js';
+import { analyzeExams, analyzeFacts, analyzeNotes, compareFacts, isDialogueTurn, scorePlan, type ExamAnalysis, type SessionView } from '../debrief/analyze.js';
 import type { CaseKey } from '../debrief/caseKeys.js';
 import type { DebriefFixture } from '../debrief/fixture';
-import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
+import { useDebriefSession, type LiveSession, type LoadedSession } from '../debrief/useDebriefData';
 import { caseRequest, sessionPath } from '../encounter/api';
 import CounselingScore from '../debrief/CounselingScore';
-import type { EvaluationRequest, StudentEvaluation } from '../encounter/evaluation';
+import type { EvaluationRequest, StudentEvaluation, TranscriptRef } from '../encounter/evaluation';
 import EvaluationCards from '../debrief/EvaluationCards';
 import { deliveredTranscript } from '../debrief/transcriptEvidence';
 import TeachingSubmission from '../teaching/TeachingSubmission';
@@ -29,6 +29,7 @@ export interface DebriefScreenProps {
   plan: string;
   personaId: string;
   patientSessionId?: string;
+  initialSession?: SessionView;
   submissionId?: string;
   clinicalReasoning?: string;
   chartPlan?: string;
@@ -43,7 +44,7 @@ export interface DebriefScreenProps {
 function ExamFindings({ exams }: { exams: ExamAnalysis }) {
   return <ul className="debrief-findings">
     {exams.performed.map(({ turn, key }) => {
-      const finding = turn.finding || turn.reply.text;
+      const finding = turn.finding || key?.finding || turn.reply.text;
       return <li key={turn.event_id}>
         <strong>{key?.label ?? `${topicLabel(turn.maneuver || turn.action)} · ${turn.side} ${turn.region}`}</strong>
         <p>{finding}{turn.reply.pain_score != null && <> <span className="debrief-note">Pain {turn.reply.pain_score}/10.</span></>}</p>
@@ -56,21 +57,23 @@ const list = (items: { topic: string; label: string; redFlag: boolean }[], flag 
   items.map(item => item.label + (flag && item.redFlag && item.topic !== 'negatives' ? ' (red flag)' : '')).join(', ') + '.';
 
 function CueSection({ cues }: { cues: CueAnalysis }) {
-  const { caught, missed, unscreened } = cues.clinical;
+  const { caught, missed, unscreened, unconfirmed, unassessed } = cues.clinical;
   const explored = cues.patient.filter(cue => cue.explored).length;
   return <section className="debrief-brief debrief-cues" aria-labelledby="debrief-cues">
     <h2 id="debrief-cues">Missed &amp; caught cues</h2>
     <h3>Clinical cues</h3>
-    <p className="debrief-note">Symptoms and red flags the patient revealed.</p>
+    <p className="debrief-note">Key symptoms and safety-screen topics from the case.</p>
     <p><strong>Caught</strong> {caught.length ? list(caught) : 'None yet.'}</p>
     {!!missed.length && <p><strong>Missed</strong> {list(missed)}</p>}
     {!!unscreened.length && <p><strong>Red flags not screened</strong> {list(unscreened, false)}</p>}
+    {!!unconfirmed.length && <p><strong>Reply not confirmed</strong> {list(unconfirmed, false)}</p>}
+    {!!unassessed.length && <p><strong>Unassessed when the patient ended the visit</strong> {list(unassessed, false)}</p>}
     <h3>Patient cues</h3>
     <p className="debrief-note">Worries, hesitations and remarks from the patient or a companion.
       {!!cues.patient.length && <> You explored {explored} of {cues.patient.length}.</>}</p>
     {cues.patient.length ? <ul className="debrief-cue-list">
       {cues.patient.map(cue => <li key={cue.id} data-explored={cue.explored}>
-        <span className="debrief-cue-tag">{cue.explored ? 'Explored' : 'Glossed over'}</span>
+        <span className="debrief-cue-tag">{cue.explored ? 'Explored' : 'No direct follow-up'}</span>
         {' '}<strong>{cue.speaker === 'Patient' ? CUE_LABELS[cue.kind] : cue.speaker}</strong> “{cue.quote}”
         <span className="debrief-note"> {cue.followUp ? <>You asked next: “{cue.followUp.text}”</> : 'No question followed.'}</span>
       </li>)}
@@ -79,7 +82,7 @@ function CueSection({ cues }: { cues: CueAnalysis }) {
 }
 
 export default function DebriefScreen({ log, transcript, notes, plan, personaId, patientSessionId, submissionId, clinicalReasoning = '', chartPlan,
-  diagnosis = '', engine, preview, completedPlanSections, mock = false, checkupOnly = false }: DebriefScreenProps) {
+  diagnosis = '', engine, preview, completedPlanSections, mock = false, checkupOnly = false, initialSession }: DebriefScreenProps) {
   const [fixture, setFixture] = useState<DebriefFixture>();
   const [fixtureError, setFixtureError] = useState(false);
   const [keys, setKeys] = useState<{ caseKeyFor(id: string): CaseKey | undefined }>();
@@ -105,8 +108,10 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
   const liveSession = useDebriefSession(patientSessionId, !preview, casePath);
   const session: LiveSession = sample ? { status: 'ready', view: sample.session, facts: sample.session.facts } : liveSession;
   const caseKey = keys?.caseKeyFor(sample?.personaId ?? personaId);
-  const view = session.status === 'ready' ? session.view : undefined;
+  const view: LoadedSession | undefined = session.status === 'ready' ? session.view
+    : session.status === 'loading' && initialSession?.session_id === patientSessionId ? initialSession : undefined;
   const caseFacts = session.status === 'ready' ? session.facts : null;
+  const sessionReady = session.status === 'ready';
   const withdrawal = view?.withdrawal;
   const sourceLog = sample?.log ?? log;
   const sourceNotes = sample?.notes ?? notes;
@@ -142,21 +147,29 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     const incidents = dialogue.flatMap(turn => turn.communication_incident ? [turn.communication_incident] : []);
     const communication = analyzeCommunication(studentLines({ log: sourceLog, history }));
     const practice = nextPractice(compareFacts(facts, analyzeNotes(sourceNotes, facts?.items)), caseKey?.caseId);
-    const cues = view ? analyzeCues({ history, facts: caseFacts, expected: view.expected_facts ?? caseKey?.coreTopics ?? [],
-      asides: view.asides, endedAt: withdrawal?.sequence }) : null;
+    const strength = facts?.heard.find(item => item.expected && item.question && item.said);
+    const confirmedTopics = strength && facts?.heard.filter(item => item.expected && (item === strength ||
+      (strength.sequence !== null && item.sequence === strength.sequence)))
+      .map(item => topicLabel(item.topic).toLowerCase());
+    const delivered = voice ? sample ? sample.log.flatMap<TranscriptRef>(({ caseSequence, speaker, delivery }) => {
+      if (caseSequence == null || speaker === 'system' || (speaker === 'patient' && delivery !== 'played' && delivery !== 'text')) return [];
+      return [{ sequence: caseSequence, speaker }];
+    }) : chart.transcript_refs : undefined;
+    const cues = view && sessionReady ? analyzeCues({ history, facts: caseFacts, expected: view.expected_facts ?? caseKey?.coreTopics ?? [],
+      asides: view.asides, endedAt: withdrawal?.sequence, delivered }) : null;
     return {
-      facts, cues,
-      exams: view ? analyzeExams({ exams: caseKey?.exams ?? view.prepared_exams, history }) : null,
-      score: caseKey && !mock ? scorePlan(sourcePlan, caseKey.planRubric, caseKey.caseId) : null,
+      facts, cues, practice, strength, confirmedTopics, wording: communication?.jargon.terms[0],
+      exams: view ? analyzeExams({ exams: caseFacts ? caseKey?.exams ?? view.prepared_exams : [], history }) : null,
+      score: caseKey && caseFacts ? scorePlan(sourcePlan, caseKey.planRubric, caseKey.caseId) : null,
       bookings: planChoices(caseKey?.caseId, sourcePlan).filter(choice => choice.kind !== 'medication' && choice.timings?.length),
       deduction: incidents.reduce((total, incident) => total + incident.points, 0),
       firstIncident: incidents[0],
       acknowledgments: new Set(sourceLog.filter(event => event.speaker === 'student' && event.exchangeId &&
         event.feedbackFlag === 'specific_acknowledgment' && event.feedbackExchangeId === event.exchangeId).map(event => event.exchangeId)),
-      nextStep: practice?.action ?? (communication?.jargon.count || communication?.judging.count || communication?.stacked.count
-        ? communication?.tips[0] : undefined),
+      communicationTip: communication?.jargon.count || communication?.judging.count || communication?.stacked.count
+        ? communication?.tips[0] : undefined,
     };
-  }, [view, caseFacts, caseKey, sourceLog, voice, withdrawal, sourceNotes, sourcePlan, mock]);
+  }, [view, sessionReady, caseFacts, caseKey, sourceLog, voice, withdrawal, sourceNotes, sourcePlan, sample, chart.transcript_refs]);
 
   const lines = sample ? sample.log.flatMap((line, index) => line.speaker === 'system' ? [] : [{
     id: String(index),
@@ -167,9 +180,21 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
     id: line.id, speaker: line.speaker, name: line.name, exchangeId: line.exchangeId, voiceOverlap: line.voiceOverlap,
     text: line.delivery === 'interrupted' && !line.revealed ? 'Reply interrupted.' : visibleText(line),
   }] : []);
-  const { exams, facts, cues, score, bookings, deduction, firstIncident, nextStep } = analysis;
+  const { exams, facts, cues, score, bookings, deduction, firstIncident, practice, strength, confirmedTopics, wording, communicationTip } = analysis;
   const skipped = exams?.expected.filter(item => !item.done).map(item => item.key.label) ?? [];
   const performed = exams?.performed.length ?? 0;
+  const examExample = exams?.performed.find(({ key }) => key && 'coaching' in key) ?? exams?.performed.find(({ key }) => key) ?? exams?.performed[0];
+  const examKey = examExample?.key;
+  const examFinding = examExample?.turn.finding || examKey?.finding || examExample?.turn.reply.text;
+  const examCoaching = examKey && 'coaching' in examKey ? examKey.coaching : undefined;
+  const planGap = !withdrawal && score && !score.empty ? score.items.filter(item => !item.met).sort((a, b) => b.weight - a.weight)[0] : undefined;
+  const plainWording = wording?.plain && !strength && !practice?.note && !firstIncident ? wording : undefined;
+  const historyTip = plainWording || (withdrawal && firstIncident) ? undefined : practice;
+  const incidentTip = firstIncident && (withdrawal
+    ? 'If the patient asks to stop, acknowledge what happened and respect their decision.'
+    : 'Pause after the patient reacts. Acknowledge what you said, apologise, and ask if they want to continue.');
+  const nextStep = plainWording ? `Use “${plainWording.plain}” for “${plainWording.term}”, then check what the patient understood.`
+    : historyTip?.action ?? incidentTip ?? communicationTip;
   const patientName = view?.case.patient_name ?? personas.find(person => person.id === (sample?.personaId ?? personaId))?.name;
   const title = checkupOnly ? 'Check-up debrief' : sample ? 'Debrief' : 'Consultation report card';
   const loading = session.status === 'loading' || (preview && !sample && !fixtureError);
@@ -191,24 +216,47 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
       {withdrawal && <p><strong>Patient ended the consultation</strong> “{withdrawal.closing_line}”</p>}
     </section>}
 
-    {exams && <section className="debrief-brief" aria-labelledby="debrief-exam-title">
+    {!checkupOnly && (nextStep || strength) && <div className="debrief-coaching">
+      {nextStep && <section className="debrief-brief debrief-practice" aria-labelledby="debrief-next">
+        <h2 id="debrief-next">Next practice</h2>
+        <p><strong>{nextStep}</strong></p>
+        {plainWording && <p className="debrief-quote"><span>Your words</span> <q>{plainWording.quote}</q></p>}
+        {historyTip?.quote && <p className="debrief-quote"><span>{historyTip.evidence}</span> <q>{historyTip.quote}</q></p>}
+        {historyTip?.note && <p className="debrief-quote"><span>Your notes</span> <q>{historyTip.note}</q></p>}
+        {historyTip?.reason && <p>{historyTip.reason}</p>}
+        {firstIncident && <p><strong>{deduction} communication deduction{deduction === 1 ? '' : 's'}.</strong> You {incidentReason(firstIncident)}: “{firstIncident.quote}”.</p>}
+      </section>}
+      {strength && <section className="debrief-brief debrief-strength" aria-labelledby="debrief-strength">
+        <h2 id="debrief-strength">What worked</h2>
+        <p className="debrief-quote"><span>Your question</span> <q>{strength.question}</q></p>
+        <p className="debrief-quote"><span>{strength.speakerName ?? 'Patient'}</span> <q>{strength.said}</q></p>
+        {!!confirmedTopics?.length && <p>This exchange confirmed {confirmedTopics.join(', ')}.</p>}
+      </section>}
+    </div>}
+
+    {exams && (sessionReady || performed > 0) && <section className="debrief-brief" aria-labelledby="debrief-exam-title">
       <h2 id="debrief-exam-title">Exam actions</h2>
       <p>{performed ? `${performed} completed` : 'No exam actions were recorded.'}{!!exams.expected.length && !withdrawal &&
         <> · {exams.expected.length - skipped.length}/{exams.expected.length} key exams</>}</p>
       {!!skipped.length && <p><strong>{withdrawal ? 'Unassessed exams' : 'Key exams not performed'}</strong> {skipped.join('; ')}.</p>}
-      {!!performed && (checkupOnly ? <ExamFindings exams={exams} /> : <details className="debrief-disclosure">
+      {!checkupOnly && examExample && examFinding && <div className="debrief-exam-example">
+        <p><strong>{examKey?.label ?? topicLabel(examExample.turn.maneuver || examExample.turn.action)}</strong><br />{examFinding}</p>
+        <p>{examCoaching ?? <>Explain how this finding supports or challenges your working diagnosis and what it changes in your plan.</>}</p>
+      </div>}
+      {!!performed && (checkupOnly ? <ExamFindings exams={exams} /> : <details className="debrief-disclosure debrief-exam-details">
         <summary>View exam findings</summary>
         <ExamFindings exams={exams} />
       </details>)}
     </section>}
 
-    {!checkupOnly && cues && <CueSection cues={cues} />}
-
-    {!checkupOnly && (nextStep || firstIncident) && <section className="debrief-brief" aria-labelledby="debrief-next">
-      <h2 id="debrief-next">Next practice</h2>
-      {firstIncident && <p><strong>{deduction} communication deduction{deduction === 1 ? '' : 's'}.</strong> You {incidentReason(firstIncident)}: “{firstIncident.quote}”.</p>}
-      {nextStep && <p>{nextStep}</p>}
+    {!checkupOnly && planGap && <section className="debrief-brief" aria-labelledby="debrief-plan">
+      <h2 id="debrief-plan">Written plan</h2>
+      <p>The case checklist could not find this item in your plan.</p>
+      <p><strong>{planGap.label}.</strong></p>
+      <p>Write down the decision you would make and what finding would lead you to make it.</p>
     </section>}
+
+    {!checkupOnly && cues && <CueSection cues={cues} />}
   </>;
 
   return <div className="debrief">
@@ -221,7 +269,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
 
       {loading && <p role="status">Loading your debrief…</p>}
       {unavailable && <p className="debrief-note">{fixtureError ? 'The sample debrief is unavailable.' : 'Case feedback is unavailable for this consultation.'}</p>}
-      {evaluation ? <details open className="debrief-disclosure debrief-record"><summary>Consultation record</summary>{record}</details> : record}
+      {record}
       {evaluationPath && <EvaluationCards evaluation={evaluation} error={evaluationError} retry={() => setAttempt(value => value + 1)}
         sessionId={submissionId} casePath={evaluationPath} chart={chart} evidence={evidence} />}
       {checkupOnly && submissionId && casePath && !mock && <TeachingSubmission sessionId={submissionId} casePath={casePath} chart={chart} />}

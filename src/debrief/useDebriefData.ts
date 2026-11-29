@@ -51,7 +51,13 @@ export function useDebriefSession(sessionId: string | undefined, enabled: boolea
     if (!sessionId) { setState({ status: 'no-session' }); return; }
     const controller = new AbortController();
     setState({ status: 'loading' });
-    loadDebriefSession(sessionId, controller.signal, base).then(setState, () => { /* aborted */ });
+    // Strict Mode cleans up its first effect before the microtask can start a request.
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      void loadDebriefSession(sessionId, controller.signal, base).then(result => {
+        if (!controller.signal.aborted) setState(result);
+      }, () => { /* aborted */ });
+    });
     return () => controller.abort();
   }, [sessionId, enabled, base]);
   return state;

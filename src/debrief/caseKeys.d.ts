@@ -10,6 +10,7 @@ export interface ExamKey {
   finding: string;
   painScore: number;
   reactionText: string;
+  coaching?: string;
 }
 
 export interface RubricItem {

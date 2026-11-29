@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
+import type { PatientEvidence, PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
 import { examAffect } from '../../shared/patient-affect.js';
 import { TrustSession, penalizeRoughExam } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
 import { CaseRequestError, caseRequest, sessionPath, type Session, type UtteranceResult, type EncounterContext, type Withdrawal } from './api';
+import { latestTrustTurn } from './patientExpression';
 
 // Text-only UI adapter for the authoritative case API.
 export function useCasePatient(): PatientVoice {
@@ -59,6 +60,29 @@ export function useCasePatient(): PatientVoice {
       if (result.companion) companionLine(result.companion.intro, `${result.companion.name}, ${result.companion.relation}`, 0);
     } catch (e) { if (token === generation.current) { setError(String(e instanceof Error ? e.message : e)); setStatus('error'); } }
     finally { if (token === generation.current) busy.current = false; }
+  };
+  const resume = (result: Session, evidence: PatientEvidence) => {
+    generation.current++;
+    session.current = result;
+    connected.current = true;
+    busy.current = false;
+    settling.current = undefined;
+    ledger.current?.close();
+    ledger.current = new TrustSession(requestTrustScore, event => setLog(items => [...items, event]), latestTrustTurn(evidence.log)?.trustAfter);
+    const lines = evidence.transcript.filter(line => line.final);
+    lastPatient.current = lines.filter(line => line.speaker === 'patient').at(-1)?.text ?? '';
+    turn.current = evidence.latencies.reduce((latest, item) => Math.max(latest, item.turn),
+      result.history.filter(item => item.kind === 'dialogue').length);
+    delivered.current = new Set(evidence.log.flatMap(event => event.speaker === 'patient' && event.delivery === 'text' && event.caseSequence
+      ? [event.caseSequence] : []));
+    setSessionId(result.session_id);
+    setWithdrawal(result.withdrawal ?? undefined);
+    setTranscript(lines);
+    setLog(evidence.log);
+    setLatencies(evidence.latencies);
+    setError(undefined);
+    setWaitingForReply(false);
+    setStatus('live');
   };
   const sendText = (raw: string) => {
     const text = raw.trim();
@@ -125,7 +149,7 @@ export function useCasePatient(): PatientVoice {
       settling.current = job;
       void job.then(() => { if (settling.current === job) settling.current = undefined; });
     }, patientSessionId, mode: 'text', transcript, log, latencies, patientSpeaking: false, studentSpeaking: false,
-    connect, disconnect: () => { ledger.current?.close(); generation.current++; connected.current = false; busy.current = false; setWaitingForReply(false); setStatus('idle'); },
+    connect, resume, disconnect: () => { ledger.current?.close(); generation.current++; connected.current = false; busy.current = false; setWaitingForReply(false); setStatus('idle'); },
     setMode: mode => { if (mode === 'voice') setError('Choose Live voice in Settings to use the microphone. Case text accepts typed questions.'); },
     sendText, sendSystemEvent: text => setLog(items => [...items, { speaker: 'system', text, turn: 0, t: Date.now() }]),
     sendExamReaction: (id, reply, sequence) => {

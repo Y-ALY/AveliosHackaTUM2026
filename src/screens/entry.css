@@ -1,15 +1,4 @@
 :is(.scene-bar, .teacher-bar) .entry-brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-4) var(--space-1-5) var(--space-2); font: var(--font-control); }
-.entry-brand span {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: var(--radius-round);
-  background: var(--color-bg-accent);
-  color: var(--color-text-on-accent);
-  font-weight: var(--font-weight-bold);
-}
 .entry-layout {
   flex: 1;
   display: grid;
@@ -57,11 +46,9 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   font-variant-numeric: tabular-nums;
+  background: var(--color-bg-accent-subtle);
 }
-.entry-appointments li + li { border-block-start: var(--border-width) solid var(--card-border); }
-.entry-appointments li:first-child { background: var(--color-bg-accent-subtle); }
-.entry-appointments li span { color: var(--color-text-muted); font: var(--font-label); }
-.entry-appointments li:first-child span { color: var(--color-text); }
+.entry-appointments li span { color: var(--color-text); font: var(--font-label); }
 .entry-streak { border-block-start: var(--border-width) solid var(--card-border); padding-block-start: var(--space-4); }
 .entry-streak .streak-badge { padding: 0; }
 .entry-streak .streak-badge__title { font: var(--font-control); }

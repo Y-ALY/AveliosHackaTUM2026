@@ -40,6 +40,10 @@ test.afterAll(async () => { if (model.listening) await new Promise<void>(resolve
 
 test('a teacher-authored cue reaches the student report, reviewed draft and cohort', async ({ page, context }) => {
   test.setTimeout(130000);
+  const debriefRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/debrief')) debriefRequests.push(request.url());
+  });
   const patient = 'Sam Cue ' + Date.now();
   await page.goto('/?role=teacher&engine=local');
   await page.getByRole('button', { name: 'Patient case builder' }).click();
@@ -85,6 +89,7 @@ test('a teacher-authored cue reaches the student report, reviewed draft and coho
     await expect(page.getByRole('region', { name: /ICE framework tracker/i })).toContainText(concern);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+  expect(debriefRequests).toHaveLength(1);
   const student = 'Cue tester ' + Date.now();
   await page.getByLabel('Student name or demo ID').fill(student);
   await page.getByRole('button', { name: 'Submit for teacher review' }).click();

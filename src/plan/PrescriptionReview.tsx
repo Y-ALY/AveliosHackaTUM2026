@@ -12,12 +12,12 @@ interface Feedback {
 
 const unavailable = 'Prescription review is unavailable. You can still add your own draft to the simulated chart.';
 
-export default function PrescriptionReview({ caseId, management, heardMedication, draft, onDraftChange, onAdd }: {
+export default function PrescriptionReview({ caseId, management, heardMedication, draft, onDraftChange, medication, onMedicationChange, onAdd }: {
   draft: string; onDraftChange(draft: string): void;
+  medication: string; onMedicationChange(value: string): void;
   caseId: string; management: string; heardMedication?: string; onAdd: (management: string) => void;
 }) {
   const options = pickList(caseId).medication;
-  const [medication, setMedication] = useState('');
   const name = medication.trim();
   const label = options.find(option => option.label.toLowerCase() === name.toLowerCase())?.label ?? name;
   const withMedication = appendLine(management, medicationLine(label));
@@ -56,11 +56,11 @@ export default function PrescriptionReview({ caseId, management, heardMedication
       e.preventDefault();
       if (!canAdd) return;
       onAdd(withMedication);
-      setMedication('');
+      onMedicationChange('');
     }}>
       <label htmlFor="plan-medication">Medication
         <input id="plan-medication" list="plan-medication-options" placeholder="Type a medication or choose a suggestion"
-          value={medication} onChange={e => setMedication(e.target.value)} />
+          value={medication} onChange={e => onMedicationChange(e.target.value)} />
       </label>
       <datalist id="plan-medication-options">{options.map(option => <option key={option.id} value={option.label} />)}</datalist>
       <button type="submit" className="secondary" disabled={!canAdd}>Add medication</button>
