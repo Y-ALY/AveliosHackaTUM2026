@@ -1,3 +1,5 @@
+import glossary from '../../shared/medical-jargon.json' with { type: 'json' };
+
 // Question and wording feedback. Specific acknowledgments come from the contextual trust log.
 const norm = text => String(text ?? "").toLowerCase().replaceAll("’", "'").replace(/\s+/g, " ").trim();
 
@@ -7,33 +9,10 @@ const CLOSED_START = /^(do|does|did|is|are|was|were|have|has|had|can|could|will|
 const QUESTION_WORDS = /^(what|how|why|where|when|which|who|do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|any|tell me|describe|explain|walk me through)\b/;
 
 
-/** Medical terms a patient is unlikely to know. Each entry: [regex source, display label]. */
-const JARGON = [
-  ["scaphoid", "scaphoid"], ["snuff ?box", "snuffbox"], ["radiograph\\w*", "radiograph"], ["contusion", "contusion"],
-  ["o?edema(tous)?", "oedema"], ["effusion", "effusion"], ["ha?ematoma", "haematoma"], ["ecchymosis", "ecchymosis"],
-  ["crepitus", "crepitus"], ["palpat\\w*", "palpation"], ["analges\\w*", "analgesia"], ["nsaids?", "NSAID"],
-  ["para?e?sthesi\\w*", "paraesthesia"], ["neurovascular", "neurovascular"], ["distal", "distal"], ["proximal", "proximal"],
-  ["anterior", "anterior"], ["posterior", "posterior"], ["medial", "medial"], ["lateral", "lateral"],
-  ["dorsi ?flex\\w*", "dorsiflexion"], ["plantar ?flex\\w*", "plantarflexion"], ["inversion", "inversion"], ["eversion", "eversion"],
-  ["abduct\\w*", "abduction"], ["adduct\\w*", "adduction"], ["rotator cuff", "rotator cuff"], ["impingement", "impingement"],
-  ["subacromial", "subacromial"], ["acromion", "acromion"], ["tendin(o|i)pathy|tendinitis|tendonitis", "tendinopathy"],
-  ["atfl", "ATFL"], ["ottawa", "Ottawa rules"], ["range of motion|\\brom\\b", "range of motion"], ["sequela\\w*", "sequelae"],
-  ["dyspno?ea", "dyspnoea"], ["tachycardi\\w*", "tachycardia"], ["syncop\\w*", "syncope"], ["a?etiology", "aetiology"],
-  ["exacerbat\\w*", "exacerbation"], ["myocardial", "myocardial"], ["isch(a)?emi\\w*", "ischaemia"], ["idiopathic", "idiopathic"],
-  ["comorbid\\w*", "comorbidity"], ["contraindicat\\w*", "contraindication"], ["prognos\\w*", "prognosis"], ["bilateral\\w*", "bilateral"],
-].map(([source, label]) => ({ re: new RegExp(`\\b(${source})\\b`, "i"), label }));
-const EXPLAINED_AFTER = /^\s*(?:fracture\b\s*)?[,;:().—– -]*\s*(?:(?:which|that|it|this) (?:means|is)|means|meaning|i mean|i\.e\.,?|short for|basically|(?:is )?(?:a fancy|the medical) (?:word|term) for|in (?:plain|other|simple) (?:words|language))\s+\w/i;
-const NAMED_AFTER = /\b(?:called|known as|what we call|the medical (?:word|term) is)\s+(?:the\s+)?$/i;
+const JARGON = glossary.map(({ term, pattern, gloss }) => ({
+  label: term, re: new RegExp(`\\b(?:${pattern})\\b`, 'i'), plain: new RegExp(`\\b(?:${gloss})\\b`, 'i'),
+}));
 const REFERS_BACK = /^\s*(?:(?:it|that|this)(?:['’]s| is| means)|by that i mean|in (?:plain|other|simple) words)\b/i;
-const PLAIN_WORDS = {
-  scaphoid: /\b(?:(?:small|little|tiny) (?:wrist )?bone|wrist bone|bone (?:at|near|by|below|under|in) (?:the (?:base of|wrist near) )?(?:your|the) (?:thumb|wrist))\b/i,
-  paraesthesia: /\b(?:pins and needles|tingling)\b/i,
-  dyspnoea: /\b(?:shortness of breath|short of breath|trouble breathing)\b/i,
-  syncope: /\b(?:faint(?:ing|ed)?|pass(?:ing|ed)? out)\b/i,
-  radiograph: /\bx[- ]?ray\b/i,
-  oedema: /\bswelling\b/i,
-  contusion: /\bbruis(?:e|ing)\b/i,
-};
 
 const JUDGING = /\b(your (own )?fault|should have known|you should'?ve (known|come|gone)|you should have (come|gone|been)|why didn't you|why did you wait|why would you|irresponsible|you're exaggerating|stop complaining|being dramatic|non-?compliant|just (answer|tell me)|hurry up|make it quick|we don't have time|seriously\?|really\?!|obviously|it's (only|just) a|that's (nothing|silly|stupid))\b/;
 
@@ -53,16 +32,14 @@ export function classifyQuestion(sentence) {
 
 export function possibleJargon(text) {
   const terms = new Map();
-  for (const { re, label } of JARGON) {
+  for (const { re, label, plain } of JARGON) {
     const match = re.exec(text);
     if (!match) continue;
     const before = text.slice(0, match.index);
     const after = text.slice(match.index + match[0].length);
     const [rest, following = ""] = after.split(/[.?!;]+/, 2);
     const sentence = before.split(/[.?!;]/).pop() + match[0] + rest;
-    const gloss = PLAIN_WORDS[label];
-    if (NAMED_AFTER.test(before) || EXPLAINED_AFTER.test(after) || gloss?.test(sentence)
-        || (REFERS_BACK.test(following) && gloss?.test(following))) continue;
+    if (plain.test(sentence) || (REFERS_BACK.test(following) && plain.test(following))) continue;
     terms.set(label, match[0]);
   }
   return terms;

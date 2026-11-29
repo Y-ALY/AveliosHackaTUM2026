@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type PlanDelivery = 'scripted' | 'played' | 'unconfirmed' | 'unavailable';
 const deliveryText: Record<PlanDelivery, string> = {
@@ -9,9 +9,8 @@ const deliveryText: Record<PlanDelivery, string> = {
 };
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, withdrawn, onSpeakPlan, onPlanExplained, children }: {
+export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, withdrawn, onSpeakPlan, onPlanExplained }: {
   withdrawn?: boolean;
-  children?: ReactNode;
   patientAdvice: string[];
   hasBooking: boolean; line?: string; patientName: string; live: boolean;
   onSpeakPlan?: (line: string) => Promise<boolean>;
@@ -23,9 +22,8 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); timer.current = null; }, []);
   const firstName = patientName.split(' ')[0];
 
-  if (withdrawn) return <section className="scene-card plan-dialogue" aria-label="Visit closure">
+  if (withdrawn) return <section className="plan-dialogue" aria-label="Visit closure">
     <p>The patient has ended the consultation.</p>
-    {children}
   </section>;
 
   async function explain() {
@@ -53,7 +51,7 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
     report(played ? 'played' : 'unconfirmed');
   }
 
-  return <section className="scene-card plan-dialogue" aria-labelledby="plan-close-title">
+  return <section className="plan-dialogue" aria-labelledby="plan-close-title">
     <div>
       <div className="scene-nametag"><h2 id="plan-close-title">{patientName}</h2><span>Listening</span></div>
       <div className="plan-reactions" role="status">
@@ -74,6 +72,5 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
         {closed.current ? 'Explained to the patient' : reaction && reaction.delivery !== 'pending' ? 'Retry patient reaction' : 'Explain to the patient'}
       </button>
     </div>
-    {children}
   </section>;
 }

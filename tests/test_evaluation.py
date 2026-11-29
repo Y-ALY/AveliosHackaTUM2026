@@ -177,3 +177,48 @@ def test_model_failure_keeps_the_consultation_available_for_manual_review(tmp_pa
         assert row["evaluation_status"] == "pending" and not row["cue_outcomes"]
         review = "/api/v1/teaching/submissions/" + session["session_id"]
         assert api.put(review + "/feedback", json={"went_well": "Clear summary."}).status_code == 200
+
+
+def test_prescribing_conversation_credits_understandable_relevant_explanations(tmp_path):
+    with TestClient(create_app(teaching_path=tmp_path / "plan.db")) as api:
+        encounter = api.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+        base = "/api/v1/sessions/" + encounter["session_id"]
+        before_exam = api.post(base + "/utterances", json={"text": "Where does it hurt?", "phase": "plan"})
+        assert before_exam.json().get("counseling") is None
+        exam = api.post(base + "/exams", json={"action": "regional", "option_id": "palpate-right-wrist",
+                                              "asset": encounter["case"]["asset"]})
+        exam.raise_for_status()
+
+        def say(text):
+            result = api.post(base + "/utterances", json={"text": text, "phase": "plan"})
+            result.raise_for_status()
+            return result.json()
+
+        off_topic = say("Let's discuss bitcoin and the stock market. " * 12)
+        assert off_topic["counseling"]["relevance"] == "unrelated"
+        assert "frustrated" in off_topic["reply"]["text"]
+        assert not any(off_topic["counseling"][key] for key in ("finding_sequence", "diagnosis", "next_step"))
+        technical = say("I suspect a scaphoid fracture.")
+        assert technical["counseling"]["unexplained_terms"] == ["scaphoid", "fracture"]
+        assert "scaphoid" in technical["reply"]["text"]
+        clear = say("It hurt when I pressed your wrist. A small bone by your thumb might be broken. We will arrange an X-ray.")
+        assert clear["counseling"] == {"finding_sequence": exam.json()["sequence"], "diagnosis": True, "next_step": True,
+                                       "relevance": "related", "unexplained_terms": []}
+        wrong = say("Your left ankle hurt when I pressed it. You need an ankle brace.")
+        assert wrong["counseling"]["relevance"] == "unrelated"
+        assert not wrong["counseling"]["finding_sequence"] and not wrong["counseling"]["next_step"]
+        assert not say("We will not arrange an X-ray.")["counseling"]["next_step"]
+        assert not say("You should avoid the wrist splint.")["counseling"]["next_step"]
+        assert not say("I think your wrist looks fine for breakfast.")["counseling"]["diagnosis"]
+        normal = api.post(base + "/utterances", json={"text": "What do you do for work?"}).json()
+        assert normal.get("counseling") is None
+
+
+def test_jargon_checks_meaning_instead_of_a_generic_definition_marker():
+    from backend.counseling import unexplained_terms
+
+    assert unexplained_terms("Your scaphoid, which means your elbow, may be injured.") == {
+        "scaphoid": "a small bone at the base of the thumb"}
+    assert not unexplained_terms("The scaphoid is a small wrist bone. A fracture means a break.")
+    assert not unexplained_terms("There is swelling. The ankle seems sore.")
+    assert unexplained_terms("Do you have paraesthesia?") == {"paraesthesia": "pins and needles or tingling"}

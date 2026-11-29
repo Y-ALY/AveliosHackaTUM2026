@@ -1,5 +1,5 @@
 import type { ExamKey, RubricItem } from "./caseKeys.js";
-import type { CompanionLine, CommunicationIncident, Withdrawal } from '../encounter/api';
+import type { CompanionLine, CommunicationIncident, CounselingAssessment, Withdrawal } from '../encounter/api';
 
 export type Expression = "neutral" | "concerned" | "wince";
 export interface Reply { text: string; expression?: Expression; pain_score?: number | null }
@@ -11,6 +11,7 @@ export interface DialogueTurn {
   /** Trust score frozen at the start of this turn, present when facts were revealed. */
   trust_at_disclosure?: number | null;
   communication_incident?: CommunicationIncident | null;
+  counseling?: CounselingAssessment | null;
 }
 export interface ExamTurn {
   kind: "exam"; sequence: number; event_id: string; action: string;

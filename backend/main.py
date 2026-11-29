@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
+from .counseling import assess_counseling, counseling_reply
 from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
 from .dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable, TextProvider
 from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
@@ -291,19 +292,24 @@ def create_app(
                 # Communication boundaries are decided before the patient model is asked: a boundary or warning line
                 # replaces the reply, whichever adapter (authored or generated) would otherwise answer.
                 line, incident, warning_sequence = session.communication_reply(utterance, draw)
+                counseling = None
                 if line is not None:
                     result = DialogueResult(Reply(text=line), unconfirmed_topics=(incident.boundary,)
                                             if incident and incident.reason == "pressure" else ())
                 elif session.companion_addressed(request.text):
                     result = DialogueResult(Reply(text="I'll let them answer that."))
                 else:
-                    result = adapter.reply(utterance, context)
+                    response = None
+                    if request.phase == "plan" and session.exams:
+                        counseling = assess_counseling(request.text, context, direct_provider or provider)
+                        response = counseling_reply(counseling, context)
+                    result = DialogueResult(Reply(text=response)) if response else adapter.reply(utterance, context)
                 # A communication boundary takes priority over either speaker's ordinary dialogue.
                 companion_line = session.companion_speaks(request.text, result.refused_topics, result.facts_revealed) if line is None else None
                 companion_fact = companion_line.fact_id if companion_line else None
                 facts_revealed = [*result.facts_revealed, *([companion_fact] if companion_fact else [])]
                 turn = DialogueTurn(
-                    sequence=len(session.history) + 1, student_text=request.text,
+                    sequence=len(session.history) + 1, student_text=request.text, counseling=counseling,
                     reply=result.reply, exam_event_id=result.exam_event_id,
                     facts_revealed=facts_revealed, interpreter=result.interpreter,
                     trust_at_disclosure=utterance.trust_score if facts_revealed else None,

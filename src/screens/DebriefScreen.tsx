@@ -8,6 +8,7 @@ import type { CaseKey } from '../debrief/caseKeys.js';
 import type { DebriefFixture } from '../debrief/fixture';
 import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
 import { caseRequest, sessionPath } from '../encounter/api';
+import CounselingScore from '../debrief/CounselingScore';
 import type { EvaluationRequest, StudentEvaluation } from '../encounter/evaluation';
 import EvaluationCards from '../debrief/EvaluationCards';
 import { deliveredTranscript } from '../debrief/transcriptEvidence';
@@ -157,6 +158,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
       </p>}
       {!!completedPlanSections && <p><strong>Plan</strong> {completedPlanSections}/4 sections completed.
         {score && !score.empty && <> Practice score {score.score}/{score.max}.</>}</p>}
+      {view && <CounselingScore history={view.history} />}
       {bookings.length > 0 && <p><strong>Booked</strong> {bookings.map(booking => `${booking.label} (${booking.timings?.join('; ')})`).join(', ')}.</p>}
       {withdrawal && <p><strong>Patient ended the consultation</strong> “{withdrawal.closing_line}”</p>}
     </section>}

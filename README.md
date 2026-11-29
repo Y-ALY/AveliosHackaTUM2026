@@ -30,7 +30,7 @@ The student consultation has three phases:
   follow-up, then **Explain to the patient** to hear their reaction.
   **Finish consultation** records the visit and opens the report card.
 
-Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, the companion speaks after the patient in a distinct voice. Their remarks also appear in a floating bubble, the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
+Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, only the patient speaks. Companion remarks appear in a floating text bubble and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
 
 **Open settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
@@ -93,7 +93,9 @@ Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIAL
 
 In **Patient case builder → Interview responses**, write two to four cues and the follow-up each one invites. Select where the patient says each cue, or mark a phrase already present in a patient or companion line. The debrief uses delivered dialogue to show cues, jargon and ICE coverage. A separate reasoning field in the chart travels with the student's submission.
 
-In **Consultation review**, **Generate AI Draft** proposes four scores and written feedback. The physician can edit the draft, add feedback chips and send the review. **Student progress** counts missed clinical cues only in consultations where those cues were heard.
+After an examination, **Discuss findings and prescribe** keeps the patient available while the student fills in the chart. The debrief and teacher review show up to three practice points for explaining a recorded finding, the likely diagnosis and a relevant next step in everyday language. Each point can be earned once. The jargon check uses the student's dialogue and a shared medical glossary. Its plain-language guidance draws on [MedlinePlus](https://medlineplus.gov/pdf/HealthEducationMaterialsAssessmentTool.pdf) and [Leeds Teaching Hospitals’ scaphoid explanation](https://www.leedsth.nhs.uk/patients/resources/suspected-scaphoid-fracture-advice/).
+
+Opening an ungraded **Consultation review** prepares a missing AI draft while the teacher reads. **Generate AI Draft** uses that result to propose four scores and written feedback. The physician can edit and send the review. **Student progress** counts missed clinical cues only in consultations where those cues were heard.
 
 The evaluator uses the configured dialogue model by default. To run it alongside authored patient dialogue, set `EVALUATION_PROVIDER`, `EVALUATION_MODEL` and the model's `EVALUATION_URL` in the case service environment. The browser acceptance test runs through publishing a case, student debrief and teacher release with a local model fixture: `TEST_CUE_EVALUATION=1 npm run test:ui -- cue-evaluation.spec.ts`.
 

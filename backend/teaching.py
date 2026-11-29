@@ -100,16 +100,15 @@ class TeachingStore:
 
     def __init__(self, path: Path):
         self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Set the persistent journal mode before the dashboard opens its parallel readers.
+        with closing(self.connect()) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            if db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+                self.migrate(db)
 
     def connect(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(self.path, isolation_level=None, timeout=5)
-        # WAL lets students read reviews while the teacher's autosave writes, without "database is locked".
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA busy_timeout=5000")
-        if db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
-            self.migrate(db)
-        return db
+        return sqlite3.connect(self.path, isolation_level=None, timeout=5)
 
     @staticmethod
     def migrate(db):

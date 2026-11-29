@@ -1,9 +1,11 @@
 import { personas } from '../personas';
-import { useId, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import InterviewControls from '../components/InterviewControls';
+import CompanionBubble from '../components/CompanionBubble';
 import type { Session } from '../encounter/api';
 import { ChartWindow } from '../v9/ChartWindow';
-import type { PatientVoice } from '../voice/types';
+import type { PatientVoice, TranscriptLine } from '../voice/types';
+import { visibleText } from '../voice/visibleText';
 import { TIMINGS, NO_FOLLOW_UP, PRESCRIPTION_PREFIX, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, reconcileReferrals, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 
 /** Referral priority maps onto the existing booking timings. */
@@ -39,6 +41,7 @@ function ChartEntry({ type, time, children }: { type: 'Exam findings' | 'Medicat
 }
 
 export interface PlanScreenProps {
+  onQuote(line: TranscriptLine): void;
   session?: Session | null;
   plan: Plan;
   onChange: (plan: Plan) => void;
@@ -59,7 +62,7 @@ export interface PlanScreenProps {
   onReferralLinesChange?: Dispatch<SetStateAction<string[]>>;
 }
 
-export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voiceControlsVisible, patient, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange }: PlanScreenProps) {
+export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPatient, voiceControlsVisible, patient, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange }: PlanScreenProps) {
   const persona = personas.find(p => p.id === caseId);
   const options = pickList(caseId);
   const [tab, setTab] = useState(0);
@@ -68,6 +71,11 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
   const [prescription, setPrescription] = useState('');
   const tabId = useId();
   const finishDialog = useRef<HTMLDialogElement>(null);
+  const withdrawn = Boolean(voice?.withdrawal ?? session?.withdrawal);
+  const reply = voice?.status === 'live' && !withdrawn ? voice.transcript.filter(line => line.speaker === 'patient').at(-1) : undefined;
+  useLayoutEffect(() => {
+    if (voiceControlsVisible && reply?.caseSequence) voice?.acknowledgeReply?.(reply.caseSequence);
+  }, [voiceControlsVisible, reply, voice?.acknowledgeReply]);
   const [code, setCode] = useState('');
   const [certainty, setCertainty] = useState('Suspected');
   const [side, setSide] = useState('Not applicable');
@@ -285,11 +293,16 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
         <button className="primary" type="button" onClick={() => finishDialog.current?.showModal()}>Finish consultation</button>
       </footer>
     </ChartWindow>
-    <div className="prescribe-dialogue">
+    <div className="prescribe-dialogue scene-card">
       <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName} patientAdvice={patientAdvice}
-        live={live} withdrawn={Boolean(voice?.withdrawal ?? session?.withdrawal)} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained}>
-        {voice?.status === 'live' && voice.mode === 'voice' && voice.pushToTalk && <InterviewControls voice={voice} visible={voiceControlsVisible} />}
-      </VisitClosure>
+        live={live} withdrawn={withdrawn} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained} />
+      {voice?.status === 'live' && !withdrawn && <section className="plan-conversation" data-live-voice={live} aria-label="Talk to the patient">
+        {voiceControlsVisible && <CompanionBubble transcript={voice.transcript} onQuote={onQuote} />}
+        <p className="plan-patient-reply" aria-live="polite" aria-busy={Boolean(reply && !reply.final)}>
+          {voiceControlsVisible && visibleText(reply)}
+        </p>
+        <InterviewControls voice={voice} visible={voiceControlsVisible} messageLabel="Explain your diagnosis and next steps" />
+      </section>}
     </div>
     <dialog className="finish-consultation" ref={finishDialog} aria-labelledby="finish-title" aria-describedby="finish-description">
       <h1 id="finish-title">Finish consultation?</h1>

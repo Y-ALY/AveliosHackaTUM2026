@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PatientVoice } from '../voice/types';
 
-export default function InterviewControls({ voice, visible = true, exam = false }: { voice: PatientVoice; visible?: boolean; exam?: boolean }) {
+export default function InterviewControls({ voice, visible = true, messageLabel }: { voice: PatientVoice; visible?: boolean; messageLabel?: string }) {
   const [text, setText] = useState('');
   const [sendError, setSendError] = useState('');
   const hintId = useId();
@@ -9,7 +9,7 @@ export default function InterviewControls({ voice, visible = true, exam = false 
   const talkButton = useRef<HTMLButtonElement>(null);
   const active = voice.status === 'live' && !voice.withdrawal;
   const waiting = voice.waitingForReply ?? voice.transcript.at(-1)?.speaker === 'student';
-  const entry = exam ? 'message' : 'question';
+  const entry = messageLabel ? 'message' : 'question';
   const sendLabel = `Send ${entry}`;
   const blockedReason = !active
     ? voice.status === 'connecting' ? `Connecting… You can write your ${entry} now.` : `Start the interview to send. You can write your ${entry} now.`
@@ -71,7 +71,7 @@ export default function InterviewControls({ voice, visible = true, exam = false 
           setSendError(error instanceof Error ? error.message : `Could not send. Your ${entry} is still here; try again.`);
         }
       }}>
-        <label htmlFor={questionId}>{exam ? 'What you say to the patient' : 'Your question to the patient'}</label>
+        <label htmlFor={questionId}>{messageLabel ?? 'Your question to the patient'}</label>
         <input id={questionId} aria-describedby={hintId} value={text}
           onChange={e => { setText(e.target.value); setSendError(''); }}
           onKeyDown={e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); }} />

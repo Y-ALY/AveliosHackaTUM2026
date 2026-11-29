@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EncounterTurn } from '../encounter/api';
 import { caseRequest } from '../encounter/api';
+import CounselingScore from '../debrief/CounselingScore';
 import type { EvaluationPayload } from '../encounter/evaluation';
 import CueOutcomes from '../debrief/CueOutcomes';
 import { ASK_HINTS } from '../debrief/askHints.js';
@@ -90,6 +91,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
   const latestFeedback = useRef(feedback);
   latestFeedback.current = feedback;
   const [generating, setGenerating] = useState(false);
+  const draftRequest = useRef<Promise<EvaluationPayload> | null>(null);
   const [draftError, setDraftError] = useState('');
   const [previewDraft, setPreviewDraft] = useState<EvaluationPayload>();
   const [status, setStatus] = useState('');
@@ -130,11 +132,28 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     };
   }, []);
 
+  function loadDraft() {
+    if (!draftRequest.current) {
+      draftRequest.current = caseRequest<EvaluationPayload>(`${submissionUrl(sessionId)}/evaluation`, {}).then(draft => {
+        setReview(current => current && { ...current, evaluation: draft });
+        // Missing-cue details load independently of the scores and feedback.
+        void caseRequest<Review>(`${submissionUrl(sessionId)}/review`).then(
+          details => setReview(current => current && { ...current, unheard_cues: details.unheard_cues }), () => {});
+        return draft;
+      }, error => {
+        draftRequest.current = null;
+        throw error;
+      });
+    }
+    return draftRequest.current;
+  }
+
   useEffect(() => {
     let current = true;
     caseRequest<Review>(`/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}/review`).then(result => {
       if (!current) return;
       setReview(result);
+      if (!result.evaluation && !result.feedback) void loadDraft().catch(() => {});
       if (result.feedback) {
         // sent_at belongs to the server; the editable feedback never sends it back.
         const { updated_at, sent_at, ...saved } = result.feedback;
@@ -230,11 +249,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     setGenerating(true);
     setDraftError('');
     try {
-      const draft = review?.evaluation ?? await caseRequest<EvaluationPayload>(`${submissionUrl(sessionId)}/evaluation`, {});
-      if (!review?.evaluation) {
-        const refreshed = await caseRequest<Review>(`${submissionUrl(sessionId)}/review`);
-        setReview(current => current && { ...current, evaluation: draft, unheard_cues: refreshed.unheard_cues });
-      }
+      const draft = review?.evaluation ?? await loadDraft();
       const current = latestFeedback.current;
       if (sentAt || current.went_well || current.to_improve || Object.keys(current.grade.scores).length) setPreviewDraft(draft);
       else applyDraft(draft);
@@ -560,9 +575,11 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
 
       <section className="review-doc-section review-grade" aria-labelledby="review-grade-title">
         <h3 id="review-grade-title">3. Grade</h3>
+        <CounselingScore history={item.session.history} />
         <div className="review-draft-actions">
           <button type="button" className="secondary" disabled={!review || generating || !!previewDraft || sharing === 'sending'}
             onClick={() => void generateDraft()}>{generating ? 'Generating AI draft…' : 'Generate AI Draft'}</button>
+          {review?.evaluation && !feedback.ai_draft && !previewDraft && <span role="status">Draft ready.</span>}
           {((feedback.ai_draft && !sentAt) || previewDraft) && <span className="review-draft-badge">AI Draft — review before sending</span>}
         </div>
         {draftError && <p role="alert">{draftError}</p>}

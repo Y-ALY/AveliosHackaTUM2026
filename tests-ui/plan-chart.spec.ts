@@ -96,7 +96,7 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
   await expect(exams).toContainText('left arm');
 
   await page.getByRole('tab', { name: 'E-prescription' }).click();
-  const form = page.getByRole('form', { name: 'E-prescription' });
+  const form = page.getByRole('region', { name: 'E-prescription' });
   const sign = form.getByRole('button', { name: 'Sign prescription' });
   await expect(sign).toBeDisabled();
   await page.getByRole('textbox', { name: 'Free-text prescription' }).fill(draft);
@@ -110,14 +110,20 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
   await page.clock.setFixedTime(new Date('2026-11-28T09:24:00Z'));
   const pick = form.getByRole('combobox', { name: 'Medication', exact: true });
   await expect(pick).toBeVisible();
-  await pick.selectOption({ label: 'Ibuprofen (NSAID)' });
-  await form.getByRole('button', { name: 'Add medication' }).click();
+  const add = form.getByRole('button', { name: 'Add medication' });
+  await expect(add).toBeDisabled();
+  expect(await pick.evaluate((input: HTMLInputElement) => Array.from(input.list!.options, option => option.value))).toContain('Ibuprofen (NSAID)');
+  await pick.fill('ibuprofen (nsaid)');
+  await add.click();
+  await pick.fill('  Student-entered medication  ');
+  await pick.press('Enter');
+  await expect(pick).toHaveValue('');
   await page.getByRole('tab', { name: 'Chart entries' }).click();
-  await expect(medications).toHaveCount(2);
+  await expect(medications).toHaveCount(3);
   await expect(medications.filter({ hasText: 'Ibuprofen (NSAID)' })).toContainText('Today, 09:24');
   await expect(entered).toContainText('Today, 09:20');
   const management = chart.getByRole('textbox', { name: 'Management & safety-netting' });
-  await expect(management).toHaveValue(signed + '\nMedication: Ibuprofen (NSAID).');
+  await expect(management).toHaveValue(signed + '\nMedication: Ibuprofen (NSAID).\nMedication: Student-entered medication.');
   await management.fill(signed);
   await expect(medications).toHaveCount(1);
 });
@@ -242,4 +248,47 @@ test('typing a new referral timing key by key keeps it a referral, and the expor
     { kind: 'referral', service: 'Radiology (wrist X-ray)', timing: 'routine' },
     { kind: 'follow-up', service: 'Fracture clinic', timing: 'within 1 week' },
   ]);
+});
+
+test('the prescribing discussion scores what the student explains to the patient', async ({ page }) => {
+  await begin(page);
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  const exam = page.waitForResponse(res => res.url().endsWith('/exams') && res.ok());
+  await page.getByRole('button', { name: 'Palpate the right wrist' }).click();
+  await exam;
+  await page.getByRole('button', { name: 'Discuss findings and prescribe' }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chart = page.getByLabel('Working diagnosis & alternatives');
+  await chart.fill('Private chart wording: neurovascular and ipsilateral.');
+  const input = page.getByLabel('Explain your diagnosis and next steps');
+  const say = async (words: string) => {
+    await input.fill(words);
+    await expect(page.getByRole('button', { name: 'Send message' })).toBeEnabled();
+    const next = page.waitForResponse(res => res.url().endsWith('/utterances') && res.ok());
+    await input.press('Enter');
+    const turn = await (await next).json();
+    await expect(page.locator('.plan-patient-reply')).toHaveText(turn.reply.text);
+    return turn;
+  };
+  await say('Today I want to discuss the stock market and bitcoin.');
+  await expect(page.locator('.plan-patient-reply')).toContainText('frustrated');
+  await say('I suspect a scaphoid fracture.');
+  await expect(page.locator('.plan-patient-reply')).toContainText('scaphoid');
+  const plain = 'It hurt when I pressed your wrist. A small bone near your thumb might be broken. We will arrange an X-ray.';
+  await say(plain);
+  await say(plain);
+  await expect(chart).toHaveValue('Private chart wording: neurovascular and ipsilateral.');
+  await finishConsultation(page);
+  const points = page.getByText('Patient explanation · 3/3 practice points', { exact: true });
+  await points.click();
+  await expect(page.getByText('Unrelated to this consultation.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Explain in everyday words: scaphoid, fracture.', { exact: false })).toBeVisible();
+  const student = 'Counseling ' + Date.now();
+  await page.getByLabel('Student name or demo ID').fill(student);
+  await page.getByRole('button', { name: 'Submit for teacher review' }).click();
+  await expect(page.getByText('Consultation submitted for teacher review.')).toBeVisible();
+  await page.goto('/?role=teacher');
+  await page.getByRole('button', { name: 'Open review of ' + student + ', Nora Weber' }).click();
+  await expect(points).toBeVisible();
 });
