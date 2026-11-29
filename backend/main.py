@@ -113,11 +113,13 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
                 "status": ("ready" if provider.ready() else "unavailable") if generated else "authored"}
 
     @app.post("/api/v1/sessions", status_code=201)
-    def start_session(request: StartSession) -> SessionView:
+    def start_session(request: StartSession, background: BackgroundTasks) -> SessionView:
         case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
         session = sessions.start(case, request.mood, dialogue)
+        if direct_provider is not None:
+            prepare_dialogue(session.id, background, history=True, starting=True)
         with session.lock:
             return session.view()
 
@@ -141,12 +143,12 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
             case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,
         )
 
-    def prepare_dialogue(session_id: UUID, background: BackgroundTasks, *, history: bool):
+    def prepare_dialogue(session_id: UUID, background: BackgroundTasks, *, history: bool, starting: bool = False):
         model = direct_provider if history else provider
         try:
             with sessions.access(session_id) as session:
                 if (not generated or direct_provider is None or not isinstance(model, ChatProvider)
-                        or (history and not session.exams)):
+                        or (history and not starting and not session.exams)):
                     return {"queued": False}
         except UnknownSessionError:
             raise HTTPException(404, "Session not found") from None

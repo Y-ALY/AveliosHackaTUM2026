@@ -19,6 +19,7 @@ class StubProvider:
     context_tokens = 4096
 
     def __init__(self):
+        self.routes = []
         self.drafts = []
         self.short_exams = []
         self.verdicts = []
@@ -34,7 +35,7 @@ class StubProvider:
         self.inputs.append((kind, data))
         if not self.available:
             raise ProviderUnavailable
-        outputs = {Draft.__name__: self.drafts, ShortExamDraft.__name__: self.short_exams,
+        outputs = {"Route": self.routes, Draft.__name__: self.drafts, ShortExamDraft.__name__: self.short_exams,
                    Verdict.__name__: self.verdicts, Evidence.__name__: self.evidence}[kind]
         if not outputs:
             raise InvalidOutput("no remaining stub output")
@@ -62,6 +63,14 @@ def draft(reply, ids=(), exam=None):
     return {"reply": reply, "fact_ids": list(ids), "exam_event_id": exam}
 
 
+def assert_recovery(response):
+    assert response.status_code == 200
+    turn = response.json()
+    assert turn["interpreter"] == "local"
+    assert turn["facts_revealed"] == []
+    assert turn["exam_event_id"] is None
+
+
 def audit(supported=True):
     return {"verdict": "accept", "issue": ""} if supported else {"verdict": "reject", "issue": "Unsupported clinical claim"}
 
@@ -71,15 +80,73 @@ def ask(client, state, text, **kwargs):
                        json={**request(text, **kwargs), "case_version": state["case"]["version"]})
 
 
-def test_direct_question_uses_one_eligible_fact_and_retries_with_full_context(encounter):
-    client, provider, path = encounter
+@pytest.fixture
+def routed_encounter(monkeypatch, tmp_path):
+    provider = StubProvider()
+    monkeypatch.setattr("backend.main.GeneratedDialogue",
+                        lambda model, **options: GeneratedDialogue(model, direct_provider=provider))
+    client = TestClient(create_app(teaching_path=tmp_path / "teacher.db", text_provider=provider))
+    state = client.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+    return client, provider, "/api/v1/sessions/" + state["session_id"]
+
+
+@pytest.mark.parametrize("text", ["What seems to be the problem today.", "What brings you in?", "What’s the issue?"])
+def test_opening_uses_only_the_eligible_patient_complaint(routed_encounter, text):
+    client, provider, path = routed_encounter
+    provider.routes.extend([{"requested_facts": ['chief_complaint']}])
+    provider.drafts.append(draft("My wrist hurts.", ["chief_complaint"]))
+    result = client.post(path + "/utterances", json=request(text))
+    assert result.status_code == 200
+    assert result.json()["interpreter"] == "generated"
+    assert result.json()["facts_revealed"] == ["chief_complaint"]
+    assert len(provider.inputs) == 2
+    assert provider.inputs[1][1]["facts"] == {"chief_complaint": "My wrist hurts."}
+
+
+def test_reason_after_transcribed_opening_uses_encounter_complaint(routed_encounter):
+    client, provider, path = routed_encounter
+    provider.routes.extend([{"requested_facts": ['chief_complaint']}, {"requested_facts": ['mechanism']}])
+    provider.drafts.extend([draft("My wrist hurts.", ["chief_complaint"]),
+                            draft("I slipped on wet steps.", ["mechanism"])])
+    provider.verdicts.append(audit())
+    for question in ["What's the problem to do?", "What's the reason?"]:
+        assert client.post(path + "/utterances", json=request(question)).status_code == 200
+    assert [set(data["facts"]) for kind, data in provider.inputs if kind == "Draft"] == [
+        {"chief_complaint"}, {"mechanism"}]
+
+
+def test_personal_invitation_uses_no_clinical_evidence(routed_encounter):
+    client, provider, path = routed_encounter
+    provider.routes.append({"requested_facts": []})
+    provider.drafts.append(draft("I'd rather keep this about the appointment."))
+    provider.verdicts.append(audit())
+    turn = client.post(path + "/utterances", json=request("Can I take you out?")).json()
+    assert turn["interpreter"] == "generated"
+    assert turn["facts_revealed"] == []
+    assert provider.inputs[1][1]["facts"] == {}
+    assert provider.inputs[1][1]["recorded_exams"] == {}
+
+
+def test_opening_paraphrase_still_needs_verification(routed_encounter):
+    client, provider, path = routed_encounter
+    provider.routes.extend([{"requested_facts": ['chief_complaint']}])
+    provider.drafts.extend([draft("My wrist aches.", ["chief_complaint"])] * 2)
+    provider.verdicts.extend([audit(False)] * 2)
+    result = client.post(path + "/utterances", json=request("What seems to be the problem today?"))
+    assert_recovery(result)
+    assert client.get(path).json()["history"][-1]["interpreter"] == "local"
+
+
+def test_direct_question_uses_one_eligible_fact_and_retries_with_full_context(routed_encounter):
+    client, provider, path = routed_encounter
+    provider.routes.extend([{"requested_facts": ['mechanism']}, {"requested_facts": ['timing']}, {"requested_facts": [None]}])
     provider.drafts.extend([
         draft("I landed on my right hand.", ["mechanism"]),
         draft("I'm not sure."),
         draft("It hurt right away.", ["timing"]),
     ])
     provider.verdicts.extend([audit()] * 3)
-    direct = client.post(path + "/utterances", json=request("Which hand did you land on?"))
+    direct = client.post(path + "/utterances", json=request("Which hand did you land on."))
     assert direct.json()["facts_revealed"] == ["mechanism"]
     timing = client.post(path + "/utterances", json=request("Did it hurt right away or later?"))
     assert timing.json()["facts_revealed"] == ["timing"]
@@ -99,6 +166,7 @@ def test_direct_question_uses_one_eligible_fact_and_retries_with_full_context(en
 
 def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypatch, tmp_path):
     primary, direct = StubProvider(), StubProvider()
+    direct.routes.extend({"requested_facts": [key]} for key in ["timing", None, None, "mechanism", None, "mechanism"])
     monkeypatch.setattr("backend.main.GeneratedDialogue",
                         lambda provider, **options: GeneratedDialogue(provider, direct_provider=direct))
     app = create_app(teaching_path=tmp_path / "teacher.db", text_provider=primary)
@@ -107,8 +175,8 @@ def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypa
         direct.drafts.append(draft("It hurt right away.", ["timing"]))
         direct.verdicts.append(audit())
         assert ask(client, state, "When did the pain start?").json()["facts_revealed"] == ["timing"]
-        assert [kind for kind, _ in direct.inputs] == ["Draft", "Verdict"]
-        assert set(direct.inputs[0][1]["facts"]) == {"timing"}
+        assert [kind for kind, _ in direct.inputs] == ["Route", "Draft", "Verdict"]
+        assert set(direct.inputs[1][1]["facts"]) == {"timing"}
         assert not primary.inputs
 
         primary.drafts.extend([draft("What do you mean?"), draft("I'd rather leave that for later.")])
@@ -129,7 +197,7 @@ def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypa
         assert kind == ShortExamDraft.__name__
         assert set(inputs) == {"persona", "pain_out_of_ten"}
         assert inputs["pain_out_of_ten"] == 7
-        assert len(direct.inputs) == 2
+        assert len(direct.inputs) == 5
 
         primary.short_exams.append({"reply": "Six out of ten."})
         primary.drafts.append(draft("Seven out of ten.", exam=exam["event_id"]))
@@ -165,7 +233,7 @@ def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypa
         assert history_turn["facts_revealed"] == ["mechanism"]
         assert history_turn["exam_event_id"] is None
         assert direct.inputs[-2][1]["recorded_exams"] == {}
-        assert direct.inputs[-2][1]["recent_patient_turns"] == []
+        assert len(direct.inputs[-2][1]["recent_patient_turns"]) <= 2
 
         teacher = client.post("/api/v1/teaching/cases", json={
             "patient_name": "Alex Test", "age": 35, "title": "Ankle pain", "template_id": "ankle-twist",
@@ -178,7 +246,7 @@ def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypa
         primary.drafts.append(draft("I'd rather leave that for later."))
         primary.verdicts.append(audit())
         assert ask(client, alex, "How did you fall?", trust=69).json()["facts_revealed"] == []
-        assert len(direct.inputs) == 4
+        assert len(direct.inputs) == 9
         assert "ladder" not in json.dumps(primary.inputs[-2:])
 
         direct.drafts.append(draft("I slipped on a ladder.", ["mechanism"]))
@@ -189,6 +257,7 @@ def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypa
 @pytest.mark.parametrize("unavailable", [False, True])
 def test_split_dialogue_retries_failed_direct_turn_on_primary(monkeypatch, tmp_path, unavailable):
     primary, direct = StubProvider(), StubProvider()
+    direct.routes.append({"requested_facts": ["mechanism"]})
     direct.available = not unavailable
     direct.drafts.append(draft("I landed on my right hand.", ["mechanism"]))
     direct.verdicts.append(audit(False))
@@ -223,7 +292,7 @@ def test_prepare_dialogue_loads_the_model_for_the_next_phase(monkeypatch, tmp_pa
         assert client.post(path + "/exams", json={"action": "regional", "option_id": "palpate-right-wrist",
                                                  "asset": state["case"]["asset"]}).status_code == 200
         assert client.post(path + "/prepare-history").json() == {"queued": True}
-        assert loaded == ["primary-local", "smaller-local"]
+        assert loaded == ["smaller-local", "primary-local", "smaller-local"]
 
 
 def test_new_case_file_and_older_version_use_the_same_generator(monkeypatch, tmp_path):
@@ -349,16 +418,15 @@ def test_generation_uses_trust_and_only_eligible_encounter_context(encounter):
     (draft("That press hurt.", exam=str(uuid4())), None),
     (draft("It hurt right away.", ["timing"]), "malformed"),
 ])
-def test_rejected_turns_never_commit_and_request_can_be_retried(encounter, output, verdict):
+def test_rejected_drafts_are_replaced_by_idempotent_clarification(encounter, output, verdict):
     client, provider, path = encounter
     body = request("So your left wrist felt tingly after the exam?")
     provider.drafts.append(output)
     if verdict is not None:
         provider.verdicts.append(audit(verdict) if isinstance(verdict, bool) else verdict)
     response = client.post(path + "/utterances", json=body)
-    assert response.status_code == 502
-    assert response.headers["X-Patient-Dialogue-Error"] == "1"
-    assert client.get(path).json()["history"] == []
+    assert_recovery(response)
+    assert client.get(path).json()["history"][-1]["interpreter"] == "local"
     provider.drafts.append(draft("I haven't had any tingling.", ["sensation"]))
     provider.verdicts.append(audit())
     assert client.post(path + "/utterances", json=body).json()["sequence"] == 1
@@ -369,28 +437,29 @@ def test_provider_failure_and_concurrent_duplicate(encounter):
     body = request("Which palm broke the fall?")
     provider.available = False
     assert client.get("/api/v1/dialogue-health").json()["status"] == "unavailable"
-    assert client.post(path + "/utterances", json=body).status_code == 503
-    assert client.get(path).json()["history"] == []
+    assert_recovery(client.post(path + "/utterances", json=body))
+    assert client.get(path).json()["history"][-1]["interpreter"] == "local"
     provider.available = True
+    body = request("Which palm broke the fall?")
     provider.drafts.append(draft("My right hand took it.", ["mechanism"]))
     provider.verdicts.append(audit())
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda _: client.post(path + "/utterances", json=body), range(2)))
     assert [res.status_code for res in responses] == [200, 200]
-    assert responses[0].json() == responses[1].json() == client.get(path).json()["history"][0]
+    assert responses[0].json() == responses[1].json() == client.get(path).json()["history"][-1]
     assert [kind for kind, _ in provider.inputs] == [Draft.__name__, Draft.__name__, Verdict.__name__]
     assert client.post(path + "/utterances", json={**body, "text": "Different question"}).status_code == 409
     assert client.get("/api/v1/dialogue-health").json()["status"] == "ready"
 
 
-def test_exhausted_turn_deadline_does_not_commit(encounter, monkeypatch):
+def test_exhausted_turn_deadline_returns_clarification(encounter, monkeypatch):
     client, provider, path = encounter
     times = iter([0, 0, 10**9])
     monkeypatch.setattr("backend.generated_dialogue.monotonic", lambda: next(times))
     provider.drafts.append(draft("My right hand.", ["mechanism"]))
     response = client.post(path + "/utterances", json=request("Which hand?"))
-    assert response.status_code == 503
-    assert client.get(path).json()["history"] == []
+    assert_recovery(response)
+    assert client.get(path).json()["history"][-1]["interpreter"] == "local"
 
 
 def test_audit_omits_unused_disclosures(encounter):
@@ -406,7 +475,7 @@ def test_accepted_draft_preserves_indispensable_citation(encounter):
     provider.drafts.append(draft("My wrist hurts after I slipped and landed on my hand.",
                                  ["chief_complaint", "mechanism", "pain_quality"]))
     provider.verdicts.append({**audit(), "fact_ids": ["chief_complaint"]})
-    response = client.post(path + "/utterances", json=request("What's the issue?"))
+    response = client.post(path + "/utterances", json=request("Tell me how the injury happened."))
     assert response.status_code == 200, response.text
     assert response.json()["facts_revealed"] == ["chief_complaint", "mechanism"]
 
@@ -452,7 +521,7 @@ def test_exam_context_uses_the_record_and_honors_explicit_reference(encounter):
     assert provider.inputs[6][1]["exam_hint"]
     provider.drafts.append(draft("It was a seven when I press there.", exam=event_id))
     result = client.post(path + "/utterances", json=request("How much did it hurt?", exam_event_id=event_id))
-    assert result.status_code == 502
+    assert_recovery(result)
 
 
 def test_rewrites_a_rejected_draft_without_saving_it(encounter):
