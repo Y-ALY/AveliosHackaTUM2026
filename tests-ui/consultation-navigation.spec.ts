@@ -141,7 +141,7 @@ test('an expired consultation link offers recovery without creating a patient or
   await expect(page.getByRole('alert')).toContainText('expired or could not be found');
   await expect(page.getByRole('article', { name: /report/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to waiting room' }).click();
-  await expect(page.getByRole('list', { name: 'Appointments' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Patients' })).toBeVisible();
   expect(writes).toEqual([]);
 });
 

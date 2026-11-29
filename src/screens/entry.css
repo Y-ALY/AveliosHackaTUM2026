@@ -101,3 +101,94 @@
 a.entry-brand { color: inherit; text-decoration: none; }
 a.entry-brand:hover { box-shadow: 0 0 0 1px var(--line, var(--border)); }
 a.entry-brand:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.entry-card:has(.entry-patient-page) { width: min(100%, 56rem); }
+.entry-lead { margin: 0; color: var(--color-text-muted); }
+/* One patient's page: face, basic details and the reason for the visit, then Begin.
+   Arrows move between patients; the face and the details slide at different speeds (parallax). */
+.entry-patient-page { display: grid; gap: var(--space-4); }
+.entry-patient-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.entry-back { justify-self: start; }
+.entry-patient-count { color: var(--color-text-muted); font: var(--font-label); font-variant-numeric: tabular-nums; }
+.entry-carousel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+.entry-carousel > .entry-patient-profile { grid-column: 2; overflow: hidden; }
+.entry-arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--radius-round);
+  background: var(--card-bg);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+.entry-arrow svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.entry-arrow:hover:enabled { background: var(--color-bg-accent-subtle); }
+.entry-arrow--prev:hover:enabled { transform: translateX(-2px); }
+.entry-arrow--next:hover:enabled { transform: translateX(2px); }
+.entry-arrow--prev { grid-column: 1; }
+.entry-arrow--next { grid-column: 3; }
+.entry-patient-profile { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.entry-patient-face {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: var(--border-width) solid var(--card-border);
+  border-radius: var(--card-radius);
+  background: var(--color-bg-accent-subtle);
+}
+.entry-patient-face > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.entry-patient-info h1 { margin: 0 0 var(--space-3); }
+.entry-patient-info dl { display: grid; gap: var(--space-1) var(--space-4); grid-template-columns: max-content minmax(0, 1fr); margin: 0; }
+.entry-patient-info dt { color: var(--color-text-muted); font: var(--font-label); padding-block-start: 0.2em; }
+.entry-patient-info dd { margin: 0; }
+.entry-dots { display: flex; justify-content: center; gap: 6px; }
+.entry-dots span { width: 6px; height: 6px; border-radius: var(--radius-round); background: var(--card-border); transition: width 300ms ease, background-color 300ms ease; }
+.entry-dots span[data-active="true"] { width: 18px; background: var(--color-bg-accent); }
+.entry-card:has(.entry-patient-page) .entry-actions { justify-content: space-between; }
+.entry-card:has(.entry-patient-page) .entry-begin { margin-inline-start: auto; }
+
+/* Parallax slide: the face travels further than the details, which follow a beat later. */
+.entry-patient-profile[data-direction="next"] { --slide: 1; }
+.entry-patient-profile[data-direction="prev"] { --slide: -1; }
+.entry-patient-profile:is([data-direction="next"], [data-direction="prev"]) .entry-patient-face {
+  animation: entry-slide-face 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.entry-patient-profile:is([data-direction="next"], [data-direction="prev"]) .entry-patient-info > * {
+  animation: entry-slide-info 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.entry-patient-profile:is([data-direction="next"], [data-direction="prev"]) .entry-patient-info > :nth-child(2) { animation-delay: 70ms; }
+.entry-patient-profile[data-direction="open"] { animation: entry-open 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes entry-slide-face {
+  from { opacity: 0; transform: translateX(calc(var(--slide) * 60%)) scale(0.94) rotate(calc(var(--slide) * 2deg)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes entry-slide-info {
+  from { opacity: 0; transform: translateX(calc(var(--slide) * 28%)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes entry-open {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-patient-profile, .entry-patient-profile .entry-patient-face, .entry-patient-profile .entry-patient-info > * {
+    animation: entry-open 160ms ease both !important;
+    transform: none;
+  }
+  .entry-arrow, .entry-dots span { transition: none; }
+}
+@media (max-width: 640px) {
+  .entry-patient-profile { grid-template-columns: minmax(0, 1fr); }
+  .entry-patient-face { max-width: 15rem; }
+  .entry-carousel { gap: var(--space-1); }
+  .entry-arrow { width: 36px; height: 36px; }
+}

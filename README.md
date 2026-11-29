@@ -12,7 +12,7 @@ See how the simulator compares with the challenge provider's product promises in
 
 The home page is the Cue mode chooser: pick Student or Teacher (there is no sign-in), or bookmark either view.
 
-- **Student mode** opens the waiting room at `/student`. Select **Voice** or **Text**, then **Accept next patient** to meet the patient. The numbered queue is saved in this browser. Teacher-assigned links show one anonymous appointment. During an interview, **Handoff** lets you pause and return to the consultation. The browser keeps your chart draft in this tab when you refresh.
+- **Student mode** opens the waiting room at `/student`. In free practice, swipe through the patient cards or use the arrows, select a card, then choose **Begin consultation**. The browser remembers which patients you have seen in this round. Teacher-assigned links show one anonymous appointment until the student chooses **Accept next patient**. During an interview, **Handoff** lets you pause and return to the consultation. The browser keeps your chart draft in this tab when you refresh.
 - **Teacher mode** opens the dashboard at `/teacher`. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
 Open Statistics at `/student/statistics`, saved reviews at `/student/reviews`, or the example debrief at `/student/sample-report`. Each encounter phase and teacher review has its own URL. Select **Cue** to return to the mode chooser. Existing `?role=student` and `?role=teacher` links also work.

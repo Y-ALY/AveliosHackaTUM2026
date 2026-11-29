@@ -78,7 +78,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(recent).toContainText('Text');
     await capture('stats');
     await page.getByRole('button', { name: 'Start next consultation' }).click();
-    await expect(page.getByRole('list', { name: 'Appointments' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Patients' })).toBeVisible();
     await expect(page.locator('.entry-card .streak-badge')).toContainText('1-day streak');
     await page.goto('/?role=teacher');
     await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();

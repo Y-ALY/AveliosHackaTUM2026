@@ -57,6 +57,7 @@ function destination(path: string, params = new URLSearchParams(location.search)
   for (const key of ['role', 'review', 'debrief', 'choose', 'panel']) params.delete(key);
   if (path !== location.pathname) params.delete('company');
   if (!path.endsWith('/prescribe')) { params.delete('chart'); params.delete('view'); }
+  if (path !== '/student') params.delete('ticket');
   if (path !== '/student/statistics') { params.delete('period'); params.delete('activity'); }
   return params.size ? `${path}?${params}` : path;
 }
@@ -264,7 +265,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const caseIds = catalog?.map(item => item.id) ?? [];
   // Without the full catalog, keep custom tickets in place until the case service is available.
   const waiting = waitingAppointments(round, useMock || catalogError ? undefined : caseIds);
-  const nextPersona = catalog?.find(item => item.id === (requestedPatient ?? waiting[0]?.caseId));
+  const selectedTicket = waiting.find(ticket => String(ticket.number) === query.get('ticket'));
+  const nextPersona = catalog?.find(item => item.id === (requestedPatient ?? selectedTicket?.caseId ?? waiting[0]?.caseId));
   const companionFor = (patient?: Persona) => useMock || !patient ? undefined
     : patient.companion?.name ?? personas.find(item => item.id === patient.id)?.companionName;
   const companionName = companionFor(nextPersona);
@@ -427,7 +429,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     return destination(path, params);
   };
   const draftPatient = encounterId && !finished && !expired && !restorePending.current ? persona : undefined;
-  const pinnedEngineCase = requestedPatient ?? draftPatient?.id;
+  const pinnedEngineCase = requestedPatient ?? draftPatient?.id ?? selectedTicket?.caseId;
   const canUseMock = !pinnedEngineCase || personas.some(item => item.id === pinnedEngineCase);
   const goToStep = (next: Phase | 'handoff', continueChart = false) => {
     const params = new URLSearchParams(location.search);
@@ -436,7 +438,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   };
   const waitingRoom = () => {
     const params = new URLSearchParams(location.search);
-    for (const key of ['patient', 'teacherPreview', 'mood', 'company']) params.delete(key);
+    for (const key of ['patient', 'teacherPreview', 'mood', 'company', 'ticket']) params.delete(key);
     navigateTo(destination(teacherPreview ? '/teacher' : '/student', params));
   };
   const returnHome = () => {
@@ -636,7 +638,20 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     {showEntry && !showStats && <EntryScreen persona={nextPersona ?? persona}
       settingsOpen={drawer === 'Settings'} onSettings={open => setDrawer(open ? 'Settings' : null)}
       reviewsOpen={reviewsOpen} onReviews={() => navigateTo(destination('/student/reviews'))} onReviewsBack={returnHome}
-      appointments={requestedPatient ? [1] : waiting.map(ticket => ticket.number)}
+      assignedAppointment={Boolean(requestedPatient)}
+      patients={requestedPatient ? [] : waiting.flatMap(ticket => {
+        const patient = catalog?.find(item => item.id === ticket.caseId);
+        return patient ? [{ persona: patient, accompanied: Boolean(companionFor(patient)) }] : [];
+      })}
+      selectedId={requestedPatient ? undefined : selectedTicket?.caseId}
+      onSelect={id => {
+        const target = new URL(url);
+        const ticket = waiting.find(item => item.caseId === id);
+        if (ticket) target.searchParams.set('ticket', String(ticket.number)); else target.searchParams.delete('ticket');
+        target.searchParams.delete('company');
+        setConnectError('');
+        navigateTo(target.href);
+      }}
       onRestartQueue={queueOwner && !draftPatient && !waiting.length ? () => setRound(newRound(queueOwner, caseIds)) : undefined}
       mood={mood} onMood={value => setVisitOption('mood', value === 'calm' ? null : value)} followUp={followUp}
       companionName={companionName} companion={companion} onCompanion={withCompanion => setVisitOption('company', withCompanion ? 'with' : 'alone')}
