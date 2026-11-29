@@ -17,10 +17,10 @@ export interface CounselingAssessment {
   finding_sequence: number | null; diagnosis: boolean; next_step: boolean;
   relevance: 'related' | 'unclear' | 'unrelated'; unexplained_terms: string[];
 }
-export interface EncounterTurn {
-  kind: 'dialogue' | 'exam'; sequence: number; reply: Reply; facts_revealed?: string[];
+interface TurnFields {
+  sequence: number; reply: Reply; facts_revealed?: string[];
   student_text?: string; trust_at_disclosure?: number; unconfirmed_topics?: string[]; interpreter?: string;
-  event_id?: string; action?: string; region?: string; region_id?: string | null; side?: string; maneuver?: string;
+  event_id?: string; action?: string; region?: string; region_id?: string | null; side?: string; maneuver?: string | null;
   finding?: string | null; vital?: ExamVital | null; sound?: ExamSound | null;
   /** How hard a palpation pressed. "excessive" continued a painful firm press (`after`) and is rough technique. */
   pressure?: ExamPressure | null; after?: string | null; rough?: boolean;
@@ -32,10 +32,18 @@ export interface EncounterTurn {
   withheld_facts?: string[];
   companion_line?: CompanionLine | null;
 }
+export interface DialogueTurn extends TurnFields {
+  kind: 'dialogue'; student_text: string; exam_event_id?: string | null;
+}
+export interface ExamTurn extends TurnFields {
+  kind: 'exam'; event_id: string; action: string; region: string; maneuver: string | null;
+  side: 'left' | 'right' | 'midline' | 'bilateral'; option_id?: string | null;
+}
+export type EncounterTurn = DialogueTurn | ExamTurn;
 export type ExamPressure = 'light' | 'firm' | 'excessive';
 export interface CompanionLine extends CompanionIdentity { text: string; fact_id?: string | null }
 export interface Companion extends CompanionIdentity { intro: string }
-export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null; conduct_quote?: string | null }
+export interface UtteranceResult extends DialogueTurn { withdrawal?: Withdrawal | null; conduct_quote?: string | null }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string; phase?: 'plan' }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }

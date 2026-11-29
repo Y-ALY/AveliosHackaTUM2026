@@ -210,7 +210,6 @@ function loadHand(url: string, glove: Material, coat: Material) {
     },
   };
 }
-type Hand = ReturnType<typeof loadHand>;
 
 /**
  * The student's gloved hands, placed in the patient's model space each frame. The right index finger presses with

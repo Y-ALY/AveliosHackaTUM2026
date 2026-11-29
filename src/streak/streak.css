@@ -4,9 +4,10 @@
   --streak-ember: var(--color-bg-sunken);
   --streak-detail: var(--color-text-muted);
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--streak-background);
   color: var(--color-text);
@@ -14,8 +15,8 @@
 }
 
 .streak-badge[data-state="safe"] {
-  --streak-flame: var(--color-text-accent);
-  --streak-ember: var(--color-bg-accent-subtle);
+  --streak-flame: light-dark(#a44b12, #ffae69);
+  --streak-ember: light-dark(#ffc479, #623619);
 }
 
 .streak-badge[data-state="at-risk"] {
@@ -26,8 +27,12 @@
 
 .streak-badge__flame {
   flex: none;
+  box-sizing: content-box;
   width: var(--space-6);
   height: var(--space-6);
+  padding: var(--space-2);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--streak-flame) 12%, var(--streak-background));
   color: var(--streak-flame);
   transform-origin: 50% 88%;
 }

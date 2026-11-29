@@ -1,13 +1,8 @@
 /* Compatibility aliases for styles that still consume the previous tokens. */
 :root {
-  --t-display: var(--font-size-display);
-  --t-dialog: var(--font-size-speech);
-  --t-title: var(--font-size-title);
   --t-body: var(--font-size-body);
   --t-label: var(--font-size-label);
-  --font-serif: var(--font-sans);
   --paper-base: var(--color-bg-canvas);
-  --page: var(--color-bg-canvas);
   --paper: var(--color-bg-surface);
   --surface-soft: var(--color-bg-surface);
   --paper-card: var(--color-bg-raised);
@@ -15,22 +10,17 @@
   --ink: var(--color-text);
   --text: var(--color-text);
   --muted: var(--color-text-muted);
-  --teal: var(--color-text-accent);
   --accent: var(--color-text-accent);
-  --accent-hover: var(--color-bg-accent-hover);
   --on-accent: var(--color-text-on-accent);
   --sage: var(--color-border-control);
-  --amber: var(--color-border-control);
   --warning: var(--color-text-muted);
   --success: var(--color-text);
-  --red: var(--color-text-danger);
   --danger: var(--color-text-danger);
   --line: var(--color-border-subtle);
   --border: var(--color-border-control);
   --rule: var(--notes-rule);
   --selected: var(--color-bg-accent-subtle);
   --error-surface: var(--color-bg-raised);
-  --halo: var(--orb-halo);
   --shadow: var(--shadow-1);
 }
 

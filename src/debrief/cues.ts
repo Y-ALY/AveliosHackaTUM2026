@@ -1,6 +1,7 @@
 // Cues: what the patient (or a companion) let slip, and whether the student picked it up.
 // Shared by the student debrief ("Missed & caught cues") and the teacher review ("Cue highlights").
 // Matching is keyword-based and deliberately transparent: it never changes a score.
+import type { TranscriptRef } from '../encounter/evaluation';
 
 export interface CueTurn {
   kind: string;
@@ -27,7 +28,7 @@ export interface PatientCue {
 export interface ClinicalCue { topic: string; label: string; redFlag: boolean; sequence?: number }
 export interface CueAnalysis {
   patient: PatientCue[];
-  clinical: { caught: ClinicalCue[]; missed: ClinicalCue[]; unscreened: ClinicalCue[] };
+  clinical: { caught: ClinicalCue[]; missed: ClinicalCue[]; unscreened: ClinicalCue[]; unconfirmed: ClinicalCue[]; unassessed: ClinicalCue[] };
 }
 
 export const CUE_LABELS: Record<PatientCueKind, string> = {
@@ -53,23 +54,50 @@ function picksUp(question: string, quote: string) {
   return [...words(question)].some(word => cue.has(word));
 }
 
-export function analyzeCues({ history, facts, expected = [], asides = [], endedAt }: {
+export function analyzeCues({ history, facts, expected = [], asides = [], endedAt, delivered }: {
   history: CueTurn[]; facts?: Record<string, string> | null; expected?: string[]; asides?: string[];
+  delivered?: readonly TranscriptRef[] | null;
   /** Sequence where the patient ended the consultation: later cues had no chance of a follow-up. */
   endedAt?: number | null;
 }): CueAnalysis {
-  const dialogue = history.filter(turn => turn.kind === 'dialogue');
+  const dialogue = history.filter(turn => turn.kind === 'dialogue' && (endedAt == null || turn.sequence <= endedAt));
+  const turns = new Map(dialogue.map(turn => [turn.sequence, turn]));
+  // Text encounters and older reviews have only the case turn order.
+  const transcript = delivered ?? dialogue.flatMap(({ sequence, companion_line }): TranscriptRef[] => [
+    { sequence, speaker: 'student' }, { sequence, speaker: 'patient' }, ...(companion_line ? [{ sequence, speaker: 'companion' as const }] : []),
+  ]);
+  const followingQuestion = new Map<string, PatientCue['followUp']>();
+  let next: PatientCue['followUp'];
+  for (let i = transcript.length - 1; i >= 0; i--) {
+    const { sequence, speaker } = transcript[i];
+    const turn = turns.get(sequence);
+    if (!turn) continue;
+    if (speaker === 'student') {
+      const text = turn.student_text?.trim();
+      if (text) next = { sequence, text };
+    } else {
+      followingQuestion.set(`${speaker}:${sequence}`, next);
+    }
+  }
+  const recorded = new Set<string>();
   const revealedAt = new Map<string, number>();
-  for (const turn of dialogue) for (const fact of turn.facts_revealed ?? []) if (!revealedAt.has(fact)) revealedAt.set(fact, turn.sequence);
+  for (const turn of dialogue) {
+    for (const fact of turn.facts_revealed ?? []) {
+      recorded.add(fact);
+      const speaker = fact === turn.companion_line?.fact_id ? 'companion' : 'patient';
+      if (followingQuestion.has(`${speaker}:${turn.sequence}`) && !revealedAt.has(fact)) revealedAt.set(fact, turn.sequence);
+    }
+  }
 
   const patient: PatientCue[] = [];
-  dialogue.forEach((turn, index) => {
-    const next = dialogue.slice(index + 1).find(later => later.student_text?.trim() && (endedAt == null || later.sequence <= endedAt));
-    const followUp = next ? { sequence: next.sequence, text: next.student_text!.trim() } : undefined;
-    const add = (kind: PatientCueKind, speaker: string, quote: string, explored = false) => patient.push({
-      id: `${turn.sequence}-${speaker}`, kind, sequence: turn.sequence, speaker, quote: quote.trim(), followUp,
-      explored: explored || (!!followUp && picksUp(followUp.text, quote)),
-    });
+  for (const turn of dialogue) {
+    const add = (kind: PatientCueKind, speaker: string, quote: string, explored = false) => {
+      const ref = `${kind === 'companion' ? 'companion' : 'patient'}:${turn.sequence}`;
+      if (!followingQuestion.has(ref)) return;
+      const followUp = followingQuestion.get(ref);
+      patient.push({ id: `${turn.sequence}-${speaker}`, kind, sequence: turn.sequence, speaker, quote: quote.trim(), followUp,
+        explored: explored || (!!followUp && picksUp(followUp.text, quote)) });
+    };
 
     const reply = turn.reply.text;
     // A fact the companion said on this turn is their cue, not the patient's.
@@ -85,17 +113,20 @@ export function analyzeCues({ history, facts, expected = [], asides = [], endedA
 
     const guest = turn.companion_line;
     if (guest?.fact_id) add('companion', guest.name, guest.text);
-  });
+  }
 
   const known = facts ?? {};
   const clinicalTopics = [...new Set([...expected, ...Object.keys(RED_FLAGS)])].filter(topic => topic in known);
+  const outstanding = clinicalTopics.filter(topic => !recorded.has(topic) && (expected.includes(topic) || topic !== 'negatives'));
   const cue = (topic: string): ClinicalCue => ({ topic, label: label(topic), redFlag: topic in RED_FLAGS, sequence: revealedAt.get(topic) });
   return {
     patient,
     clinical: {
       caught: clinicalTopics.filter(topic => revealedAt.has(topic)).map(cue).sort((a, b) => a.sequence! - b.sequence!),
-      missed: expected.filter(topic => topic in known && !revealedAt.has(topic)).map(cue),
-      unscreened: clinicalTopics.filter(topic => topic in RED_FLAGS && topic !== 'negatives' && !expected.includes(topic) && !revealedAt.has(topic)).map(cue),
+      missed: endedAt == null ? outstanding.filter(topic => expected.includes(topic)).map(cue) : [],
+      unscreened: endedAt == null ? outstanding.filter(topic => !expected.includes(topic)).map(cue) : [],
+      unconfirmed: clinicalTopics.filter(topic => recorded.has(topic) && !revealedAt.has(topic)).map(cue),
+      unassessed: endedAt == null ? [] : outstanding.map(cue),
     },
   };
 }

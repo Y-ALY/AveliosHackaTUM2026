@@ -1,9 +1,8 @@
 import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { expect, test, type Page } from '@playwright/test';
 
-/** Teacher mode is chosen on the front door (Cue -> Get started -> Teacher mode). */
 async function openTeacherMode(page: Page) {
-  await page.goto('/?role=teacher&engine=local');
+  await page.goto('/teacher?engine=local');
 }
 
 test('teacher and student use the same compact header with keyboard-accessible controls', async ({ page }) => {
@@ -18,19 +17,17 @@ test('teacher and student use the same compact header with keyboard-accessible c
   const home = header.getByRole('link', { name: 'Cue: choose student or teacher mode' });
   const brand = header.getByRole('link', { name: 'Virtual Interview Patient' });
   const theme = header.getByRole('button', { name: 'Switch to dark mode' });
-  const signOut = header.getByRole('button', { name: 'Sign out' });
-  await expect(theme.locator('.scene-tool-label')).toBeHidden();
-  await expect(signOut.locator('.scene-tool-label')).toBeHidden();
+  await expect(header.getByRole('button')).toHaveCount(1);
+  const themeLabel = theme.locator('.scene-tool-label');
+  await expect(themeLabel).toBeHidden();
   await page.setViewportSize({ width: 390, height: 700 });
   const mobileHome = (await home.boundingBox())!;
   const mobileTheme = (await theme.boundingBox())!;
-  const mobileSignOut = (await signOut.boundingBox())!;
-  expect(mobileHome.y).toEqual(mobileSignOut.y);
-  expect(mobileTheme).toMatchObject({ y: mobileSignOut.y, width: mobileSignOut.width, height: mobileSignOut.height });
+  expect(mobileTheme).toMatchObject({ y: mobileHome.y, width: mobileHome.width, height: mobileHome.height });
 
   await page.setViewportSize({ width: 320, height: 700 });
   const mobileBar = (await header.boundingBox())!;
-  for (const control of [home, brand, theme, signOut]) {
+  for (const control of [home, brand, theme]) {
     const box = (await control.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(mobileBar.x);
     expect(box.x + box.width).toBeLessThanOrEqual(mobileBar.x + mobileBar.width);
@@ -40,20 +37,17 @@ test('teacher and student use the same compact header with keyboard-accessible c
   await expect(brand).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(theme).toBeFocused();
-  await expect(theme.locator('.scene-tool-label')).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(signOut).toBeFocused();
-  const focusLabel = signOut.locator('.scene-tool-label');
-  await expect(focusLabel).toBeVisible();
+  await expect(themeLabel).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(focusLabel).toBeHidden();
+  await expect(themeLabel).toBeHidden();
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   await brand.click();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await page.getByRole('button', { name: 'Sign in as teacher' }).click();
-  await signOut.focus();
+  const chooser = page.getByRole('heading', { name: 'How are you using Cue today?' });
+  await expect(chooser).toBeVisible();
+  await page.getByRole('link', { name: 'Teacher mode', exact: true }).click();
+  await home.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toHaveCount(0);
+  await expect(chooser).toBeVisible();
 });
 
 test('teachers publish cases and review submitted student consultations', async ({ page }) => {

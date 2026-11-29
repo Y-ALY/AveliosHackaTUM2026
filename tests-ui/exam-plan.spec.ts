@@ -78,7 +78,8 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   expect(saved.log.filter((event: { text: string }) => event.text.startsWith('Plan explained (scripted):'))).toHaveLength(1);
   await testInfo.attach('Exported case-text encounter', { path, contentType: 'application/json' });
 
-  await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Debrief' }))
+    .toHaveAttribute('aria-current', 'step');
 });
 
 test('the diagnosis form appends a coded line', async ({ page }) => {

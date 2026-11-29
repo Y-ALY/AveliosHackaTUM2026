@@ -7,9 +7,9 @@ test('the product name returns the student from stats to the Waiting room', asyn
   await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
 });
 
-test('the product name returns the teacher to sign-in', async ({ page }) => {
-  await page.goto('/?role=teacher&engine=local');
+test('the product name returns the teacher to the mode chooser', async ({ page }) => {
+  await page.goto('/teacher?engine=local');
   await page.getByRole('link', { name: 'Virtual Interview Patient' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  expect(new URL(page.url()).searchParams.has('role')).toBe(false);
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
 });

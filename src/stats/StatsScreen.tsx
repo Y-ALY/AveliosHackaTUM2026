@@ -1,10 +1,10 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
+import { navigateTo, useLocationHref } from '../roleNavigation';
 import { formatPracticeTime, loadStats, sampleStats, type Stats } from './store';
 import '../design-system/tokens.css';
 import './stats.css';
 
 const activityViews = ['Daily', 'Weekly', 'Cumulative'] as const;
-const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'short' });
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -18,7 +18,13 @@ function consultationLabel(count: number): string {
 
 function PracticeActivity({ days, now }: { days: Stats['days']; now: Date }) {
   const id = useId();
-  const [active, setActive] = useState(0);
+  const url = new URL(useLocationHref());
+  const period = url.searchParams.get('period');
+  const active = Math.max(0, activityViews.findIndex(view => view.toLowerCase() === period));
+  function setActive(index: number) {
+    url.searchParams.set('period', activityViews[index].toLowerCase());
+    navigateTo(url.href);
+  }
   let total = 0;
   const weeks = Array.from({ length: days.length / 7 }, (_, index) => {
     const entries = days.slice(index * 7, index * 7 + 7);
@@ -101,32 +107,6 @@ function PracticeActivity({ days, now }: { days: Stats['days']; now: Date }) {
             </figcaption>
           )}
         </figure>
-        <details className="ds-details">
-          <summary>Show activity as a table</summary>
-          <div className="ds-activity-table">
-            <table>
-              <caption>Finished consultations over the last 53 weeks</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Week of</th>
-                  {active === 0 && weekdays.map(day => <th key={day} scope="col">{day}</th>)}
-                  <th scope="col">{active === 2 ? 'Running total' : 'Total'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {weeks.map(({ start, entries, count, runningTotal }) => (
-                  <tr key={start.getTime()}>
-                    <th scope="row">{dateFormat.format(start)}</th>
-                    {active === 0 && entries.map(({ date, count }) => (
-                      <td key={date.getTime()}>{date > now ? '—' : count}</td>
-                    ))}
-                    <td>{active === 2 ? runningTotal : count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
       </div>
     </section>
   );

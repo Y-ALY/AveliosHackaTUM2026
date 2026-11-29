@@ -12,10 +12,13 @@ test('only the student has a streak countdown, expiry warning and loss message',
     }]));
   });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
-  await page.goto('/?engine=mock');
+  await page.goto('/teacher?engine=mock');
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+  await expect(page.locator('.streak-badge')).toHaveCount(0);
+  await page.goto('/student?engine=mock');
 
   await expect(page.locator('.streak-badge')).toHaveCount(1);
-  const badge = page.getByRole('region', { name: 'Student practice streak' }).locator('.streak-badge');
+  const badge = page.locator('.entry-card .streak-badge');
   await expect(badge).toHaveAttribute('data-state', 'safe');
   await expect(badge.getByRole('timer')).toBeVisible();
   await expect(badge.getByRole('timer')).toHaveText('3 h 1 min left to keep it');
@@ -39,6 +42,7 @@ test('only the student has a streak countdown, expiry warning and loss message',
 
 test('finishing a teacher preview records no practice streak for either role', async ({ page }) => {
   await page.goto('/?engine=mock&patient=wrist-fall&teacherPreview=1');
+  await expect(page).toHaveURL(/\/teacher\?engine=mock&patient=wrist-fall&teacherPreview=1$/);
   await expect(page.getByText('Teacher preview', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Nora Weber, 29' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Wrist pain after a fall' })).toBeVisible();
@@ -48,7 +52,6 @@ test('finishing a teacher preview records no practice streak for either role', a
   await finishConsultation(page);
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('avelios.stats.teacher-activity'))).toBeNull();
-  await page.goto('/?engine=mock');
-  const practice = page.getByRole('region', { name: 'Student practice streak' });
-  await expect(practice.getByText('No active streak', { exact: true })).toBeVisible();
+  await page.goto('/student?engine=mock');
+  await expect(page.locator('.entry-card .streak-badge')).toHaveText(/No active streak/);
 });
