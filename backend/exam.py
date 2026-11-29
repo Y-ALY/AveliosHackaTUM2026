@@ -1,15 +1,21 @@
 import hashlib
 import json
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import numpy as np
 import trimesh
 from pydantic import BaseModel, Field
 
+from collections.abc import Mapping
+
 from .casebook import Case, Casebook, Finding
-from .models import AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Point, Regional, Reply, Side
+from .conversation import line_options
+from .models import (
+    AssetRef, Contact, ExamRequest, ExamTurn, Identifier, Maneuver, Movement, Palpation, Point, Regional, Reply, Side,
+)
 
 LEGACY_SURFACE_TOLERANCE_M = .002
 ANATOMICAL_SURFACE_TOLERANCE_M = .003
@@ -36,6 +42,9 @@ class Landmark(BaseModel):
     node: str
     center: Point
     radius_m: float = Field(gt=0, le=.2)
+    # A tender spot is sore around it too, less than at the spot itself: a palpation within this distance of the
+    # center gets a milder reaction. Pain localises to the spot, so the student can still find the worst of it.
+    near_m: float | None = Field(default=None, gt=0, le=.15)
 
 
 class LandmarkMap(BaseModel):
@@ -54,6 +63,8 @@ class ExamRecord:
     turn: ExamTurn
     request: ExamRequest
     finding: Finding | None
+    # Near a tender spot rather than on it: a milder reaction and no finding.
+    near: bool = False
 
 
 @dataclass
@@ -198,6 +209,9 @@ class ExamResolver:
                 if (option is None or (option.side, option.site) != site
                         or (option.action, option.maneuver) != (finding.action, finding.maneuver)):
                     raise ValueError(f"Menu procedure must match the calibrated test for {region.finding_id}")
+                if region.near_m is not None and (finding.action != "palpation" or not finding.pain_score
+                                                  or region.near_m <= region.radius_m):
+                    raise ValueError(f"Only a tender palpation spot can be sore around it: {region.finding_id}")
                 pairs.append((region, finding))
             if {finding.id for _, finding in pairs} != findings.keys():
                 raise ValueError(f"Incomplete landmark map for {key}")
@@ -218,7 +232,56 @@ class ExamResolver:
             raise ExamInputError("Versioned contacts require the encounter revision and request ID")
         return spatial.contact(request.node, np.asarray(request.point))
 
-    def resolve(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
+    def resolve(self, case: Case, request: ExamRequest, sequence: int,
+                previous: Mapping[UUID, "ExamRecord"] | None = None, mood: str = "calm") -> ExamRecord:
+        """An exam outcome. A palpation's pressure decides how much of a tender spot's authored reaction it gets."""
+        record = self.resolve_contact(case, request, sequence)
+        previous = previous or {}
+        if record.near:
+            # The patient's own words for the soreness around the spot, in this mood, varied as it comes up again.
+            said = sum(item.near and item.turn.pressure == "firm" for item in previous.values())
+            record = replace(record, turn=record.turn.model_copy(update={"reply": record.turn.reply.model_copy(
+                update={"text": pick(case, "tender_near", mood, said)})}))
+        if not isinstance(request, Palpation) or request.pressure == "firm":
+            if isinstance(request, Palpation) and request.after is not None:
+                raise ExamInputError("Only pressing too hard refers to an earlier press")
+            return record if not isinstance(request, Palpation) else self.with_pressure(record, "firm")
+        tender = bool(record.turn.reply.pain_score)
+        if request.pressure == "light":
+            if request.after is not None:
+                raise ExamInputError("Only pressing too hard refers to an earlier press")
+            if not tender:
+                return self.with_pressure(record, "light")
+            # A light touch on a tender spot makes the patient wary. The authored reaction and its pain score
+            # belong to examination pressure, so this press records no finding.
+            said = sum(item.turn.pressure == "light" and item.turn.reply.expression == "concerned" for item in previous.values())
+            reply = Reply(text=pick(case, "light_tender", mood, said), expression="concerned")
+            return self.with_pressure(record, "light", reply=reply, finding=None)
+        # Pressing on after the patient's pain reaction to a firm press on the same spot.
+        earlier = previous.get(request.after) if request.after else None
+        if (earlier is None or earlier.turn.action != "palpation" or earlier.turn.pressure != "firm"
+                or not earlier.turn.reply.pain_score or earlier.turn.region_id != record.turn.region_id
+                or earlier.turn.side != record.turn.side):
+            raise ExamInputError("Pressing too hard follows a painful firm press on the same spot")
+        if any(item.turn.after == request.after for item in previous.values()):
+            raise ExamInputError("That press was already recorded as too hard")
+        rough = sum(item.turn.rough for item in previous.values())
+        reply = Reply(text=pick(case, "pressed_too_hard", mood, rough), expression="wince",
+                      pain_score=earlier.turn.reply.pain_score)
+        return self.with_pressure(record, "excessive", reply=reply, finding=None, after=request.after, rough=True)
+
+    @staticmethod
+    def with_pressure(record: "ExamRecord", pressure: str, *, reply: Reply | None = None, finding: Finding | None | bool = True,
+                      after: UUID | None = None, rough: bool = False) -> "ExamRecord":
+        keep = finding is True
+        update = {"pressure": pressure, "after": after, "rough": rough}
+        if reply is not None:
+            update["reply"] = reply
+        if not keep:
+            update["finding"] = None
+        return ExamRecord(record.turn.model_copy(update=update), record.request, record.finding if keep else None, record.near)
+
+    def resolve_contact(self, case: Case, request: ExamRequest, sequence: int) -> ExamRecord:
         if isinstance(request, Regional):
             if request.asset != case.asset:
                 raise ExamInputError("Asset ID or version does not match this session")
@@ -251,7 +314,7 @@ class ExamResolver:
                            if (item.action, item.side, item.site, item.maneuver)
                            == (request.action, side, region_label, maneuver)), None)
             if option:
-                return self.resolve(case, Regional(asset=request.asset, action="regional", option_id=option.id), sequence)
+                return self.resolve_contact(case, Regional(asset=request.asset, action="regional", option_id=option.id), sequence)
         matches = []
         for region, finding in self.landmarks.get((case.id, case.version), []):
             if (finding.action, finding.maneuver) != (request.action, maneuver) or side != finding.side:
@@ -268,6 +331,18 @@ class ExamResolver:
                 matches.append((distance, finding))
         closest = min(matches, key=lambda candidate: (candidate[0], candidate[1].id), default=None)
         finding = closest[1] if closest else None
+        near = None if finding or request.action != "palpation" else self.near(case, request, side, point)
+        if near:
+            # Around a tender spot: sore, but less than at the spot itself, and not the spot's finding.
+            procedure = self.procedures[near.option_id]
+            turn = ExamTurn(
+                sequence=sequence, event_id=uuid4(), action=request.action, maneuver=None,
+                side=side, region=region_label, region_id=stable_region_id(side, region_label),
+                reply=Reply(text=pick(case, "tender_near", "calm", 0), expression="wince",
+                            pain_score=math.ceil(near.pain_score / 2)),
+                finding=f"Milder tenderness around the {near.side} {procedure.site}",
+            )
+            return ExamRecord(turn, request, None, near=True)
         if finding:
             reply = finding.patient_reply()
         elif case.dialogue_style:
@@ -282,3 +357,18 @@ class ExamResolver:
             finding=finding.finding if finding else None,
         )
         return ExamRecord(turn, request, finding)
+
+
+    def near(self, case: Case, request: Contact, side: Side, point: np.ndarray) -> Finding | None:
+        """The tender spot a palpation is near, when it misses the spot itself."""
+        nearby = [(float(np.linalg.norm(point - region.center)), finding)
+                  for region, finding in self.landmarks.get((case.id, case.version), [])
+                  if region.near_m is not None and finding.side == side and region.node == request.node
+                  and float(np.linalg.norm(point - region.center)) <= region.near_m]
+        return min(nearby, key=lambda candidate: (candidate[0], candidate[1].id), default=(0, None))[1]
+
+
+def pick(case: Case, key: str, mood: str, index: int) -> str:
+    """The patient's own wording for a line, varied by how often it has come up."""
+    options = line_options(case.id, key, mood)
+    return options[index % len(options)]

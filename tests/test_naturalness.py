@@ -68,7 +68,7 @@ def test_everyday_wording_reaches_the_fact(client, question, fact):
     ("wrist-fall", "So what's brought you to the clinic today?", ["chief_complaint"]),
     ("wrist-fall", "Can you tell me a bit more about what happened?", ["mechanism"]),
     ("wrist-fall", "Is it a sharp pain or more of a dull ache?", ["pain_quality"]),
-    ("ankle-twist", "Is it a sharp or a dull pain?", ["rest"]),  # Lena has no separate pain description.
+    ("ankle-twist", "Is it a sharp or a dull pain?", ["pain_quality"]),
     ("wrist-fall", "What's the worst the pain has been?", ["aggravation"]),
     ("wrist-fall", "Does anything make it worse?", ["aggravation"]),
     ("shoulder-overhead", "Does it hurt at night?", ["aggravation"]),
@@ -76,7 +76,7 @@ def test_everyday_wording_reaches_the_fact(client, question, fact):
     ("wrist-fall", "Do you have any other medical conditions?", ["background"]),
     ("wrist-fall", "Do you have any allergies to medications?", ["allergies"]),
     ("wrist-fall", "Are you able to work at the moment?", ["work_capacity"]),
-    ("shoulder-overhead", "How is it affecting your work?", ["function"]),
+    ("shoulder-overhead", "How is it affecting your work?", ["work_capacity"]),
     ("wrist-fall", "Was it your left or right hand?", ["location"]),
     ("wrist-fall", "Are you right or left handed?", ["dominance"]),
     ("wrist-fall", "I see. And when you fell, did you land on an outstretched hand?", ["mechanism"]),
@@ -127,8 +127,8 @@ def test_a_repeated_fact_is_acknowledged_once_per_reply(client):
     assert first["reply"]["text"] == f"{authored['timing']} {authored['location']}"
     again = ask(client, wrist, "When did it start? Where does it hurt?")
     assert again["facts_revealed"] == ["timing", "location"]
-    assert again["reply"]["text"] == f"Like I said, it happened yesterday evening. It hurt right away and was still " \
-                                     f"aching this morning. {authored['location']}"
+    # Said again, the patient gives the gist: the first sentence after one "Like I said".
+    assert again["reply"]["text"] == f"Like I said, it happened yesterday evening. {authored['location']}"
     third = ask(client, wrist, "Where does it hurt?")
     assert third["reply"]["text"] == "As I said, it's my right wrist, mostly along the thumb side."
 

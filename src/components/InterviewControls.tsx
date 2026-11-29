@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PatientVoice } from '../voice/types';
 
-export default function InterviewControls({ voice, visible = true }: { voice: PatientVoice; visible?: boolean }) {
+export default function InterviewControls({ voice, visible = true, messageLabel }: { voice: PatientVoice; visible?: boolean; messageLabel?: string }) {
   const [text, setText] = useState('');
   const [sendError, setSendError] = useState('');
   const hintId = useId();
@@ -9,9 +9,11 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
   const talkButton = useRef<HTMLButtonElement>(null);
   const active = voice.status === 'live' && !voice.withdrawal;
   const waiting = voice.waitingForReply ?? voice.transcript.at(-1)?.speaker === 'student';
+  const entry = messageLabel ? 'message' : 'question';
+  const sendLabel = `Send ${entry}`;
   const blockedReason = !active
-    ? voice.status === 'connecting' ? 'Connecting… You can write your question now.' : 'Start the interview to send. You can write your question now.'
-    : voice.patientSpeaking && !voice.retryMicrophone ? 'Patient speaking. You can write your next question now.'
+    ? voice.status === 'connecting' ? `Connecting… You can write your ${entry} now.` : `Start the interview to send. You can write your ${entry} now.`
+    : voice.patientSpeaking && !voice.retryMicrophone ? `Patient speaking. You can write your next ${entry} now.`
       : voice.studentSpeaking ? 'Student speaking. Your draft will stay here.'
         : waiting ? 'Waiting for the patient to reply. Your draft will stay here.' : '';
   const canSend = !blockedReason && Boolean(text.trim());
@@ -42,7 +44,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
       : voice.patientSpeaking ? 'speaking'
         : patientLine?.delivery === 'interrupted' ? 'interrupted'
           : voice.microphoneReady !== false ? 'listening' : 'idle';
-  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : orbState === 'interrupted' ? 'Patient interrupted' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Ready for your question';
+  const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : orbState === 'interrupted' ? 'Patient interrupted' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : `Ready for your ${entry}`;
   if (voice.withdrawal) return <p role="status">The patient has ended the consultation.</p>;
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice input') : 'Keyboard input'}</small></div></div>
@@ -66,16 +68,16 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
           setText('');
           setSendError('');
         } catch (error) {
-          setSendError(error instanceof Error ? error.message : 'Could not send. Your question is still here; try again.');
+          setSendError(error instanceof Error ? error.message : `Could not send. Your ${entry} is still here; try again.`);
         }
       }}>
-        <label htmlFor={questionId}>Your question to the patient</label>
+        <label htmlFor={questionId}>{messageLabel ?? 'Your question to the patient'}</label>
         <input id={questionId} aria-describedby={hintId} value={text}
           onChange={e => { setText(e.target.value); setSendError(''); }}
           onKeyDown={e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); }} />
-        <button type="submit" className="primary" disabled={!canSend}>Send question</button>
+        <button type="submit" className="primary" disabled={!canSend}>{sendLabel}</button>
       </form>
-      <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || 'Press Enter or select Send question.'}</p>
+      <p id={hintId} className="composer-hint" role="status">{sendError || blockedReason || `Press Enter or select ${sendLabel}.`}</p>
     </div> : pttActive ? <div className="ptt-row">
       <button ref={talkButton} type="button" className={`ptt-button ${voice.studentSpeaking ? 'held' : ''}`} aria-pressed={voice.studentSpeaking} disabled={!voice.microphoneReady}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); hold?.(true); }}

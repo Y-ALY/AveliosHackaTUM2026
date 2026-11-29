@@ -6,6 +6,13 @@ export function patientExpression(log: LogEvent[], reaction?: Parameters<typeof 
   if (exam !== 'neutral') return exam;
   const lastRated = latestTrustTurn(log);
   if (question) return dialogueAffect(question, undefined, lastRated?.trustAfter);
+  // Dialogue can change the resting expression. Exam pain lasts only for the exam reaction.
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (log[i].speaker !== 'patient' || !log[i].interpreter) continue;
+    const affect = log[i].affect;
+    if (affect && affect !== 'neutral') return affect;
+    break;
+  }
   return dialogueAffect(lastRated?.text, lastRated?.feedbackFlag, lastRated?.trustAfter);
 }
 

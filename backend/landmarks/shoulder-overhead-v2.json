@@ -17,7 +17,8 @@
         1.3931663,
         0.0467573
       ],
-      "radius_m": 0.052
+      "radius_m": 0.052,
+      "near_m": 0.09
     },
     {
       "finding_id": "right-active-overhead-raise",

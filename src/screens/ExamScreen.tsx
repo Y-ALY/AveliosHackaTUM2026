@@ -4,13 +4,15 @@ import type { Persona } from '../personas';
 import type { PatientVoice, TranscriptLine } from '../voice/types';
 import { visibleText } from '../voice/visibleText';
 import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Selection, type Session } from '../encounter/api';
-import PatientModel, { type PatientModelHit } from '../components/PatientModel';
+import PatientModel, { type PatientModelHit, type PressHandlers } from '../components/PatientModel';
 import CompanionBubble from '../components/CompanionBubble';
 import { patientExpression, pendingQuestion } from '../encounter/patientExpression';
 import { SceneDrawer } from '../v9/SceneShell';
 import ExamPopover from '../exam/ExamPopover';
 import { useExamAudio } from '../exam/useExamAudio';
 import { MOVEMENTS, contactRegion, contactTitle, recordedVitals, regionForContact, type Contact } from '../exam/regions';
+import { DEEP_AFTER_PAIN_MS, GRIP_REGIONS, OVERPRESS_MS, type PressLevel } from '../exam/palpation';
+import type { ExamPressure } from '../encounter/api';
 import '../exam/exam.css';
 
 const regions = ['head', 'chest', 'abdomen', 'arms', 'legs'] as const;
@@ -33,6 +35,7 @@ interface ExamScreenProps {
   onRefresh: () => void;
   onQuote(line: TranscriptLine): void;
   onFinish: () => void;
+  onDiscussFindings(): void;
   findingsOpen: boolean;
   onFindingsOpenChange: (open: boolean) => void;
   /** The spot or exam the next question refers to. */
@@ -41,7 +44,7 @@ interface ExamScreenProps {
   children?: ReactNode;
 }
 
-export default function ExamScreen({ session, voice, persona, asset, active, mock, live, notes, onNotesChange, onRefresh, onQuote, onFinish, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
+export default function ExamScreen({ session, voice, persona, asset, active, mock, live, notes, onNotesChange, onRefresh, onQuote, onFinish, onDiscussFindings, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
   const [hit, setHit] = useState<(PatientModelHit & { contact: Contact; anchor?: string }) | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -71,6 +74,11 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const blocked = selecting || voice.patientSpeaking || reacting;
   const id = session?.session_id;
   const audio = useExamAudio(active);
+  // Press and hold: the press in progress, its firm exam once recorded, and when a tender spot reacted.
+  const pressing = useRef<{ hit: PatientModelHit; spot: Contact; level: PressLevel; firm?: EncounterTurn | 'pending';
+    reactedAt?: number; timer?: number; rough?: boolean } | null>(null);
+  const [pullAway, setPullAway] = useState(0);
+  useEffect(() => () => window.clearTimeout(pressing.current?.timer), []);
   const lastPatient = voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1) : undefined;
 
   useLayoutEffect(() => {
@@ -135,6 +143,74 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
 
   const contact = (point: PatientModelHit) => ({ asset: session!.case.asset, protocol: asset.protocol, point: point.point, node: point.node });
 
+  /** Record one stage of a press: the light touch, examination pressure, or pressing on after the pain. */
+  const palpate = (press: NonNullable<typeof pressing.current>, pressure: ExamPressure, after?: string) => {
+    if (!session) return;
+    const examRegion = regionForContact(asset, press.hit, press.spot);
+    const point = press.hit.point;
+    const playback = audio.prepare();
+    void write<EncounterTurn>('exams', { ...contact(press.hit), action: 'palpation', pressure, ...(after && { after }) }, result => {
+      setSites(previous => ({ ...previous, [result.sequence]: { region: examRegion, point } }));
+      setReaction(result);
+      voice.sendExamReaction(session.session_id, result.reply, result.sequence);
+      voice.noteExamTurn?.(session.session_id, result);
+      if (result.sound) void audio.play(result.sound, playback);
+      if (pressure === 'firm' && pressing.current === press) {
+        press.firm = result;
+        if (result.reply.pain_score) {
+          // A tender spot reacted. Staying at examination pressure much longer is pressing on.
+          press.reactedAt = performance.now();
+          const grace = press.level === 'deep' ? DEEP_AFTER_PAIN_MS : press.level === 'firm' ? OVERPRESS_MS : undefined;
+          if (grace !== undefined) press.timer = window.setTimeout(() => { if (pressing.current === press) pressOn(press); }, grace);
+        }
+      }
+      if (result.rough) setPullAway(count => count + 1);
+      return { exam_event_id: result.event_id };
+    });
+  };
+  const pressOn = (press: NonNullable<typeof pressing.current>) => {
+    if (press.rough || !press.firm || press.firm === 'pending' || !press.firm.event_id) return;
+    press.rough = true;
+    window.clearTimeout(press.timer);
+    palpate(press, 'excessive', press.firm.event_id);
+  };
+  const pressHandlers: PressHandlers = {
+    start: next => {
+      if (!session || blocked || pending.current) return false;
+      const spot = contactRegion(asset, next);
+      lastContact.current = { ...next, time: performance.now() };
+      setRegion(regionForContact(asset, next, spot));
+      setHit({ ...next, contact: spot });
+      trigger.current = document.activeElement as HTMLElement;
+      pressing.current = { hit: next, spot, level: 'light' };
+      return { grip: spot.side !== 'midline' && GRIP_REGIONS[spot.label] ? { side: spot.side, label: spot.label } : undefined };
+    },
+    level: level => {
+      const press = pressing.current;
+      if (!press) return;
+      press.level = level;
+      if (level !== 'light' && !press.firm) {
+        press.firm = 'pending';
+        palpate(press, 'firm');
+      }
+      if (level === 'deep' && press.reactedAt !== undefined && performance.now() - press.reactedAt >= DEEP_AFTER_PAIN_MS) pressOn(press);
+      // Easing off after the reaction is what a clinician does: no pressing on. Pressing harder again restarts the clock.
+      if (level === 'light' && press.reactedAt !== undefined) window.clearTimeout(press.timer);
+      if (level === 'firm' && press.reactedAt !== undefined && !press.rough) {
+        window.clearTimeout(press.timer);
+        press.timer = window.setTimeout(() => { if (pressing.current === press) pressOn(press); }, OVERPRESS_MS);
+      }
+    },
+    end: (peak, reason) => {
+      const press = pressing.current;
+      pressing.current = null;
+      if (!press) return;
+      window.clearTimeout(press.timer);
+      // A press released before examination pressure is a light touch.
+      if (!press.firm && reason === 'released' && peak === 'light') palpate(press, 'light');
+    },
+  };
+
   const askAboutSpot = () => {
     if (!session || !hit || selecting) return;
     void write<Selection>('selections', contact(hit), spot => {
@@ -192,10 +268,11 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           <PatientModel asset={asset} view="body" name={persona.name} pins={pins}
             marker={reference.selection_id && spot?.selection_id === reference.selection_id ? spot.point : undefined}
             expression={expression}
-            speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined} />
+            speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined}
+            onPress={session && !withdrawal ? pressHandlers : undefined} pullAway={pullAway} />
         </div>
         <div className="exam-summary">
-          <p className="exam-hint t-label">{withdrawal ? 'Consultation ended' : 'Select a body area to examine'}</p>
+          <p className="exam-hint t-label">{withdrawal ? 'Consultation ended' : 'Click a spot to choose it, or press and hold to palpate'}</p>
           <dl className="exam-vitals" aria-label="Recorded vital signs">{vitalLabels.map(([key, label]) =>
             <div key={key}><dt className="t-label">{label}</dt>
               <dd className={vitals[key] ? 'exam-reading' : 't-label'}>{vitals[key] ?? 'No reading'}</dd></div>)}</dl>
@@ -211,10 +288,22 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           </div>
           {region && session && !withdrawal && <ExamPopover region={region} spot={hit ? contactTitle(hit.contact) : undefined}
             movement={movement} disabled={blocked} selectDisabled={selecting}
+            movementId={regionalResult?.action === 'movement' && (!hit ||
+              (hit.contact.side === regionalResult.side && hit.contact.label === regionalResult.region)) ? regionalResult.event_id : undefined}
+            onSpeak={voice.status !== 'live' ? undefined : (text, movementId) => {
+              try {
+                if (movementId) onReference({ exam_event_id: movementId }, true);
+                voice.sendText(text);
+                setError('');
+              } catch (e) {
+                setError(e instanceof Error ? e.message : 'Wait for the current reply before speaking.');
+              }
+            }}
             options={options?.filter(option => option.region === region) ?? []} result={regionalResult}
             onOption={option_id => examine({ action: 'regional', option_id, asset: session.case.asset })}
-            onPointExam={isMovement => hit && examine({
+            onPointExam={(isMovement, pressure) => hit && examine({
               ...contact(hit), action: isMovement ? 'movement' : 'palpation', maneuver: isMovement ? movement?.maneuver : undefined,
+              ...(!isMovement && pressure && { pressure }),
             })}
             onAskSpot={askAboutSpot}
             spots={asset.regions.filter(anchor => regionForContact(asset, anchor) === region)}
@@ -248,7 +337,11 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
               </div>
             </div>
             {children}
-            <div><button type="button" className="primary"
+            <div className="plan-actions">
+              {session?.history.some(turn => turn.kind === 'exam') && !withdrawal && voice.status === 'live' &&
+                <button type="button" className="primary" disabled={busy || voice.studentSpeaking || voice.waitingForReply}
+                  onClick={onDiscussFindings}>Discuss findings and prescribe</button>}
+              <button type="button" className="secondary"
               disabled={!session || busy || voice.studentSpeaking || voice.waitingForReply}
               onClick={() => { if (!pending.current) onFinish(); }}>Finish check-up</button></div>
           </div>
@@ -270,7 +363,8 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
           </section>}
           {exams.length === 0 && <p>No examination actions yet.</p>}
           <div role="log" aria-label="Exam record">{exams.map(turn => {
-            const actionLabel = (turn.maneuver || turn.action || 'Exam').replaceAll('_', ' ');
+            const actionLabel = (turn.maneuver || turn.action || 'Exam').replaceAll('_', ' ')
+              + (turn.pressure === 'light' ? ' · light touch' : turn.pressure === 'excessive' ? ' · pressed on after pain' : '');
             const heading = [turn.side, turn.region].filter(Boolean).join(' ') + ' · ' + actionLabel;
             const entry = [heading, turn.finding, `Patient: “${turn.reply.text}”`].filter(Boolean).join('\n');
             return <article key={turn.sequence}>

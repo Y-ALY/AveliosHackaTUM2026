@@ -153,19 +153,42 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
   await expect(transcript.filter({ hasText: examLine })).toContainText('interrupted');
   await page.keyboard.press('Escape');
 
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  const diagnosis = page.getByRole('textbox', { name: 'Working diagnosis & alternatives' });
+  await diagnosis.fill('Working diagnosis entered during the conversation.');
+  await page.getByRole('checkbox', { name: 'Push to talk' }).uncheck();
+  const advice = 'I think your wrist may be injured. We will arrange an X-ray.';
+  const answer = page.waitForResponse(response => response.url().endsWith('/answer_student') && response.ok());
+  await utter('plan-advice', advice);
+  const approved = (await (await answer).json()).reply.text;
+  await expect.poll(() => page.evaluate(() => (window as any).__voiceTest.output.at(-1)?.input)).toBe(approved);
+  await page.evaluate(() => (window as any).__voiceTest.currentAudio.finish());
+  await expect(page.locator('.plan-patient-reply')).toHaveText(approved);
+  await expect(diagnosis).toHaveValue('Working diagnosis entered during the conversation.');
+  await page.getByRole('button', { name: 'Talk', exact: true }).click();
   await page.getByRole('button', { name: 'End interview' }).click();
   await page.evaluate(() => (window as any).__voiceTest.channel.emit({
     type: 'conversation.item.input_audio_transcription.completed', item_id: 'stale', transcript: 'This must be dropped.',
   }));
-  expect(requests).toHaveLength(3);
+  expect(requests).toHaveLength(4);
 
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  const evaluation = page.waitForRequest(request => request.url().endsWith('/case/evaluation'));
   await finishConsultation(page);
   await page.getByText('View transcript', { exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toBeVisible();
+  const report = page.getByRole('region', { name: 'Transcript', exact: true });
+  await expect(report).toContainText(advice);
+  const repeated = report.locator('p').filter({ hasText: 'What were you doing just before you put your hand out?' });
+  await expect(repeated).toHaveCount(2);
+  await expect(repeated.first()).not.toContainText('Patient audio was still playing');
+  await expect(repeated.last()).toContainText('Patient audio was still playing');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export my session (JSON)' }).click();
   const saved = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  const refs = (await evaluation).postDataJSON().transcript_refs;
+  const evaluatedPatients = refs.filter((ref: { speaker: string }) => ref.speaker === 'patient').map((ref: { sequence: number }) => ref.sequence);
+  const heard = (saved.log as LogEvent[]).filter(event => event.speaker === 'patient' && event.delivery === 'played').map(event => event.caseSequence);
+  expect(evaluatedPatients).toEqual(heard);
   const mechanisms = (saved.log as LogEvent[]).filter(e => e.speaker === 'patient' && e.text.includes('wet steps'));
   expect(mechanisms).toMatchObject([
     { delivery: 'played', factsRevealed: ['mechanism'] },

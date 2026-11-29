@@ -78,7 +78,7 @@
     z-index: var(--z-chrome);
     margin: var(--space-2) var(--space-4);
   }
-  .prescribe-dialogue .plan-dialogue { padding: var(--space-2) var(--space-4); }
+  .prescribe-dialogue { padding: var(--space-2) var(--space-4); max-height: 36dvh; overflow-y: auto; }
 }
 @media (width >= 1100px) {
   .scene-shell[data-phase="plan"]:has(.scene-drawer[open]) .prescribe-layout {
@@ -207,23 +207,26 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: baseline;
-  background: var(--dialogue-bg);
-  border-color: var(--dialogue-border);
-  border-radius: var(--dialogue-radius);
-  box-shadow: var(--dialogue-shadow);
 }
 @container (max-width: 520px) {
   .plan-dialogue { grid-template-columns: minmax(0, 1fr); }
 }
-.plan-dialogue .interview-controls {
-  grid-column: 1 / -1;
+.plan-conversation .interview-controls {
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
 }
-.plan-dialogue .interview-controls :is(.mic-status, .mode-toggle, .end-interview, .ptt-toggle) { display: none; }
-.plan-dialogue .ptt-row { flex-wrap: wrap; }
+.plan-conversation :is(.mic-status, .end-interview), .plan-conversation[data-live-voice="false"] .mode-toggle { display: none; }
+.plan-conversation .ptt-row { flex-wrap: wrap; }
+.plan-conversation .companion-bubble-slot:not(:empty) { position: static; margin-inline-start: auto; }
+.plan-conversation .text-composer { flex-basis: 100%; }
+.plan-conversation .ptt-toggle input { width: auto; }
+.plan-patient-reply { margin: var(--space-2) 0; font: var(--font-speech); }
+.plan-conversation .composer-hint { font: var(--font-label); }
+.plan-screen small { font: var(--font-label); }
 .plan-dialogue .scene-nametag { margin: 0; }
 .plan-dialogue .scene-nametag span, .plan-reactions p { font: var(--font-label); color: var(--color-text-muted); }
 .plan-reactions p { font-weight: var(--font-weight-regular); }

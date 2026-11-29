@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type PlanDelivery = 'scripted' | 'played' | 'unconfirmed' | 'unavailable';
 const deliveryText: Record<PlanDelivery, string> = {
@@ -9,9 +9,16 @@ const deliveryText: Record<PlanDelivery, string> = {
 };
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, withdrawn, onSpeakPlan, onPlanExplained, children }: {
+/** "X-ray of the wrist" → "X-ray", "Ultrasound of the shoulder" → "ultrasound". */
+const resultName = (test: string) => {
+  const name = test.split(' of ')[0];
+  return /^[A-Z]-/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
+};
+
+export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, withdrawn, onSpeakPlan, onPlanExplained, results }: {
   withdrawn?: boolean;
-  children?: ReactNode;
+  /** The imaging result is back: go and tell the patient. */
+  results?: { test: string; onStart: () => void; busy?: boolean };
   patientAdvice: string[];
   hasBooking: boolean; line?: string; patientName: string; live: boolean;
   onSpeakPlan?: (line: string) => Promise<boolean>;
@@ -23,9 +30,8 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); timer.current = null; }, []);
   const firstName = patientName.split(' ')[0];
 
-  if (withdrawn) return <section className="scene-card plan-dialogue" aria-label="Visit closure">
+  if (withdrawn) return <section className="plan-dialogue" aria-label="Visit closure">
     <p>The patient has ended the consultation.</p>
-    {children}
   </section>;
 
   async function explain() {
@@ -53,7 +59,7 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
     report(played ? 'played' : 'unconfirmed');
   }
 
-  return <section className="scene-card plan-dialogue" aria-labelledby="plan-close-title">
+  return <section className="plan-dialogue" aria-labelledby="plan-close-title">
     <div>
       <div className="scene-nametag"><h2 id="plan-close-title">{patientName}</h2><span>Listening</span></div>
       <div className="plan-reactions" role="status">
@@ -73,7 +79,8 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
       <button className="secondary" type="button" disabled={!line || closed.current || reaction?.delivery === 'pending'} onClick={explain}>
         {closed.current ? 'Explained to the patient' : reaction && reaction.delivery !== 'pending' ? 'Retry patient reaction' : 'Explain to the patient'}
       </button>
+      {results && <button className="secondary" type="button" disabled={results.busy || reaction?.delivery === 'pending'}
+        onClick={results.onStart}>The {resultName(results.test)} is back: tell {firstName}</button>}
     </div>
-    {children}
   </section>;
 }

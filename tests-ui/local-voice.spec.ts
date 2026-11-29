@@ -52,7 +52,13 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   await expect(page.getByRole('link', { name: 'Voice', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await expect(page.getByText('Type your questions. The patient replies aloud.')).toBeVisible();
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await page.getByRole('radio', { name: 'With companion' }).check();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  const companionAudio: string[] = [];
+  page.on('request', request => { if (request.url().includes('/companion-')) companionAudio.push(request.url()); });
   await startConsultation(page);
+  await expect(page.locator('.current-companion')).toContainText("I'm Mia");
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
   expect(await page.evaluate(() => window.microphoneRequests)).toBe(0);
@@ -112,6 +118,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   await expect(latest).toContainText(/yesterday|last (?:night|evening)/i, { timeout: 20000 });
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 20000 });
   await expect(page.getByLabel('Response delay')).toContainText('speech');
+  expect(companionAudio).toEqual([]);
 });
 
 test('Kokoro changes its delivery for a rude question and a painful exam', async ({ page }) => {

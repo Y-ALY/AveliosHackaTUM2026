@@ -8,6 +8,10 @@
     "version": 2
   },
   "opening": "Hello.",
+  "hidden_cues": [
+    {"id": "shoulder-shelving", "cue_type": "clinical", "trigger": "higher shelves", "expected_follow_up": "Ask which movements cause pain and how it changes during overhead work."},
+    {"id": "shoulder-work-goal", "cue_type": "patient", "trigger": "full shelving shift", "expected_follow_up": "Explore the patient's work goal and what help is available during recovery."}
+  ],
   "personality": "Sam is methodical and reserved. They report small, concrete details and try to downplay how frustrating it is to ask for help at work.",
   "history": {
     "chief_complaint": "My shoulder hurts.",
@@ -21,7 +25,7 @@
     "function": "I can work at desk height. Putting books on the top shelf or getting my arm into a coat takes some planning now.",
     "negatives": "No neck pain, numbness or tingling. I don't feel ill, and I didn't fall or get hit.",
     "swelling": "I haven't noticed any swelling, bruising or redness.",
-    "medications": "I tried one 400-milligram ibuprofen tablet on Sunday.",
+    "medications": "I took an ibuprofen on Sunday. Just the one, 400 milligrams.",
     "regular_medications": "I don't take any regular medication.",
     "allergies": "No known allergies.",
     "background": "I haven't injured that shoulder before and don't have any ongoing medical conditions.",
@@ -32,7 +36,13 @@
     "fever": "No fever or chills.",
     "dominance": "I'm right-handed.",
     "pain_quality": "It's a faint ache with my arm down, then a sharp catch when I reach up.",
-    "radiation": "I feel it around the outside of the shoulder and top of the arm. It doesn't go down to my hand."
+    "radiation": "I feel it around the outside of the shoulder and top of the arm. It doesn't go down to my hand.",
+    "weakness": "My hand and fingers work fine. It's only reaching up that's a problem.",
+    "hobbies": "I like long walks at the weekend. Nothing that needs my arm much.",
+    "work_capacity": "I can still do the desk and the lower shelves. The top rows I've been handing to a colleague.",
+    "smoking": "I don't smoke.",
+    "alcohol": "A glass of wine at the weekend, now and then.",
+    "household": "I live with my partner."
   },
   "overview": [
     "timing",

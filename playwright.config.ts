@@ -20,11 +20,15 @@ export default defineConfig({
     ...(executablePath ? {} : { channel: 'msedge' }),
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream'],
+      // Native Metal keeps macOS exam frames responsive enough to distinguish a light touch from a long press.
+      args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream'],
     },
   },
   webServer: [
     { command: 'node scripts/run-case.mjs', env: { CASE_PORT: casePort,
+      ...(process.env.TEST_CUE_EVALUATION === '1' ? { EVALUATION_PROVIDER: 'ollama', EVALUATION_MODEL: 'browser-fixture',
+        EVALUATION_URL: `http://127.0.0.1:${Number(webPort) + 10000}` } : {}),
       PATIENT_DIALOGUE_PROVIDER: process.env.PATIENT_DIALOGUE_PROVIDER ?? 'authored' }, url: `http://127.0.0.1:${casePort}/api/v1/cases`,
       reuseExistingServer: !process.env.CI, timeout: 120000 },
     // Cloud providers are stubbed. The local test uses real models with outbound fetch disabled.

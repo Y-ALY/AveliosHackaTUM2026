@@ -47,6 +47,32 @@ async function openTeacherReview(page: Page, student: string) {
   return list;
 }
 
+test('opening an ungraded review prepares one draft while the teacher can still write', async ({ page }) => {
+  const student = 'Draft timing ' + Date.now();
+  const id = await submitConsultation(page, student);
+  const pending = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route(`**/submissions/${id}/evaluation`, async route => {
+    requests++;
+    await pending.promise;
+    const grade = { score: 3, rationale: 'The encounter contains some evidence.' };
+    await route.fulfill({ json: {
+      cues_analysis: [], rubric_draft: { history_taking: grade, communication_and_empathy: grade, examination: grade, clinical_reasoning: grade },
+      teacher_feedback_draft: { what_went_well: ['You asked about the injury.'], what_to_improve: ['Clarify the timing.'] },
+    } });
+  });
+  const list = await openTeacherReview(page, student);
+  await list.getByRole('button', { name: /Open review/ }).click();
+  await expect.poll(() => requests).toBe(1);
+  const comments = page.getByRole('textbox', { name: 'What went well' });
+  await page.getByRole('button', { name: 'Generate AI Draft' }).click();
+  await comments.fill('My observation while reading the transcript.');
+  pending.resolve();
+  await expect(page.getByRole('button', { name: 'Replace with AI draft' })).toBeVisible();
+  await expect(comments).toHaveValue('My observation while reading the transcript.');
+  expect(requests).toBe(1);
+});
+
 test('submitted consultations of every length sort by any column, not only by name', async ({ page }) => {
   const tag = `Sort${Date.now()}`;
   await page.goto('/?role=student&engine=local');

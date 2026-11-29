@@ -4,7 +4,7 @@ import { localVoiceStatus, speakKokoro, transcribeWhisper } from './localVoice.j
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { scoreTrust } from '../trust/index.js';
-import { TrustSession } from '../../shared/trust.js';
+import { TrustSession, penalizeRoughExam } from '../../shared/trust.js';
 import { speechDelivery } from '../../shared/patient-voice.js';
 import { affectDelivery, dialogueAffect, examAffect } from '../../shared/patient-affect.js';
 import { authoredPlanLines, planReactions } from '../../src/plan/planExtras.js';
@@ -22,8 +22,6 @@ const voices = {
 };
 const defaultVoice = { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart', style: 'Speak in plain, conversational English.' };
 const voiceFor = caseId => Object.hasOwn(voices, caseId) ? voices[caseId] : defaultVoice;
-const companionVoice = { openai: 'sage', gemini: 'Kore', kokoro: 'af_nicole',
-  style: 'A concerned adult speaking up for someone they know. Speak naturally and conversationally.' };
 const topics = [
   'overview', 'identity', 'mechanism', 'timing', 'location', 'rest', 'aggravation', 'relief',
   'swelling', 'function', 'negatives', 'medications', 'regular-medications', 'allergies', 'background', 'social',
@@ -143,7 +141,10 @@ export function enqueueTurn(session, request, execute) {
     await session.ledger.patient(id, result.reply.text);
     const trust = session.ratings.get(id);
     session.ratings.delete(id);
-    const affect = dialogueAffect(request.text, trust?.feedbackFlag, trust?.trustAfter);
+    // A reply that carries its own expression (the patient taking in bad news) sets the face and the voice.
+    const affect = result.counseling?.relevance === 'unrelated' ? 'annoyed'
+      : result.reply?.expression && result.reply.expression !== 'neutral'
+      ? examAffect(result.reply) : dialogueAffect(request.text, trust?.feedbackFlag, trust?.trustAfter);
     session.affects.set(result.sequence, affect);
     return { ...result, trust, affect };
   });
@@ -154,15 +155,15 @@ export function enqueueTurn(session, request, execute) {
 }
 
 function validatedQuestion(body) {
-  const { text, request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, delivered_sequences, interrupted = false } = body ?? {};
+  const { text, request_id, revision, case_version, selection_id, exam_event_id, phase, previous_case_sequence, delivered_sequences, interrupted = false } = body ?? {};
   if (typeof text !== 'string' || !text.trim() || text.length > 4000 || !uuid.test(request_id ?? '')
     || !Number.isSafeInteger(revision) || revision < 1 || !Number.isSafeInteger(case_version) || case_version < 1
     || (previous_case_sequence !== undefined && (!Number.isSafeInteger(previous_case_sequence) || previous_case_sequence < 0))
     || (delivered_sequences !== undefined && (!Array.isArray(delivered_sequences)
       || delivered_sequences.some(sequence => !Number.isSafeInteger(sequence) || sequence < 1)))
-    || typeof interrupted !== 'boolean' || (selection_id && !uuid.test(selection_id))
+    || (phase !== undefined && phase !== 'plan') || typeof interrupted !== 'boolean' || (selection_id && !uuid.test(selection_id))
     || (exam_event_id && !uuid.test(exam_event_id)) || (selection_id && exam_event_id)) return null;
-  return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, previous_case_sequence, delivered_sequences, interrupted };
+  return { text: text.trim(), request_id, revision, case_version, selection_id, exam_event_id, phase, previous_case_sequence, delivered_sequences, interrupted };
 }
 
 const REGIONS = { 'wrist-fall': 'wrist', 'ankle-twist': 'ankle', 'shoulder-overhead': 'shoulder' };
@@ -225,14 +226,19 @@ export function installLiveRoutes(app) {
   // Live reads and exam writes must use the same case service that opened the encounter.
   app.get(['/api/voice/:id/case', '/api/voice/:id/case/:operation'], async (req, res) => {
     const { id, operation } = req.params;
-    if (!uuid.test(id) || (operation && !['debrief', 'exam-options'].includes(operation))) return res.sendStatus(404);
+    if (!uuid.test(id) || (operation && !['debrief', 'exam-options', 'results-review'].includes(operation))) return res.sendStatus(404);
     res.json(await caseApi(operation ? `${casePath(id)}/${operation}` : casePath(id)));
   });
 
   app.post('/api/voice/:id/case/:operation', async (req, res) => {
     const { id, operation } = req.params;
-    if (!uuid.test(id) || !['selections', 'exams'].includes(operation)) return res.sendStatus(404);
-    res.json(await caseApi(`${casePath(id)}/${operation}`, req.body));
+    if (!uuid.test(id) || !['selections', 'exams', 'results', 'evaluation', 'submission'].includes(operation)) return res.sendStatus(404);
+    const result = await caseApi(`${casePath(id)}/${operation}`, req.body);
+    // Pressing on after the patient's pain costs trust in this encounter's ledger, which gates what they say next.
+    const session = sessions.get(id);
+    const trust = operation === 'exams' && session ? penalizeRoughExam(session.ledger, result) : null;
+    if (trust) session.ratings.delete(trust.exchangeId);
+    res.json(trust ? { ...result, trust } : result);
   });
 
   app.post('/api/voice/:id/transcription', async (req, res) => {
@@ -298,7 +304,7 @@ export function installLiveRoutes(app) {
       const { interrupted, previous_case_sequence, ...utterance } = request;
       // Current Nora uses the case API's generator with the full question, independent of the transcription provider.
       // After the patient ends the consultation there is nothing to interpret.
-      const intents = session.provider === 'local' || state.generated_dialogue || state.withdrawal
+      const intents = request.phase === 'plan' || session.provider === 'local' || state.generated_dialogue || state.withdrawal
         ? undefined : await interpret(request.text, state, request, session.provider);
       const delivered = request.delivered_sequences ?? (previous_case_sequence > 0 ? [previous_case_sequence] : []);
       const result = await caseApi(`${casePath(req.params.id)}/utterances`, {
@@ -345,21 +351,17 @@ export function installLiveRoutes(app) {
     if (res.destroyed) return;
     if (state.revision !== session.revision) return res.sendStatus(409);
     const { item } = req.params;
-    const companion = item.startsWith('companion-');
-    const sequence = companion ? item.slice('companion-'.length) : item;
-    const turn = state.history.find(entry => String(entry.sequence) === sequence);
+    const turn = state.history.find(entry => String(entry.sequence) === item);
     const visit = item.startsWith('results-') && Object.hasOwn(RESULTS_VISITS, state.case.id)
       ? RESULTS_VISITS[state.case.id] : undefined;
     const reactionKey = item.slice('results-'.length);
     const reaction = visit && reactionKey === 'opening' ? { line: visit.opening, affect: 'guarded' }
       : visit && Object.hasOwn(visit.reactions, reactionKey) ? visit.reactions[reactionKey] : undefined;
-    const text = companion ? (sequence === '0' ? state.companion?.intro : turn?.companion_line?.text)
-      : reaction?.line ?? (item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item));
+    const text = reaction?.line ?? (item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item));
     if (!text) return res.sendStatus(404);
-    const { openai, gemini, kokoro, style } = companion ? companionVoice : voiceFor(state.case.id);
-    const pain = !companion && turn?.kind === 'exam' ? turn.reply.pain_score : null;
-    const affect = companion ? undefined
-      : reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence));
+    const { openai, gemini, kokoro, style } = voiceFor(state.case.id);
+    const pain = turn?.kind === 'exam' ? turn.reply.pain_score : null;
+    const affect = reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence));
     const prosody = affectDelivery(affect);
     const delivery = speechDirection(pain, affect);
     const abort = new AbortController();

@@ -56,7 +56,7 @@ export default function ResultsVisit({ caseId, patientName, speechBase }: { case
     <div className="results-visit-head">
       <div>
         <h2 id="results-visit-title">Results visit</h2>
-        <p>{first} is back for the {visit.test} result.{visit.badNews ? ' They were hoping for better news.' : ''} Explain it in your own words.</p>
+        <p>Practice explaining the {visit.test} result to {first} in a follow-up visit. Review your conversation with a SPIKES-informed checklist afterward.</p>
       </div>
       {!open && <button type="button" className="primary" onClick={() => { setOpen(true); restart(); }}>Start results visit</button>}
     </div>

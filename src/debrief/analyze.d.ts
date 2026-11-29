@@ -1,5 +1,5 @@
 import type { ExamKey, RubricItem } from "./caseKeys.js";
-import type { CompanionLine, CommunicationIncident, Withdrawal } from '../encounter/api';
+import type { CompanionLine, CommunicationIncident, CounselingAssessment, Withdrawal } from '../encounter/api';
 
 export type Expression = "neutral" | "concerned" | "wince";
 export interface Reply { text: string; expression?: Expression; pain_score?: number | null }
@@ -11,6 +11,7 @@ export interface DialogueTurn {
   /** Trust score frozen at the start of this turn, present when facts were revealed. */
   trust_at_disclosure?: number | null;
   communication_incident?: CommunicationIncident | null;
+  counseling?: CounselingAssessment | null;
 }
 export interface ExamTurn {
   kind: "exam"; sequence: number; event_id: string; action: string;
@@ -26,6 +27,8 @@ export interface SessionView {
   opening: Reply;
   history: HistoryTurn[];
   withdrawal?: Withdrawal | null;
+  /** "results" once the student came back to break the imaging result. */
+  visit?: 'history' | 'results';
 }
 export interface PreparedExam { id: string; label: string; finding: string }
 /** GET /api/v1/sessions/{id}/debrief. */
@@ -116,10 +119,13 @@ export function scorePlan(plan: string, rubric?: RubricItem[], caseId?: string):
 export interface TrustPoint {
   t: number; turn: number; exchangeId: string | null; before: number; after: number; delta: number;
   quote: string | null; reason: string | null; source: string | null;
+  /** What the student did, for a deduction from the exam rather than from their words. */
+  action: string | null;
   /** Frozen score that governed this exchange's disclosure (trustAtDisclosure), distinct from the running before/after. */
   disclosureTrust: number | null;
   significant: boolean; large: boolean;
   feedbackFlag: string | null; feedbackExchangeId: string | null; feedbackTurn: number | null; feedbackQuote: string | null;
+  feedbackAction: string | null;
   /** On a drop: facts the patient then held back for low trust, before the next drop. */
   heldBack?: HeldBackFact[];
 }

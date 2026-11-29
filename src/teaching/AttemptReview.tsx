@@ -1,6 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EncounterTurn } from '../encounter/api';
 import { caseRequest } from '../encounter/api';
+import CounselingScore from '../debrief/CounselingScore';
+import type { EvaluationPayload } from '../encounter/evaluation';
+import CueOutcomes from '../debrief/CueOutcomes';
 import { ASK_HINTS } from '../debrief/askHints.js';
 import { GRADE_BANDS, bandRanges, overallGrade, type Criterion, type Rating } from '../../shared/grading.js';
 import GrowingTextarea from './GrowingTextarea';
@@ -15,7 +18,18 @@ import './review.css';
 export type { ReviewSubmission };
 export type { Criterion, Rating };
 /** What the server returns after a save or send, and lists per submission. */
-export interface ReviewSummary { updated_at: string; rating: Rating | null; score: number | null; max_score: number | null; sent_at: string | null }
+export interface ReviewSummary { updated_at: string; rating: Rating | null; score: number | null; max_score: number | null; sent_at: string | null; rubric_scores?: Grade['scores']; ai_draft?: boolean }
+
+const draftCriteria = { history: 'history_taking', communication: 'communication_and_empathy',
+  examination: 'examination', reasoning: 'clinical_reasoning' } as const;
+const feedbackChips = [
+  ['Avoided medical jargon', 'You explained medical terms in familiar language.'],
+  ['Missed red-flag safety netting', 'Name the warning signs that should prompt urgent reassessment and tell the patient where to seek help.'],
+  ["Addressed companion's concern", 'You acknowledged the companion’s concern and brought the conversation back to the patient.'],
+  ['Too many closed questions', 'Invite the patient to describe the problem in their own words before narrowing to yes-or-no questions.'],
+  ['Strong empathy & active listening', 'You reflected the patient’s concern and gave them room to respond.'],
+  ['Clarify differential reasoning', 'Explain which finding supports your working diagnosis and how it changes your view of an alternative.'],
+] as const;
 
 const SCORE_LABELS = ['Poor', 'Weak', 'Adequate', 'Good', 'Excellent'];
 export const RATINGS = GRADE_BANDS.map(band => ({ key: band.rating, label: band.label }));
@@ -75,6 +89,12 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
   const [boardOpen, setBoardOpen] = useState(false);
   const asset = getPatientAsset(item.session.case.id, item.session.case.asset);
   const [feedback, setFeedback] = useState<Feedback>(EMPTY);
+  const latestFeedback = useRef(feedback);
+  latestFeedback.current = feedback;
+  const [generating, setGenerating] = useState(false);
+  const draftRequest = useRef<Promise<EvaluationPayload> | null>(null);
+  const [draftError, setDraftError] = useState('');
+  const [previewDraft, setPreviewDraft] = useState<EvaluationPayload>();
   const [status, setStatus] = useState('');
   const [editor, setEditor] = useState<InlineEditor | null>(null);
   const [tool, setTool] = useState<AnnotationTool>('comment');
@@ -113,11 +133,28 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     };
   }, []);
 
+  function loadDraft() {
+    if (!draftRequest.current) {
+      draftRequest.current = caseRequest<EvaluationPayload>(`${submissionUrl(sessionId)}/evaluation`, {}).then(draft => {
+        setReview(current => current && { ...current, evaluation: draft });
+        // Missing-cue details load independently of the scores and feedback.
+        void caseRequest<Review>(`${submissionUrl(sessionId)}/review`).then(
+          details => setReview(current => current && { ...current, unheard_cues: details.unheard_cues }), () => {});
+        return draft;
+      }, error => {
+        draftRequest.current = null;
+        throw error;
+      });
+    }
+    return draftRequest.current;
+  }
+
   useEffect(() => {
     let current = true;
     caseRequest<Review>(`/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}/review`).then(result => {
       if (!current) return;
       setReview(result);
+      if (!result.evaluation && !result.feedback) void loadDraft().catch(() => {});
       if (result.feedback) {
         // sent_at belongs to the server; the editable feedback never sends it back.
         const { updated_at, sent_at, ...saved } = result.feedback;
@@ -202,6 +239,27 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     dirty.current = true;
     setFeedback(value => ({ ...value, grade: { ...value.grade, ...change } }));
   };
+  function applyDraft(draft: EvaluationPayload) {
+    const scores = Object.fromEntries(CRITERIA.map(({ key }) => [key, draft.rubric_draft[draftCriteria[key]].score]));
+    update({ ai_draft: !sentAt, grade: { scores }, went_well: draft.teacher_feedback_draft.what_went_well.join('\n'),
+      to_improve: draft.teacher_feedback_draft.what_to_improve.join('\n') });
+    setPreviewDraft(undefined);
+  }
+
+  async function generateDraft() {
+    setGenerating(true);
+    setDraftError('');
+    try {
+      const draft = review?.evaluation ?? await loadDraft();
+      const current = latestFeedback.current;
+      if (sentAt || current.went_well || current.to_improve || Object.keys(current.grade.scores).length) setPreviewDraft(draft);
+      else applyDraft(draft);
+    } catch (error) {
+      setDraftError(error instanceof Error ? error.message : 'The evaluation could not be generated. Try again.');
+    } finally {
+      setGenerating(false);
+    }
+  }
   const updateAnnotations = (change: (items: TranscriptAnnotation[]) => TranscriptAnnotation[]) => {
     dirty.current = true;
     setFeedback(value => ({ ...value, annotations: change(value.annotations) }));
@@ -404,7 +462,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
       <div className="review-share" data-review-comment>
         <button type="button" className="secondary" disabled={!review || sharing !== null} onClick={() => void downloadPdf()}>
           {sharing === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}</button>
-        <button type="button" className="teacher-primary" disabled={!review || sharing !== null} onClick={() => void sendToStudent()}
+        <button type="button" className="teacher-primary" disabled={!review || sharing !== null || generating || !!previewDraft} onClick={() => void sendToStudent()}
           title={sentAt ? 'The student sees your latest changes. Sending again copies their link.' : undefined}>
           {sharing === 'sending' ? 'Sending…' : sentAt ? 'Sent ✓ Copy student link' : 'Send to student'}</button>
       </div>
@@ -463,6 +521,14 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
         {withdrawal && <p><b>The patient ended the consultation:</b> “{withdrawal.closing_line}”</p>}
       </section>
 
+      {review && <section className="review-doc-section" aria-label="Cue summary">
+        <h3>Cue summary</h3>
+        {review.evaluation ? <CueOutcomes cues={review.evaluation.cues_analysis} /> :
+          <p>Generate an AI draft to see which cues the student followed up.</p>}
+        {!!review.unheard_cues?.length && <details><summary>Authored cues without a recorded line ({review.unheard_cues.length})</summary>
+          <ul>{review.unheard_cues.map(cue => <li key={cue.id}>{cue.trigger}</li>)}</ul>
+        </details>}
+      </section>}
       <section className="review-doc-section review-dialogue" aria-labelledby="review-dialogue-title" ref={transcript}>
         <h3 id="review-dialogue-title">1. Transcript</h3>
         <ul className="review-legend" aria-label="What can be annotated">
@@ -525,6 +591,22 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
 
       <section className="review-doc-section review-grade" aria-labelledby="review-grade-title">
         <h3 id="review-grade-title">3. Grade</h3>
+        <CounselingScore history={item.session.history} />
+        <div className="review-draft-actions">
+          <button type="button" className="secondary" disabled={!review || generating || !!previewDraft || sharing === 'sending'}
+            onClick={() => void generateDraft()}>{generating ? 'Generating AI draft…' : 'Generate AI Draft'}</button>
+          {review?.evaluation && !feedback.ai_draft && !previewDraft && <span role="status">Draft ready.</span>}
+          {((feedback.ai_draft && !sentAt) || previewDraft) && <span className="review-draft-badge">AI Draft — review before sending</span>}
+        </div>
+        {draftError && <p role="alert">{draftError}</p>}
+        {previewDraft && <div className="review-draft-preview" aria-label="Proposed draft">
+          <p>{sentAt ? 'Applying this draft will update the review already shared with the student.' : 'Applying this draft will replace your scores and the two feedback fields.'}</p>
+          <ul>{CRITERIA.map(({key, label}) => <li key={key}>{label} · {previewDraft.rubric_draft[draftCriteria[key]].score}/5</li>)}</ul>
+          <p><b>What went well</b> {previewDraft.teacher_feedback_draft.what_went_well.join(' ')}</p>
+          <p><b>What to improve</b> {previewDraft.teacher_feedback_draft.what_to_improve.join(' ')}</p>
+          <button type="button" className="secondary" onClick={() => setPreviewDraft(undefined)}>Keep my feedback</button>{' '}
+          <button type="button" className="teacher-primary" onClick={() => applyDraft(previewDraft)}>{sentAt ? 'Apply to shared review' : 'Replace with AI draft'}</button>
+        </div>}
         <table className="review-rubric">
           <thead><tr><th scope="col">Criterion</th><th scope="col">Score (1 poor – 5 excellent)</th></tr></thead>
           <tbody>{CRITERIA.map(criterion => <tr key={criterion.key}>
@@ -536,7 +618,14 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
                   onChange={() => updateGrade({ scores: { ...feedback.grade.scores, [criterion.key]: index + 1 } })} />
                 <span>{index + 1}</span><span className="visually-hidden"> {label}</span>
               </label>)}
-            </fieldset></td>
+            </fieldset>
+              {criterion.key === 'reasoning' && item.diagnosis.trim() && <details>
+                <summary>View submitted diagnosis</summary>
+                <p className="teacher-verbatim">{item.diagnosis}</p>
+                {item.clinical_reasoning && <p className="teacher-verbatim">{item.clinical_reasoning}</p>}
+              </details>}
+              {review?.evaluation && <small className="review-draft-rationale">Draft rationale · {review.evaluation.rubric_draft[draftCriteria[criterion.key]].rationale}</small>}
+            </td>
           </tr>)}</tbody>
           <tfoot>
             {!!penalties.incidents.length && <tr><th scope="row">Communication deductions</th><td>−{penalties.points}</td></tr>}
@@ -565,6 +654,11 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
           <GrowingTextarea className="review-ruled-input" id={ids.well} value={feedback.went_well} maxLength={4000} disabled={!review}
             onChange={event => update({ went_well: event.target.value })} />
           <label htmlFor={ids.improve}>What to improve</label>
+          <div className="review-chips" role="group" aria-label="Quick feedback">
+            {feedbackChips.map(([label, sentence]) => <button type="button" className="secondary" key={label}
+              disabled={!review || feedback.to_improve.includes(sentence) || feedback.to_improve.trimEnd().length + 1 + sentence.length > 4000}
+              onClick={() => update({ to_improve: [feedback.to_improve.trimEnd(), sentence].filter(Boolean).join('\n') })}>+ {label}</button>)}
+          </div>
           <GrowingTextarea className="review-ruled-input" id={ids.improve} value={feedback.to_improve} maxLength={4000} disabled={!review}
             onChange={event => update({ to_improve: event.target.value })} />
           <label htmlFor={ids.notes}>Further thoughts</label>

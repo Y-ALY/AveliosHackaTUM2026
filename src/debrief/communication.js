@@ -1,3 +1,5 @@
+import glossary from '../../shared/medical-jargon.json' with { type: 'json' };
+
 // Question and wording feedback. Specific acknowledgments come from the contextual trust log.
 const norm = text => String(text ?? "").toLowerCase().replaceAll("’", "'").replace(/\s+/g, " ").trim();
 
@@ -7,22 +9,10 @@ const CLOSED_START = /^(do|does|did|is|are|was|were|have|has|had|can|could|will|
 const QUESTION_WORDS = /^(what|how|why|where|when|which|who|do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|any|tell me|describe|explain|walk me through)\b/;
 
 
-/** Medical terms a patient is unlikely to know. Each entry: [regex source, display label]. */
-const JARGON = [
-  ["scaphoid", "scaphoid"], ["snuff ?box", "snuffbox"], ["radiograph\\w*", "radiograph"], ["contusion", "contusion"],
-  ["o?edema(tous)?", "oedema"], ["effusion", "effusion"], ["ha?ematoma", "haematoma"], ["ecchymosis", "ecchymosis"],
-  ["crepitus", "crepitus"], ["palpat\\w*", "palpation"], ["analges\\w*", "analgesia"], ["nsaids?", "NSAID"],
-  ["para?e?sthesi\\w*", "paraesthesia"], ["neurovascular", "neurovascular"], ["distal", "distal"], ["proximal", "proximal"],
-  ["anterior", "anterior"], ["posterior", "posterior"], ["medial", "medial"], ["lateral", "lateral"],
-  ["dorsi ?flex\\w*", "dorsiflexion"], ["plantar ?flex\\w*", "plantarflexion"], ["inversion", "inversion"], ["eversion", "eversion"],
-  ["abduct\\w*", "abduction"], ["adduct\\w*", "adduction"], ["rotator cuff", "rotator cuff"], ["impingement", "impingement"],
-  ["subacromial", "subacromial"], ["acromion", "acromion"], ["tendin(o|i)pathy|tendinitis|tendonitis", "tendinopathy"],
-  ["atfl", "ATFL"], ["ottawa", "Ottawa rules"], ["range of motion|\\brom\\b", "range of motion"], ["sequela\\w*", "sequelae"],
-  ["dyspno?ea", "dyspnoea"], ["tachycardi\\w*", "tachycardia"], ["syncop\\w*", "syncope"], ["a?etiology", "aetiology"],
-  ["exacerbat\\w*", "exacerbation"], ["myocardial", "myocardial"], ["isch(a)?emi\\w*", "ischaemia"], ["idiopathic", "idiopathic"],
-  ["comorbid\\w*", "comorbidity"], ["contraindicat\\w*", "contraindication"], ["prognos\\w*", "prognosis"], ["bilateral\\w*", "bilateral"],
-].map(([source, label]) => ({ re: new RegExp(`\\b(${source})\\b`), label }));
-const EXPLAINED = /\b((which|that) (means|is)|in (plain|other|simple) words|meaning|i\.e\.|basically|in other words|a fancy (word|way)|what we call|the medical (word|term))\b/;
+const JARGON = glossary.map(({ term, pattern, gloss }) => ({
+  label: term, re: new RegExp(`\\b(?:${pattern})\\b`, 'i'), plain: new RegExp(`\\b(?:${gloss})\\b`, 'i'),
+}));
+const REFERS_BACK = /^\s*(?:(?:it|that|this)(?:['’]s| is| means)|by that i mean|in (?:plain|other|simple) words)\b/i;
 
 const JUDGING = /\b(your (own )?fault|should have known|you should'?ve (known|come|gone)|you should have (come|gone|been)|why didn't you|why did you wait|why would you|irresponsible|you're exaggerating|stop complaining|being dramatic|non-?compliant|just (answer|tell me)|hurry up|make it quick|we don't have time|seriously\?|really\?!|obviously|it's (only|just) a|that's (nothing|silly|stupid))\b/;
 
@@ -40,10 +30,19 @@ export function classifyQuestion(sentence) {
   return s.endsWith("?") ? "closed" : null;
 }
 
-function jargonIn(text) {
-  const t = norm(text);
-  if (EXPLAINED.test(t)) return [];
-  return [...new Set(JARGON.filter(({ re }) => re.test(t)).map(({ label }) => label))];
+export function possibleJargon(text) {
+  const terms = new Map();
+  for (const { re, label, plain } of JARGON) {
+    const match = re.exec(text);
+    if (!match) continue;
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    const [rest, following = ""] = after.split(/[.?!;]+/, 2);
+    const sentence = before.split(/[.?!;]/).pop() + match[0] + rest;
+    if (plain.test(sentence) || (REFERS_BACK.test(following) && plain.test(following))) continue;
+    terms.set(label, match[0]);
+  }
+  return terms;
 }
 
 /**
@@ -78,7 +77,7 @@ export function analyzeCommunication(lines) {
     if (kinds.length >= 3) { stackedCount++; pushExample(stacked, text); }
     if (feedbackFlag === "specific_acknowledgment") { empathyCount++; pushExample(empathy, text); }
     if (judged) { judgingCount++; pushExample(judging, text); }
-    for (const label of jargonIn(text)) if (!jargon.has(label)) jargon.set(label, text);
+    for (const label of possibleJargon(text).keys()) if (!jargon.has(label)) jargon.set(label, text);
   }
   const questions = openCount + closedCount;
   const openRatio = questions ? openCount / questions : null;

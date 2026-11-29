@@ -87,6 +87,7 @@
   font: var(--font-title);
 }
 .regional-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1-5); }
+.regional-actions + .regional-actions { margin-top: var(--space-3); }
 .regional-actions button { background: var(--color-bg-surface); border-color: var(--color-border-control); overflow-wrap: anywhere; }
 .regional-actions button:enabled:hover { background: var(--color-bg-accent-subtle); border-color: var(--color-border-selected); }
 .exam-result { margin-top: var(--space-3); }

@@ -19,11 +19,23 @@
 .debrief-brief p { margin: 0 0 6px; }
 .debrief-brief p:last-child { margin-bottom: 0; }
 .debrief-verbatim { white-space: pre-wrap; }
+.debrief-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 16px; align-items: start; }
+.debrief-card { min-width: 0; padding: 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-card); }
+.debrief-card h2 { margin: 0 0 .65rem; font: var(--font-title); }
+.debrief-card h3 { margin: .65rem 0 .25rem; font: var(--font-control); }
+.debrief-card p, .debrief-card dl, .debrief-card dd { margin: .35rem 0; }
+.debrief-card ul { padding-inline-start: 1.2rem; }
+.debrief-card .teaching-submission { margin: .6rem 0 0; }
+.debrief-card .teacher-field input { min-width: 0; max-width: 100%; }
+.debrief-ice > div + div { margin-top: .7rem; }
+.debrief-ice dt { font-weight: 650; }
+@media (max-width: 680px) { .debrief-cards { grid-template-columns: minmax(0, 1fr); } }
 
 .debrief-disclosure { margin-top: 12px; }
 .debrief-disclosure summary { color: var(--accent); cursor: pointer; font: var(--font-control, 600 16px/1.4 var(--font-sans)); }
 .debrief-transcript { padding-top: 12px; margin-top: 16px; border-top: 1px solid var(--rule); }
 .debrief-transcript p { margin: 6px 0; }
+.debrief-transcript small { display: block; padding-inline-start: .75rem; border-inline-start: 2px solid var(--rule); }
 .debrief-findings { margin: 8px 0 0; padding-inline-start: 20px; }
 .debrief-findings li { margin: 0 0 8px; break-inside: avoid; }
 
@@ -33,6 +45,10 @@
   .debrief { width: auto; padding: 0; }
   .debrief .debrief-document { padding: 0; box-shadow: none; }
   .debrief .results-visit, .debrief-transcript { display: none; }
+  .debrief-cards { display: block; }
+  .debrief-card { margin-bottom: 8px; padding: 8px; break-inside: avoid; }
+  .debrief-card button, .debrief-card a, .debrief-record > summary { display: none; }
+  .debrief-record::details-content { content-visibility: visible; }
 }
 
 /* Results visit: breaking news to the patient after the consultation. */

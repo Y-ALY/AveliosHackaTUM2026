@@ -8,6 +8,10 @@
     "version": 2
   },
   "opening": "Hello.",
+  "hidden_cues": [
+    {"id": "ankle-rolled-inward", "cue_type": "clinical", "trigger": "rolled inward", "expected_follow_up": "Ask about pain location and whether the patient could walk after the injury."},
+    {"id": "ankle-show", "cue_type": "patient", "trigger": "show Saturday", "expected_follow_up": "Explore what playing the show involves and what the patient is worried about."}
+  ],
   "personality": "Lena is energetic and impatient to get moving. She makes quick jokes when she's nervous and gets specific about her band's weekend show.",
   "history": {
     "chief_complaint": "My ankle hurts.",
@@ -32,7 +36,14 @@
     "sensation": "No numbness or tingling. I can feel all my toes.",
     "weakness": "I can wiggle my toes. Putting weight on the ankle is the hard part.",
     "head_injury": "I grabbed a railing and stayed upright. My head didn't hit anything.",
-    "radiation": "It stays around the outside of the ankle. It doesn't go up my leg."
+    "radiation": "It stays around the outside of the ankle. It doesn't go up my leg.",
+    "pain_quality": "Sitting here it's a dull throb. When I put weight on it, it turns sharp and stingy.",
+    "fever": "No fever or anything. I feel fine apart from the ankle.",
+    "dominance": "I'm right-handed. Right-footed too, I think.",
+    "work_capacity": "I can mix sound sitting down. Carrying gear and setting up the stage is the problem.",
+    "smoking": "I don't smoke.",
+    "alcohol": "A couple of beers after a gig. Nothing wild.",
+    "household": "I share a flat with two friends from the band."
   },
   "overview": [
     "mechanism",

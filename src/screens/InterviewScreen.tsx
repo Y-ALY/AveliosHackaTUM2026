@@ -8,6 +8,8 @@ import { patientExpression, pendingQuestion } from '../encounter/patientExpressi
 import InterviewControls from '../components/InterviewControls';
 import CompanionBubble from '../components/CompanionBubble';
 import LatencyBadge from '../components/LatencyBadge';
+import AvatarStatus from '../components/AvatarStatus';
+import type { AvatarSession } from '../avatar/useAvatarSession';
 import './talk.css';
 
 interface InterviewScreenProps {
@@ -18,13 +20,14 @@ interface InterviewScreenProps {
   settingsOpen: boolean;
   quoted: string;
   notesSaved?: boolean;
+  avatar?: AvatarSession;
   onQuote(line: TranscriptLine): void;
   onNew(): void;
   onRetry(): void;
 }
 
 export default function InterviewScreen({
-  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, onQuote, onNew, onRetry,
+  voice, persona, asset, active, settingsOpen, quoted, notesSaved = true, avatar, onQuote, onNew, onRetry,
 }: InterviewScreenProps) {
   const live = voice.status === 'live';
   const line = voice.transcript.filter(item => item.speaker === 'patient').at(-1);
@@ -35,10 +38,10 @@ export default function InterviewScreen({
   return <section className="talk-scene" aria-label="Interview with your patient">
     {active && <PatientPortrait asset={asset} name={persona.name} connected={live} speaking={voice.patientSpeaking}
       expression={live ? voice.activeReply?.affect ?? patientExpression(voice.log, undefined, pendingQuestion(voice)) : 'neutral'}
-      listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} />}
+      listening={voice.mode === 'voice' && (voice.microphoneReady ?? true)} avatar={avatar} />}
     <div className="scene-dialogue">
       {active && live && <CompanionBubble transcript={voice.transcript} onQuote={onQuote} />}
-      <div className="scene-corner"><LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
+      <div className="scene-corner">{avatar && <AvatarStatus session={avatar} />}<LatencyBadge latencies={voice.latencies} live={Boolean(voice.retryMicrophone)} /></div>
       <div className="scene-card">
         <div className="scene-nametag"><h1>{persona.name}</h1><span>{voice.withdrawal ? 'Consultation ended' : voice.patientSpeaking ? 'Responding' : voice.waitingForReply ? 'Thinking' : 'Listening'}</span></div>
         {(voice.error || voice.status === 'error') && <div className="error-banner" role="alert">

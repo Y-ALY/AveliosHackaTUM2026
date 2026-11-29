@@ -1,9 +1,11 @@
 import { personas } from '../personas';
-import { useId, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import InterviewControls from '../components/InterviewControls';
+import CompanionBubble from '../components/CompanionBubble';
 import type { Session } from '../encounter/api';
 import { ChartWindow } from '../v9/ChartWindow';
-import type { PatientVoice } from '../voice/types';
+import type { PatientVoice, TranscriptLine } from '../voice/types';
+import { visibleText } from '../voice/visibleText';
 import { TIMINGS, NO_FOLLOW_UP, PRESCRIPTION_PREFIX, addFollowUp, addReferral, appendLine, appointmentsIn, bookingEntries, bookingLine, reconcileReferrals, examChartRows, medicationsIn, pickList, planChoices, planReactions, planToText } from '../plan/planExtras.js';
 
 /** Referral priority maps onto the existing booking timings. */
@@ -14,8 +16,8 @@ import VisitClosure, { type PlanDelivery } from '../plan/VisitClosure';
 import '../plan/planExtras.css';
 import '../prescribe/prescribe.css';
 
-export interface Plan { summary: string; differential: string; investigations: string; management: string }
-export const emptyPlan: Plan = { summary: '', differential: '', investigations: '', management: '' };
+export interface Plan { summary: string; differential: string; clinical_reasoning: string; investigations: string; management: string }
+export const emptyPlan: Plan = { summary: '', differential: '', clinical_reasoning: '', investigations: '', management: '' };
 
 const tabs = ['Chart entries', 'E-prescription', 'Follow-up'] as const;
 const fields = [
@@ -24,6 +26,7 @@ const fields = [
   ['investigations', 'Referral', 'Proposed investigations'],
   ['management', 'Treatment', 'Management & safety-netting'],
 ] as const;
+const diagnosisPrompt = 'If you considered an alternative, name it and explain which finding favors your working diagnosis.';
 
 const chartClock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -37,7 +40,12 @@ function ChartEntry({ type, time, children }: { type: 'Exam findings' | 'Medicat
   </article>;
 }
 
+/** What was ordered, named on the button before the result is given to the student. */
+const RESULT_TESTS: Record<string, string> = { 'wrist-fall': 'X-ray of the wrist', 'ankle-twist': 'X-ray of the ankle',
+  'shoulder-overhead': 'Ultrasound of the shoulder' };
+
 export interface PlanScreenProps {
+  onQuote(line: TranscriptLine): void;
   session?: Session | null;
   plan: Plan;
   onChange: (plan: Plan) => void;
@@ -56,9 +64,12 @@ export interface PlanScreenProps {
   /** Booking lines sent from the Referral form (owned by App so the export can record each action's kind). */
   referralLines?: string[];
   onReferralLinesChange?: Dispatch<SetStateAction<string[]>>;
+  /** Start the results visit, where the student breaks the imaging result to the patient. */
+  onResults?: () => void;
+  resultsBusy?: boolean;
 }
 
-export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voiceControlsVisible, patient, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange }: PlanScreenProps) {
+export default function PlanScreen({ plan, onChange, onFinish, onQuote, peekPatient, voiceControlsVisible, patient, session, caseId = '', patientName = 'The patient', voice, live = false, onSpeakPlan, onPlanExplained, revealedFacts = [], referralLines: sharedReferralLines, onReferralLinesChange, onResults, resultsBusy }: PlanScreenProps) {
   const persona = personas.find(p => p.id === caseId);
   const options = pickList(caseId);
   const [tab, setTab] = useState(0);
@@ -67,6 +78,11 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
   const [prescription, setPrescription] = useState('');
   const tabId = useId();
   const finishDialog = useRef<HTMLDialogElement>(null);
+  const withdrawn = Boolean(voice?.withdrawal ?? session?.withdrawal);
+  const reply = voice?.status === 'live' && !withdrawn ? voice.transcript.filter(line => line.speaker === 'patient').at(-1) : undefined;
+  useLayoutEffect(() => {
+    if (voiceControlsVisible && reply?.caseSequence) voice?.acknowledgeReply?.(reply.caseSequence);
+  }, [voiceControlsVisible, reply, voice?.acknowledgeReply]);
   const [code, setCode] = useState('');
   const [certainty, setCertainty] = useState('Suspected');
   const [side, setSide] = useState('Not applicable');
@@ -166,7 +182,14 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
               {fields.map(([key, badge, label]) => <div className="plan-row" key={key}>
                 <span className="plan-type">{badge}</span>
                 <div><label htmlFor={`plan-${key}`}>{label}</label>
-                  <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => updateField(key, e.target.value)} />
+                  <textarea id={`plan-${key}`} rows={2} value={plan[key]} onChange={e => updateField(key, e.target.value)}
+                    aria-describedby={key === 'differential' ? 'plan-diagnosis-hint' : undefined} />
+                  {key === 'differential' && <>
+                    <label htmlFor="plan-clinical-reasoning">Differential &amp; reasoning</label>
+                    <small id="plan-diagnosis-hint">Why rule out alternatives? Which findings favor your working diagnosis?</small>
+                    <textarea id="plan-clinical-reasoning" rows={2} maxLength={20000} value={plan.clinical_reasoning}
+                      aria-describedby="plan-diagnosis-hint" onChange={e => updateField('clinical_reasoning', e.target.value)} />
+                  </>}
                 </div>
               </div>)}
             </section>
@@ -184,7 +207,11 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
                   <label>Category<select value={category} onChange={e => setCategory(e.target.value as keyof Plan)}>
                     {fields.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
                   </select></label>
-                  <label>Entry<textarea rows={3} value={entry} onChange={e => setEntry(e.target.value)} /></label>
+                  <div><label htmlFor="plan-entry">Entry</label>
+                    {category === 'differential' && <small id="plan-entry-hint">{diagnosisPrompt}</small>}
+                    <textarea id="plan-entry" rows={3} value={entry} onChange={e => setEntry(e.target.value)}
+                      aria-describedby={category === 'differential' ? 'plan-entry-hint' : undefined} />
+                  </div>
                   {category === 'differential' && <>
                     <label>ICD-10-GM code<input value={code} onChange={e => setCode(e.target.value)} /></label>
                     <label>Certainty<select value={certainty} onChange={e => setCertainty(e.target.value)}>
@@ -273,11 +300,18 @@ export default function PlanScreen({ plan, onChange, onFinish, peekPatient, voic
         <button className="primary" type="button" onClick={() => finishDialog.current?.showModal()}>Finish consultation</button>
       </footer>
     </ChartWindow>
-    <div className="prescribe-dialogue">
+    <div className="prescribe-dialogue scene-card">
       <VisitClosure key={JSON.stringify([planToText(plan), reactionLine])} hasBooking={bookings.length > 0} line={reactionLine} patientName={patientName} patientAdvice={patientAdvice}
-        live={live} withdrawn={Boolean(voice?.withdrawal ?? session?.withdrawal)} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained}>
-        {voice?.status === 'live' && voice.mode === 'voice' && voice.pushToTalk && <InterviewControls voice={voice} visible={voiceControlsVisible} />}
-      </VisitClosure>
+        live={live} withdrawn={withdrawn} onSpeakPlan={onSpeakPlan} onPlanExplained={onPlanExplained}
+        results={onResults && session?.results_available && session.visit !== 'results'
+          ? { test: RESULT_TESTS[session.case.id] ?? 'result', onStart: onResults, busy: resultsBusy } : undefined} />
+      {voice?.status === 'live' && !withdrawn && <section className="plan-conversation" data-live-voice={live} aria-label="Talk to the patient">
+        {voiceControlsVisible && <CompanionBubble transcript={voice.transcript} onQuote={onQuote} />}
+        <p className="plan-patient-reply" aria-live="polite" aria-busy={Boolean(reply && !reply.final)}>
+          {voiceControlsVisible && visibleText(reply)}
+        </p>
+        <InterviewControls voice={voice} visible={voiceControlsVisible} messageLabel="Explain your diagnosis and next steps" />
+      </section>}
     </div>
     <dialog className="finish-consultation" ref={finishDialog} aria-labelledby="finish-title" aria-describedby="finish-description">
       <h1 id="finish-title">Finish consultation?</h1>

@@ -17,16 +17,46 @@ SMALL_TALK = {
                     r"(?!sorry|going|gonna|about to|wondering|thinking|not\b|worried|just\b)[a-z].*",
     "greeting": r"(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| doctor| (?:mr|mrs|ms|miss) [a-z]+| [a-z]+)?"
                 r"(?:,? i(?:'m| am) .+)?",
-    "wellbeing": r"(?:how are you(?: doing)?|how's it going|how are you (?:feeling|holding up|doing) (?:now|today|at the moment|so far))(?: today)?",
+    "wellbeing": r"(?:how are you(?: doing)?|how's it going|how are you (?:feeling|holding up|doing) (?:now|today|at the moment|so far)|"
+                 r"are you (?:okay|ok|alright|all right|doing (?:okay|ok|alright|all right))(?: (?:now|today|otherwise))?)(?: today)?",
     "weather": r".*\b(?:weather|sunny|raining|rainy|snowing|(?:nice|lovely|cold|warm) (?:day|out(?:side)?))\b.*",
+    "thanks_for_coming": r"(?:(?:okay|ok|right|well),? )?(?:thanks|thank you)(?: (?:so|very) much)? for (?:coming(?: in)?(?: today)?|"
+                         r"(?:your|the) (?:visit|time)|(?:waiting|being here|seeing me))\b.*",
     "thanks": r"(?:thanks|thank you)\b.*",
     # Empathy for the pain itself: "That must be really painful."
     "empathy": r"(?:oh(?: no| dear)?,? |aw,? |ouch,? )?(?:i(?:'m| am) (?:so |really |very )?sorry(?: to hear (?:that|about that|it))?|"
                r"that (?:must (?:be|have been)|sounds|looks) (?:really |so |very |quite |pretty )?(?:painful|sore|awful|horrible|"
                r"rough|nasty|uncomfortable|unpleasant|scary|frightening|hard|tough)(?: for you)?|"
+               r"(?:i(?:'m| am) )?(?:so |really |very )?sorry (?:that )?you(?:'re| are|'ve been| have been) "
+               r"(?:going through|dealing with|in|having) (?:this|that|all this|so much pain|pain|such a (?:hard|rough) time)|"
+               r"that sounds (?:really |so |very |quite |pretty )?(?:hard|rough|tough|difficult)(?: for you)?|"
                r"(?:oh no|ouch|oh dear|poor you|you poor thing))",
-    "reassurance": r"(?:that sounds (?:really )?(?:hard|rough|frustrating)|"
-                   r"(?:you can |please )?take your time|(?:there(?:'s| is) )?no rush)",
+    "reassurance": r"(?:(?:you can |please )?take your time|(?:there(?:'s| is) )?no rush|"
+                   r"(?:(?:okay|ok|right),? )?(?:(?:please )?(?:don't|do not|try not to) worry(?: too much)?(?: about (?:it|that|a thing))?|"
+                   r"we(?:'ll| will|'re going to| are going to) (?:sort|figure|work) (?:it|this|that|you) out|"
+                   r"we(?:'ll| will) (?:take (?:good )?care of (?:you|it)|look after you|get (?:you|this|it) sorted)|"
+                   r"you(?:'ll| will| should) be (?:fine|okay|ok|alright|all right)|you(?:'re| are) in good hands)"
+                   r"(?:,? (?:we(?:'ll| will|'re going to| are going to) (?:sort|figure|work) (?:it|this|that|you) out|"
+                   r"we(?:'ll| will) (?:take (?:good )?care of (?:you|it)|look after you|get (?:you|this|it) sorted)|"
+                   r"you(?:'ll| will| should) be (?:fine|okay|ok|alright|all right)|you(?:'re| are) in good hands))?)",
+    # "Let me know if anything hurts." The patient says they will.
+    "will_tell": r"(?:(?:and|okay|ok|so),? )?(?:(?:just |please )?(?:let me know|tell me|say(?: so)?|shout)|you can (?:tell me|stop me)) "
+                 r"(?:if|when|as soon as) (?:it|anything|something|that|this) (?:hurts?|is (?:too )?(?:sore|painful|uncomfortable)|"
+                 r"gets (?:too )?(?:sore|painful|uncomfortable)|starts to hurt)(?: at all| too much)?",
+    # Ordinary details nobody authored: how they got here, whether they've seen anyone, a pop nobody listened for.
+    "travel": r"how did you (?:get|come) (?:here|in)(?: today)?|how did you travel(?: here)?(?: today)?",
+    "first_visit": r"(?:have you|did you) (?:already )?(?:seen|see|been to|go to|gone to) (?:anyone|someone|a doctor|your doctor|"
+                   r"a gp|your gp|the gp|a physio|a physiotherapist|the hospital|a&e|urgent care|anyone else)"
+                   r"(?: (?:else|about (?:this|it|that)|for (?:this|it|that)|yet|before|already))*|"
+                   r"(?:is|was) this the first time (?:you(?:'ve| have)|anyone(?:'s| has)) (?:seen|had it looked at|looked at it)(?: anyone)?.*",
+    "not_noticed": r"did you (?:hear|feel|notice) (?:a|any) (?:pop|crack|snap|click|crunch)(?:ing)?(?: (?:or|and) (?:a )?(?:pop|crack|snap|click|crunch))?(?: when it happened| at the time)?|"
+                   r"did (?:anyone|anybody|someone) (?:see|witness) (?:it|you|that|what happened)(?: happen)?|"
+                   r"(?:was|were) (?:there )?(?:anyone|anybody) (?:else )?(?:there|around|with you)(?: when it happened)?",
+    # The student floats a diagnosis that is bad news: "It might be a fracture."
+    "bad_news_hint": r"(?:(?:so|okay|ok|well|hmm|right),? )?(?:i think |i(?:'m| am) worried |there's a chance |it's possible )?"
+                     r"(?:it|this|that|you) (?:might|may|could) (?:well )?(?:be|have) (?:a |an )?(?:broken|fractured|"
+                     r"fracture|break|torn|tear|ruptured?)(?: (?:bone|wrist|ankle|shoulder|tendon|ligament|it))?"
+                     r"|(?:it|this) (?:might|may|could) (?:need|require) (?:a )?(?:cast|surgery|an operation)",
     # The student needs a moment: "Bear with me, let me just write that down."
     "bear_with": r"(?:(?:okay|ok|right|sorry),? )?(?:bear with me|(?:give me|just) (?:a|one) (?:sec(?:ond)?|moment|minute)|"
                  r"one (?:sec(?:ond)?|moment|minute)|hold on|hang on)(?:,? (?:one|a) (?:sec(?:ond)?|moment))?"
@@ -38,13 +68,15 @@ SMALL_TALK = {
     "call_me": r"(?:(?:is it|would it be) (?:ok|okay|all right|alright)|do you mind|would you mind) if i call you [a-z]+|"
                r"(?:can|may|could) i call you [a-z]+|what (?:would you like|do you (?:want|prefer)|should i)(?: me)? (?:to )?call you|"
                r"how (?:would you like me to|should i|do you (?:like|prefer) to be) (?:address|call)(?:ed)?(?: you)?",
-    "farewell": r"(?:bye|goodbye|see you(?: later)?|take care)",
+    "farewell": r"(?:(?:okay|ok|right|alright|all right|thanks|thank you),? )?(?:bye(?: bye| for now)?|goodbye|see you(?: later| soon| next time)?|take care(?: of yourself)?|"
+                r"(?:have|enjoy) a (?:good|nice|great) (?:day|evening|weekend))(?:,? (?:bye(?: bye)?|goodbye|take care(?: of yourself)?|"
+                r"see you(?: later| soon)?|(?:have|enjoy) a (?:good|nice|great) (?:day|evening|weekend)))*(?:,? [a-z]+)?",
     "comfort": r"(?:are you|you) (?:comfortable|okay (?:there|in that chair))|"
                r"(?:would|do) you (?:like|want|need) (?:some )?(?:water|a drink|a seat)",
     "consent": r"(?:(?:can|could|may) i|(?:is it|would it be) (?:ok|okay|all right|alright) if i|"
                r"would you mind if i|do you mind if i) (?:just |quickly )?(?:take a (?:quick )?look|"
                r"have a (?:quick )?look|examine|check|feel|press|palpate|test|move|listen to|look at|measure|"
-               r"start the exam|ask (?:you )?(?:a (?:few|couple of) |some )?(?:quick )?(?:more )?questions?)\b.*",
+               r"start the exam|ask (?:you )?(?:a (?:few|couple of) |some )?(?:(?:quick|more|personal|private|other|few) )*questions?)\b.*",
     "schedule": r"(?:when|what time) (?:do|did|will) you (?:start|finish|leave|go to) work",
     "confirm": r"(?:(?:is|was) that (?:right|correct|ok(?:ay)?)|(?:have|did) i (?:got|get) (?:that|it|everything) right|"
                r"does that sound (?:right|correct|about right|ok(?:ay)?)|(?:is that|that's) (?:a )?fair summary)",
@@ -59,8 +91,31 @@ SMALL_TALK = {key: re.compile(pattern) for key, pattern in SMALL_TALK.items()}
 # Asking the patient to say the last reply again.
 REPEAT_REQUEST = re.compile(
     r"(?:sorry,? )?(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
-    r"(?:can|could) you say that one more time|what did you (?:just )?say|(?:sorry|pardon)(?: me)?|come again|"
+    r"(?:can|could) you say that one more time|what did you (?:just )?say|(?:sorry|pardon)(?: me)?|come again|what|huh|"
     r"i didn't (?:quite )?(?:catch|hear) (?:that|you|what you said))"
+)
+
+# Noticing the patient's mood: "You seem a bit worried." The patient owns up to it and says what about.
+SEEMS_WORRIED = re.compile(
+    r"(?:(?:you know,? |hmm,? |okay,? )?(?:you|it sounds like you|i can see you|i get the feeling you|i sense you)) "
+    r"(?:seem|look|sound|are|might be|may be)(?: to be)? (?:a (?:bit|little) |quite |really |rather |pretty |very )?"
+    r"(?:worried|anxious|nervous|stressed|concerned|upset|uneasy|tense|on edge)(?: about (?:this|it|something|that))?"
+)
+
+# An open prompt to keep talking: "Can you tell me more about that?", "Go on.", "And then what?"
+TELL_MORE = re.compile(
+    r"(?:(?:can|could|would) you )?(?:tell me|say) (?:a (?:bit|little) )?more(?: about (?:that|it|this|what happened))?|"
+    r"(?:can|could) you (?:elaborate|expand)(?: (?:on|a bit on) (?:that|it|this))?|talk me through (?:it|that|this|what happened)|"
+    r"(?:okay,? |and )?(?:go on|carry on|keep going|and then(?: what)?|what happened (?:next|then|after that)|"
+    r"what else|anything more|is there more)"
+)
+# Asking the patient to point: "Can you show me where?", "Point to where it hurts."
+SHOW_WHERE = re.compile(r"\b(?:show me|point (?:to|at|out)|put your finger on)\b")
+# The student has run out of questions for now, which needs no more than an "Okay, thanks."
+QUESTIONS_DONE = re.compile(
+    r"(?:okay,? |right,? |great,? )?(?:that(?:'s| is| was) (?:all|everything)(?: (?:i (?:wanted|needed) to ask|"
+    r"(?:my|the) questions|for (?:the|my) questions))?|i think that(?:'s| is) (?:all|everything)(?: i need(?:ed)?)?|"
+    r"no more questions|those are all my questions)(?: for now)?(?:,? thank(?:s| you))?"
 )
 
 # Telling the patient what comes next, e.g. "Okay, I'm going to examine your wrist now."
@@ -148,7 +203,7 @@ JARGON = re.compile(
 # The student explains what happens next: "We'll get an X-ray of your wrist."
 PLAN_STATEMENT = re.compile(
     r"\b(?:we(?:'ll| will| are going to|'re going to| need to| should)|i(?:'ll| will| am going to|'m going to| want to| would like to)|"
-    r"let's|you(?:'ll| will) need(?: to)?) (?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
+    r"let's|you(?:'ll| will) need(?: to)?) (?:probably |definitely |also |just |first |likely )?(?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
     r"put|try)\b.*\b(?:x-?rays?|scans?|mri|ct|ultrasound|tests?|bloods?|referral|specialist|physio\w*|splint|cast|sling|"
     r"brace|painkillers?|pain relief|ibuprofen|paracetamol|medication|prescription|follow-?up|appointment|imaging|"
     r"dressing|bandage|ice)\b"
@@ -169,7 +224,7 @@ APOLOGY = re.compile(
     r"\b(?:(?:i(?:'m| am) )?(?:so |really |very )?sorry (?:about|for|that) (?:the |your |such a |this )?(?:long )?"
     r"(?:wait|delay|waiting|you (?:had|have) (?:had )?to wait|you(?:'ve| have) been waiting|we kept you|to keep you)|"
     r"(?:i(?:'m| am) )?sorry (?:to have|for having) kept you|apologi[sz]e for (?:the |your )?(?:wait|delay)|"
-    r"thank(?:s| you) for (?:your )?(?:patience|waiting)|"
+    r"thank(?:s| you) for (?:your )?(?:patience|waiting)|thank(?:s| you) for being (?:so |very )?patient|"
     r"i (?:can )?(?:see|understand|imagine|get) (?:that |why |how )?(?:you(?:'re| are| must be) )?"
     r"(?:frustrat\w*|annoy\w*|upset|fed up|tired of waiting)|"
     r"(?:that|it|this|waiting that long) (?:must (?:be|have been)|sounds?) (?:really |so |very )?(?:frustrating|annoying)|"

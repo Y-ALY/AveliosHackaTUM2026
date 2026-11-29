@@ -13,7 +13,8 @@ test('an older case session keeps the current interview portrait and uses its ca
   const models: string[] = [];
   page.on('request', request => {
     const url = new URL(request.url());
-    if (request.resourceType() === 'fetch' && url.pathname.endsWith('.glb')) models.push(url.pathname);
+    // Patient models only: the examiner's gloved hands are not the patient.
+    if (request.resourceType() === 'fetch' && url.pathname.endsWith('.glb') && !url.pathname.includes('/hands/')) models.push(url.pathname);
   });
   await page.goto('/?role=student&engine=local&patient=ankle-twist');
   const sessionLoaded = page.waitForResponse(response => /\/api\/v1\/sessions\/[\w-]+$/.test(response.url()));
