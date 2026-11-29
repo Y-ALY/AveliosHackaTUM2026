@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PatientVoice, LogEvent, Mood, TranscriptLine, TurnLatency, ConnectionStatus } from '../voice/types';
-import { TrustSession } from '../../shared/trust.js';
+import { examAffect } from '../../shared/patient-affect.js';
+import { TrustSession, penalizeRoughExam } from '../../shared/trust.js';
 import { requestTrustScore } from '../voice/requestTrustScore';
 import { CaseRequestError, caseRequest, sessionPath, type Session, type UtteranceResult, type EncounterContext, type Withdrawal } from './api';
 
@@ -102,6 +103,7 @@ export function useCasePatient(): PatientVoice {
         exchangeId: requestId, caseSequence: result.sequence, trustAtDisclosure,
         factsRevealed: patientFacts, factsApproved: patientFacts,
         unconfirmedTopics: result.unconfirmed_topics, interpreter: result.interpreter,
+        ...(result.reply.expression !== 'neutral' && { affect: examAffect(result.reply) }),
       });
       if (result.companion_line) companionLine(result.companion_line.text, `${result.companion_line.name}, ${result.companion_line.relation}`, result.sequence);
       setLatencies(items => [...items, { turn: currentTurn, ms: Math.round(performance.now() - start) }]);
@@ -130,6 +132,10 @@ export function useCasePatient(): PatientVoice {
       if (id === session.current?.session_id && !session.current.withdrawal) {
         line('patient', reply.text, sequence ?? 0, { caseSequence: sequence });
       }
+    },
+    noteExamTurn: (id, turn) => {
+      if (id !== session.current?.session_id || !ledger.current || !turn.rough || !turn.event_id) return;
+      penalizeRoughExam(ledger.current, { ...turn, event_id: turn.event_id, side: turn.side ?? '', region: turn.region ?? '' });
     },
     updateInstructions: () => {},
   };

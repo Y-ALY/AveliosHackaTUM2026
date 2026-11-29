@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { installLiveRoutes, activeVoiceProvider, openAIConfigured, speech } from "./patient/live.js";
 import { localVoiceStatus } from "./patient/localVoice.js";
+import { installAvatarRoutes } from "./avatar/index.js";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
 import { reviewPrescription, validPrescriptionInput } from "./prescription/index.js";
@@ -28,6 +29,7 @@ if (!activeVoiceProvider()) {
 const app = express();
 app.use(express.json({ limit: "1mb" }));
 installLiveRoutes(app);
+const avatar = installAvatarRoutes(app);
 
 function turnDetection() {
   if (TURN_DETECTION === "server") {
@@ -159,7 +161,8 @@ app.post("/api/log", async (req, res) => {
 app.get("/api/health", (_req, res) => {
   const voiceProvider = activeVoiceProvider();
   res.json({ ok: true, model: REALTIME_MODEL, turnDetection: TURN_DETECTION, liveVoiceConfigured: Boolean(voiceProvider),
-    voiceProvider, localVoice: { ...localVoiceStatus(), speech: speech.status() } });
+    voiceProvider, localVoice: { ...localVoiceStatus(), speech: speech.status() },
+    avatar: { ...avatar.status(), active_sessions: avatar.active() } });
 });
 
 app.use((error, _req, res, next) => {

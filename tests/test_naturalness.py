@@ -127,8 +127,8 @@ def test_a_repeated_fact_is_acknowledged_once_per_reply(client):
     assert first["reply"]["text"] == f"{authored['timing']} {authored['location']}"
     again = ask(client, wrist, "When did it start? Where does it hurt?")
     assert again["facts_revealed"] == ["timing", "location"]
-    assert again["reply"]["text"] == f"Like I said, it happened yesterday evening. It hurt right away and was still " \
-                                     f"aching this morning. {authored['location']}"
+    # Said again, the patient gives the gist: the first sentence after one "Like I said".
+    assert again["reply"]["text"] == f"Like I said, it happened yesterday evening. {authored['location']}"
     third = ask(client, wrist, "Where does it hurt?")
     assert third["reply"]["text"] == "As I said, it's my right wrist, mostly along the thumb side."
 

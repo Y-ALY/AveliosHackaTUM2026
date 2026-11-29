@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ResultsVisit from '../debrief/ResultsVisitPanel';
+import BadNewsSection from '../debrief/BadNewsSection';
 import { personas } from '../personas';
 import type { LogEvent, TranscriptLine } from '../voice/types';
 import { visibleText } from '../voice/visibleText';
@@ -195,6 +196,8 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
       {evaluationPath && <EvaluationCards evaluation={evaluation} error={evaluationError} retry={() => setAttempt(value => value + 1)}
         sessionId={submissionId} casePath={evaluationPath} chart={chart} evidence={evidence} />}
       {checkupOnly && submissionId && casePath && !mock && <TeachingSubmission sessionId={submissionId} casePath={casePath} chart={chart} />}
+
+      {!checkupOnly && !sample && view?.visit === 'results' && <BadNewsSection casePath={casePath} />}
 
       {!checkupOnly && lines.length > 0 && <details className="debrief-disclosure debrief-transcript">
         <summary>View transcript</summary>

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from .casebook import Case
 from .companions import OPEN_INVITATION, PERSONALITIES, addressed
 from .conversation import LINES, opening_text
+from .results_visit import RESULTS, ResultsState
 from .dialogue import (
     BARE_DEMAND, BROADER, COMMUNICATION_CLOSING, COMMUNICATION_LINES, COMMUNICATION_REPAIR, DIRECT_INSULT,
     PRESSURE_DEMAND, PRIVACY_REPAIR, REFUSAL_CALLBACK, RESPECT_REPAIR, communication_evidence, matching_topics,
@@ -54,6 +55,8 @@ class Session:
     companion: Companion | None = None
     companion_said: set[str] = field(default_factory=set)
     lock: Lock = field(default_factory=Lock, repr=False)
+    # The results visit, once the student has come back with the imaging result.
+    results: ResultsState | None = None
 
     def companion_addressed(self, question: str) -> bool:
         return self.companion is not None and addressed(question, self.companion.name)
@@ -195,6 +198,9 @@ class Session:
             selection=next(reversed(self.selections.values()), None),
             generated_dialogue=self.dialogue.mode == "generated",
             dialogue=self.dialogue,
+            visit="results" if self.results else "history",
+            results=RESULTS[self.case.id]["report"] if self.results else None,
+            results_available=self.case.id in RESULTS,
             opening=Reply(text=opening_text(self.case, self.mood), expression="concerned"),
             history=list(self.history),
             withdrawal=self.withdrawal,

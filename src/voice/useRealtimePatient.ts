@@ -8,6 +8,7 @@ import { TranscriptionTurns } from './transcription';
 import { createQuestionRecorder } from './questionRecorder';
 import { revealedChars } from './visibleText';
 import { meterSpeech, primeSpeechMeter, releaseSpeech } from './speechLevel';
+import { avatarSink, awaitAvatar } from '../avatar/speechSink';
 
 const calls = 'https://api.openai.com/v1/realtime/calls';
 const voicePath = (id: string) => `/api/voice/${encodeURIComponent(id)}`;
@@ -194,6 +195,16 @@ export function useRealtimePatient(): PatientVoice {
         if (audio.duration > 0) advance(revealedChars(text, audio.currentTime / audio.duration));
       }, 80);
     };
+    // A video patient gives no media element to follow, so the text keeps pace with the line's known length.
+    const paceWithDuration = (duration: number) => {
+      stopReveal();
+      if (!(duration > 0)) return reveal(lineId, undefined);
+      const begin = performance.now();
+      revealTimer = setInterval(() => {
+        if (!active()) return clearInterval(revealTimer);
+        advance(revealedChars(text, Math.min(1, (performance.now() - begin) / (duration * 1000))));
+      }, 80);
+    };
     const started = () => {
       if (!active()) return;
       if (!playing.started && questionEnded !== undefined && sequence !== undefined) {
@@ -257,6 +268,46 @@ export function useRealtimePatient(): PatientVoice {
       meterSpeech(audio);
       return audio.play();
     };
+    const route = () => {
+    const avatar = avatarSink();
+    if (avatar) {
+      // The video patient says the same audio, lip-synced. Its start and end decide "played" exactly as the
+      // audio element's do, so heard facts and latency are recorded the same way. If it can't start, the audio
+      // plays here instead; if it fails mid-line, the line counts as cut off.
+      let bytes: ArrayBuffer | undefined;
+      const playHere = () => {
+        if (!active() || !providerActive) return;
+        if (!bytes) return fallback();
+        objectUrl = URL.createObjectURL(new Blob([bytes]));
+        void playAudio(objectUrl).catch(fallback);
+      };
+      void fetch(url, { signal: load.signal }).then(response => {
+        if (!response.ok) throw new Error('Patient audio could not load.');
+        return response.arrayBuffer();
+      }).then(async loaded => {
+        bytes = loaded;
+        if (!active() || !providerActive) return;
+        const speech = await avatar.speak(text, { audio: loaded.slice(0), affect: line.affect });
+        if (!active() || !providerActive) { speech.cancel(); return; }
+        const cancelAudio = playing.cancel;
+        playing.cancel = () => { speech.cancel(); cancelAudio(); };
+        speech.started.then(() => {
+          if (!active()) return;
+          clearTimeout(timeout);
+          paceWithDuration(speech.duration);
+          started();
+        }, () => { if (!playing.started) playHere(); });
+        const complete = await speech.done;
+        if (!active()) return;
+        if (complete) finish(true);
+        else if (playing.started) finish(false);
+      }).catch(() => {
+        if (!active()) return;
+        if (playing.started) finish(false);
+        else playHere();
+      });
+      return;
+    }
     if (state.session?.voice_provider === 'local') {
       void fetch(url, { signal: load.signal }).then(response => {
         if (!response.ok) throw new Error('Patient audio could not load.');
@@ -269,6 +320,11 @@ export function useRealtimePatient(): PatientVoice {
     } else {
       void playAudio(url).catch(fallback);
     }
+    };
+    // The video patient is still connecting: give it a moment so the line is said by the face, not over it.
+    const waiting = awaitAvatar(6000);
+    if (waiting) void waiting.then(() => { if (active() && providerActive) route(); });
+    else route();
     return state.playback;
   };
 
@@ -687,6 +743,10 @@ export function useRealtimePatient(): PatientVoice {
       const snapshot = interrupted ? { context: {}, interrupted: true, origin: 'voice' as const,
         generation: state.channelGeneration - 1 } : undefined;
       patientLine(state, reply.text, speechPath(session, sequence), { caseSequence: sequence, affect: examAffect(reply) }, snapshot);
+    },
+    noteExamTurn: (id, turn) => {
+      // The voice server applied the deduction to its own ledger; log it so the debrief shows it.
+      if (runtime.current.session?.session_id === id && turn.trust) appendLog(turn.trust);
     },
     sendSystemEvent: systemEvent,
     sendPlanReaction: (id: string, line: string) => {

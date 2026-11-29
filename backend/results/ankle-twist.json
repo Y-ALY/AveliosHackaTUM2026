@@ -1,0 +1,137 @@
+{
+  "case_id": "ankle-twist",
+  "kind": "mixed",
+  "review": "Authored simulation content for the results conversation, consistent with the case's suspected diagnosis. Mentor review pending. The report is what the student is given; the patient never states it.",
+  "report": {
+    "test": "X-ray of the left ankle",
+    "finding": "No fracture. Soft-tissue swelling over the outer ankle, in keeping with a lateral ligament sprain.",
+    "teaching": "Mostly good news for Lena: nothing is broken. The hard part is what it means for Saturday's show, where she worries about managing the drum pedals."
+  },
+  "news": [
+    "no fracture",
+    "not broken",
+    "isn't broken",
+    "is not broken",
+    "nothing broken",
+    "nothing is broken",
+    "no break",
+    "not fractured",
+    "sprain",
+    "sprained",
+    "ligament"
+  ],
+  "misinform": "\\b(?:it'?s|it is|you have|there'?s|you'?ve got|you'?ve)\\b (?:a |an )?(?:small )?(?:broken|fracture|fractured|break)\\b",
+  "jargon": [
+    "atfl",
+    "talofibular",
+    "malleolus",
+    "malleolar",
+    "effusion",
+    "soft-tissue",
+    "soft tissue",
+    "lateral ligament complex",
+    "grade 1",
+    "grade 2",
+    "grade one",
+    "grade two"
+  ],
+  "strategy": [
+    "rest",
+    "ice",
+    "compress",
+    "elevat",
+    "brace",
+    "support",
+    "strap",
+    "physio",
+    "exercise",
+    "walk on it",
+    "weight",
+    "painkiller",
+    "pain relief",
+    "paracetamol",
+    "ibuprofen",
+    "days",
+    "weeks",
+    "follow-up",
+    "follow up"
+  ],
+  "concern": [
+    "show",
+    "gig",
+    "saturday",
+    "play",
+    "playing",
+    "drum",
+    "drums",
+    "drumming",
+    "pedal",
+    "pedals",
+    "band"
+  ],
+  "lines": {
+    "waiting": [
+      "So? Don't keep me in suspense!",
+      "Okay, hit me. What did it show?"
+    ],
+    "setting": [
+      "Yeah, now's good!",
+      "I'm good, go for it."
+    ],
+    "perception": [
+      "You wanted to see if I'd actually broken something. Please say no."
+    ],
+    "invitation": [
+      "Yes! Tell me everything."
+    ],
+    "warned": [
+      "Uh oh. Okay... go on."
+    ],
+    "news_blunt": [
+      "Wait, so... it's not broken? Oh thank god."
+    ],
+    "news_gentle": [
+      "Oh, thank god. Not broken!"
+    ],
+    "cue": [
+      "But Saturday... can I still play the show?"
+    ],
+    "cue_ignored": [
+      "Sorry, I'm still thinking about Saturday.",
+      "Okay, but... Saturday?"
+    ],
+    "empathy": [
+      "Thanks. I just really don't want to let the band down."
+    ],
+    "concern_again": [
+      "So what about Saturday? Can I still play?",
+      "And the pedals? Will I manage?"
+    ],
+    "strategy_partial": [
+      "Okay. And how long until it's back to normal?"
+    ],
+    "strategy_heard": [
+      "Okay, okay. I can work with that. The band will understand."
+    ],
+    "summary": [
+      "Yep, got it! Thank you.",
+      "Makes sense. Thanks for explaining."
+    ],
+    "question": [
+      "Just one: is it going to keep rolling like that?"
+    ],
+    "no_more_questions": [
+      "Nope, I'm good. Thanks!"
+    ],
+    "listening": [
+      "Mm-hm.",
+      "Okay!"
+    ],
+    "misinformed": [
+      "Oh no. Broken? So Saturday's definitely off..."
+    ],
+    "news_after_wrong": [
+      "Wait, so it's not broken after all? You scared me!"
+    ]
+  }
+}

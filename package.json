@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs --reload\"",
+    "demo": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node server/index.js\" \"node scripts/run-case.mjs --authored\"",
     "dev:case": "node scripts/run-case.mjs --reload",
+    "avatar:check": "node scripts/avatar-check.mjs",
     "seed:teaching": "node scripts/seed-teaching.mjs",
     "test:ui": "playwright test",
     "dev:web": "vite",
@@ -27,6 +29,7 @@
     "kokoro-js": "1.2.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "simli-client": "3.2.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

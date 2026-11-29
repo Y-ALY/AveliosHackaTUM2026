@@ -1,6 +1,7 @@
 import pytest
 
 from backend.dialogue import FACT_THRESHOLDS
+from backend.dialogue import first_sentence
 
 
 QUESTIONS = {
@@ -81,7 +82,8 @@ def test_fact_thresholds_and_history(client, case_id):
 
     legacy = client.post(url + "/utterances", json=question).json()
     assert legacy["facts_revealed"] == ["timing", "concern"]
-    assert summary["facts"]["concern"] in legacy["reply"]["text"]
+    # Asked again, the patient gives the gist of the worry rather than reciting it.
+    assert first_sentence(summary["facts"]["concern"]) in legacy["reply"]["text"]
     assert client.post(url + "/utterances", json={**question, "trust_score": 101}).status_code == 422
 
 
@@ -120,6 +122,10 @@ def test_withdrawn_patient_holds_back_history_and_relaxed_patient_volunteers_it(
     assert relaxed["trust_at_disclosure"] == 65
     assert authored["mechanism"] in relaxed["reply"]["text"]
 
+    # Not on consecutive turns: a patient who offers something on every answer sounds scripted.
+    for _ in range(2):
+        repeated = client.post(url + "/utterances", json={**question, "trust_score": 65}).json()
+        assert repeated["facts_revealed"] == ["timing"]
     repeated = client.post(url + "/utterances", json={**question, "trust_score": 65}).json()
     assert repeated["facts_revealed"] == ["timing", "progress"]
     small_talk = client.post(url + "/utterances", json={"text": "Nice weather today!", "trust_score": 100}).json()

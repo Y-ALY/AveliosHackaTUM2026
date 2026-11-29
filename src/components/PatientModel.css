@@ -35,6 +35,62 @@
   cursor: grab;
 }
 
+/* Press and hold: a ring beside the fingertip fills with the pressure. Light, firm (examination pressure), deep. */
+.patient-press-gauge {
+  --pressure: 0;
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  /* Above and to the left of the contact: the student's right hand comes in from the lower right. */
+  transform: translate(calc(-100% - 26px), calc(-100% - 22px));
+  pointer-events: none;
+  color: var(--text);
+}
+.patient-press-gauge svg {
+  width: 44px;
+  height: 44px;
+  rotate: -90deg;
+  filter: drop-shadow(0 1px 2px #0003);
+}
+.patient-press-gauge circle {
+  fill: none;
+  stroke-width: 5;
+}
+.patient-press-track {
+  stroke: #ffffffc8;
+}
+.patient-press-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: calc(var(--pressure) * 100) 100;
+  transition: stroke .15s;
+}
+.patient-press-gauge[data-level="firm"] .patient-press-fill { stroke: var(--warning); }
+.patient-press-gauge[data-level="deep"] .patient-press-fill { stroke: var(--danger); }
+.patient-press-gauge span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow), 0 0 0 1px var(--border);
+  font-size: 12px;
+  font-weight: 600;
+}
+.patient-press-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.patient-model--body canvas {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .patient-model--body canvas:active {
   cursor: grabbing;
 }

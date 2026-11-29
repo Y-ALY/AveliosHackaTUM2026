@@ -17,7 +17,8 @@
         0.0590292,
         0.0321638
       ],
-      "radius_m": 0.028
+      "radius_m": 0.028,
+      "near_m": 0.06
     },
     {
       "finding_id": "right-lateral-ankle-press",
