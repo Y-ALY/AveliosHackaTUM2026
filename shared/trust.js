@@ -1,7 +1,7 @@
 export const INITIAL_TRUST = 50;
 export const MAX_TRUST_DELTA = 5;
 export const TRUST_FLAGS = [
-  "specific_acknowledgment", "concern_skipped", "quantity_followup", "ignored_confusion",
+  "unprofessional_conduct", "specific_acknowledgment", "concern_skipped", "quantity_followup", "ignored_confusion",
   "explained_jargon", "possible_blame", "overlap", "backchannel", "cut_off_thought",
   "reluctance_after_blame", "reluctance_after_interruption",
 ];
@@ -154,10 +154,10 @@ export class TrustSession {
     this.#record = record;
   }
 
-  start(exchangeId, turn, previousPatientText, voiceOverlap = false) {
+  start(exchangeId, turn, previousPatientText, voiceOverlap = false, conductQuote = null) {
     if (this.#closed || this.#seen.has(exchangeId)) return false;
     this.#seen.add(exchangeId);
-    this.#pending.set(exchangeId, { exchangeId, turn, previousPatientText, voiceOverlap, trustAtDisclosure: this.score, t: Date.now() });
+    this.#pending.set(exchangeId, { exchangeId, turn, previousPatientText, voiceOverlap, conductQuote, trustAtDisclosure: this.score, t: Date.now() });
     return true;
   }
 
@@ -175,7 +175,7 @@ export class TrustSession {
 
   #context(entry) {
     const { exchangeId, text, previousPatientText, patientReply = "", voiceOverlap } = entry;
-    return { exchangeId, text, previousPatientText, patientReply, voiceOverlap, history: this.#history.slice() };
+    return { exchangeId, text, previousPatientText, patientReply, voiceOverlap, conductQuote: entry.conductQuote, history: this.#history.slice() };
   }
 
   #apply(entry, result) {
@@ -197,7 +197,12 @@ export class TrustSession {
         if (!entry.text) { this.#pending.delete(entry.exchangeId); continue; }
         const input = this.#context(entry);
         let result;
-        try { result = await this.#evaluate(input); } catch { result = mockTrustScore(input); }
+        try {
+          const quote = input.conductQuote;
+          result = quote && input.text.includes(quote)
+            ? { ...rating(input, -5, "Unprofessional wording: “" + quote + "”.", "unprofessional_conduct"), source: "model" }
+            : await this.#evaluate(input);
+        } catch { result = mockTrustScore(input); }
         if (this.#closed) return;
         this.#apply(entry, result);
       }

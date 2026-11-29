@@ -203,6 +203,7 @@ class DialogueResult:
     facts_revealed: tuple[str, ...] = ()
     interpreter: str = "local"
     unconfirmed_topics: tuple[str, ...] = ()
+    conduct_quote: str | None = None
 
 
 class DialogueAdapter(Protocol):

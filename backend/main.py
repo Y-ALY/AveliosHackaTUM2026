@@ -269,7 +269,7 @@ def create_app(dialogue_adapter: DialogueAdapter | None = None, teaching_path: P
                     reply=result.reply, exam_event_id=result.exam_event_id,
                     facts_revealed=list(result.facts_revealed), interpreter=result.interpreter,
                     trust_at_disclosure=utterance.trust_score if result.facts_revealed else None,
-                    unconfirmed_topics=list(result.unconfirmed_topics),
+                    unconfirmed_topics=list(result.unconfirmed_topics), conduct_quote=result.conduct_quote,
                 )
                 session.history.append(turn)
                 return record_write(session, "dialogue", request, turn)
