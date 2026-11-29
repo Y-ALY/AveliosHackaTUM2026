@@ -1,4 +1,4 @@
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { LogEvent } from '../src/voice/types';
@@ -69,7 +69,7 @@ test('mocked WebRTC reaches the real voice bridge, case session and speech route
     Object.assign(window, { __voiceTest: state });
   });
   await page.goto('/?role=student&engine=live&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.getByRole('alert').filter({ hasText: /Microphone permission was denied/ })).toBeVisible();
   const keyboard = page.getByRole('textbox', { name: 'Your question to the patient' });
   await keyboard.fill('What were you doing just before you put your hand out?');
@@ -178,7 +178,7 @@ test('Gemini captures a held question and plays the grounded patient reply', asy
   await context.grantPermissions(['microphone']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const talk = page.getByRole('button', { name: 'Hold to talk' });
   // The fake microphone and audio worklet can take longer than the default five-second assertion.
   await expect(talk).toBeEnabled({ timeout: 15000 });

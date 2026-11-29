@@ -4,6 +4,7 @@ import manifest from '../assets/manifest.json' with { type: 'json' };
 import ankle from '../backend/landmarks/ankle-twist-v2.json' with { type: 'json' };
 import { patientExpression } from '../src/encounter/patientExpression';
 import type { LogEvent } from '../src/voice/types';
+import { startConsultation } from './helpers/studentFlow';
 
 test('an older case session keeps the current interview portrait and uses its calibrated exam model', async ({ page }) => {
   await page.route('**/api/v1/sessions', route => route.continue({
@@ -16,7 +17,7 @@ test('an older case session keeps the current interview portrait and uses its ca
   });
   await page.goto('/?role=student&engine=local&patient=ankle-twist');
   const sessionLoaded = page.waitForResponse(response => /\/api\/v1\/sessions\/[\w-]+$/.test(response.url()));
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   expect((await (await sessionLoaded).json()).case.asset.version).toBe(1);
   const face = page.getByRole('img', { name: /face view of Lena/ });
   await expect(face).toHaveAttribute('aria-busy', 'false');
@@ -52,7 +53,7 @@ test('portrait follows confirmed trust, reluctance and case-authored exam reacti
 test('palpating the injured ankle shows a wince, then returns to rest', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=local&patient=ankle-twist');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view of Lena/ });
@@ -79,7 +80,7 @@ test('acknowledging a stated concern opens the portrait in a case-text interview
   // Exercise the same local trust fallback used during an offline demonstration.
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   const face = page.getByRole('img', { name: /face view of Nora/ });
   await expect(face).toHaveAccessibleDescription(/neutral/);
@@ -96,7 +97,7 @@ test('a dismissive question changes the rendered portrait and an apology softens
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const face = page.getByRole('img', { name: /face view of Nora/ });
   await expect(face).toHaveAttribute('aria-busy', 'false');
   const canvas = face.locator('canvas');
@@ -116,7 +117,7 @@ test('trust keeps being tracked across Talk and Examine, with no meter on screen
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   // Trust is internal: it gates what the patient tells and shows on her face, with no meter for the student.
   await expect(page.getByRole('button', { name: 'Trust meter' })).toHaveCount(0);
   await expect(page.getByRole('meter')).toHaveCount(0);
@@ -140,7 +141,7 @@ test('trust keeps being tracked across Talk and Examine, with no meter on screen
 test('severe pain is visible in the exam close-up without leaving the body view', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view of Nora/ });
@@ -158,7 +159,7 @@ test('Talk loads a v2 skin with all five facial targets', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
   const model = page.waitForRequest(request => new URL(request.url()).pathname === '/assets/adult-exam-v2.glb'
     && request.resourceType() === 'fetch');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const response = await page.request.get((await model).url());
   expect(response.ok()).toBe(true);
   const bytes = await response.body();

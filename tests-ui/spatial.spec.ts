@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import type { PatientAsset } from '../src/patientAssets';
+import { startConsultation } from './helpers/studentFlow';
 const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { assets: PatientAsset[] };
 
 const cases = [
@@ -63,7 +64,7 @@ for (const item of cases) {
     const regions = 'regions' in asset ? asset.regions! : [];
     const landmark = JSON.parse(readFileSync(`backend/landmarks/${item.id}-v2.json`, 'utf8')).regions[0];
     await page.goto(`/?role=student&engine=local&patient=${item.id}`);
-    await page.getByRole('button', { name: 'Accept next patient' }).click();
+    await startConsultation(page);
     await expect(latest(page)).toBeVisible();
     for (const [text, reply] of item.questions) await question(page, text, reply);
 
@@ -131,7 +132,7 @@ test('narrow touch selection works and a pinch, drag and zoom write no examinati
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(latest(page)).toBeVisible();
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
   const viewer = bodyView(page);

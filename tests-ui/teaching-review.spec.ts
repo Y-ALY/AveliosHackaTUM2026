@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { startConsultation } from './helpers/studentFlow';
 
 async function openTeacherMode(page: Page) {
   await page.goto('/?role=teacher&engine=local');
@@ -332,7 +333,7 @@ test('wheel zoom stays centered in teacher and student views', async ({ page }) 
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   await expectCenteredZoom(page.getByRole('group', { name: '3D full body view of the draft patient' }));
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await expectCenteredZoom(page.getByRole('group', { name: '3D full body view of Nora Weber' }));
 });

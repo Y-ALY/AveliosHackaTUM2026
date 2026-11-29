@@ -1,4 +1,4 @@
-import { exportSession } from './helpers/studentFlow';
+import { exportSession, startConsultation } from './helpers/studentFlow';
 import { finishConsultation } from './helpers/studentFlow';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
@@ -10,7 +10,7 @@ test.use({ timezoneId: 'UTC' });
 
 async function begin(page: Page) {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Hello.');
 }
 
@@ -77,7 +77,7 @@ test('the chart dates measured exams, signed prescriptions and selected medicati
 
 test('referral and follow-up are separate forms that write the existing booking lines', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');
@@ -98,7 +98,7 @@ test('referral and follow-up are separate forms that write the existing booking 
 
 test('a referral and the follow-up decision stay independent in both orders', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
@@ -130,7 +130,7 @@ test('a referral and the follow-up decision stay independent in both orders', as
 
 test('hand edits keep referral identity honest', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
@@ -152,7 +152,7 @@ test('hand edits keep referral identity honest', async ({ page }) => {
 
 test('the debrief lists every booked timing for a service in plan order', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=ankle-twist');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toBeVisible();
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Physiotherapy');
@@ -169,7 +169,7 @@ test('the debrief lists every booked timing for a service in plan order', async 
 
 test('typing a new referral timing key by key keeps it a referral, and the export records each kind', async ({ page }, testInfo) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('combobox', { name: 'Refer to' }).selectOption('Radiology (wrist X-ray)');

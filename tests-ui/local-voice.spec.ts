@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { monoPcmWav } from '../server/patient/wav.js';
 import { voiceBrowser } from './helpers/voiceBrowser';
+import { startConsultation } from './helpers/studentFlow';
 
 test.use(voiceBrowser);
 test.skip(process.env.TEST_VOICE_PROVIDER !== 'local', 'Requires the installed Kokoro and Whisper.cpp models');
@@ -51,7 +52,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   await expect(page.getByRole('link', { name: 'Voice', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await expect(page.getByText('Type your questions. The patient replies aloud.')).toBeVisible();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
   expect(await page.evaluate(() => window.microphoneRequests)).toBe(0);
@@ -116,7 +117,7 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
 test('Kokoro changes its delivery for a rude question and a painful exam', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=live&input=text&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
   const audioFor = (sequence: number) => page.waitForResponse(response => response.url().endsWith(`/speech/1/${sequence}`));
