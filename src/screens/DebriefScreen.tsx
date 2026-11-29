@@ -32,6 +32,7 @@ export interface DebriefScreenProps {
   endedAt: number | null;
   completedPlanSections?: number;
   mock?: boolean;
+  checkupOnly?: boolean;
 }
 
 function liveExplanation(live: LiveSession): ReactNode {
@@ -44,7 +45,7 @@ function liveExplanation(live: LiveSession): ReactNode {
   }
 }
 
-export default function DebriefScreen({ log, notes, plan, personaId, patientSessionId, diagnosis = '', engine, preview, startedAt, endedAt, completedPlanSections, mock = false }: DebriefScreenProps) {
+export default function DebriefScreen({ log, notes, plan, personaId, patientSessionId, diagnosis = '', engine, preview, startedAt, endedAt, completedPlanSections, mock = false, checkupOnly = false }: DebriefScreenProps) {
   const [reviewedAt] = useState(Date.now);
   const [activeSection, setActiveSection] = useState('Summary');
   const [fixture, setFixture] = useState<DebriefFixture | null>(null);
@@ -83,7 +84,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
       facts: factAnalysis,
       comparison: factRows(rows, caseKey?.caseId),
       practice: nextPractice(rows, caseKey?.caseId),
-      exams: session.status === 'ready' ? analyzeExams({ exams: caseKey?.exams, history }) : null,
+      exams: session.status === 'ready' ? analyzeExams({ exams: caseKey?.exams ?? session.view.prepared_exams, history }) : null,
       plan: caseKey ? scorePlan(source.plan, caseKey.planRubric, caseKey.caseId) : null,
       communication: analyzeCommunication(studentLines({ log: source.log, history })),
       trust: trustTimeline(source.log, undefined, history),
@@ -134,6 +135,12 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
     { label: 'Communication', target: 'debrief-communication', detail: analysis.communication?.turns },
     { label: 'Patient trust over time', target: 'debrief-trust', detail: 'Internal simulator metric' },
   ];
+
+  if (checkupOnly) return <div className="debrief">
+    <ChartWindow title="Check-up debrief" header={[{ label: 'Name', value: patientName }]}>
+      <ExamSection exams={exams} unavailable={why} withdrawn={Boolean(withdrawal)} />
+    </ChartWindow>
+  </div>;
 
   return <div className="debrief">
     {preview && !fixture ? <Empty title={fixtureError ? 'Sample unavailable' : 'Loading sample…'} />
@@ -189,7 +196,7 @@ export default function DebriefScreen({ log, notes, plan, personaId, patientSess
               <TrustSection timeline={analysis.trust} />
               <dl className="debrief-session">{sessionDetails.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               {showingFixture && <details className="debrief-details"><summary>About the sample session</summary><p>{fixture.provenance}</p></details>}
-              {keys && !caseKey && <Empty title={`No debrief key for persona “${source.personaId || 'none'}”.`} />}
+              {keys && !caseKey && session.status !== 'ready' && <Empty title={`No debrief key for persona “${source.personaId || 'none'}”.`} />}
             </div>
           </div>
         </details>

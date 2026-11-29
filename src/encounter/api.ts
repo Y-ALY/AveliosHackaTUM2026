@@ -1,6 +1,10 @@
 import type { LogEvent } from '../voice/types';
 export interface Reply { text: string; expression: 'neutral' | 'concerned' | 'wince'; pain_score: number | null }
-export interface CaseSummary { id: string; version: number; title: string; patient_name: string; asset: { id: string; version: number } }
+export interface CompanionIdentity { name: string; relation: string }
+export interface CaseSummary {
+  id: string; version: number; title: string; patient_name: string;
+  asset: { id: string; version: number }; companion?: CompanionIdentity | null;
+}
 export type ExamRegion = 'head' | 'chest' | 'abdomen' | 'arms' | 'legs';
 export type ExamVital = 'pulse' | 'blood_pressure' | 'oxygen' | 'temperature';
 export type ExamSound = 'heart' | 'lungs';
@@ -24,13 +28,12 @@ export interface EncounterTurn {
   companion_line?: CompanionLine | null;
 }
 export type ExamPressure = 'light' | 'firm' | 'excessive';
-export interface CompanionLine { name: string; relation: string; text: string; fact_id: string }
-export interface Companion { name: string; relation: string; intro: string }
+export interface CompanionLine extends CompanionIdentity { text: string; fact_id?: string | null }
+export interface Companion extends CompanionIdentity { intro: string }
 export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
-export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }
 export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null;
   /** "results" once the student is back with the imaging result to break the news. */
   visit?: 'history' | 'results'; results?: ResultsReport | null; results_available?: boolean }

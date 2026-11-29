@@ -138,3 +138,53 @@ test('exam tiles are disabled while a request is pending', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^View exam findings/ })).toContainText('1');
   expect(submissions).toBe(1);
 });
+
+test('finish check-up waits for the exam and reviews the teacher-authored checklist', async ({ page }) => {
+  const created = await page.request.post('/case-api/api/v1/teaching/cases', { data: {
+    patient_name: 'Robin Demo', age: 36, title: 'Sore left wrist',
+    template_id: 'wrist-fall', diagnosis: 'Wrist sprain', opening: 'Hello.',
+    complaint: 'My left wrist hurts.', resting_pain: 3,
+    history: { medications: "I haven't taken anything." }, expected_facts: ['chief_complaint'],
+    regional_findings: {
+      'palpate-left-wrist': 'Tender over the left wrist.',
+      'extend-left-wrist': 'Limited active wrist extension.',
+    },
+    measurements: {},
+  } });
+  expect(created.status()).toBe(201);
+  const patient = await created.json();
+  let completeExam!: () => void;
+  const examCanFinish = new Promise<void>(resolve => { completeExam = resolve; });
+  await page.route('**/exams', async route => {
+    await examCanFinish;
+    await route.continue();
+  });
+
+  await page.goto('/?role=student&engine=local&patient=' + patient.id);
+  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  const debrief = page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Debrief' });
+  await expect(debrief).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Check-up debrief' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Examine', exact: true }).click();
+  const finish = page.getByRole('button', { name: 'Finish check-up' });
+  await page.getByRole('button', { name: 'Arms', exact: true }).click();
+  const action = page.getByRole('button', { name: 'Palpate the left wrist', exact: true });
+  try {
+    await action.click();
+    await expect(finish).toBeDisabled();
+    await expect(debrief).toBeDisabled();
+  } finally {
+    completeExam();
+  }
+  await expect(finish).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await finish.click();
+  await expect(page.getByRole('heading', { name: 'Check-up debrief' })).toBeVisible();
+  const exams = page.getByRole('region', { name: 'Exam actions' });
+  await expect(exams).toContainText('1/2 key exams');
+  await expect(exams).toContainText('Tender over the left wrist.');
+  await expect(exams.getByRole('heading', { name: 'Key exams not performed' })).toBeVisible();
+  await expect(exams).toContainText('Ask the patient to extend the left wrist');
+  await expect(exams).not.toContainText('Limited active wrist extension.');
+  await expect(page.getByRole('region', { name: 'Plan score' })).toHaveCount(0);
+});

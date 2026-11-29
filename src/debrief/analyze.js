@@ -237,8 +237,10 @@ export function compareFacts(factAnalysis, notesAnalysis) {
 /** Map backend ExamTurns onto the case's expected exams. */
 export function analyzeExams({ exams = [], history = [] }) {
   const performed = history.filter(isExamTurn).map(turn => {
-    const candidates = exams.filter(key => key.action === turn.action && (key.maneuver ?? null) === (turn.maneuver ?? null) && key.side === turn.side);
-    const match = candidates.find(key => key.reactionText === turn.reply?.text);
+    const match = exams.find(key => "reactionText" in key
+      ? key.action === turn.action && (key.maneuver ?? null) === (turn.maneuver ?? null)
+        && key.side === turn.side && key.reactionText === turn.reply?.text
+      : key.id === turn.option_id);
     return { turn, key: match ?? null };
   });
   const done = new Set(performed.filter(item => item.key).map(item => item.key.id));

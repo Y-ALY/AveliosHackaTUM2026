@@ -3,6 +3,7 @@ import { recordTeacherActivity } from '../stats/store';
 import { useEffect, useState } from 'react';
 import { caseRequest, type Session } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
+import CueHomeLink from '../components/CueHomeLink';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
 import './teaching.css';
@@ -25,7 +26,10 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
 
   return <main className="teacher">
     <header className="teacher-bar">
-      <a className="entry-brand" href="/" onClick={event => { event.preventDefault(); onExit(); }}><span aria-hidden="true">V</span>Virtual Interview Patient</a>
+      <div className="cue-header-start">
+        <CueHomeLink />
+        <a className="entry-brand" href="/" onClick={event => { event.preventDefault(); onExit(); }}><span aria-hidden="true">V</span>Virtual Interview Patient</a>
+      </div>
       <div className="teacher-row"><ThemeToggle /><button type="button" className="secondary" onClick={onExit}>Sign out</button></div>
     </header>
     <div className="teacher-content">
@@ -85,7 +89,8 @@ function Progress() {
   const isReviewed = (item: Submission) => !!reviewed[item.session.session_id];
   const visible = (submissions ?? []).filter(item => (!student || item.student.toLowerCase() === student)
     && (!status || (status === 'reviewed') === isReviewed(item))
-    && (!query || [item.student, item.session.case.patient_name, item.session.case.title].some(text => text.toLowerCase().includes(query))));
+    && (!query || [item.student, item.session.case.patient_name, item.session.case.title,
+      item.session.companion?.name, item.session.companion?.relation].some(text => text?.toLowerCase().includes(query))));
   const value = (item: Submission): string | number => ({
     submitted: Date.parse(item.submitted_at),
     student: item.student.toLowerCase(),
@@ -124,7 +129,7 @@ function Progress() {
     {!!submissions?.length && <>
       <div className="progress-filters">
         <label className="teacher-field">Search
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Student, patient or case" />
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Student, patient, companion or case" />
         </label>
         <label className="teacher-field">Student
           <select value={student} onChange={event => setStudent(event.target.value)}>
@@ -154,9 +159,12 @@ function Progress() {
         <tbody>{sorted.map(item => {
           const id = item.session.session_id;
           const turns = turnCount(item);
+          const guest = item.session.companion;
           return <tr key={id} onClick={() => openReview(id)}>
             <th scope="row">{item.student}</th>
-            <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span></td>
+            <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span>
+              {guest && <span>With {guest.name} ? {guest.relation}</span>}
+            </td>
             <td>
               <span className="progress-length" data-length={lengthLabel(turns).toLowerCase()}>
                 <span className="progress-length-bar" aria-hidden="true"><span style={{ inlineSize: `${Math.max(4, turns / longest * 100)}%` }} /></span>

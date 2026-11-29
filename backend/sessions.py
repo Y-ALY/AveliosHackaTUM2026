@@ -9,6 +9,7 @@ from typing import Callable, Literal
 from uuid import UUID, uuid4
 
 from .casebook import Case
+from .companions import OPEN_INVITATION, PERSONALITIES, addressed
 from .conversation import LINES, opening_text
 from .results_visit import RESULTS, ResultsState
 from .dialogue import (
@@ -17,7 +18,7 @@ from .dialogue import (
 )
 from .exam import ExamRecord
 from .models import (
-    Companion, CommunicationIncident, DialogueSource, DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView,
+    Companion, CompanionLine, CommunicationIncident, DialogueSource, DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView,
     SessionView, Utterance, Withdrawal,
 )
 from .persona import speaking_style
@@ -50,21 +51,43 @@ class Session:
     delivered_dialogue: set[int] = field(default_factory=set)
     refusals: dict[int, tuple[str, ...]] = field(default_factory=dict)
     repaired_at: dict[str, int] = field(default_factory=dict)
-    companion: dict | None = None
+    companion: Companion | None = None
     companion_said: set[str] = field(default_factory=set)
     lock: Lock = field(default_factory=Lock, repr=False)
     # The results visit, once the student has come back with the imaging result.
     results: ResultsState | None = None
 
-    def companion_speaks(self, withheld: tuple[str, ...]) -> tuple[str, str] | None:
-        """The companion says, once per fact, what the patient just held back. Returns (fact id, line)."""
-        if not self.companion:
+    def companion_addressed(self, question: str) -> bool:
+        return self.companion is not None and addressed(question, self.companion.name)
+
+    def companion_speaks(self, question: str, withheld: tuple[str, ...],
+                         revealed: tuple[str, ...]) -> CompanionLine | None:
+        guest = self.companion
+        if guest is None:
             return None
-        for fact_id in withheld:
-            line = self.companion["lines"].get(fact_id)
-            if line and fact_id not in self.companion_said and fact_id in self.case.history:
+        profile = self.case.companion_profile
+        if profile:
+            observation = profile.observation
+            personality = profile.personality
+            lines = {observation.fact_id: observation.text} if observation else {}
+        else:
+            built_in = COMPANIONS[self.case.id]
+            personality, lines = built_in["personality"], built_in["lines"]
+
+        invited = self.companion_addressed(question)
+        if invited:
+            topics = matching_topics(question.lower())
+            candidates = topics or tuple(lines)[:1]
+        elif personality == "forthright" and OPEN_INVITATION.search(question):
+            candidates = (*withheld, *tuple(lines)[:1])
+        else:
+            candidates = withheld if personality != "quiet" else ()
+        for fact_id in candidates:
+            if fact_id in lines and fact_id in self.case.history and fact_id not in self.companion_said and fact_id not in revealed:
                 self.companion_said.add(fact_id)
-                return fact_id, line
+                return CompanionLine(name=guest.name, relation=guest.relation, text=lines[fact_id], fact_id=fact_id)
+        if invited:
+            return CompanionLine(name=guest.name, relation=guest.relation, text=PERSONALITIES[personality]["reply"])
         return None
 
     def communication_reply(
@@ -180,7 +203,7 @@ class Session:
             opening=Reply(text=opening_text(self.case, self.mood), expression="concerned"),
             history=list(self.history),
             withdrawal=self.withdrawal,
-            companion=Companion(**{key: self.companion[key] for key in ("name", "relation", "intro")}) if self.companion else None,
+            companion=self.companion,
         )
 
 
@@ -192,7 +215,7 @@ class SessionStore:
         self.lock = Lock()
 
     def start(self, case: Case, mood: str = "calm", dialogue: DialogueSource | None = None,
-              companion: bool = False) -> Session:
+              companion: bool | None = None) -> Session:
         # A patient-built case has no irritated lines, so it arrives calm; follow-up moods have default lines.
         if mood != "calm" and f"{case.id}:{mood}" not in LINES and f"default:{mood}" not in LINES:
             mood = "calm"
@@ -208,8 +231,14 @@ class SessionStore:
                 history["location"] = f"I feel it around {detail}."
                 overrides.pop("location", None)
             case = case.model_copy(update={"history": history, "patient_history": overrides})
-        session = Session(case, mood, dialogue=dialogue or DialogueSource(), persona=speaking_style(case),
-                          companion=COMPANIONS.get(case.id) if companion else None)
+        guest = None
+        profile = case.companion_profile
+        if profile and companion is not False:
+            intro = PERSONALITIES[profile.personality]["intro"].format(name=profile.name)
+            guest = Companion(name=profile.name, relation=profile.relation, intro=intro)
+        elif companion and case.id in COMPANIONS:
+            guest = Companion.model_validate(COMPANIONS[case.id])
+        session = Session(case, mood, dialogue=dialogue or DialogueSource(), persona=speaking_style(case), companion=guest)
         with self.lock:
             self.sessions[session.id] = session
         return session

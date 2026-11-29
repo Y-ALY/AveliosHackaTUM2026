@@ -54,7 +54,11 @@ def test_teacher_case_and_student_evidence_survive_service_restart(tmp_path):
         assert context["facts_revealed"] == ["clinical_context"]
         reassured = api.post(f"{path}/utterances", json={"text": "That sounds painful."}).json()
         assert reassured["reply"]["text"] == "Thank you. That's good to hear."
-        assert api.get(f"{path}/debrief").json()["case_diagnosis"] == "Wrist sprain"
+        debrief = api.get(f"{path}/debrief").json()
+        assert debrief["case_diagnosis"] == "Wrist sprain"
+        assert debrief["prepared_exams"] == [
+            {"id": "palpate-left-wrist", "label": "Palpate the left wrist", "finding": "Tender on the left."},
+        ]
         work = {"student": "Demo Student", "notes": "Pain began today.", "plan": "Discuss follow-up.", "diagnosis": "Sprain"}
         assert api.post(f"{path}/submission", json=work).json()["already_submitted"] is False
         assert api.post(f"{path}/submission", json={**work, "student": "Another Student"}).json()["already_submitted"] is True
@@ -177,3 +181,66 @@ def test_sourced_areas_stay_fixed_within_an_encounter(tmp_path, monkeypatch):
 def test_approximate_onset_uses_the_consultation_date():
     start = date(2025, 1, 1)
     assert onset_reply(start, "approximate", date(2025, 1, 15)) == "I'd say it started about 2 weeks ago."
+
+@pytest.mark.parametrize(("personality", "initial_question", "volunteers"), [
+    ("quiet", "Have you taken anything for the pain?", False),
+    ("supportive", "Have you taken anything for the pain?", True),
+    ("forthright", "Is there anything else I should know?", True),
+])
+def test_published_companion_persists_and_follows_its_own_personality(
+    tmp_path, case_draft, personality, initial_question, volunteers,
+):
+    db = tmp_path / "companion.sqlite3"
+    profile = {
+        "name": "Mara", "relation": "Wife", "personality": personality,
+        "observation": {"fact_id": "medications", "text": "They have not taken anything for the pain."},
+    }
+    with TestClient(create_app(teaching_path=db)) as api:
+        presets = api.get("/api/v1/teaching/builder").json()["companion_personalities"]
+        assert personality in {preset["id"] for preset in presets}
+        response = api.post("/api/v1/teaching/cases", json={
+            **case_draft, "companion": profile, "disclosure_thresholds": {"medications": 65},
+        })
+        assert response.status_code == 201, response.text
+        case = response.json()
+        assert case["companion"] == {"name": "Mara", "relation": "Wife"}
+        assert profile["observation"]["text"] not in response.text
+
+    with TestClient(create_app(teaching_path=db)) as api:
+        session = api.post("/api/v1/sessions", json={"case_id": case["id"]}).json()
+        assert session["companion"]["intro"].startswith(("Hello", "Hi", "I'm Mara"))
+        assert "Mara" in session["companion"]["intro"]
+        path = f'/api/v1/sessions/{session["session_id"]}'
+        first = api.post(f"{path}/utterances", json={"text": initial_question, "trust_score": 30}).json()
+        assert bool(first["companion_line"]) == volunteers
+        assert ("medications" in first["facts_revealed"]) == volunteers
+        asked = api.post(f"{path}/utterances", json={
+            "text": "Mara, have they taken anything for the pain?", "trust_score": 90,
+        }).json()
+        assert asked["reply"]["text"] == "I'll let them answer that."
+        assert asked["companion_line"]["fact_id"] == (None if volunteers else "medications")
+        assert asked["facts_revealed"] == ([] if volunteers else ["medications"])
+        observed = (first if volunteers else asked)["companion_line"]
+        assert observed == {"name": "Mara", "relation": "Wife", **profile["observation"]}
+        saved = api.post(f"{path}/submission", json={
+            "student": "Demo Student", "notes": "", "plan": "", "diagnosis": "",
+        })
+        assert saved.status_code == 201
+        view = api.get("/api/v1/teaching/submissions").json()[0]["session"]
+        assert view["companion"] == session["companion"]
+        assert [turn["companion_line"] for turn in view["history"]] == [first["companion_line"], asked["companion_line"]]
+
+
+def test_companion_must_share_a_fact_already_in_the_case_and_is_optional(tmp_path, case_draft):
+    with TestClient(create_app(teaching_path=tmp_path / "companion.sqlite3")) as api:
+        profile = {"name": "Cem", "relation": "Husband", "personality": "supportive"}
+        invalid = api.post("/api/v1/teaching/cases", json={
+            **case_draft, "companion": {**profile, "observation": {"fact_id": "allergies", "text": "None."}},
+        })
+        assert invalid.status_code == 422
+        for companion in (None, profile):
+            case = api.post("/api/v1/teaching/cases", json={**case_draft, "companion": companion}).json()
+            encounter = api.post("/api/v1/sessions", json={"case_id": case["id"], "companion": True}).json()
+            assert bool(encounter["companion"]) == bool(companion)
+            alone = api.post("/api/v1/sessions", json={"case_id": case["id"], "companion": False}).json()
+            assert alone["companion"] is None

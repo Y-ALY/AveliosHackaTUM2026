@@ -1,0 +1,68 @@
+/* Cue's front door: the name drawn in particles on deep slate, then a choice of mode.
+   Accent #b2bed1 (particles, focus, highlights); lavender #d0bce1 and sand #dbba95 as occasional warm particles.
+   Type: Figtree, a free geometric sans in the spirit of Circular. The landing keeps this palette in both themes. */
+.cue {
+  --slate: #10151f;
+  --slate-raised: #171e2b;
+  --accent: #b2bed1;
+  --accent-soft: rgb(178 190 209 / .14);
+  --text: #eef1f6;
+  --muted: #a9b2c2;
+  --font: "Figtree Variable", Figtree, system-ui, sans-serif;
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  overflow: hidden;
+  background:
+    radial-gradient(60rem 40rem at 50% 38%, rgb(178 190 209 / .09), transparent 70%),
+    var(--slate);
+  color: var(--text);
+  font-family: var(--font);
+}
+.cue :is(p, h1, h2, span, a) { color: inherit; }
+.cue-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.particle-field { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; display: block; }
+.cue :is(button, a):focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+
+/* Hero: the particle word fills the page; the line and the button sit beneath it. */
+.cue--hero { display: grid; align-content: end; justify-items: center; }
+.cue-hero-foot { display: grid; justify-items: center; gap: 22px; padding: 0 24px clamp(48px, 12vh, 120px); text-align: center; }
+.cue-hero-foot p { margin: 0; font: 450 20px/1.4 var(--font); color: var(--muted); letter-spacing: -.005em; }
+.cue-primary {
+  padding: 15px 30px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--slate); font: 650 17px/1 var(--font); letter-spacing: -.005em;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+.cue-primary:hover { transform: translateY(-1px); background: #c6d0de; }
+
+/* Choose a mode. */
+.cue--choose { display: grid; grid-template-rows: auto 1fr; }
+.cue-bar { padding: 22px clamp(20px, 5vw, 64px); }
+.cue-wordmark { font: 750 26px/1 var(--font); letter-spacing: -.03em; text-decoration: none; }
+.cue-choose { display: grid; align-content: center; justify-items: center; gap: clamp(28px, 5vh, 48px); padding: 0 clamp(20px, 5vw, 64px) 12vh; }
+.cue-choose h1 { margin: 0; font: 700 clamp(30px, 4vw, 48px)/1.1 var(--font); letter-spacing: -.03em; text-align: center; }
+.cue-choose h1:focus { outline: none; }
+.cue-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 380px)); gap: 20px; }
+.cue-mode {
+  display: grid; align-content: start; gap: 12px; min-height: 220px; padding: 28px; text-align: left; cursor: pointer;
+  border: 1px solid rgb(178 190 209 / .22); border-radius: 24px;
+  background: linear-gradient(160deg, rgb(178 190 209 / .12), rgb(178 190 209 / .03)), rgb(23 30 43 / .72);
+  backdrop-filter: blur(10px); color: var(--text); font-family: var(--font);
+  transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+.cue-mode:hover { border-color: var(--accent); transform: translateY(-2px); }
+.cue-mode-name { font: 700 26px/1.15 var(--font); letter-spacing: -.02em; }
+.cue-mode-text { font: 450 16px/1.5 var(--font); color: var(--muted) !important; }
+.cue-mode-go {
+  justify-self: start; margin-top: auto; padding: 9px 16px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent) !important; font: 650 15px/1 var(--font);
+}
+.cue-mode:hover .cue-mode-go { background: var(--accent); color: var(--slate) !important; }
+
+@media (max-width: 720px) {
+  .cue-modes { grid-template-columns: minmax(0, 1fr); width: 100%; }
+  .cue-mode { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cue-primary, .cue-mode { transition: none; }
+}

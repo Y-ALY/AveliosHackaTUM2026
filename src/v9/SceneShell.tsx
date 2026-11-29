@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { Phase } from '../voice/types';
+import CueHomeLink from '../components/CueHomeLink';
 import './shell.css';
+
+export type ActivePhase = Exclude<Phase, 'debrief'>;
 
 type SceneShellProps = {
   phase: Phase | 'stats';
@@ -9,16 +12,20 @@ type SceneShellProps = {
   drawer?: ReactNode;
   onHome?(): void;
   children: ReactNode;
-} & ({ showPhases?: true; onPhase(phase: Phase): void } | { showPhases: false; onPhase?: never });
+} & ({ showPhases?: true; onPhase(phase: ActivePhase): void } | { showPhases: false; onPhase?: never });
 
 export function SceneShell({ phase, onPhase, showPhases, tools, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
     <header className="scene-bar">
-      {showPhases === false ? <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}><span aria-hidden="true">V</span>Virtual Interview Patient</a> :
-      <nav aria-label="Consultation phases">
-        {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
-          <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
-      </nav>}
+      <div className="cue-header-start">
+        <CueHomeLink />
+        {showPhases === false ? <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}><span aria-hidden="true">V</span>Virtual Interview Patient</a> :
+        <nav aria-label="Consultation phases">
+          {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
+            <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}
+          <button type="button" disabled title="Finish the check-up to unlock Debrief">Debrief</button>
+        </nav>}
+      </div>
       <div className="scene-tools">{tools}</div>
     </header>
     <div className="scene-content">{children}</div>

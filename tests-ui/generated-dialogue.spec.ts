@@ -15,7 +15,6 @@ test('a teacher-created patient uses its own saved case in the browser', async (
   const patient = await created.json();
   await page.goto(`/?role=student&engine=local&patient=${patient.id}`);
   await expect(page.getByRole('heading', { name: 'Taylor Demo' })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'Dialogue model ready' })).toBeVisible();
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
   const posted = page.waitForResponse(response => response.url().endsWith('/utterances'), { timeout: 175000 });

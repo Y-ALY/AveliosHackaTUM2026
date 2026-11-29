@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PatientAsset } from '../patientAssets';
 import type { Persona } from '../personas';
-import type { PatientVoice } from '../voice/types';
+import type { PatientVoice, TranscriptLine } from '../voice/types';
 import { visibleText } from '../voice/visibleText';
 import { caseRequest, sessionPath, type EncounterContext, type EncounterTurn, type ExamInput, type ExamOption, type ExamRegion, type Selection, type Session } from '../encounter/api';
 import PatientModel, { type PatientModelHit, type PressHandlers } from '../components/PatientModel';
+import CompanionBubble from '../components/CompanionBubble';
 import { patientExpression, pendingQuestion } from '../encounter/patientExpression';
 import { SceneDrawer } from '../v9/SceneShell';
 import ExamPopover from '../exam/ExamPopover';
@@ -32,6 +33,8 @@ interface ExamScreenProps {
   notes: string;
   onNotesChange: (value: string) => void;
   onRefresh: () => void;
+  onQuote(line: TranscriptLine): void;
+  onFinish: () => void;
   findingsOpen: boolean;
   onFindingsOpenChange: (open: boolean) => void;
   /** The spot or exam the next question refers to. */
@@ -40,7 +43,7 @@ interface ExamScreenProps {
   children?: ReactNode;
 }
 
-export default function ExamScreen({ session, voice, persona, asset, active, mock, live, notes, onNotesChange, onRefresh, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
+export default function ExamScreen({ session, voice, persona, asset, active, mock, live, notes, onNotesChange, onRefresh, onQuote, onFinish, findingsOpen, onFindingsOpenChange, reference, onReference, children }: ExamScreenProps) {
   const [hit, setHit] = useState<(PatientModelHit & { contact: Contact; anchor?: string }) | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -305,6 +308,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
         </div>
       </div>
       <div className="scene-dialogue exam-dialogue">
+        {active && voice.status === 'live' && <CompanionBubble transcript={voice.transcript} onQuote={onQuote} />}
         <div className="scene-card">
           <div className="scene-nametag"><h1>{session?.case.patient_name ?? persona.name}</h1><span>{withdrawal ? 'Consultation ended' : 'Responding to the exam'}</span></div>
           {error && <div role="alert" className="error-banner">{error}{retry && <button type="button" onClick={retry}>Retry exam action</button>}</div>}
@@ -321,6 +325,9 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
               </div>
             </div>
             {children}
+            <div><button type="button" className="primary"
+              disabled={!session || busy || voice.studentSpeaking || voice.waitingForReply}
+              onClick={() => { if (!pending.current) onFinish(); }}>Finish check-up</button></div>
           </div>
         </div>
       </div>

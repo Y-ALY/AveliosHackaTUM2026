@@ -104,6 +104,11 @@ export default function StudentReview({ id, onBack }: { id: string; onBack(): vo
         <h2 id="student-transcript-title">Transcript with your teacher’s notes</h2>
         <div className="review-script">
           {renderLine(0, 'patient', submission.session.opening.text)}
+          {submission.session.companion && <p className="review-companion">
+            <strong>{submission.session.companion.name}</strong>
+            <span className="review-companion-relation">{submission.session.companion.relation}</span>
+            {' '}{submission.session.companion.intro}
+          </p>}
           {facts.history.map(turn => {
             if (turn.kind === 'exam') return <div key={turn.sequence} className="review-exam">
               <span className="review-exam-tag">Examination</span>

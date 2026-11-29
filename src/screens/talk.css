@@ -152,5 +152,3 @@
 
 /* Someone the patient brought along: their lines are set apart from the patient's. */
 .transcript-line.companion { background: var(--surface-soft); border-left: 3px solid var(--accent); color: var(--text); }
-.scene-line .current-companion { display: block; margin-top: 10px; padding: 0; background: none; text-align: left; color: var(--muted); font-size: 17px; line-height: 1.5; }
-.scene-line .current-companion strong { color: var(--text); }

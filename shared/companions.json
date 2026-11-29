@@ -2,6 +2,7 @@
   "_comment": "Someone who came to the consultation with the patient. When the patient holds a fact back (trust too low), the companion says it instead, in the third person. Every line restates the case's own fact for that ID: companions never add case facts.",
   "wrist-fall": {
     "name": "Mia",
+    "personality": "supportive",
     "relation": "Nora's sister",
     "intro": "Hi, I'm Mia, Nora's sister. I hope it's all right if I sit in.",
     "lines": {
@@ -18,6 +19,7 @@
   },
   "ankle-twist": {
     "name": "Dani",
+    "personality": "forthright",
     "relation": "Lena's bandmate",
     "intro": "Hi, I'm Dani. I play in the band with Lena, so I came along.",
     "lines": {
@@ -32,6 +34,7 @@
   },
   "shoulder-overhead": {
     "name": "Rosa",
+    "personality": "supportive",
     "relation": "Sam's wife",
     "intro": "I'm Rosa, Sam's wife. I hope you don't mind me being here.",
     "lines": {

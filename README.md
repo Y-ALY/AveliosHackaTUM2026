@@ -30,7 +30,7 @@ The student consultation has three phases:
   follow-up, then **Explain to the patient** to hear their reaction.
   **Finish consultation** records the visit and opens the report card.
 
-On the case handoff, select a companion or revisit a patient you previously saw on this browser. The report card includes **Results visit** for the built-in cases.
+When a case has a companion, choose **Alone** or **With someone** at the handoff. The teacher's **Companion** step sets who can join, how they participate, and an optional case fact they can share. Their remarks appear in a floating text bubble and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
 
 **Open settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still

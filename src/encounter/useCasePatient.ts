@@ -35,8 +35,11 @@ export function useCasePatient(): PatientVoice {
     }
   };
   /** A companion's line: shown in the transcript under their name (not spoken). */
-  const companionLine = (text: string, name: string, turn: number) =>
-    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker: 'companion', name, text, final: true, t: Date.now(), caseSequence: turn }]);
+  const companionLine = (text: string, name: string, turn: number) => {
+    const t = Date.now();
+    setTranscript(items => [...items, { id: crypto.randomUUID(), speaker: 'companion', name, text, final: true, t, caseSequence: turn }]);
+    setLog(items => [...items, { speaker: 'companion', name, text, turn, t, delivery: 'text', caseSequence: turn }]);
+  };
   const connect = async (caseId: string, mood: Mood = 'calm', companion = false) => {
     const token = ++generation.current;
     connected.current = false; busy.current = true; session.current = undefined;

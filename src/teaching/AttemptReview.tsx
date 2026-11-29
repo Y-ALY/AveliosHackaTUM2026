@@ -458,6 +458,11 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
         </ul>
         <div className="review-script">
           {renderLine(0, 'patient', item.session.opening.text)}
+          {item.session.companion && <p className="review-companion">
+            <strong>{item.session.companion.name}</strong>
+            <span className="review-companion-relation">{item.session.companion.relation}</span>
+            {' '}{item.session.companion.intro}
+          </p>}
           {history.map(turn => {
             if (turn.kind === 'exam') return <div key={turn.sequence} className="review-exam" title="Examinations are shown for context and can't be annotated.">
               <span className="review-exam-tag">Examination</span>

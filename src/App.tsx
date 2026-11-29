@@ -3,7 +3,8 @@ import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
 import type { InputMode, LogEvent, Mood, Phase, TranscriptLine } from './voice/types';
 import EntryScreen from './screens/EntryScreen';
-import EntranceScreen, { type SignIn } from './entrance/EntranceScreen';
+import HeroScreen from './screens/HeroScreen';
+import EntranceScreen, { type Role, type SignIn } from './entrance/EntranceScreen';
 import { followUpMood, followUpNote, lastVisit, rememberVisit } from './encounter/visitMemory';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
@@ -17,10 +18,10 @@ import { patientExpression } from './encounter/patientExpression';
 import DialoguePanel from './components/DialoguePanel';
 import FullscreenButton from './components/FullscreenButton';
 import InterviewTimer from './components/InterviewTimer';
-import { SceneDrawer, SceneShell } from './v9/SceneShell';
+import { SceneDrawer, SceneShell, type ActivePhase } from './v9/SceneShell';
 import ThemeToggle from './components/ThemeToggle';
 import { useCasePatient } from './encounter/useCasePatient';
-import { caseRequest, sessionPath, type CaseSummary, type DialogueHealth, type Session, type EncounterContext } from './encounter/api';
+import { caseRequest, sessionPath, type CaseSummary, type Session, type EncounterContext } from './encounter/api';
 import { emptyPlan, type Plan } from './screens/PlanScreen';
 import { planActions, planToText } from './plan/planExtras.js';
 import InterviewControls from './components/InterviewControls';
@@ -47,8 +48,11 @@ const studentReviewId = query.get('review');
 
 const roleKey = 'avelios.sign-in.role';
 const nameKey = 'avelios.sign-in.name';
+const isCueHome = () => location.hash === '#choose' || location.hash === '#hero';
 
 export default function App() {
+  const [atCueHome, setAtCueHome] = useState(isCueHome);
+  const [preferredRole, setPreferredRole] = useState<Role>();
   const [signIn, setSignIn] = useState<SignIn | null>(() => {
     const role = query.get('role') ?? sessionStorage.getItem(roleKey);
     if (role !== 'student' && role !== 'teacher') return null;
@@ -56,6 +60,11 @@ export default function App() {
     return { role, name: query.has('role') ? defaultName : sessionStorage.getItem(nameKey) ?? defaultName };
   });
   const sampleReview = query.get('debrief') === 'fixture';
+  useEffect(() => {
+    const followHome = () => setAtCueHome(isCueHome());
+    window.addEventListener('hashchange', followHome);
+    return () => window.removeEventListener('hashchange', followHome);
+  }, []);
   useEffect(() => {
     if (!signIn) return;
     sessionStorage.setItem(roleKey, signIn.role);
@@ -71,11 +80,19 @@ export default function App() {
     url.search = query.toString();
     history.replaceState(history.state, '', url);
     setSignIn(null);
+    setPreferredRole(undefined);
   };
 
+  const chooseMode = (role: Role) => {
+    onSignOut();
+    setPreferredRole(role);
+    setAtCueHome(false);
+  };
+
+  if (atCueHome) return <HeroScreen onStudent={() => chooseMode('student')} onTeacher={() => chooseMode('teacher')} />;
   if (studentReviewId) return <StudentReview id={studentReviewId} onBack={() => { location.href = '?engine=local&role=student'; }} />;
   if (sampleReview) return <PatientApp sampleReview onSignOut={onSignOut} />;
-  if (!signIn && !teacherPreview) return <EntranceScreen onSignIn={setSignIn} />;
+  if (!signIn && !teacherPreview) return <EntranceScreen onSignIn={setSignIn} preferredRole={preferredRole} />;
   if (signIn?.role === 'teacher' && !teacherPreview) return <TeacherDashboard onExit={onSignOut} />;
   return <PatientApp studentName={signIn?.name} onSignOut={onSignOut} />;
 }
@@ -115,6 +132,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const useMock = selectedEngine === 'mock';
   const [showStats, setShowStats] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [checkupOnly, setCheckupOnly] = useState(false);
   const [peekPatient, setPeekPatient] = useState(false);
   // The bundled sample opens straight into Debrief, so it works without the case service.
   const [phase, setPhase] = useState<Phase>(() => sampleReview ? 'debrief' : 'interview');
@@ -125,28 +143,6 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const trust = latestTrustTurn(voice.log)?.trustAfter ?? INITIAL_TRUST;
   const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
   const [nextPersona, setNextPersona] = useState(persona);
-  const checkDialogue = !useMock && !sampleReview;
-  const [dialogueHealth, setDialogueHealth] = useState<DialogueHealth>();
-  const [healthError, setHealthError] = useState(false);
-  useEffect(() => {
-    if (!checkDialogue) return;
-    const controller = new AbortController();
-    const check = async () => {
-      try {
-        const result = await fetch('/case-api/api/v1/dialogue-health', {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
-        });
-        if (!result.ok) throw new Error('Case service unavailable');
-        const health: DialogueHealth = await result.json();
-        if (!controller.signal.aborted) { setDialogueHealth(health); setHealthError(false); }
-      } catch {
-        if (!controller.signal.aborted) setHealthError(true);
-      }
-    };
-    void check();
-    const timer = setInterval(check, 10000);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [checkDialogue]);
   const [mood, setMoodState] = useState<Mood>(() => query.get('mood') === 'irritated' ? 'irritated' : 'calm');
   // The URL keeps the mood, so engine links and a reload start the same consultation.
   const setMood = (next: Mood) => {
@@ -155,8 +151,11 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     if (next === 'irritated') params.set('mood', next); else params.delete('mood');
     history.replaceState(null, '', `?${params}`);
   };
-  const [companion, setCompanion] = useState(false);
-  const companionName = useMock ? undefined : personas.find(item => item.id === nextPersona.id)?.companionName;
+  const [companionChoice, setCompanionChoice] = useState<boolean>();
+  const canBringCompanion = (patient: Persona) => !useMock && Boolean(patient.companion
+    ?? personas.find(item => item.id === patient.id)?.companionName);
+  const companionAvailable = canBringCompanion(nextPersona);
+  const companion = companionChoice ?? Boolean(nextPersona.companion);
   const previousVisit = useMock || teacherPreview ? null : lastVisit(nextPersona.id);
   const followUp = previousVisit ? {
     mood: followUpMood(previousVisit), note: followUpNote(nextPersona.name.split(' ')[0], previousVisit),
@@ -172,7 +171,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       if (controller.signal.aborted) return;
       const listed = cases.map(item => ({
         ...personas.find(person => person.id === item.id),
-        id: item.id, name: item.patient_name, asset: item.asset, detail: personas.find(person => person.id === item.id)?.detail ?? item.title,
+        id: item.id, name: item.patient_name, asset: item.asset, companion: item.companion, detail: personas.find(person => person.id === item.id)?.detail ?? item.title,
       }));
       setCatalog(listed);
       if (requestedPatient && !openedCaseLink.current) {
@@ -208,12 +207,6 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     activity: `${voice.transcript.length}:${voice.studentSpeaking}:${voice.patientSpeaking}`,
   });
   const [session, setSession] = useState<Session | null>(null);
-  const source = session ? session.dialogue : dialogueHealth;
-  const readiness = !healthError && dialogueHealth?.provider === source?.provider && dialogueHealth?.model === source?.model
-    ? dialogueHealth?.status : undefined;
-  const modelStatus = !checkDialogue ? undefined : source?.mode === 'authored' ? 'Authored dialogue enabled'
-    : source?.mode === 'generated' ? `Dialogue model ${readiness === 'ready' ? 'ready' : readiness === 'unavailable' ? 'unavailable' : 'status unavailable'} · ${source.model} (${source.provider})`
-      : healthError || session || dialogueHealth ? 'Dialogue model status unavailable' : 'Checking dialogue model…';
   // The exam needs the session's calibrated mesh. Talk always shows the current patient portrait.
   // Teacher-made patients are not in the built-in asset list, so they fall back to their own model.
   const examAsset = phase === 'exam' && session?.case.id === persona.id ? session.case.asset : undefined;
@@ -292,6 +285,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setConnectError('');
     setNewConsultation(false);
     setFinished(false);
+    setCheckupOnly(false);
     setDrawer(null);
     setPhase('interview');
     setQuoted('');
@@ -307,7 +301,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setStartedAt(null);
     setEndedAt(null);
     try {
-      await voice.connect(patient.id, mood, companion && !useMock && personas.some(item => item.id === patient.id));
+      await voice.connect(patient.id, mood, canBringCompanion(patient) && (companionChoice ?? Boolean(patient.companion)));
     }
     catch (error) { setConnectError(error instanceof Error ? error.message : 'Unable to connect. Please try again.'); }
   };
@@ -332,12 +326,12 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       setResultsBusy(false);
     }
   };
-  const changePhase = (next: Phase) => {
+  const changePhase = (next: ActivePhase) => {
     setDrawer(null);
     setPeekPatient(false);
     setPhase(next);
   };
-  const finishConsultation = () => {
+  const finishConsultation = (examOnly = false) => {
     const finishedAt = Date.now();
     if (finished) return;
     if (teacherPreview) recordTeacherActivity();
@@ -351,6 +345,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     voice.disconnect();
     setEndedAt(finishedAt);
     setFinished(true);
+    setCheckupOnly(examOnly);
     setDrawer(null);
     setPhase('debrief');
   };
@@ -431,9 +426,9 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       openedCaseLink.current = true;
       setNextPersona(next);
       setMood('calm');
-      setCompanion(false);
+      setCompanionChoice(undefined);
     }} mood={mood} onMood={setMood} followUp={followUp}
-      companionName={companionName} companion={companion} onCompanion={setCompanion} onHome={onSignOut} inputMode={voice.mode} modelStatus={nextPersona.id === persona.id ? modelStatus : undefined} preview={teacherPreview}
+      companionAvailable={companionAvailable} companion={companion} onCompanion={setCompanionChoice} onHome={onSignOut} inputMode={voice.mode} preview={teacherPreview}
       engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
       signOutButton={signOutButton} draftPatient={draftPatient} onContinue={() => {
         setNextPersona(persona);
@@ -456,12 +451,14 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
               {session?.visit === 'results' && session.results && session.session_id === voice.patientSessionId
                 && <ResultsBrief report={session.results} patientName={session.case.patient_name} />}
               <InterviewScreen voice={voice} persona={persona} asset={asset} active={!showEntry && phase === 'interview'}
-                modelStatus={modelStatus} avatar={avatar} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
+                avatar={avatar} settingsOpen={drawer === 'Settings'} quoted={quoted} notesSaved={notesSaved} onQuote={quote} onNew={() => { setConnectError(''); setNewConsultation(true); }} onRetry={onStart} />
             </div>
             <div hidden={phase !== 'exam'}>
               <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? ''}`}
                 session={examSession} voice={voice} persona={persona}
                 asset={asset} live={selectedEngine === 'live'} active={!showEntry && phase === 'exam'} mock={useMock} notes={notes}
+                onFinish={() => finishConsultation(true)}
+                onQuote={quote}
                 onNotesChange={value => { onNotesChange(value); setDrawer('Notes'); }} onRefresh={refreshSession} reference={reference} onReference={onReference}
                 findingsOpen={drawer === 'Exam findings'} onFindingsOpenChange={open => setDrawer(open ? 'Exam findings' : null)}>
                 {phase === 'exam' && voice.status === 'live' && <InterviewControls voice={voice} visible={drawer !== 'Settings'} />}
@@ -485,7 +482,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
             text: `Plan explained (${delivery}): ${line}`,
           }])}
           voice={voice} live={selectedEngine === 'live'} onResults={startResults} resultsBusy={resultsBusy} /></div>}
-        {phase === 'debrief' && <DebriefScreen log={voice.log} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
+        {phase === 'debrief' && <DebriefScreen checkupOnly={checkupOnly} log={voice.log} notes={notes} plan={planToText(plan)} personaId={consultationPersonaId}
           patientSessionId={patientSessionId} diagnosis={plan.differential} engine={selectedEngine} preview={sampleReview} startedAt={startedAt} endedAt={endedAt} completedPlanSections={Object.values(plan).filter(value => value.trim()).length} mock={useMock} />}
         {phase === 'debrief' && encounterId && !teacherPreview && !sampleReview && !useMock && <TeachingSubmission
           key={encounterId} sessionId={encounterId} notes={notes} plan={planToText(plan)} diagnosis={plan.differential} />}

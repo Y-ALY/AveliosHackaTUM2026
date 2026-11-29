@@ -22,8 +22,6 @@ const voices = {
 };
 const defaultVoice = { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart', style: 'Speak in plain, conversational English.' };
 const voiceFor = caseId => Object.hasOwn(voices, caseId) ? voices[caseId] : defaultVoice;
-const companionVoice = { openai: 'sage', gemini: 'Kore', kokoro: 'af_nicole',
-  style: 'A concerned adult speaking up for someone they know. Speak naturally and conversationally.' };
 const topics = [
   'overview', 'identity', 'mechanism', 'timing', 'location', 'rest', 'aggravation', 'relief',
   'swelling', 'function', 'negatives', 'medications', 'regular-medications', 'allergies', 'background', 'social',
@@ -212,7 +210,8 @@ export function installLiveRoutes(app) {
     }
     const mood = req.body?.mood ?? 'calm';
     if (!['calm', 'irritated', 'returning', 'wary'].includes(mood)) return res.status(400).json({ error: 'Choose how the patient arrives.' });
-    const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id, mood, companion: req.body?.companion === true });
+    const companion = typeof req.body?.companion === 'boolean' ? req.body.companion : undefined;
+    const state = await caseApi('/api/v1/sessions', { case_id: req.body.case_id, mood, companion });
     const now = Date.now();
     for (const [id, entry] of sessions) if (now - entry.startedAt > 2 * 60 * 60 * 1000) sessions.delete(id);
     sessions.set(state.session_id, { revision: state.revision, startedAt: now, caseId: state.case.id,
@@ -351,21 +350,17 @@ export function installLiveRoutes(app) {
     if (res.destroyed) return;
     if (state.revision !== session.revision) return res.sendStatus(409);
     const { item } = req.params;
-    const companion = item.startsWith('companion-');
-    const sequence = companion ? item.slice('companion-'.length) : item;
-    const turn = state.history.find(entry => String(entry.sequence) === sequence);
+    const turn = state.history.find(entry => String(entry.sequence) === item);
     const visit = item.startsWith('results-') && Object.hasOwn(RESULTS_VISITS, state.case.id)
       ? RESULTS_VISITS[state.case.id] : undefined;
     const reactionKey = item.slice('results-'.length);
     const reaction = visit && reactionKey === 'opening' ? { line: visit.opening, affect: 'guarded' }
       : visit && Object.hasOwn(visit.reactions, reactionKey) ? visit.reactions[reactionKey] : undefined;
-    const text = companion ? (sequence === '0' ? state.companion?.intro : turn?.companion_line?.text)
-      : reaction?.line ?? (item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item));
+    const text = reaction?.line ?? (item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item));
     if (!text) return res.sendStatus(404);
-    const { openai, gemini, kokoro, style } = companion ? companionVoice : voiceFor(state.case.id);
-    const pain = !companion && turn?.kind === 'exam' ? turn.reply.pain_score : null;
-    const affect = companion ? undefined
-      : reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence));
+    const { openai, gemini, kokoro, style } = voiceFor(state.case.id);
+    const pain = turn?.kind === 'exam' ? turn.reply.pain_score : null;
+    const affect = reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence));
     const prosody = affectDelivery(affect);
     const delivery = speechDirection(pain, affect);
     const abort = new AbortController();
