@@ -2,6 +2,8 @@
 
 Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
+See how the simulator compares with the challenge provider's product promises in the [Avelios alignment checklist](docs/AVELIOS_ALIGNMENT.md).
+
 | Patient | Case |
 | --- | --- |
 | Nora Weber | Wrist pain after a fall |
@@ -41,6 +43,13 @@ The interface follows `docs/superpowers/specs/2026-11-28-fe-redesign-design.md` 
 titles, 16 body and controls, 13 labels), and `tests-ui/v9-shell.spec.ts` audits sizes and
 containment at 1100, 1300 and 1700 px.
 
+## Student AI tools
+
+During a simulated visit, open **Notes → Draft from discussion**. The draft uses the current visit’s delivered dialogue. Expand **Transcript sources** to check each point against the speaker’s words, edit the draft, and choose **Add to notes** to append it to the chart. Manual notes remain editable throughout.
+
+The default uses the app server’s local Ollama installation. To use your own model, open **Student mode → Settings → AI connections → Add connection**. Save a profile name, provider, model ID and key, then choose it as the default. You can keep several profiles for the same provider. The presets cover OpenAI, Anthropic, Google Gemini, OpenRouter, Groq and Mistral. An OpenAI-compatible endpoint can also be used if it accepts browser requests from the app’s origin.
+
+The app stores saved keys unencrypted in this browser profile. When you request a draft from a saved connection, the browser sends the eligible dialogue and that connection’s credential directly to its provider. To remove a saved key on a shared device, open **Edit → Remove connection**. Session exports contain the chart text you accepted.
 
 ## Run the app
 
