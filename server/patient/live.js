@@ -22,6 +22,8 @@ const voices = {
 };
 const defaultVoice = { openai: 'marin', gemini: 'Aoede', kokoro: 'af_heart', style: 'Speak in plain, conversational English.' };
 const voiceFor = caseId => Object.hasOwn(voices, caseId) ? voices[caseId] : defaultVoice;
+const companionVoice = { openai: 'sage', gemini: 'Kore', kokoro: 'af_nicole',
+  style: 'A concerned adult speaking up for someone they know. Speak naturally and conversationally.' };
 const topics = [
   'overview', 'identity', 'mechanism', 'timing', 'location', 'rest', 'aggravation', 'relief',
   'swelling', 'function', 'negatives', 'medications', 'regular-medications', 'allergies', 'background', 'social',
@@ -351,17 +353,21 @@ export function installLiveRoutes(app) {
     if (res.destroyed) return;
     if (state.revision !== session.revision) return res.sendStatus(409);
     const { item } = req.params;
-    const turn = state.history.find(entry => String(entry.sequence) === item);
+    const companion = item.startsWith('companion-');
+    const sequence = companion ? item.slice('companion-'.length) : item;
+    const turn = state.history.find(entry => String(entry.sequence) === sequence);
     const visit = item.startsWith('results-') && Object.hasOwn(RESULTS_VISITS, state.case.id)
       ? RESULTS_VISITS[state.case.id] : undefined;
     const reactionKey = item.slice('results-'.length);
     const reaction = visit && reactionKey === 'opening' ? { line: visit.opening, affect: 'guarded' }
       : visit && Object.hasOwn(visit.reactions, reactionKey) ? visit.reactions[reactionKey] : undefined;
-    const text = reaction?.line ?? (item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item));
+    const text = companion ? (sequence === '0' ? state.companion?.intro : turn?.companion_line?.text)
+      : reaction?.line ?? (item === '0' ? state.opening.text : turn?.reply.text ?? session.plan.get(item));
     if (!text) return res.sendStatus(404);
-    const { openai, gemini, kokoro, style } = voiceFor(state.case.id);
-    const pain = turn?.kind === 'exam' ? turn.reply.pain_score : null;
-    const affect = reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence));
+    const { openai, gemini, kokoro, style } = companion ? companionVoice : voiceFor(state.case.id);
+    const pain = !companion && turn?.kind === 'exam' ? turn.reply.pain_score : null;
+    const affect = companion ? undefined
+      : reaction?.affect ?? (turn?.kind === 'exam' ? examAffect(turn.reply) : session.affects.get(turn?.sequence));
     const prosody = affectDelivery(affect);
     const delivery = speechDirection(pain, affect);
     const abort = new AbortController();
