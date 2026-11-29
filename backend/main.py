@@ -1,13 +1,16 @@
 import logging
 import os
+from dataclasses import replace
 from pathlib import Path
 from random import random
+from threading import Lock
 from time import perf_counter
 from types import MappingProxyType
 from typing import Callable
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -15,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .casebook import Casebook
 from .dialogue import DialogueAdapter, DialogueContext, DialogueResult, LocalDialogueAdapter, decide_fact
-from .dialogue_provider import ChatProvider, TextProvider
+from .dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable, TextProvider
 from .generated_dialogue import DialogueRejected, DialogueUnavailable, GeneratedDialogue
 from .improvise import PatientImproviser
 from .exam import ExamInputError, ExamResolver, stable_region_id
@@ -69,7 +72,15 @@ def create_app(
     app.include_router(review_router(teaching, cases))
     authored = dialogue_adapter if dialogue_adapter is not None else LocalDialogueAdapter(PatientImproviser.from_env())
     provider = text_provider or ChatProvider.from_env()
-    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "145")))
+    direct_model = os.getenv("PATIENT_DIALOGUE_DIRECT_MODEL", "").strip()
+    direct_provider = None
+    if (direct_model and isinstance(provider, ChatProvider) and provider.kind == "ollama"
+            and urlsplit(provider.endpoint).hostname in {"localhost", "127.0.0.1", "::1"}
+            and direct_model != provider.model):
+        direct_provider = replace(provider, model=direct_model)
+    warm_lock = Lock()
+    generated = (GeneratedDialogue(provider, timeout=float(os.getenv("PATIENT_DIALOGUE_TIMEOUT", "145")),
+                                   direct_provider=direct_provider)
                  if dialogue_adapter is None and provider.kind != "authored" else None)
     dialogue = DialogueSource(mode="generated", provider=provider.kind, model=provider.model) if generated else DialogueSource()
     exam = ExamResolver(ROOT / "assets", ROOT / "backend" / "landmarks", cases)
@@ -113,11 +124,13 @@ def create_app(
                 "status": ("ready" if provider.ready() else "unavailable") if generated else "authored"}
 
     @app.post("/api/v1/sessions", status_code=201)
-    def start_session(request: StartSession) -> SessionView:
+    def start_session(request: StartSession, background: BackgroundTasks) -> SessionView:
         case = cases.get(request.case_id, request.case_version) or teaching.case(request.case_id, request.case_version)
         if case is None:
             raise HTTPException(404, "Case version not found")
         session = sessions.start(case, request.mood, dialogue, companion=request.companion)
+        if direct_provider is not None:
+            prepare_dialogue(session.id, background, history=True, starting=True)
         with session.lock:
             logger.info("communication encounter started")
             return session.view()
@@ -141,6 +154,38 @@ def create_app(
             **view.model_dump(), facts=case.history,
             case_diagnosis=case.instructor_diagnosis, expected_facts=case.overview,
         )
+
+    def prepare_dialogue(session_id: UUID, background: BackgroundTasks, *, history: bool, starting: bool = False):
+        model = direct_provider if history else provider
+        try:
+            with sessions.access(session_id) as session:
+                if (not generated or direct_provider is None or not isinstance(model, ChatProvider)
+                        or (history and not starting and not session.exams)):
+                    return {"queued": False}
+        except UnknownSessionError:
+            raise HTTPException(404, "Session not found") from None
+
+        if not warm_lock.acquire(blocking=False):
+            return {"queued": False}
+
+        def preload():
+            try:
+                model.preload()
+            except (ProviderUnavailable, InvalidOutput):
+                logger.info("Dialogue model preload unavailable (route=%s)", "direct" if history else "primary")
+            finally:
+                warm_lock.release()
+
+        background.add_task(preload)
+        return {"queued": True}
+
+    @app.post("/api/v1/sessions/{session_id}/prepare-history")
+    def prepare_history(session_id: UUID, background: BackgroundTasks):
+        return prepare_dialogue(session_id, background, history=True)
+
+    @app.post("/api/v1/sessions/{session_id}/prepare-exam")
+    def prepare_exam(session_id: UUID, background: BackgroundTasks):
+        return prepare_dialogue(session_id, background, history=False)
 
     @app.get("/api/v1/sessions/{session_id}/exam-options")
     def get_exam_options(session_id: UUID) -> ExamOptions:
@@ -257,6 +302,7 @@ def create_app(
                     unconfirmed_topics=[topic for topic in result.unconfirmed_topics if not spoken or topic != spoken[0]],
                     communication_incident=incident, communication_warning_sequence=warning_sequence,
                     withheld_facts=list(result.refused_topics), companion_line=companion_line,
+                    conduct_quote=result.conduct_quote,
                 )
                 if result.refused_topics:
                     session.refusals[turn.sequence] = result.refused_topics

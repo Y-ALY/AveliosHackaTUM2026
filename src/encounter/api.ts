@@ -20,7 +20,7 @@ export interface EncounterTurn {
 }
 export interface CompanionLine { name: string; relation: string; text: string; fact_id: string }
 export interface Companion { name: string; relation: string; intro: string }
-export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null }
+export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null; conduct_quote?: string | null }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }

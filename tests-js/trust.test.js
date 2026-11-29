@@ -208,3 +208,18 @@ test("case tool passes the score from the start of the turn and reports only ret
   assert.ok((await answerStudent(session, "What worries you?", -1)).error);
   assert.equal(request.mock.callCount(), 1);
 });
+
+test("a server-identified personal advance costs trust even after a neutral redirect", async () => {
+  const events = [];
+  const session = new TrustSession(mockTrustScore, event => events.push(event));
+  session.start("advance", 1, "Hello.", false, "go on a date");
+  await session.student("advance", "Want to go on a date?");
+  await session.patient("advance", "Could we focus on the appointment?");
+  assert.equal(session.score, 45);
+  assert.equal(events[0].feedbackFlag, "unprofessional_conduct");
+  assert.equal(session.start("advance", 1, "Hello."), false);
+  session.start("clinical", 2, "", false, "unrelated fabricated quote");
+  await session.student("clinical", "When did this start?");
+  await session.patient("clinical", "Yesterday.");
+  assert.equal(session.score, 45);
+});

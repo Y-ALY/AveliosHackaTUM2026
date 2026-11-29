@@ -35,7 +35,7 @@ const conductPatterns = {
     /\b(?:we can|let's) leave (?:it|that) for later\b/,
   ],
 };
-export const TRUST_FLAGS = [...PAIRED_TRUST_FLAGS, ...Object.keys(conductPatterns)];
+export const TRUST_FLAGS = [...PAIRED_TRUST_FLAGS, ...Object.keys(conductPatterns), "unprofessional_conduct"];
 
 export function factTrustThreshold(caseId, fact) {
   const threshold = factTrust[caseId]?.[fact] ?? 0;
@@ -221,10 +221,10 @@ export class TrustSession {
     this.#record = record;
   }
 
-  start(exchangeId, turn, previousPatientText, voiceOverlap = false) {
+  start(exchangeId, turn, previousPatientText, voiceOverlap = false, conductQuote = null) {
     if (this.#closed || this.#seen.has(exchangeId)) return false;
     this.#seen.add(exchangeId);
-    this.#pending.set(exchangeId, { exchangeId, turn, previousPatientText, voiceOverlap, trustAtDisclosure: this.score, t: Date.now() });
+    this.#pending.set(exchangeId, { exchangeId, turn, previousPatientText, voiceOverlap, conductQuote, trustAtDisclosure: this.score, t: Date.now() });
     return true;
   }
 
@@ -242,7 +242,7 @@ export class TrustSession {
 
   #context(entry) {
     const { exchangeId, text, previousPatientText, patientReply = "", voiceOverlap } = entry;
-    return { exchangeId, text, previousPatientText, patientReply, voiceOverlap, history: this.#history.slice() };
+    return { exchangeId, text, previousPatientText, patientReply, voiceOverlap, conductQuote: entry.conductQuote, history: this.#history.slice() };
   }
 
   #apply(entry, result) {
@@ -264,7 +264,12 @@ export class TrustSession {
         if (!entry.text) { this.#pending.delete(entry.exchangeId); continue; }
         const input = this.#context(entry);
         let result;
-        try { result = communicationTrustScore(input) ?? await this.#evaluate(input); } catch { result = mockTrustScore(input); }
+        try {
+          const quote = input.conductQuote;
+          result = quote && input.text.includes(quote)
+            ? { ...rating(input, -5, "Unprofessional wording: “" + quote + "”.", "unprofessional_conduct"), source: "model" }
+            : communicationTrustScore(input) ?? await this.#evaluate(input);
+        } catch { result = mockTrustScore(input); }
         if (this.#closed) return;
         this.#apply(entry, result);
       }

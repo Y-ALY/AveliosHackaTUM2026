@@ -91,7 +91,7 @@ export function useCasePatient(): PatientVoice {
         session.current.withdrawal = result.withdrawal;
         setWithdrawal(result.withdrawal);
       }
-      score.start(requestId, currentTurn, previousPatient);
+      score.start(requestId, currentTurn, previousPatient, false, result.conduct_quote);
       void score.student(requestId, text);
       const patientFacts = result.facts_revealed?.filter(id => id !== result.companion_line?.fact_id);
       line('patient', result.reply.text, currentTurn, {
