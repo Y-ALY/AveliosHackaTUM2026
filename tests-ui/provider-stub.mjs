@@ -1,7 +1,11 @@
 // Playwright-only provider replacement. The real case service and Express handlers still run.
 const realFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (url, init) => {
-  const target = new URL(url);
+  const target = new URL(url instanceof Request ? url.url : url);
+  if (target.origin === 'https://mcp.notion.com') {
+    const { notionProvider } = await import('./notion-provider.mjs');
+    return notionProvider(url, init);
+  }
   if (process.env.VOICE_PROVIDER === 'local') {
     if (!['127.0.0.1', 'localhost'].includes(target.hostname)) throw new Error('Local voice attempted an outbound request');
     return realFetch(url, init);

@@ -130,3 +130,9 @@ Set `PW_EXECUTABLE` or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an installed Chro
 - [Evaluation methods and historical reports](docs/EVALUATION.md)
 
 The simulation uses authored fictional cases. Focal landmark placement and clinical teaching content are flagged for faculty review.
+
+### Export reviewed notes to Notion
+
+In student Settings or the consultation’s Notes drawer, select **Connect Notion** and authorize Cue in the new tab. Return to Notes, check the text in **Clinical notes**, then select **Export reviewed notes**. Cue creates a private page titled *Clinical notes* and provides a link. Use **Add to notes** first for any AI draft you want to include.
+
+Loopback development works with Notion’s dynamic OAuth client registration. For a hosted installation, set `NOTION_APP_ORIGIN` to the public HTTPS origin serving the app and route `/api/notion/*` to the Node server. Keep the callback at `/api/notion/callback` on that origin. Notion credentials stay in server memory. The connection lasts up to eight hours or until the server restarts. Disconnect in Settings to end access from this tab.

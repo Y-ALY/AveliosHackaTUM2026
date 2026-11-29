@@ -10,6 +10,7 @@ import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
 import { reviewPrescription, validPrescriptionInput } from "./prescription/index.js";
 import { suggestWording } from "./teaching/suggestions.js";
+import { installNotion } from "./student-tools/notion.js";
 import { installStudentNotes } from "./student-tools/notes.js";
 import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
@@ -30,6 +31,7 @@ if (!activeVoiceProvider()) {
 
 const app = express();
 installStudentNotes(app);
+installNotion(app);
 app.use(express.json({ limit: "1mb" }));
 installLiveRoutes(app);
 const avatar = installAvatarRoutes(app);

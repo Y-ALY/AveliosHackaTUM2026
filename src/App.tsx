@@ -13,6 +13,7 @@ import DebriefScreen from './screens/DebriefScreen';
 import NotesPanel from './components/NotesPanel';
 import ConnectionSettings from './ai/ConnectionSettings';
 import DiscussionDraft from './ai/DiscussionDraft';
+import NotionExport from './ai/NotionExport';
 import { StatsScreen } from './stats/StatsScreen';
 import { recordConsultation } from './stats/store';
 import PatientPortrait from './components/PatientPortrait';
@@ -575,6 +576,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     </div>
     <p>{notice ? `${notice} ` : ''}This mode applies to your next consultation.</p>
     {!teacherPreview && import.meta.env.VITE_PRESENTATION_MODE !== 'openai' && <ConnectionSettings />}
+    {!teacherPreview && <NotionExport />}
     {(startedAt !== null || sampleReview) && <button className="secondary" onClick={exportSession}>Export session ↗</button>}
     {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && !showStats && phase === 'interview' && asset && <>
@@ -589,6 +591,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       ...(canEditNotes ? [{ id: 'Notes', label: 'Notes', panel: <NotesPanel saved={notesSaved} notes={notes} onNotesChange={onNotesChange}>
         {!teacherPreview && <DiscussionDraft key={encounterId} transcript={voice.transcript} liveVoice={selectedEngine === 'live'} onConnections={() => setDrawer('Settings')}
           onAppend={text => onNotesChange(notes ? `${notes}\n\n${text}` : text)} />}
+        {!teacherPreview && <NotionExport key={`notion-${encounterId}`} notes={notes} />}
       </NotesPanel> }] : []),
       { id: transcriptLabel, label: transcriptLabel, panel: <><DialoguePanel lines={voice.transcript} onQuote={canEditNotes ? quote : undefined} />
         {canEditNotes && quoted && <small role="status">Quote added to notes</small>}</> },
