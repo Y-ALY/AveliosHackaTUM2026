@@ -55,7 +55,7 @@ The app stores saved keys unencrypted in this browser profile. When you request 
 
 ## Deploy on Render
 
-[Deploy Cue to Render](https://render.com/deploy?repo=https://github.com/Y-ALY/AveliosHackaTUM2026/tree/Derururu/research-deployment-options) provisions a single free web service in Frankfurt. When it shows **Live**, open its HTTPS address. Use the username `demo` and the generated `CUE_DEMO_PASSWORD` in the service’s **Environment** tab.
+[Deploy Cue to Render](https://render.com/deploy?repo=https://github.com/Y-ALY/AveliosHackaTUM2026/tree/cue-render) provisions a single free web service in Frankfurt. On the Blueprint form, select the `cue-render` branch and leave **Blueprint Path** blank. When the service shows **Live**, open its HTTPS address. Use the username `demo` and the generated `CUE_DEMO_PASSWORD` in the service’s **Environment** tab.
 
 Text interviews, exams and teacher review run with the built-in cases. To enable spoken consultations, add the server-side `OPENAI_API_KEY` in **Environment** and restart the service. Open `/student?patient=wrist-fall`, accept Nora and ask where it hurts to check the consultation. With `CUE_DEMO_PASSWORD` in your shell environment, `node scripts/verify-render.mjs https://YOUR-SERVICE.onrender.com` checks access and routing.
 
