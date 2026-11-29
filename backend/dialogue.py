@@ -98,9 +98,17 @@ EXAM_REFERENCE = re.compile(
     r"(?:one|press|touch|exam|test|movement|side)|"
     r"(?:first|second|last|previous|earlier|latest) (?:press|touch|exam|test|movement)|"
     r"(?:pressing|palpation|pressure|on touch|to touch)|(?:how|did) (?:did )?(?:the )?movement feel|"
-    r"(?:the|that) (?:press|touch|movement|exam)|did it hurt$"
+    r"(?:the|that) (?:press|touch|movement|exam)|did it hurt$|where (?:exactly )?did you feel (?:it|that)|"
+    r"did (?:it|that) hurt (?:there|here)|(?:does|did) (?:it|that) hurt when i (?:press(?:ed)?|touch(?:ed)?|push(?:ed)?)"
     r")\b"
 )
+EXAM_SHORTHAND = {"and that", "and that one", "that one", "and this", "and this one", "what about that", "how about that",
+                  "and there", "and here", "what about there", "how about there", "how about here", "what about here",
+                  "does it hurt there", "does it hurt here", "does that hurt there"}
+# "Is that where it hurts?" straight after a press on the sore spot.
+SAME_SPOT = re.compile(r"\bis (?:that|this|it) (?:where|the (?:spot|place|bit|area)) (?:it|that|you)? ?(?:usually |normally )?(?:hurts?|is sore|aches?|feel it)\b")
+# "Which one hurt more?" compares the exams done so far.
+WHICH_HURT_MORE = re.compile(r"\bwhich (?:one|spot|side|press|place)? ?(?:hurt|was|felt) (?:more|most|worse|the most|more painful|sorer)\b")
 MEASUREMENT_OR_SOUND = re.compile(r"\b(pulse|blood pressure|temperature|oxygen|heart|lungs)\b")
 RATING = re.compile(r"\b(?:how (?:much|bad|strong|severe|painful)|rate|scale|score|number|out of ten|out of 10)\b")
 REST_CONTEXT = re.compile(
@@ -327,8 +335,28 @@ def describe_exam(text: str, record: ExamRecord) -> tuple[str, int | None]:
         location = f"I felt you pressing on {region}." if turn.action == "palpation" else f"That was {region} moving."
         return location, pain
     if not pain:
-        return "That one didn't hurt.", pain
-    return "That one hurt.", pain
+        return "No, that one didn't hurt.", pain
+    if pain >= 6:
+        return "Yeah, that really hurt.", pain
+    if pain >= 3:
+        return "Yeah, that hurt.", pain
+    return "A little, yeah.", pain
+
+
+def compare_exams(context: "DialogueContext") -> str:
+    """ "Which one hurt more?" The patient names the press that hurt most, by where it was."""
+    records = list(context.exams.values())
+    scored = [(record.turn.reply.pain_score or 0, index, record) for index, record in enumerate(records)]
+    worst = max(scored, key=lambda item: (item[0], -item[1]))
+    if not worst[0]:
+        return "Neither of them really hurt."
+    if sum(1 for score, _, _ in scored if score == worst[0]) > 1:
+        return "About the same, honestly."
+    turn = worst[2].turn
+    place = f"my {turn.region}" if turn.side == "midline" else f"my {turn.side} {turn.region}"
+    order = ("first", "second", "third")[worst[1]] if worst[1] < 3 and len(records) <= 3 else "last" if worst[1] == len(records) - 1 else "earlier"
+    how = "That one really hurt." if worst[0] >= 6 else "That one was sore." if worst[0] >= 3 else "That one was a bit tender."
+    return f"The {order} one, on {place}. {how}"
 
 
 def matching_topics(clause: str) -> list[str]:
@@ -760,7 +788,7 @@ class LocalDialogueAdapter:
             clause for clause in clauses
             if not (THINKING.match(clause) or clause in ACKNOWLEDGEMENTS or OPEN_INVITATION.fullmatch(clause))
             and (QUESTION_START.match(clause) or BRIEF_TOPIC.fullmatch(clause) or clause in asked
-                 or clause in {"how much", "how bad", "did it hurt"})
+                 or clause in {"how much", "how bad", "did it hurt"} or (context.exams and clause in EXAM_SHORTHAND))
             and not (small_talk(clause) or UNRELATED_QUESTION.search(clause))
         ]
         # "If there's anything else bothering you, let me know." on its own is an open invitation too.
@@ -926,8 +954,14 @@ class LocalDialogueAdapter:
             explicit_reference = utterance.exam_event_id and (
                 RATING.search(clause) or EXAM_REFERENCE.search(clause) or SPOT_REFERENCE.search(clause)
             )
-            ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"}
-            if UNCERTAIN_DIAGNOSIS.search(clause) and not PAST_FRACTURE.search(clause):
+            ambiguous_shorthand = clause in {"how much", "how bad", "painful", "pain score", "did it hurt"} | EXAM_SHORTHAND
+            last_exam = next(iter(reversed(context.exams.values())), None)
+            if (SAME_SPOT.search(clause) and last_exam and last_exam.turn.reply.pain_score
+                    and any(isinstance(turn, ExamTurn) for turn in context.history[-4:])):
+                replies.append(pick("same_spot"))  # "Is that where it usually hurts?" right after pressing on it.
+            elif WHICH_HURT_MORE.search(clause) and len(context.exams) >= 2:
+                replies.append(compare_exams(context))
+            elif UNCERTAIN_DIAGNOSIS.search(clause) and not PAST_FRACTURE.search(clause):
                 unconfirmed.append("diagnosis")
                 replies.append(pick("diagnosis"))
             elif context.selection and (SPOT_REFERENCE.search(clause) or EXAM_REFERENCE.search(clause) or ambiguous_shorthand):

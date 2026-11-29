@@ -41,6 +41,9 @@ SMALL_TALK = {
                    r"we(?:'ll| will) (?:take (?:good )?care of (?:you|it)|look after you|get (?:you|this|it) sorted)|"
                    r"you(?:'ll| will| should) be (?:fine|okay|ok|alright|all right)|you(?:'re| are) in good hands))?)",
     # "Let me know if anything hurts." The patient says they will.
+    "sorry_hurt": r"(?:oh,? |ah,? )?(?:i(?:'m| am) )?(?:so |really |very )?sorry(?: about that| for that| if that hurt(?: you)?|"
+                  r" (?:to|for) hurt(?:ing)? you| i hurt you| that hurt(?: you)?| that was sore)(?:,? (?:i'll be (?:gentle|careful)|"
+                  r"nearly done|almost done|i'll be quick))?",
     "will_tell": r"(?:(?:and|okay|ok|so),? )?(?:(?:just |please )?(?:let me know|tell me|say(?: so)?|shout)|you can (?:tell me|stop me)) "
                  r"(?:if|when|as soon as) (?:it|anything|something|that|this) (?:hurts?|is (?:too )?(?:sore|painful|uncomfortable)|"
                  r"gets (?:too )?(?:sore|painful|uncomfortable)|starts to hurt)(?: at all| too much)?",
