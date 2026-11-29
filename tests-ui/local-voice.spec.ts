@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { monoPcmWav } from '../server/patient/wav.js';
 import { voiceBrowser } from './helpers/voiceBrowser';
-import { startConsultation } from './helpers/studentFlow';
 
 test.use(voiceBrowser);
 test.skip(process.env.TEST_VOICE_PROVIDER !== 'local', 'Requires the installed Kokoro and Whisper.cpp models');
@@ -55,9 +54,8 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'With companion' }).check();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  const companionAudio: string[] = [];
-  page.on('request', request => { if (request.url().includes('/companion-')) companionAudio.push(request.url()); });
-  await startConsultation(page);
+  const companionAudio = page.waitForResponse(response => response.url().endsWith('/speech/1/companion-0'), { timeout: 90000 });
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.current-companion')).toContainText("I'm Mia");
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
@@ -67,6 +65,10 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   const latest = transcript.locator('.transcript-line.patient').last();
   await expect(latest).toContainText('Hello.');
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 15000 });
+
+  const intro = await companionAudio;
+  expect(intro.ok()).toBe(true);
+  expect(intro.headers()['content-type']).toBe('audio/wav');
 
   const typedAudio = page.waitForResponse(response => /\/speech\/1\/1$/.test(response.url()), { timeout: 140000 });
   const typedTurn = page.waitForResponse(response => response.url().endsWith('/answer_student'), { timeout: 120000 });
@@ -118,13 +120,12 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   await expect(latest).toContainText(/yesterday|last (?:night|evening)/i, { timeout: 20000 });
   await expect(latest.locator('.speaker')).toHaveText('Patient', { timeout: 20000 });
   await expect(page.getByLabel('Response delay')).toContainText('speech');
-  expect(companionAudio).toEqual([]);
 });
 
 test('Kokoro changes its delivery for a rude question and a painful exam', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=live&input=text&patient=wrist-fall');
-  await startConsultation(page);
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
   const audioFor = (sequence: number) => page.waitForResponse(response => response.url().endsWith(`/speech/1/${sequence}`));

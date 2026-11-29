@@ -131,7 +131,7 @@
 
 .scene-drawer :is(.notes-panel, .dialogue-panel):not(:fullscreen) { background: transparent; border: 0; }
 .scene-drawer .notes-panel:not(:fullscreen) .panel-heading { padding: var(--space-2) var(--space-1-5) var(--space-4); }
-.scene-drawer .notes-panel:not(:fullscreen) textarea { width: calc(100% - var(--space-3)); margin-inline: var(--space-1-5); background-color: transparent; }
+.scene-drawer .notes-panel:not(:fullscreen) > textarea { width: calc(100% - var(--space-3)); margin-inline: var(--space-1-5); background-color: transparent; }
 .scene-drawer .notes-panel:not(:fullscreen) .panel-footer { padding: var(--space-3) var(--space-1-5) 0; }
 
 @container (max-width: 520px) {

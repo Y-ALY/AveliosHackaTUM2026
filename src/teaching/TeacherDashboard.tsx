@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { modeHref, navigateTo, useLocationHref } from '../roleNavigation';
 import { caseRequest } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
-import { SceneHeader } from '../v9/SceneShell';
+import { SceneHeader, SceneTool } from '../v9/SceneShell';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
 import { CRITERIA, type ReviewSubmission } from './reviewDocument';
@@ -29,7 +29,10 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   }
 
   return <main className="teacher">
-    <SceneHeader toolbar="entry-bar teacher-bar" onHome={onExit} tools={<ThemeToggle compact />} />
+    <SceneHeader toolbar="entry-bar teacher-bar" onHome={onExit} tools={<>
+      <ThemeToggle compact />
+      <SceneTool className="session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={onExit} />
+    </>} />
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">

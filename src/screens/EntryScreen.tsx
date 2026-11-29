@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StreakBadge } from '../streak/StreakBadge';
 import type { Persona } from '../personas';
 import type { InputMode, Mood } from '../voice/types';
@@ -6,22 +6,12 @@ import patientLines from '../../shared/patient-lines.json';
 import { SceneDrawer, SceneShell, SceneTool } from '../v9/SceneShell';
 import { MyReviews } from '../teaching/StudentReview';
 import ThemeToggle from '../components/ThemeToggle';
-import PatientModel from '../components/PatientModel';
-import { getPatientAsset } from '../patientAssets';
 import './entry.css';
-
-/** A waiting patient: their name, the reason for the visit and whether someone may come along. No portrait. */
-export interface PatientCard { persona: Persona; accompanied: boolean }
 
 interface EntryScreenProps {
   persona: Persona;
-  /** Free practice: every patient as a card the student can choose. */
-  patients?: readonly PatientCard[];
-  /** The patient whose page is open; the card grid shows while it is unset. */
-  selectedId?: string;
-  onSelect?(id: string | undefined): void;
-  /** A teacher-assigned patient stays blind: one anonymous appointment. */
-  assignedAppointment?: boolean;
+  appointments: readonly number[];
+  onRestartQueue?: () => void;
   engine: 'local' | 'live' | 'mock';
   inputMode: InputMode;
   busy: boolean;
@@ -35,6 +25,7 @@ interface EntryScreenProps {
   onReviewsBack(): void;
   settingsOpen: boolean;
   onSettings(open: boolean): void;
+  signOutButton: ReactNode;
   draftPatient?: Persona;
   onContinue(): void;
   onHome(): void;
@@ -58,70 +49,9 @@ const waitingRoomErrors = new Set([
   'The voice server is not running. Restart npm run dev.',
 ]);
 
-const ARROW = { prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7' };
-
-/** One patient before the consultation: their face, basic details and why they came in.
- * Arrows (and the arrow keys) move through every waiting patient like a carousel. */
-function PatientPage({ card: { persona: patient, accompanied }, patients, busy, onSelect, onBack }: {
-  card: PatientCard; patients: readonly PatientCard[]; busy: boolean; onSelect(id: string): void; onBack(): void;
-}) {
-  const [direction, setDirection] = useState<'prev' | 'next' | 'open'>('open');
-  const index = patients.findIndex(item => item.persona.id === patient.id);
-  const several = patients.length > 1;
-  const neighbour = (step: 1 | -1) => patients[(index + step + patients.length) % patients.length].persona;
-  const go = (step: 1 | -1) => {
-    if (busy || !several) return;
-    setDirection(step === 1 ? 'next' : 'prev');
-    onSelect(neighbour(step).id);
-  };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
-        || target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
-      if (event.key === 'ArrowRight') go(1);
-      else if (event.key === 'ArrowLeft') go(-1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-  const asset = getPatientAsset(patient.id, patient.asset);
-  const arrow = (step: 1 | -1) => {
-    const kind = step === 1 ? 'next' : 'prev';
-    return <button type="button" className={`entry-arrow entry-arrow--${kind}`} disabled={busy}
-      aria-label={`${step === 1 ? 'Next' : 'Previous'} patient: ${neighbour(step).name}`} onClick={() => go(step)}>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d={ARROW[kind]} /></svg>
-    </button>;
-  };
-  return <div className="entry-patient-page">
-    <div className="entry-patient-bar">
-      <button className="secondary entry-back" type="button" onClick={onBack} disabled={busy}>← All patients</button>
-      {several && <span className="entry-patient-count" aria-live="polite">Patient {index + 1} of {patients.length}</span>}
-    </div>
-    <div className="entry-carousel">
-      {several && arrow(-1)}
-      <div className="entry-patient-profile" key={patient.id} data-direction={direction}>
-        {asset && <div className="entry-patient-face"><PatientModel asset={asset} view="face" name={patient.name} /></div>}
-        <div className="entry-patient-info">
-          <h1 id="entry-name">{patient.name}</h1>
-          <dl>
-            {patient.age ? <><dt>Age</dt><dd>{patient.age} years</dd></> : null}
-            <dt>Reason for visit</dt><dd>{patient.detail || 'Not given'}</dd>
-            {accompanied && <><dt>Company</dt><dd>May come with someone</dd></>}
-          </dl>
-        </div>
-      </div>
-      {several && arrow(1)}
-    </div>
-    {several && <div className="entry-dots" aria-hidden="true">
-      {patients.map(item => <span key={item.persona.id} data-active={item.persona.id === patient.id} />)}
-    </div>}
-  </div>;
-}
-
 export default function EntryScreen({
-  persona, patients = [], selectedId, onSelect, assignedAppointment = false, engine, inputMode, busy, modelStatus, mood, onMood,
-  preview, error, onBegin, onStats, settings, engineHref, draftPatient, onContinue,
+  persona, appointments, onRestartQueue, engine, inputMode, busy, modelStatus, mood, onMood,
+  preview, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue,
   onHome, followUp, companionName, companion = false, onCompanion, settingsOpen, onSettings, reviewsOpen, onReviews, onReviewsBack,
 }: EntryScreenProps) {
   const brief = moodBrief(persona.id);
@@ -141,8 +71,7 @@ export default function EntryScreen({
       <label><input type="radio" name="company" checked={companion} onChange={() => onCompanion(true)} />{preview ? `With ${companionName}` : 'With companion'}</label>
     </fieldset>}
   </>;
-  const selected = patients.find(card => card.persona.id === selectedId);
-  const canBegin = preview || assignedAppointment || Boolean(selected) || Boolean(error);
+  const canBegin = preview || appointments.length > 0 || Boolean(error);
 
   return <SceneShell phase="interview" showPhases={false} backdrop="blurred" onHome={onHome}
     tools={<>
@@ -153,11 +82,12 @@ export default function EntryScreen({
         icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
         onClick={() => onSettings(true)}>Settings</SceneTool>}
       <ThemeToggle />
+      {signOutButton}
     </>}
     drawer={<SceneDrawer open={settingsOpen} active="Settings" title="Settings" tabs={[{
       id: 'Settings', label: 'Settings', panel: <div className="entry-settings">
         {!draftPatient && settings}
-        {!preview && !draftPatient && (assigned || selectedId) && practiceControls}
+        {assigned && !preview && !draftPatient && appointments.length > 0 && practiceControls}
         {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
       </div>,
     }]} onActive={() => onSettings(true)} onClose={() => onSettings(false)} />}>
@@ -184,23 +114,14 @@ export default function EntryScreen({
               <p>Take a focused history, examine the patient and prescribe. Review your report card when you finish.</p>
               <span className="t-label">About 10 minutes</span>
               {practiceControls}
-            </> : selected ? <PatientPage card={selected} patients={patients} busy={busy}
-              onSelect={id => onSelect?.(id)} onBack={() => onSelect?.(undefined)} /> : <>
+            </> : <>
               <h1 id="entry-name">Waiting room</h1>
-              {assignedAppointment ? <ol className="entry-appointments" role="list" aria-label="Appointments">
-                <li><strong>Appointment 01</strong><span>Up next</span></li>
-              </ol> : patients.length > 0 ? <>
-                <p className="entry-lead">Choose a patient to see.</p>
-                <ul className="entry-patients" role="list" aria-label="Patients">
-                  {patients.map(({ persona: patient, accompanied }) => <li key={patient.id}>
-                    <button type="button" className="entry-patient" disabled={busy} onClick={() => onSelect?.(patient.id)}>
-                      <strong>{patient.name}</strong>
-                      {patient.detail && <span className="entry-patient-detail">{patient.detail}</span>}
-                      {accompanied && <span className="entry-patient-guest">May come with someone</span>}
-                    </button>
-                  </li>)}
-                </ul>
-              </> : !error && <p role="status">No patients are available.</p>}
+              {appointments.length > 0 ? <ol className="entry-appointments" role="list" aria-label="Appointments">
+                {appointments.map((ticket, index) => <li key={ticket}>
+                  <strong>Appointment {String(ticket).padStart(2, '0')}</strong>
+                  <span>{index === 0 ? 'Up next' : 'Waiting'}</span>
+                </li>)}
+              </ol> : !error && <p role="status">No appointments remaining.</p>}
             </>}
             {error && <p className="entry-error" role="alert">
               {preview || waitingRoomErrors.has(error) ? error : 'Unable to connect to the consultation.'}
@@ -217,13 +138,12 @@ export default function EntryScreen({
                   </a>
                 </nav>
                 <button className="entry-begin" type="button" onClick={onBegin} disabled={busy}>
-                  {busy ? 'Connecting…' : error ? 'Retry connection' : preview ? 'Begin consultation'
-                    : selected ? 'Begin consultation' : 'Accept next patient'}
+                  {busy ? 'Connecting…' : error ? 'Retry connection' : preview ? 'Begin consultation' : 'Accept next patient'}
                 </button>
               </div>
               {engine === 'live' && <span className="t-label">{inputMode === 'text' ? 'Type your questions. The patient replies aloud.'
                 : 'Voice: your browser will ask for microphone access when you begin. You can switch to text any time.'}</span>}
-            </> : null}
+            </> : onRestartQueue && <button className="entry-begin" type="button" onClick={onRestartQueue} disabled={busy}>Start new queue</button>}
           </>}
           {!preview && <div className="entry-streak" data-slot="streak"><StreakBadge /></div>}
         </>}

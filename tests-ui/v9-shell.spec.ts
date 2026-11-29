@@ -33,7 +33,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300,
     test.use({ viewport: { width, height: 900 }, colorScheme: theme });
 
     test('the chooser and waiting room keep their text inside their boxes', async ({ page }) => {
-      await page.goto('/?engine=local');
+      await page.goto('/?engine=local#choose');
       await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
       await expect(page.getByRole('navigation', { name: 'Student and teacher modes' })).toBeInViewport({ ratio: 1 });
       await page.getByRole('link', { name: 'Student mode', exact: true }).click();

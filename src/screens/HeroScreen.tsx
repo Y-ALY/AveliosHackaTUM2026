@@ -8,7 +8,7 @@ type Step = 'hero' | 'choose';
 const stepFromHash = (): Step => location.hash === '#hero' ? 'hero' : 'choose';
 
 /**
- * The mode chooser is the front door. The particle intro remains available at #hero.
+ * The Cue link opens the mode chooser. The particle intro remains available at #hero.
  */
 export default function HeroScreen() {
   const [step, setStep] = useState<Step>(stepFromHash);

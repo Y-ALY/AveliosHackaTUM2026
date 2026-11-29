@@ -568,7 +568,7 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
     </div>
     <section className="teacher-panel" aria-labelledby="published-cases">
       <h2 id="published-cases">Teacher-created cases</h2>
-      {options && !catalog.length && <p>Published cases appear in the student patient picker.</p>}
+      {options && !catalog.length && <p>Published cases are available in the student waiting room.</p>}
       {!!catalog.length && <ul className="teacher-list">{catalog.map(item => <li className="teacher-row" key={item.id}>
         <span><strong>{item.patient_name}</strong><br />{item.title}</span>
         <span><a href={caseLink(item.id, true)} target="_blank" rel="noreferrer">Preview</a> · <a href={caseLink(item.id)}>Student link</a></span>

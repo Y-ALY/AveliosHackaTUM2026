@@ -13,7 +13,7 @@ for (const input of ['keyboard', 'microphone'] as const) {
       await pending;
       await route.continue();
     });
-    await page.goto(input === 'keyboard' ? '/?engine=local' : '/');
+    await page.goto(input === 'keyboard' ? '/?engine=local#choose' : '/#choose');
     await page.getByRole('link', { name: 'Student mode', exact: true }).click();
     await startConsultation(page);
     const exam = page.getByRole('button', { name: 'Examine', exact: true });

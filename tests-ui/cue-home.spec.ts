@@ -13,5 +13,5 @@ test('the Cue icon opens the same mode chooser from student and teacher mode', a
   await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeFocused();
   await page.getByRole('link', { name: 'Student mode', exact: true }).click();
   await expect(page).toHaveURL(/\/student(?:\?|$)/);
-  await expect(page.getByRole('button', { name: /^(Begin consultation|Accept next patient)$/ }).or(page.getByRole('list', { name: 'Patients' })).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Begin consultation|Accept next patient)$/ })).toBeVisible();
 });

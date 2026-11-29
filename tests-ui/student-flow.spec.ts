@@ -14,7 +14,7 @@ for (const theme of ['light', 'dark'] as const) {
     page.on('console', message => {
       if (/same key|unique "key" prop/.test(message.text())) reactWarnings.push(message.text());
     });
-    await page.goto('/?engine=local&patient=wrist-fall');
+    await page.goto('/?engine=local&patient=wrist-fall#choose');
     await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
     await capture('entrance');
     await page.getByRole('link', { name: 'Student mode', exact: true }).click();
@@ -78,7 +78,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(recent).toContainText('Text');
     await capture('stats');
     await page.getByRole('button', { name: 'Start next consultation' }).click();
-    await expect(page.getByRole('list', { name: 'Patients' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Appointments' })).toBeVisible();
     await expect(page.locator('.entry-card .streak-badge')).toContainText('1-day streak');
     await page.goto('/?role=teacher');
     await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();

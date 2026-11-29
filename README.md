@@ -2,15 +2,17 @@
 
 Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
+See how the simulator compares with the challenge provider's product promises in the [Avelios alignment checklist](docs/AVELIOS_ALIGNMENT.md).
+
 | Patient | Case |
 | --- | --- |
 | Nora Weber | Wrist pain after a fall |
 | Lena Ortiz | Ankle pain after a twist |
 | Sam Idris | Shoulder pain with overhead use |
 
-Choose a mode on the home page, or bookmark either view for your next visit.
+Sign in on the home page, choose a role from the Cue mode chooser, or bookmark either view.
 
-- **Student mode** opens the waiting room at `/student`. Choose a patient, review their details, select **Voice** or **Text**, and choose **Begin consultation**. Teacher-assigned links show one anonymous appointment with an **Accept next patient** button. During an interview, **Handoff** lets you pause and return to the consultation. The browser keeps your chart draft in this tab when you refresh.
+- **Student mode** opens the waiting room at `/student`. Select **Voice** or **Text**, then **Accept next patient** to meet the patient. Each student’s numbered queue is saved in this browser. Teacher-assigned links show one anonymous appointment. During an interview, **Handoff** lets you pause and return to the consultation. The browser keeps your chart draft in this tab when you refresh.
 - **Teacher mode** opens the dashboard at `/teacher`. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
 Open Statistics at `/student/statistics`, saved reviews at `/student/reviews`, or the example debrief at `/student/sample-report`. Each encounter phase and teacher review has its own URL. Select **Cue** to return to the mode chooser. Existing `?role=student` and `?role=teacher` links also work.
@@ -41,6 +43,13 @@ The interface follows `docs/superpowers/specs/2026-11-28-fe-redesign-design.md` 
 titles, 16 body and controls, 13 labels), and `tests-ui/v9-shell.spec.ts` audits sizes and
 containment at 1100, 1300 and 1700 px.
 
+## Student AI tools
+
+During a simulated visit, open **Notes → Draft from discussion**. The draft uses the current visit’s delivered dialogue. Expand **Transcript sources** to check each point against the speaker’s words, edit the draft, and choose **Add to notes** to append it to the chart. Manual notes remain editable throughout.
+
+The default uses the app server’s local Ollama installation. To use your own model, open **Student mode → Settings → AI connections → Add connection**. Save a profile name, provider, model ID and key, then choose it as the default. You can keep several profiles for the same provider. The presets cover OpenAI, Anthropic, Google Gemini, OpenRouter, Groq and Mistral. An OpenAI-compatible endpoint can also be used if it accepts browser requests from the app’s origin.
+
+The app stores saved keys unencrypted in this browser profile. When you request a draft from a saved connection, the browser sends the eligible dialogue and that connection’s credential directly to its provider. To remove a saved key on a shared device, open **Edit → Remove connection**. Session exports contain the chart text you accepted.
 
 ## Run the app
 

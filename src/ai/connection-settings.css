@@ -1,0 +1,41 @@
+.connection-settings {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-width) solid var(--color-border-subtle);
+}
+.connection-settings :is(h3, h4, p, ul) { margin: 0; }
+.connection-settings h3 { font: var(--font-title); }
+.connection-settings h4 { font: var(--font-control); }
+.connection-settings :is(p, small, label, .connection-default) { font: var(--font-label); color: var(--color-text-muted); }
+.connection-settings ul { list-style: none; padding: 0; }
+.connection-settings li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+  overflow-wrap: anywhere;
+}
+.connection-settings li small { display: block; }
+.connection-settings > button { justify-self: start; }
+.connection-settings form { display: grid; min-width: 0; gap: var(--space-1); }
+.connection-settings form label { margin-block-start: var(--space-2); color: var(--color-text); }
+.connection-settings :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--size-control);
+  padding: var(--input-padding);
+  border: var(--border-width) solid var(--input-border);
+  border-radius: var(--input-radius);
+  background: var(--input-bg);
+  color: var(--input-fg);
+  font: var(--font-body);
+}
+.connection-settings .connection-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.connection-settings form .connection-actions { margin-block-start: var(--space-3); }
+.connection-settings :is(.connection-warning, .connection-remove) { color: var(--color-text-danger); }
+.connection-settings [role="status"]:empty { margin-block-start: calc(-1 * var(--space-3)); }

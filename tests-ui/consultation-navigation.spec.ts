@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { finishConsultation, startConsultation } from './helpers/studentFlow';
 
-test('patient selection, settings, statistics and reviews follow browser history', async ({ page }) => {
+test('a blind assignment, settings, statistics and reviews follow browser history', async ({ page }) => {
   await page.goto('/?role=student&engine=mock&choose=ankle-twist');
-  await expect(page).toHaveURL(/\/student\/patients\/ankle-twist\?engine=mock$/);
-  await expect(page.getByRole('heading', { name: 'Lena Ortiz' })).toBeVisible();
+  await expect(page).toHaveURL(/\/student\?engine=mock&patient=ankle-twist$/);
+  await expect(page.getByRole('list', { name: 'Appointments' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('Lena Ortiz');
   await page.getByRole('button', { name: 'Open settings' }).click();
   await expect(page).toHaveURL(/panel=settings/);
   await page.goBack();
@@ -14,12 +15,12 @@ test('patient selection, settings, statistics and reviews follow browser history
   await page.reload();
   await page.getByRole('button', { name: 'Close settings' }).click();
   await page.getByRole('button', { name: 'View my stats' }).click();
-  await expect(page).toHaveURL(/\/student\/statistics\?engine=mock$/);
+  await expect(page).toHaveURL(/\/student\/statistics\?engine=mock&patient=ankle-twist$/);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Start next consultation' })).toBeVisible();
   await page.goBack();
   await page.getByRole('button', { name: 'My reviews' }).click();
-  await expect(page).toHaveURL(/\/student\/reviews\?engine=mock$/);
+  await expect(page).toHaveURL(/\/student\/reviews\?engine=mock&patient=ankle-twist$/);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'My reviews' })).toBeVisible();
   await page.goto('/?review=missing-review&engine=local');
@@ -78,6 +79,22 @@ test('the real encounter, saved chart and delivered dialogue survive navigation 
   await expect(page).toHaveURL(url => url.pathname === `${path}/debrief`);
   await page.reload();
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Possible wrist fracture');
+  const reportUrl = new URL(page.url());
+  reportUrl.searchParams.set('panel', 'notes');
+  await page.goto(reportUrl.href);
+  await expect(page).toHaveURL(url => url.pathname === `${path}/debrief` && !url.searchParams.has('panel'));
+  await expect(page.getByRole('textbox', { name: 'Clinical notes' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'AI notes' })).toHaveCount(0);
+  reportUrl.searchParams.set('panel', 'transcript');
+  await page.goto(reportUrl.href);
+  const transcriptDrawer = page.getByRole('dialog', { name: 'Transcript' });
+  await expect(transcriptDrawer).toContainText('When did it start?');
+  await expect(transcriptDrawer.getByRole('tab', { name: 'Notes' })).toHaveCount(0);
+  await expect(transcriptDrawer.getByRole('button', { name: /When did it start/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close transcript' }).click();
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close settings' }).click();
   await page.getByText('View transcript', { exact: true }).click();
   await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toContainText('When did it start?');
   await page.getByRole('button', { name: 'View my stats' }).click();
@@ -94,7 +111,7 @@ test('an expired consultation link offers recovery without creating a patient or
   await expect(page.getByRole('alert')).toContainText('expired or could not be found');
   await expect(page.getByRole('article', { name: /report/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to waiting room' }).click();
-  await expect(page.getByRole('list', { name: 'Patients' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Appointments' })).toBeVisible();
   expect(writes).toEqual([]);
 });
 
