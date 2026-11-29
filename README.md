@@ -10,10 +10,10 @@ Interview a fictional patient, examine the 3D model, and review your practice in
 
 Choose a mode on the home page, or bookmark either view for your next visit.
 
-- **Student mode** opens the waiting room at `/student`. Choose a patient, review their details, select **Voice** or **Text**, and choose **Begin consultation**. Teacher-assigned links show one anonymous appointment with an **Accept next patient** button. During an interview, **Handoff** lets you pause and return to the same consultation in the current page session.
+- **Student mode** opens the waiting room at `/student`. Choose a patient, review their details, select **Voice** or **Text**, and choose **Begin consultation**. Teacher-assigned links show one anonymous appointment with an **Accept next patient** button. During an interview, **Handoff** lets you pause and return to the consultation. The browser keeps your chart draft in this tab when you refresh.
 - **Teacher mode** opens the dashboard at `/teacher`. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
-Select **Cue** to return to the mode chooser. Existing `?role=student` and `?role=teacher` links also work.
+Open Statistics at `/student/statistics`, saved reviews at `/student/reviews`, or the example debrief at `/student/sample-report`. Each encounter phase and teacher review has its own URL. Select **Cue** to return to the mode chooser. Existing `?role=student` and `?role=teacher` links also work.
 
 The student consultation has three phases:
 
@@ -30,7 +30,7 @@ The student consultation has three phases:
   follow-up, then **Explain to the patient** to hear their reaction.
   **Finish consultation** records the visit and opens the report card.
 
-Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, only the patient speaks. Companion remarks appear in a floating text bubble and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
+Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, a companion can speak after the patient finishes. Their remarks are also displayed under their name and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
 
 The sun or moon in the toolbar switches the theme. **Open settings** holds the demo engine (Case text, Live voice, Scripted preview). Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still

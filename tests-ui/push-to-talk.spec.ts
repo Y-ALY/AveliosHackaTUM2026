@@ -13,11 +13,17 @@ test('Space talks on the visible station and activates focused controls normally
       import { useRealtimePatient as useMock } from '/src/voice/mockPatient.ts';
       const holdToTalk = held => window.dispatchEvent(new CustomEvent('test-hold', { detail: held }));
       export function useRealtimePatient() {
-        return { ...useMock(), mode: "voice", microphoneReady: true, pushToTalk: true, holdToTalk };
+        const mock = useMock();
+        return { ...mock, patientSessionId: mock.status === 'live' ? 'push-to-talk' : undefined,
+          mode: "voice", microphoneReady: true, pushToTalk: true, holdToTalk };
       }
     `,
   }));
-  await page.goto('/?role=student&engine=live');
+  await page.route('**/api/voice/push-to-talk/case', route => route.fulfill({ json: {
+    session_id: 'push-to-talk', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } },
+    opening: { text: 'Hello.' }, history: [],
+  } }));
+  await page.goto('/student?engine=live&patient=wrist-fall');
   await startConsultation(page);
   await expect(page.getByRole('button', { name: 'Hold to talk' })).toBeVisible();
   const holds = await page.evaluateHandle(() => {

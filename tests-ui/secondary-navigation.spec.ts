@@ -95,6 +95,7 @@ test('statistics periods follow links, keyboard selection and browser history', 
 });
 
 test('the chart restores unsigned edits across tab history and encounter reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
   await page.goto('/student?engine=local&patient=wrist-fall');
   await startConsultation(page);
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();

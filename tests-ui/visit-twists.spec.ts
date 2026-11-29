@@ -72,7 +72,7 @@ test('live voice plays companion remarks after the patient and speaks the author
         this.onplaying?.();
         if (/\/speech\/\d+\/\d+$/.test(this.src)) {
           Object.assign(window, { finishPatient: () => this.onended?.() });
-        } else if (this.src.endsWith('/companion-1')) {
+        } else if (/\/companion-[01]$/.test(this.src)) {
           Object.assign(window, { finishCompanion: () => this.onended?.() });
         } else this.onended?.();
       }
@@ -100,6 +100,10 @@ test('live voice plays companion remarks after the patient and speaks the author
   expect(await clip('/companion-0')).toBeUndefined();
   await finishPatient();
   await expect.poll(() => clip('/companion-0')).toMatchObject({ voice: 'sage', input: expect.stringContaining("I'm Mia") });
+  await page.reload();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Transcript' })).toContainText("I'm Mia");
+  await page.getByRole('button', { name: 'Close transcript' }).click();
 
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('Mia, what worries you most?');

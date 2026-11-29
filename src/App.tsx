@@ -300,7 +300,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   resume.current = engineVoice.resume;
   const refreshSession = useCallback(() => {
     const id = encounterId;
-    if (!id) return;
+    if (!id || (!routeId && restorePending.current)) return;
     const ordinal = ++refreshOrdinal.current;
     const current = () => currentSessionId.current === id && ordinal === refreshOrdinal.current;
     if (useMock) {
@@ -342,7 +342,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       setSessionError(error instanceof Error ? error.message : 'The consultation service is unavailable.');
       setRestoring(false);
     });
-  }, [encounterId, selectedEngine, useMock, saved, reportWithoutChart]);
+  }, [encounterId, selectedEngine, useMock, saved, reportWithoutChart, routeId]);
   useEffect(() => {
     refreshSession();
     return () => { refreshOrdinal.current++; };
@@ -396,7 +396,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     const path = teacherPreview ? '/teacher' : !routeId && section === 'patients' ? url.pathname : '/student';
     return destination(path, params);
   };
-  const draftPatient = encounterId && !finished ? persona : undefined;
+  const draftPatient = encounterId && !finished && !expired && !restorePending.current ? persona : undefined;
   const pinnedEngineCase = requestedPatient ?? draftPatient?.id;
   const canUseMock = !pinnedEngineCase || personas.some(item => item.id === pinnedEngineCase);
   const goToStep = (next: Phase | 'handoff', continueChart = false) => {

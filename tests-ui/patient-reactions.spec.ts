@@ -49,7 +49,8 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
   await page.route(/\/src\/voice\/useRealtimePatient\.ts(?:\?|$)/, route => route.fulfill({ contentType: 'text/javascript', body: `
     import { useRealtimePatient as useMock } from '/src/voice/mockPatient.ts';
     export function useRealtimePatient() {
-      return { ...useMock(), status: 'live', patientSessionId: 'nora',
+      const mock = useMock();
+      return { ...mock, patientSessionId: mock.status === 'live' ? 'nora' : undefined,
         sendPlanReaction: () => new Promise(resolve => window.finishPlan.push(resolve)) };
     }
   ` }));
@@ -57,6 +58,7 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
     session_id: 'nora', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } }, history: [],
   } }));
   await page.goto('/?role=student&engine=live&patient=wrist-fall');
+  await startConsultation(page);
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   const explain = page.getByRole('button', { name: /Explain to the patient|Retry patient reaction/i });

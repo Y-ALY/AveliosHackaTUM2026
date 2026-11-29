@@ -97,3 +97,43 @@ test('an expired consultation link offers recovery without creating a patient or
   await expect(page.getByRole('list', { name: 'Patients' })).toBeVisible();
   expect(writes).toEqual([]);
 });
+
+test('scripted patients keep separate dialogue and notes when their links are reopened', async ({ page }) => {
+  await page.goto('/student/patients/ankle-twist?engine=mock');
+  await startConsultation(page);
+  await expect(page.locator('.current-utterance')).toHaveText('Hello.');
+  const first = page.url();
+  const ask = page.getByRole('textbox', { name: 'Your question to the patient' });
+  await ask.fill('What brings you in?');
+  await ask.press('Enter');
+  await expect(page.locator('.current-utterance')).toHaveText('My ankle hurts.');
+  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Clinical notes' }).fill('First patient only');
+  await page.goto('/student/patients/wrist-fall?engine=mock');
+  await startConsultation(page);
+  await expect(page.locator('.current-utterance')).toHaveText('Hello.');
+  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Clinical notes' })).toHaveValue('');
+  await page.goto(first);
+  await expect(page.getByRole('heading', { name: 'Lena Ortiz' })).toBeVisible();
+  await expect(page.locator('.current-utterance')).toHaveText('My ankle hurts.');
+  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Clinical notes' })).toHaveValue('First patient only');
+  await page.getByRole('button', { name: 'Close notes' }).click();
+  await ask.fill('When did it start?');
+  await ask.press('Enter');
+  await expect(page.locator('.current-utterance')).toHaveText(/Last night, just after rehearsal/);
+});
+
+test('a report link opened without its tab-local chart does not grade an empty chart', async ({ page, request }) => {
+  const created = await request.post('/case-api/api/v1/sessions', { data: { case_id: 'wrist-fall' } });
+  const { session_id: id } = await created.json();
+  const evaluations: string[] = [];
+  page.on('request', req => { if (req.url().endsWith('/evaluation')) evaluations.push(req.url()); });
+  await page.goto(`/student/encounters/${id}/debrief?engine=local`);
+  await expect(page.getByRole('heading', { name: 'Report unavailable' })).toBeVisible();
+  await expect(page.getByText(/tab where you finished/)).toBeVisible();
+  await page.getByRole('button', { name: 'My reviews' }).click();
+  await expect(page.getByRole('heading', { name: 'My reviews' })).toBeVisible();
+  expect(evaluations).toEqual([]);
+});

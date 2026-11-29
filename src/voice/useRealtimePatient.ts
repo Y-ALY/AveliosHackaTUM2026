@@ -113,9 +113,13 @@ export function useRealtimePatient(): PatientVoice {
   const isCurrent = (state: Runtime) => runtime.current === state && !state.abort.signal.aborted;
   const appendLog = (event: LogEvent) => setLog(items => [...items, event]);
   const mark = useCallback((id: string, delivery: TranscriptLine['delivery']) => {
-    // Once a line is no longer waiting on or playing audio, show all of it.
-    setTranscript(items => items.map(line => line.id === id
-      ? { ...line, delivery, revealed: delivery === 'pending' ? line.revealed : undefined } : line));
+    setTranscript(items => items.map(line => {
+      if (line.id !== id) return line;
+      // Companion text is already visible, even when its audio is interrupted.
+      const companion = line.speaker === 'companion';
+      return { ...line, delivery: companion && delivery === 'interrupted' ? 'text-only' : delivery,
+        revealed: !companion && delivery === 'pending' ? line.revealed : undefined };
+    }));
   }, []);
 
   const reveal = useCallback((id: string, revealed: number | undefined) => {
@@ -641,8 +645,12 @@ export function useRealtimePatient(): PatientVoice {
       if (event.caseSequence > 0) state.deliveredSequences.add(event.caseSequence);
     }
     // A refresh ends any pending playback. Keep only the part already shown.
-    setTranscript(evidence.transcript.filter(line => line.final).map(line => line.delivery === 'pending'
-      ? { ...line, delivery: 'interrupted', revealed: line.revealed ?? 0 } : line));
+    setTranscript(evidence.transcript.filter(line => line.final).map(line => {
+      if (line.speaker === 'companion' && (line.delivery === 'pending' || line.delivery === 'interrupted')) {
+        return { ...line, delivery: 'text-only', revealed: undefined };
+      }
+      return line.delivery === 'pending' ? { ...line, delivery: 'interrupted', revealed: line.revealed ?? 0 } : line;
+    }));
     setLog(evidence.log);
     setLatencies(evidence.latencies);
     preferences.current.mode = 'text';
