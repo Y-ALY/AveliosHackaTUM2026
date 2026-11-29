@@ -23,6 +23,7 @@ const probes = [
   ...handProbes,
   { text: 'Did it hurt right away or later?', clues: [onset] },
   { text: 'What about when you turn a key?', clues: [key] },
+  { text: 'When was that?', clues: [['function', /morning/i]] },
   { text: 'Which palm broke your fall?', clues: [hand] },
   { text: 'Did the ache wait a bit before it kicked in?', clues: [onset] },
   { text: 'Can you get your front door open okay?', clues: [key] },
