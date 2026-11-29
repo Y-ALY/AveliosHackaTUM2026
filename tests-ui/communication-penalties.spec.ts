@@ -34,8 +34,8 @@ test('text warnings drive withdrawal, leaving findings and written diagnosis ava
     await route.fulfill({ response, json: { ...view, history, withdrawal } });
   });
 
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line .transcript-line.patient')).toHaveText('Hello.');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
@@ -105,8 +105,8 @@ test.describe('live voice delivery', () => {
       }
       Object.defineProperty(window, 'Audio', { value: ControlledAudio });
     });
-    await page.goto('/?role=student&engine=live&input=text');
-    await page.getByRole('button', { name: 'Begin consultation' }).click();
+    await page.goto('/?role=student&engine=live&input=text&patient=wrist-fall');
+    await page.getByRole('button', { name: 'Accept next patient' }).click();
     const question = page.getByRole('textbox', { name: 'Your question to the patient' });
     const ask = async (input: string, expected: number) => {
       const answer = page.waitForResponse(response => response.url().endsWith('/answer_student'));

@@ -5,6 +5,7 @@ import type { InputMode, LogEvent, Mood, Phase, TranscriptLine } from './voice/t
 import EntryScreen from './screens/EntryScreen';
 import EntranceScreen, { type SignIn } from './entrance/EntranceScreen';
 import { followUpMood, followUpNote, lastVisit, rememberVisit } from './encounter/visitMemory';
+import { acceptAppointment, loadRound, newRound, waitingAppointments, type AppointmentRound } from './encounter/appointmentQueue';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
@@ -51,7 +52,7 @@ export default function App() {
     const role = query.get('role') ?? sessionStorage.getItem(roleKey);
     if (role !== 'student' && role !== 'teacher') return null;
     const defaultName = role === 'teacher' ? 'Teacher' : 'Student';
-    return { role, name: query.has('role') ? defaultName : sessionStorage.getItem(nameKey) ?? defaultName };
+    return { role, name: sessionStorage.getItem(roleKey) === role ? sessionStorage.getItem(nameKey) ?? defaultName : defaultName };
   });
   const sampleReview = query.get('debrief') === 'fixture';
   useEffect(() => {
@@ -121,8 +122,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const [quoted, setQuoted] = useState('');
   const voice = useVoice();
   const trust = latestTrustTurn(voice.log)?.trustAfter ?? INITIAL_TRUST;
-  const [persona, setPersona] = useState<Persona>(() => personas.find(item => item.id === query.get('patient')) ?? personas[0]);
-  const [nextPersona, setNextPersona] = useState(persona);
+  const [persona, setPersona] = useState<Persona>(personas[0]);
   const checkDialogue = !useMock && !sampleReview;
   const [dialogueHealth, setDialogueHealth] = useState<DialogueHealth>();
   const [healthError, setHealthError] = useState(false);
@@ -154,41 +154,43 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     history.replaceState(null, '', `?${params}`);
   };
   const [companion, setCompanion] = useState(false);
-  const companionName = useMock ? undefined : personas.find(item => item.id === nextPersona.id)?.companionName;
-  const previousVisit = useMock || teacherPreview ? null : lastVisit(nextPersona.id);
-  const followUp = previousVisit ? {
-    mood: followUpMood(previousVisit), note: followUpNote(nextPersona.name.split(' ')[0], previousVisit),
-  } : null;
-  const [catalog, setCatalog] = useState<readonly Persona[]>(personas);
-  const needsCatalog = Boolean(requestedPatient && !personas.some(item => item.id === requestedPatient));
-  const [caseLinkStatus, setCaseLinkStatus] = useState(!useMock && needsCatalog ? 'Loading patient…' : '');
-  const openedCaseLink = useRef(false);
+  const [catalog, setCatalog] = useState<readonly Persona[] | null>(null);
+  const [catalogError, setCatalogError] = useState('');
+  const queueOwner = requestedPatient || sampleReview ? undefined : studentName ?? 'Student';
+  const [round, setRound] = useState<AppointmentRound>([]);
+  const pendingAppointment = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (useMock) return;
     const controller = new AbortController();
+    const open = (list: readonly Persona[]) => {
+      setCatalog(list);
+      if (queueOwner) setRound(loadRound(queueOwner, list.map(item => item.id)));
+    };
+    if (useMock || sampleReview) { open(personas); return; }
     void caseRequest<CaseSummary[]>('/api/v1/cases').then(cases => {
       if (controller.signal.aborted) return;
-      const listed = cases.map(item => ({
-        ...personas.find(person => person.id === item.id),
-        id: item.id, name: item.patient_name, asset: item.asset, detail: personas.find(person => person.id === item.id)?.detail ?? item.title,
+      open(cases.map(item => {
+        const demo = personas.find(person => person.id === item.id);
+        return { ...demo, id: item.id, name: item.patient_name, asset: item.asset, detail: demo?.detail ?? item.title };
       }));
-      setCatalog(listed);
-      if (requestedPatient && !openedCaseLink.current) {
-        const linked = listed.find(item => item.id === requestedPatient);
-        if (!linked) { setCaseLinkStatus('This patient case is unavailable.'); return; }
-        setPersona(linked);
-        setNextPersona(linked);
-        setCaseLinkStatus('');
-        openedCaseLink.current = true;
-      }
     }, error => {
-      if (!controller.signal.aborted && needsCatalog && !openedCaseLink.current) setCaseLinkStatus(error.message);
+      if (controller.signal.aborted) return;
+      setCatalogError(error.message);
+      open(personas);
     });
     return () => controller.abort();
-  }, [useMock, needsCatalog]);
+  }, [useMock, sampleReview, queueOwner]);
+  const caseIds = catalog?.map(item => item.id) ?? [];
+  // Without the full catalog, keep custom tickets in place until the case service is available.
+  const waiting = waitingAppointments(round, useMock || catalogError ? undefined : caseIds);
+  const nextPersona = catalog?.find(item => item.id === (requestedPatient ?? waiting[0]?.caseId));
+  const companionName = useMock ? undefined : personas.find(item => item.id === nextPersona?.id)?.companionName;
+  const previousVisit = !nextPersona || useMock || teacherPreview ? null : lastVisit(nextPersona.id);
+  const followUp = previousVisit && nextPersona ? {
+    mood: followUpMood(previousVisit), note: followUpNote(nextPersona.name.split(' ')[0], previousVisit),
+  } : null;
   const [newConsultation, setNewConsultation] = useState(false);
   const [connectError, setConnectError] = useState('');
-  const [consultationPersonaId, setConsultationPersonaId] = useState<string>(persona.id);
+  const consultationPersonaId = persona.id;
   const [session, setSession] = useState<Session | null>(null);
   const source = session ? session.dialogue : dialogueHealth;
   const readiness = !healthError && dialogueHealth?.provider === source?.provider && dialogueHealth?.model === source?.model
@@ -239,10 +241,17 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const [endedAt, setEndedAt] = useState<number | null>(null);
   const previousStatus = useRef(voice.status);
   useEffect(() => {
-    if (voice.status === 'live' && previousStatus.current !== 'live') { setStartedAt(Date.now()); setEndedAt(null); }
+    if (voice.status === 'live' && previousStatus.current !== 'live') {
+      setStartedAt(Date.now());
+      setEndedAt(null);
+      if (queueOwner && pendingAppointment.current) {
+        setRound(acceptAppointment(queueOwner, round, pendingAppointment.current));
+        pendingAppointment.current = undefined;
+      }
+    }
     if (voice.status !== 'live' && previousStatus.current === 'live') setEndedAt(ended => ended ?? Date.now());
     previousStatus.current = voice.status;
-  }, [voice.status]);
+  }, [voice.status, queueOwner, round]);
   // Keep local notes out of sendSystemEvent: note taking should not prompt a patient response.
   const onNotesChange = useCallback((value: string) => {
     setNotes(value);
@@ -255,19 +264,36 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const engineHref = (engine: string, input?: InputMode) => {
     const params = new URLSearchParams(location.search);
     params.set('engine', engine);
-    params.set('patient', (showEntry ? nextPersona : persona).id);
+    if (!requestedPatient && draftPatient && !showEntry && !showStats) params.set('patient', persona.id);
     if (input) params.set('input', input);
     else if (engine !== 'live') params.delete('input');
     return `?${params}`;
   };
   const showEntry = !sampleReview && (newConsultation || (voice.status !== 'live' && startedAt === null));
-  const draftPatient = startedAt !== null && !finished ? catalog.find(item => item.id === consultationPersonaId) : undefined;
+  const draftPatient = startedAt !== null && !finished ? persona : undefined;
+  const pinnedEngineCase = requestedPatient ?? draftPatient?.id;
+  const canUseMock = !pinnedEngineCase || personas.some(item => item.id === pinnedEngineCase);
+  const returnHome = () => {
+    if (voice.status === 'connecting') return;
+    if (sampleReview || teacherPreview || (requestedPatient && finished)) {
+      const url = new URL(location.href);
+      for (const key of ['debrief', 'patient', 'teacherPreview', 'mood']) url.searchParams.delete(key);
+      location.assign(url);
+      return;
+    }
+    setDrawer(null);
+    setShowStats(false);
+    setNewConsultation(true);
+    if (!draftPatient) setPhase('interview');
+  };
   const signOutButton = <SceneTool className="sign-out session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={() => {
     voice.disconnect();
     onSignOut();
   }} />;
   const onStart = async () => {
     const patient = showEntry ? nextPersona : persona;
+    if (!patient || voice.status === 'connecting' || (showEntry && draftPatient)) return;
+    pendingAppointment.current = showEntry && queueOwner ? patient.id : undefined;
     setPersona(patient);
     setConnectError('');
     setNewConsultation(false);
@@ -277,14 +303,13 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setQuoted('');
     if (startedAt !== null) setNotes('');
     onReference({});
-    setConsultationPersonaId(patient.id);
     setPatientSessionId(undefined);
     setSession(null);
     setSessionError('');
     setPlan(emptyPlan);
     setReferralLines([]);
     setChartEvents([]);
-    setStartedAt(null);
+    if (showEntry) setStartedAt(null);
     setEndedAt(null);
     try {
       await voice.connect(patient.id, mood, companion && !useMock && personas.some(item => item.id === patient.id));
@@ -318,7 +343,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setDrawer(null);
     setPhase('debrief');
   };
-  const examSession = session?.session_id === voice.patientSessionId && persona.id === consultationPersonaId ? session : null;
+  const examSession = session?.session_id === voice.patientSessionId && session?.case.id === persona.id ? session : null;
   useEffect(() => {
     if (!finished || sampleReview || teacherPreview || !session || session.session_id !== encounterId || !startedAt) return;
     rememberVisit(consultationPersonaId, {
@@ -358,12 +383,12 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   </>;
   const settings = <div className="scene-settings">
     <nav className="settings-engines" aria-label="Session engine">
-      {([['local', 'Case text'], ['live', 'Live voice'], ...(personas.some(item => item.id === persona.id) ? [['mock', 'Scripted preview']] : [])]).map(([value, label]) =>
+      {([['local', 'Case text'], ['live', 'Live voice'], ...(canUseMock ? [['mock', 'Scripted preview']] : [])]).map(([value, label]) =>
         <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={engineHref(value)}>{label}</a>)}
     </nav>
     <p>{notice ? `${notice} ` : ''}Changing mode starts a new session. Export first to keep your chart.</p>
     <ThemeToggle />
-    <button className="secondary" onClick={exportSession}>Export session ↗</button>
+    {(startedAt !== null || sampleReview) && <button className="secondary" onClick={exportSession}>Export session ↗</button>}
     {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && !showStats && phase === 'interview' && asset && <>
       <button type="button" className="secondary" onClick={() => changePhase('exam')}>View full body</button>
@@ -379,36 +404,35 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     ] : [{ id: 'Settings', label: 'Settings', panel: settings }]}
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
 
-  if (caseLinkStatus) return <main className="app-checking"><p role="status">{caseLinkStatus}</p>{caseLinkStatus !== 'Loading patient…' && <a href="?engine=local">Back to patient picker</a>}</main>;
+  if (!catalog) return <main className="app-checking"><p role="status">Loading appointments…</p></main>;
+  if (showEntry && !draftPatient && !nextPersona && (requestedPatient || waiting.length > 0)) {
+    return <main className="app-checking"><p role="status">{catalogError ? 'The appointment catalog is unavailable.' : 'This appointment is unavailable in this mode.'}</p>
+      {catalogError && <button onClick={() => location.reload()}>Retry connection</button>}
+      {useMock && <a href={engineHref('local')}>Open in Case text</a>}
+      {requestedPatient && <a href="?engine=local">Back to waiting room</a>}</main>;
+  }
   return <>
-    {showStats && <SceneShell phase="stats" showPhases={false} backdrop="blurred" onHome={onSignOut} drawer={panel}
+    {showStats && <SceneShell phase="stats" showPhases={false} backdrop="blurred" onHome={returnHome} drawer={panel}
       tools={<><button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Open settings</button>{signOutButton}</>}>
-      <StatsScreen studentName={studentName} onStartNext={() => {
-        setDrawer(null);
-        setNewConsultation(true);
-        if (!draftPatient) setPhase('interview');
-        setShowStats(false);
-      }} />
+      <StatsScreen studentName={studentName} onStartNext={returnHome} />
     </SceneShell>}
 
-    {showEntry && !showStats && <EntryScreen persona={nextPersona} personas={teacherPreview ? [nextPersona] : catalog} onPersona={next => {
-      openedCaseLink.current = true;
-      setNextPersona(next);
-      setMood('calm');
-      setCompanion(false);
-    }} mood={mood} onMood={setMood} followUp={followUp}
-      companionName={companionName} companion={companion} onCompanion={setCompanion} onHome={onSignOut} inputMode={voice.mode} modelStatus={nextPersona.id === persona.id ? modelStatus : undefined} preview={teacherPreview}
+    {showEntry && !showStats && <EntryScreen persona={nextPersona ?? persona}
+      appointments={requestedPatient ? [1] : waiting.map(ticket => ticket.number)}
+      onRestartQueue={queueOwner ? () => {
+        if (!draftPatient && !waiting.length) setRound(newRound(queueOwner, caseIds));
+      } : undefined}
+      mood={mood} onMood={setMood} followUp={followUp}
+      companionName={companionName} companion={companion} onCompanion={setCompanion} onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}
       engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
-      signOutButton={signOutButton} draftPatient={draftPatient} onContinue={() => {
-        setNextPersona(persona);
-        setNewConsultation(false);
-      }} busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
+      signOutButton={signOutButton} draftPatient={draftPatient} onContinue={() => setNewConsultation(false)}
+      busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
       onBegin={onStart} onStats={() => { setDrawer(null); setShowStats(true); }} />}
 
     {((!showEntry && !showStats) || draftPatient) && <div ref={scene} hidden={showEntry || showStats}>
       <SceneShell phase={phase} {...((sampleReview || finished) ? { showPhases: false } : { onPhase: changePhase })}
         timer={phase !== 'debrief' && <InterviewTimer startedAt={startedAt} endedAt={endedAt} />}
-        tools={tools} onHome={onSignOut} drawer={showStats ? null : panel} backdrop={phase === 'debrief' ? 'blurred' : 'clear'}>
+        tools={tools} onHome={returnHome} drawer={showStats ? null : panel} backdrop={phase === 'debrief' ? 'blurred' : 'clear'}>
         {voice.microphoneError && <div className="error-banner" role="alert">{voice.microphoneError}
           {voice.retryMicrophone && <button onClick={voice.retryMicrophone}>Retry microphone</button>}</div>}
         {voice.audioError && <div className="error-banner" role="alert">{voice.audioError}
@@ -439,7 +463,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
           onReferralLinesChange={setReferralLines} onChange={setPlan} onFinish={finishConsultation} peekPatient={peekPatient} voiceControlsVisible={!showEntry && phase === 'plan' && drawer === null}
           patient={!showEntry && phase === 'plan' && asset && <PatientPortrait asset={asset} name={persona.name}
             connected={voice.status === 'live'} speaking={voice.patientSpeaking} expression={patientExpression(voice.log)} />}
-          caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? catalog.find(p => p.id === consultationPersonaId)?.name}
+          caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? persona.name}
           revealedFacts={voice.log.filter(e => e.speaker === 'patient' && (e.delivery === 'played' || e.delivery === 'text')).flatMap(e => e.factsRevealed ?? [])}
           onSpeakPlan={voice.status === 'live' && voice.patientSessionId
             ? voice.sendPlanReaction?.bind(voice, voice.patientSessionId) : undefined}

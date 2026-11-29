@@ -47,11 +47,11 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
   });
   const health = await page.request.get('/api/health');
   expect(await health.json()).toMatchObject({ voiceProvider: 'local', localVoice: { kokoro: true, whisper: true } });
-  await page.goto('/?role=student');
+  await page.goto('/?role=student&patient=wrist-fall');
   await expect(page.getByRole('link', { name: 'Voice', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: 'Text', exact: true }).click();
   await expect(page.getByText('Type your questions. The patient replies aloud.')).toBeVisible();
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
   expect(await page.evaluate(() => window.microphoneRequests)).toBe(0);
@@ -115,8 +115,8 @@ test('Kokoro speaks typed and Whisper.cpp microphone replies without a hosted pr
 
 test('Kokoro changes its delivery for a rude question and a painful exam', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?role=student&engine=live&input=text');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=live&input=text&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(question).toBeVisible();
   const audioFor = (sequence: number) => page.waitForResponse(response => response.url().endsWith(`/speech/1/${sequence}`));

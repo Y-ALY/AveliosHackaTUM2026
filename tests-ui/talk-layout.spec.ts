@@ -4,7 +4,7 @@ import { signInStudent } from './helpers/studentFlow';
 test('consultation controls align within one banner on desktop and mobile', async ({ page }) => {
   await page.goto('/?engine=mock');
   await signInStudent(page);
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const banner = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Consultation phases' }) });
   await expect(banner.getByRole('button', { name: 'View case handoff' })).toContainText('Handoff');
   for (const name of ['Open notes', 'Open transcript', 'Open settings', 'Sign out']) {
@@ -50,11 +50,11 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
   page.on('console', message => {
     if (/same key|unique "key" prop/.test(message.text())) keyWarnings.push(message.text());
   });
-  await page.goto('/?role=student&engine=local');
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
   const notes = page.getByRole('button', { name: 'Open notes', exact: true });
   const transcript = page.getByRole('button', { name: 'Open transcript', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await expect(page.getByRole('heading', { name: 'Nora Weber' })).toHaveCSS('font-size', '20px');
   await expect(page.getByLabel('Response delay')).toContainText('Response delay');
@@ -94,8 +94,8 @@ test('Talk keeps the scene visible while the transcript can be quoted into notes
 });
 
 test('the patient name shows when the patient is responding', async ({ page }) => {
-  await page.goto('/?role=student&engine=mock');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=mock&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   const interview = page.getByRole('region', { name: 'Interview with your patient' });
   const status = interview.locator('.scene-nametag span');
   await expect(interview.locator('.current-utterance')).toHaveText('Hello.', { timeout: 20000 });

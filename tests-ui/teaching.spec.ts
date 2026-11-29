@@ -92,10 +92,14 @@ test('teachers publish cases and review submitted student consultations', async 
   await card.getByRole('link', { name: 'Preview' }).click();
   const preview = await popup;
   await expect(preview.getByText('Teacher preview', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: patient })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Begin consultation' })).toBeVisible();
   await preview.close();
   await card.getByRole('link', { name: 'Student link' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await expect(page.getByText(patient, { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.getByRole('heading', { name: patient })).toBeVisible();
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('When did it start?');
   await question.press('Enter');

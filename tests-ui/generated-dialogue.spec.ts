@@ -14,9 +14,12 @@ test('a teacher-created patient uses its own saved case in the browser', async (
   expect(created.status()).toBe(201);
   const patient = await created.json();
   await page.goto(`/?role=student&engine=local&patient=${patient.id}`);
-  await expect(page.getByRole('heading', { name: 'Taylor Demo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open settings' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Dialogue model ready' })).toBeVisible();
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await expect(page.getByRole('heading', { name: 'Taylor Demo' })).toBeVisible();
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
   const posted = page.waitForResponse(response => response.url().endsWith('/utterances'), { timeout: 175000 });
   await input.fill('Where are you feeling it?');
@@ -27,7 +30,7 @@ test('a teacher-created patient uses its own saved case in the browser', async (
   expect(turn.interpreter).toBe('generated');
   expect(turn.facts_revealed).toContain('chief_complaint');
   expect(turn.reply.text).toMatch(/left heel/i);
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Transcript' })).toContainText(turn.reply.text);
   const state = await (await page.request.get(response.url().replace(/\/utterances$/, ''))).json();
   expect(state.dialogue.mode).toBe('generated');

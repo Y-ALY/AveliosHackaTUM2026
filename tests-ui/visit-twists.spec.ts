@@ -1,5 +1,8 @@
 import { finishConsultation } from './helpers/studentFlow';
 import { expect, test } from '@playwright/test';
+import { voiceBrowser } from './helpers/voiceBrowser';
+
+test.use(voiceBrowser);
 
 test('the case board credits a companion and the next visit remembers the previous tone', async ({ page }) => {
   await page.route('**/api/trust', route => {
@@ -9,9 +12,11 @@ test('the case board credits a companion and the next visit remembers the previo
       feedbackFlag: null, feedbackExchangeId: null, source: 'mock',
     } });
   });
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('radio', { name: 'With Mia' }).click();
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await page.getByRole('radio', { name: 'With companion' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.current-companion')).toContainText("Nora's sister");
 
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
@@ -35,9 +40,11 @@ test('the case board credits a companion and the next visit remembers the previo
     const visits = JSON.parse(localStorage.getItem('avelios.lastVisits') ?? '{}');
     return visits['wrist-fall']?.trust;
   })).toBe(40);
-  await page.goto('/?role=student&engine=local');
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'Follow-up visit' }).click();
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line')).toContainText('Oh. Hello again.');
 });
 
@@ -67,13 +74,15 @@ test('live voice uses a distinct companion voice and speaks the authored results
     HTMLMediaElement.prototype.play = async function () { await readClip(this.src); };
   });
 
-  await page.goto('/?role=student&engine=live&input=text');
-  await page.getByRole('radio', { name: 'With Mia' }).click();
+  await page.goto('/?role=student&engine=live&input=text&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await page.getByRole('radio', { name: 'With companion' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
   const clip = (suffix: string) => page.evaluate(url => {
     const clips = (window as Window & { clips?: { url: string; voice: string; input: string }[] }).clips;
     return clips?.find(item => item.url.endsWith(url));
   }, suffix);
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect.poll(() => clip('/0')).toMatchObject({ voice: 'marin', input: 'Hello.' });
   await expect.poll(() => clip('/companion-0')).toMatchObject({ voice: 'sage', input: expect.stringContaining("I'm Mia") });
 

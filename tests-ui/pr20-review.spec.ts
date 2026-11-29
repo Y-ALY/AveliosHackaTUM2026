@@ -2,21 +2,22 @@ import { expect, test } from '@playwright/test';
 import { signInStudent } from './helpers/studentFlow';
 
 test('a quick quote survives a reload before Notes is opened', async ({ page }) => {
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.locator('.scene-line .current-utterance').click();
   await expect(page.getByRole('status').filter({ hasText: 'Added to notes' })).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
   await page.reload();
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue(/Hello/);
 });
 
-test('engine links keep the selected patient and other URL settings', async ({ page }) => {
+test('engine links keep the explicit assignment and other URL settings', async ({ page }) => {
   await page.goto('/?engine=local&patient=ankle-twist&lang=en');
   await signInStudent(page);
 
-  await expect(page.getByRole('heading', { name: 'Lena Ortiz, 24' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
   const voice = new URL(await page.getByRole('link', { name: 'Voice' }).getAttribute('href') ?? '', page.url());
   expect(Object.fromEntries(voice.searchParams)).toEqual({ engine: 'live', patient: 'ankle-twist', lang: 'en', input: 'voice' });
   await page.getByRole('button', { name: 'Open settings' }).click();
@@ -42,8 +43,8 @@ test('the entry screen offers student stats', async ({ page }) => {
 });
 
 test('Prescribe keeps Notes and Transcript within reach', async ({ page }) => {
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Transcript' })).toContainText('Hello.');
@@ -55,8 +56,8 @@ test.describe('phone width', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('every phase fits a 390 px document', async ({ page }) => {
-    await page.goto('/?role=student&engine=local');
-    await page.getByRole('button', { name: 'Begin consultation' }).click();
+    await page.goto('/?role=student&engine=local&patient=wrist-fall');
+    await page.getByRole('button', { name: 'Accept next patient' }).click();
     await expect(page.locator('.scene-line')).toContainText('Hello.');
     for (const name of ['Talk', 'Examine', 'Prescribe']) {
       await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name, exact: true }).click();

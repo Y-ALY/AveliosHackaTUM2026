@@ -14,12 +14,12 @@ for (const theme of ['light', 'dark'] as const) {
     page.on('console', message => {
       if (/same key|unique "key" prop/.test(message.text())) reactWarnings.push(message.text());
     });
-    await page.goto('/?engine=local');
+    await page.goto('/?engine=local&patient=wrist-fall');
     await capture('entrance');
     await signInStudent(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await capture('handoff');
-    await page.getByRole('button', { name: 'Begin consultation' }).click();
+    await page.getByRole('button', { name: 'Accept next patient' }).click();
     const phases = page.getByRole('navigation', { name: 'Consultation phases' });
     await expect(phases.getByRole('button')).toHaveText(['Talk', 'Examine', 'Prescribe']);
     await expect(page.locator('.scene-line')).toContainText('Hello.');
@@ -75,7 +75,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(recent).toContainText('Text');
     await capture('stats');
     await page.getByRole('button', { name: 'Start next consultation' }).click();
-    await expect(page.getByRole('button', { name: 'Begin consultation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept next patient' })).toBeVisible();
     await expect(page.locator('.entry-card .streak-badge')).toContainText('1-day streak');
     await page.goto('/?role=teacher');
     await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();

@@ -17,8 +17,8 @@ async function expectClean(page: Page, where: string) {
 }
 
 async function begin(page: Page) {
-  await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Begin consultation' }).click();
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line')).toContainText('Hello.');
 }
 
@@ -37,7 +37,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1100, 1300,
       await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
       await expectClean(page, 'Entrance');
       await signInStudent(page);
-      await expect(page.getByRole('heading', { name: 'Nora Weber, 29' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
       await expectClean(page, 'Entry');
     });
 
@@ -107,7 +107,7 @@ test.describe('long copy', () => {
       await route.fulfill({ response, json: { ...session, opening: { ...session.opening, text: LONG_LINE } } });
     });
     await page.goto('/?role=student&engine=local');
-    await page.getByRole('button', { name: 'Begin consultation' }).click();
+    await page.getByRole('button', { name: 'Accept next patient' }).click();
     await expect(page.locator('.scene-line')).toContainText('rolling pin');
     await expectClean(page, 'Talk with a long line');
 

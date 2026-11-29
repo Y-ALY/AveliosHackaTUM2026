@@ -10,7 +10,7 @@ Interview a fictional patient, examine the 3D model, and review your practice in
 
 Once the app is running (below), it opens on a **sign-in screen**. Enter your name and choose a role. The password field is for the demo and is ignored.
 
-- **Sign in as student** opens the case handoff. Choose **Voice** or **Text** and press **Begin consultation**. Use **Choose another patient** to switch patients. The handoff offers **Continue consultation with <patient name>** if you have unfinished work in the current page session. Text mode needs no API credentials.
+- **Sign in as student** opens your waiting room. Choose **Voice** or **Text**, then **Accept next patient** to meet the patient and hear their concern. Each student’s numbered queue is saved in this browser. During an interview, **Handoff** lets you pause and return to the same consultation in the current page session.
 - **Sign in as teacher** opens the dashboard. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
 Use `?role=student` or `?role=teacher` to skip sign-in with a default name. Role and name survive reloads in the same tab. **Sign out** in the top-right tools returns to the entrance.
