@@ -51,10 +51,12 @@ export function SceneHeader({ toolbar, tools, timer, onHome, children }: {
       <CueHomeLink />
       {children || <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}>Virtual Interview Patient</a>}
     </div>
-    {timer}
-    <div className="scene-tools" data-hint-dismissed={hintDismissed || undefined}
-      onFocus={() => setHintDismissed(false)}
-      onKeyDown={event => { if (event.key === 'Escape') setHintDismissed(true); }}>{tools}</div>
+    <div className="scene-header-end">
+      {timer}
+      <div className="scene-tools" data-hint-dismissed={hintDismissed || undefined}
+        onFocus={() => setHintDismissed(false)}
+        onKeyDown={event => { if (event.key === 'Escape') setHintDismissed(true); }}>{tools}</div>
+    </div>
   </header>;
 }
 

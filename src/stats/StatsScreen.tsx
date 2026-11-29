@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { navigateTo, useLocationHref } from '../roleNavigation';
 import { formatPracticeTime, loadStats, sampleStats, type Stats } from './store';
 import '../design-system/tokens.css';
@@ -114,7 +114,12 @@ function PracticeActivity({ days, now }: { days: Stats['days']; now: Date }) {
 
 export function StatsScreen({ studentName, onStartNext }: { studentName?: string; onStartNext(): void }) {
   const id = useId();
-  const now = new Date();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = window.setTimeout(() => setNow(new Date()), midnight.getTime() - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [now]);
   const useSample = new URLSearchParams(window.location.search).get('stats') === 'sample';
   const stats = useSample ? sampleStats() : loadStats(now);
   const name = studentName?.trim() || 'Student';

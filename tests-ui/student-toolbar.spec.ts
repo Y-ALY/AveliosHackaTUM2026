@@ -48,7 +48,6 @@ test('the debrief keeps the consultation toolbar and its report actions accessib
   await startConsultation(page);
   const header = page.locator('header.consultation-bar');
   const phases = header.getByRole('navigation', { name: 'Consultation phases' });
-  const timer = header.getByRole('timer', { name: 'Elapsed time' });
   await phases.getByRole('button', { name: 'Prescribe' }).click();
   const widths = [1440, 320];
   const prescribeHeights: number[] = [];
@@ -60,14 +59,15 @@ test('the debrief keeps the consultation toolbar and its report actions accessib
   await finishConsultation(page);
   await expect(phases.getByRole('button', { name: 'Debrief' })).toHaveAttribute('aria-current', 'step');
   await expect(phases.getByRole('button', { name: 'Prescribe' })).toBeDisabled();
+  const reportTools = header.locator('.scene-header-end');
   for (const [index, width] of widths.entries()) {
     await page.setViewportSize({ width, height: 800 });
     await expect(header).toBeInViewport({ ratio: 1 });
     expect((await header.boundingBox())!.height).toBeCloseTo(prescribeHeights[index], 0);
-    await expect(timer).toBeInViewport({ ratio: 1 });
+    await expect(reportTools.getByRole('timer', { name: 'Elapsed time' })).toBeInViewport({ ratio: 1 });
     await expect(header.getByRole('link', { name: /Cue/ })).toBeInViewport({ ratio: 1 });
     for (const name of ['View my stats', 'Print or save as PDF', 'Export my session (JSON)', 'Open settings', /^Switch to/]) {
-      await expect(header.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(reportTools.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
     }
   }
   const download = page.waitForEvent('download');

@@ -1,6 +1,36 @@
 import { expect, test } from '@playwright/test';
 import { finishConsultation, startConsultation } from './helpers/studentFlow';
 
+test('changing the next engine keeps Settings, history and the active chart intact', async ({ page }) => {
+  await page.goto('/student/patients/ankle-twist?engine=mock');
+  await startConsultation(page);
+  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+  await page.getByLabel('Clinical notes', { exact: true }).fill('Keep this Lena chart.');
+  await page.getByRole('button', { name: 'Close notes' }).click();
+  const encounter = new URL(page.url()).pathname;
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.getByText('Case text', { exact: true }).click();
+  await expect(page).toHaveURL(u => u.pathname === encounter && u.searchParams.get('panel') === 'settings'
+    && u.searchParams.get('engine') === 'mock' && u.searchParams.get('nextEngine') === 'local');
+  await page.goBack();
+  await expect(settings.getByRole('button', { name: 'Scripted preview' })).toHaveAttribute('aria-pressed', 'true');
+  await page.goForward();
+  await page.reload();
+  await expect(settings.getByRole('button', { name: 'Case text' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Open notes', exact: true }).click();
+  await expect(page.getByLabel('Clinical notes', { exact: true })).toHaveValue('Keep this Lena chart.');
+
+  await page.goto('/student/statistics?engine=mock&period=month&panel=settings');
+  await settings.getByText('Live voice', { exact: true }).click();
+  await expect(page).toHaveURL(u => u.pathname === '/student/statistics' && u.searchParams.get('period') === 'month'
+    && u.searchParams.get('panel') === 'settings' && u.searchParams.get('nextEngine') === 'live');
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Start next consultation' }).click();
+  await expect(page).toHaveURL(u => u.pathname === '/student' && u.searchParams.get('engine') === 'live' && !u.searchParams.has('nextEngine'));
+});
+
 test('patient selection, settings, statistics and reviews follow browser history', async ({ page }) => {
   await page.goto('/?role=student&engine=mock&choose=ankle-twist');
   await expect(page).toHaveURL(/\/student\/patients\/ankle-twist\?engine=mock$/);

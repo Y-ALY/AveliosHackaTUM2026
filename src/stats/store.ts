@@ -153,8 +153,8 @@ export function deriveStreakStatus(
   seenLoss: number | null,
 ): StreakStatus {
   if (Number.isFinite(daysSinceActivity)) {
-    const deadline = offsetDay(now, 2 - daysSinceActivity);
     if (currentStreak) {
+      const deadline = offsetDay(now, 1);
       const msLeft = deadline.getTime() - now.getTime();
       const activeToday = daysSinceActivity === 0;
       return {
@@ -162,6 +162,7 @@ export function deriveStreakStatus(
         state: !activeToday && msLeft < 3 * hour ? 'at-risk' : 'safe',
       };
     }
+    const deadline = offsetDay(now, 2 - daysSinceActivity);
     if (seenLoss !== deadline.getTime()) {
       return { days: 0, activeToday: false, deadline, msLeft: 0, state: 'lost' };
     }
