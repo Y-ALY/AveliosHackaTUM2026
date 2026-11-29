@@ -156,9 +156,10 @@ test('a keyed video drops its green screen so the patient stands in the room', a
   await expect(page.locator('.avatar-layer')).toHaveAttribute('data-keyed', 'true');
   await expect(page.locator('.avatar-layer canvas')).toBeVisible();
   await expect(page.locator('.avatar-layer video')).toHaveCSS('opacity', '0');
-  const alpha = (x: number, y: number) => page.locator('.avatar-layer canvas').evaluate((canvas: HTMLCanvasElement, [x, y]) =>
-    canvas.getContext('2d')!.getImageData(canvas.width * x, canvas.height * y, 1, 1).data[3], [x, y]);
-  // The green corner is transparent; the card in the middle, standing in for the patient, is not.
-  await expect.poll(() => alpha(.03, .03)).toBe(0);
-  expect(await alpha(.5, .6)).toBe(255);
+  // A blank canvas is also transparent. Wait for the keyed corner and the patient in the same frame.
+  await expect.poll(() => page.locator('.avatar-layer canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const context = canvas.getContext('2d')!;
+    const alpha = (x: number, y: number) => context.getImageData(canvas.width * x, canvas.height * y, 1, 1).data[3];
+    return [alpha(.03, .03), alpha(.5, .6)];
+  })).toEqual([0, 255]);
 });

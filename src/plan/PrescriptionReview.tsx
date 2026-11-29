@@ -17,7 +17,11 @@ export default function PrescriptionReview({ caseId, management, heardMedication
   caseId: string; management: string; heardMedication?: string; onAdd: (management: string) => void;
 }) {
   const options = pickList(caseId).medication;
-  const [medication, setMedication] = useState(options[0].label);
+  const [medication, setMedication] = useState('');
+  const name = medication.trim();
+  const label = options.find(option => option.label.toLowerCase() === name.toLowerCase())?.label ?? name;
+  const withMedication = appendLine(management, medicationLine(label));
+  const canAdd = Boolean(name) && withMedication !== management;
   const [feedback, setFeedback] = useState<Feedback | 'pending' | 'unavailable' | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
@@ -46,18 +50,25 @@ export default function PrescriptionReview({ caseId, management, heardMedication
     }
   }
 
-  return <form className="plan-form" aria-labelledby="plan-prescription-title" onSubmit={e => {
-    e.preventDefault();
-    if (canSign) onAdd(withPrescription);
-  }}>
+  return <section className="plan-form" aria-labelledby="plan-prescription-title">
     <header><h2 id="plan-prescription-title">E-prescription</h2></header>
-    <div className="plan-fields plan-inline-fields">
-      <label>Medication<select id="plan-medication" value={medication} onChange={e => setMedication(e.target.value)}>
-        {options.map(option => <option key={option.id}>{option.label}</option>)}
-      </select></label>
-      <button type="button" className="secondary" onClick={() => onAdd(appendLine(management, medicationLine(medication)))}>Add medication</button>
-    </div>
-    <div className="plan-prescription">
+    <form className="plan-fields plan-inline-fields" onSubmit={e => {
+      e.preventDefault();
+      if (!canAdd) return;
+      onAdd(withMedication);
+      setMedication('');
+    }}>
+      <label htmlFor="plan-medication">Medication
+        <input id="plan-medication" list="plan-medication-options" placeholder="Type a medication or choose a suggestion"
+          value={medication} onChange={e => setMedication(e.target.value)} />
+      </label>
+      <datalist id="plan-medication-options">{options.map(option => <option key={option.id} value={option.label} />)}</datalist>
+      <button type="submit" className="secondary" disabled={!canAdd}>Add medication</button>
+    </form>
+    <form className="plan-prescription" onSubmit={e => {
+      e.preventDefault();
+      if (canSign) onAdd(withPrescription);
+    }}>
       <label htmlFor="prescription-draft">Free-text prescription</label>
       <p className="t-label" id="prescription-help">Enter one proposed medicine, formulation, dose, route and schedule. Sign to add this draft to Management.</p>
       <textarea id="prescription-draft" rows={2} maxLength={1000} aria-describedby="prescription-help" value={draft} onChange={e => {
@@ -82,6 +93,6 @@ export default function PrescriptionReview({ caseId, management, heardMedication
           {feedback.reference && <a href={feedback.reference} target="_blank" rel="noreferrer">NHS adult medicine reference ↗</a>}
         </div>}
       </div>
-    </div>
-  </form>;
+    </form>
+  </section>;
 }

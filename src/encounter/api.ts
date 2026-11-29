@@ -13,6 +13,10 @@ export interface CommunicationIncident {
   reason: 'insult' | 'pressure'; points: 1; quote: string; boundary: string; warning_level: 1 | 2 | 3;
 }
 export interface Withdrawal { sequence: number; closing_line: string }
+export interface CounselingAssessment {
+  finding_sequence: number | null; diagnosis: boolean; next_step: boolean;
+  relevance: 'related' | 'unclear' | 'unrelated'; unexplained_terms: string[];
+}
 export interface EncounterTurn {
   kind: 'dialogue' | 'exam'; sequence: number; reply: Reply; facts_revealed?: string[];
   student_text?: string; trust_at_disclosure?: number; unconfirmed_topics?: string[]; interpreter?: string;
@@ -23,6 +27,7 @@ export interface EncounterTurn {
   /** The live voice server's trust deduction for a rough exam, when it applied one. */
   trust?: LogEvent;
   communication_incident?: CommunicationIncident | null;
+  counseling?: CounselingAssessment | null;
   /** Facts held back on this turn because trust was too low. */
   withheld_facts?: string[];
   companion_line?: CompanionLine | null;
@@ -31,7 +36,7 @@ export type ExamPressure = 'light' | 'firm' | 'excessive';
 export interface CompanionLine extends CompanionIdentity { text: string; fact_id?: string | null }
 export interface Companion extends CompanionIdentity { intro: string }
 export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null; conduct_quote?: string | null }
-export interface EncounterContext { selection_id?: string; exam_event_id?: string }
+export interface EncounterContext { selection_id?: string; exam_event_id?: string; phase?: 'plan' }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
 export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
 export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }

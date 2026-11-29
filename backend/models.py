@@ -79,6 +79,7 @@ class Intent(Input):
 
 
 class Utterance(EncounterWrite):
+    phase: Literal["plan"] | None = None
     trust_score: TrustScore | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     exam_event_id: UUID | None = None
@@ -188,7 +189,19 @@ class Companion(CompanionIdentity):
     intro: str
 
 
+class CounselingJudgment(Input):
+    finding_sequence: int | None
+    diagnosis: bool
+    next_step: bool
+    relevance: Literal["related", "unrelated", "unclear"]
+
+
+class CounselingAssessment(CounselingJudgment):
+    unexplained_terms: list[str] = Field(default_factory=list)
+
+
 class DialogueTurn(TurnBase):
+    counseling: CounselingAssessment | None = None
     conduct_quote: str | None = None
     kind: Literal["dialogue"] = "dialogue"
     student_text: str

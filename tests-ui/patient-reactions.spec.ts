@@ -221,6 +221,29 @@ test('the closing card speaks one authored line and confirms only completed play
   await expect(finish).toBeEnabled();
 });
 
+test('a new student question takes priority over a pending plan reaction', async ({ page }) => {
+  await mockLiveBrowser(page);
+  await beginLive(page);
+  await finishAudio(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await page.getByLabel('Management & safety-netting').fill('Splint the wrist.');
+  let releasePlan!: () => void;
+  const gate = new Promise<void>(resolve => { releasePlan = resolve; });
+  await page.route('**/api/voice/*/plan', async route => { await gate; await route.continue(); });
+  const pending = page.waitForRequest('**/api/voice/*/plan');
+  await page.getByRole('button', { name: 'Explain to the patient' }).click();
+  await pending;
+  await page.getByLabel('Explain your diagnosis and next steps').fill('When did the pain start?');
+  const answer = page.waitForResponse('**/answer_student');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  releasePlan();
+  await expect(page.locator('.plan-reactions')).toContainText('Voice playback could not be confirmed');
+  const { reply } = await (await answer).json();
+  await expect.poll(() => spoken(page)).toBe(reply.text);
+  expect(await page.evaluate(() => (window as any).__live.output.map((line: { input: string }) => line.input)))
+    .not.toContain('How long would I wear that?');
+});
+
 test('an audio end without a playback start leaves the authored line text-only', async ({ page }) => {
   await mockLiveBrowser(page);
   await beginLive(page);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRealtimePatient as useMockPatient } from './voice/mockPatient';
 import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient';
 import type { InputMode, LogEvent, Mood, Phase, TranscriptLine } from './voice/types';
@@ -244,9 +244,11 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const automaticExamReference = useRef(false);
   const onReference = (next: EncounterContext, automatic = false) => {
     automaticExamReference.current = automatic;
-    voice.setTurnContext?.(next);
     setReference(next);
   };
+  useLayoutEffect(() => {
+    voice.setTurnContext?.(phase === 'plan' ? { phase: 'plan' } : reference);
+  }, [phase, reference, voice.setTurnContext]);
   const refreshOrdinal = useRef(0);
   const [sessionError, setSessionError] = useState('');
   const [plan, setPlan] = useState<Plan>(emptyPlan);
@@ -388,7 +390,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       const path = sessionPath(voice.patientSessionId);
       if (next === 'exam') {
         void caseRequest(`${path}/prepare-exam`, {}).catch(() => {});
-      } else if (phase === 'exam' && next === 'interview'
+      } else if (phase === 'exam' && (next === 'interview' || next === 'plan')
           && (automaticExamReference.current || (!reference.exam_event_id && !reference.selection_id))) {
         if (automaticExamReference.current) onReference({});
         void caseRequest(`${path}/prepare-history`, {}).catch(() => {});
@@ -507,7 +509,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
           {voice.retryMicrophone && <button onClick={voice.retryMicrophone}>Retry microphone</button>}</div>}
         {voice.audioError && <div className="error-banner" role="alert">{voice.audioError}
           {voice.retryAudio && <button onClick={voice.retryAudio}>Retry audio</button>}</div>}
-        {phase === 'exam' && voice.error && <div className="error-banner" role="alert">{voice.error}</div>}
+        {(phase === 'exam' || phase === 'plan') && voice.error && <div className="error-banner" role="alert">{voice.error}</div>}
         {sessionError && <div className="error-banner" role="alert">{sessionError}<button onClick={refreshSession}>Refresh session</button></div>}
         {asset ? (
           <>
@@ -521,11 +523,11 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
               <ExamScreen key={`${persona.id}:${voice.patientSessionId ?? ''}:${examSession?.revision ?? ''}`}
                 session={examSession} voice={voice} persona={persona}
                 asset={asset} live={selectedEngine === 'live'} active={!showEntry && phase === 'exam'} mock={useMock} notes={notes}
-                onFinish={() => finishConsultation(true)}
+                onFinish={() => finishConsultation(true)} onDiscussFindings={() => changePhase('plan')}
                 onQuote={quote}
                 onNotesChange={value => { onNotesChange(value); setDrawer('Notes'); }} onRefresh={refreshSession} reference={reference} onReference={onReference}
                 findingsOpen={drawer === 'Exam findings'} onFindingsOpenChange={open => setDrawer(open ? 'Exam findings' : null)}>
-                {phase === 'exam' && voice.status === 'live' && <InterviewControls exam voice={voice} visible={drawer !== 'Settings'} />}
+                {phase === 'exam' && voice.status === 'live' && <InterviewControls messageLabel="What you say to the patient" voice={voice} visible={drawer !== 'Settings'} />}
               </ExamScreen>
             </div>
           </>
@@ -536,7 +538,9 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
           key={encounterId ?? startedAt ?? 'preview'} session={session} plan={plan} referralLines={referralLines}
           onReferralLinesChange={setReferralLines} onChange={setPlan} onFinish={finishConsultation} peekPatient={peekPatient} voiceControlsVisible={!showEntry && phase === 'plan' && drawer === null}
           patient={!showEntry && phase === 'plan' && asset && <PatientPortrait asset={asset} name={persona.name}
-            connected={voice.status === 'live'} speaking={voice.patientSpeaking} expression={patientExpression(voice.log)} />}
+            connected={voice.status === 'live'} speaking={voice.patientSpeaking}
+            expression={voice.activeReply?.affect ?? (session?.history.at(-1)?.counseling?.relevance === 'unrelated' ? 'annoyed' : patientExpression(voice.log))} />}
+          onQuote={quote}
           caseId={session?.case.id ?? consultationPersonaId} patientName={session?.case.patient_name ?? persona.name}
           revealedFacts={voice.log.filter(e => e.speaker === 'patient' && (e.delivery === 'played' || e.delivery === 'text')).flatMap(e => e.factsRevealed ?? [])}
           onSpeakPlan={voice.status === 'live' && voice.patientSessionId

@@ -45,7 +45,14 @@ test('one case remains shared through interview, examination, plan and export', 
   await page.getByRole('button', { name: 'Close notes' }).click();
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical summary' }).fill('Right wrist pain following a fall.');
+  const explanation = 'I think your wrist may be injured. We will arrange an X-ray.';
+  const message = page.getByRole('textbox', { name: 'Explain your diagnosis and next steps' });
+  await message.fill(explanation);
   await page.getByRole('textbox', { name: 'Working diagnosis & alternatives' }).fill('Student differential for review.');
+  await expect(message).toHaveValue(explanation);
+  const reply = page.waitForResponse(res => res.url().endsWith('/utterances') && res.ok());
+  await message.press('Enter');
+  await expect(page.locator('.plan-patient-reply')).toHaveText((await (await reply).json()).reply.text);
   await page.getByRole('textbox', { name: 'Proposed investigations' }).fill('Discuss appropriate imaging with supervisor.');
   await page.getByRole('textbox', { name: 'Management & safety-netting' }).fill('Explain next steps and arrange review.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
@@ -59,7 +66,9 @@ test('one case remains shared through interview, examination, plan and export', 
   let text = ''; for await (const chunk of stream) text += chunk;
   const saved = JSON.parse(text);
   expect(saved.session.case.id).toBe('wrist-fall');
-  expect(saved.session.history.map((turn: { kind: string }) => turn.kind)).toEqual(['dialogue', 'dialogue', 'dialogue', 'exam']);
+  expect(saved.session.history.map((turn: { kind: string }) => turn.kind)).toEqual(['dialogue', 'dialogue', 'dialogue', 'exam', 'dialogue']);
+  expect(saved.session.history.at(-1).student_text).toBe(explanation);
+  expect(saved.transcript.some((line: { text: string }) => line.text === explanation)).toBe(true);
   expect(saved.notes).toContain('torso');
   expect(saved.plan.summary).toContain('Right wrist');
   expect(errors).toEqual([]);

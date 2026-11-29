@@ -20,7 +20,9 @@ export default defineConfig({
     ...(executablePath ? {} : { channel: 'msedge' }),
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream'],
+      // Native Metal keeps macOS exam frames responsive enough to distinguish a light touch from a long press.
+      args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream'],
     },
   },
   webServer: [

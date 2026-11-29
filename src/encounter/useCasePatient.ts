@@ -78,7 +78,8 @@ export function useCasePatient(): PatientVoice {
     const previousPatient = lastPatient.current;
     line('student', text, currentTurn, { exchangeId: requestId });
     void (async () => {
-      const reference = await settling.current ?? initialContext;
+      const contact = await settling.current;
+      const reference = initialContext.phase === 'plan' ? initialContext : contact ?? initialContext;
       if (token !== generation.current) return;
       const request = { text, request_id: requestId, revision, case_version: activeCase.version,
         trust_score: trustAtDisclosure, delivered_sequences, ...reference };

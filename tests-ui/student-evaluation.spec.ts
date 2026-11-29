@@ -39,6 +39,8 @@ test('the student can retry an evaluation, submit its evidence, and read only re
   ]);
   for (const width of [1200, 375]) {
     await page.setViewportSize({ width, height: 850 });
+    await expect(page.getByRole('region', { name: 'Summary', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Transcript', exact: true })).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Clinical Cues', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Patient Cues', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: /ICE framework/ })).toContainText('Expectations Not covered');

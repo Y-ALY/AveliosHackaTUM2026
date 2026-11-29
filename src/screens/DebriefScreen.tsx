@@ -9,6 +9,7 @@ import type { CaseKey } from '../debrief/caseKeys.js';
 import type { DebriefFixture } from '../debrief/fixture';
 import { useDebriefSession, type LiveSession } from '../debrief/useDebriefData';
 import { caseRequest, sessionPath } from '../encounter/api';
+import CounselingScore from '../debrief/CounselingScore';
 import type { EvaluationRequest, StudentEvaluation } from '../encounter/evaluation';
 import EvaluationCards from '../debrief/EvaluationCards';
 import { deliveredTranscript } from '../debrief/transcriptEvidence';
@@ -158,6 +159,7 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
       </p>}
       {!!completedPlanSections && <p><strong>Plan</strong> {completedPlanSections}/4 sections completed.
         {score && !score.empty && <> Practice score {score.score}/{score.max}.</>}</p>}
+      {view && <CounselingScore history={view.history} />}
       {bookings.length > 0 && <p><strong>Booked</strong> {bookings.map(booking => `${booking.label} (${booking.timings?.join('; ')})`).join(', ')}.</p>}
       {withdrawal && <p><strong>Patient ended the consultation</strong> “{withdrawal.closing_line}”</p>}
     </section>}
@@ -190,9 +192,9 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
 
       {loading && <p role="status">Loading your debrief…</p>}
       {unavailable && <p className="debrief-note">{fixtureError ? 'The sample debrief is unavailable.' : 'Case feedback is unavailable for this consultation.'}</p>}
+      {evaluation ? <details open className="debrief-disclosure debrief-record"><summary>Consultation record</summary>{record}</details> : record}
       {evaluationPath && <EvaluationCards evaluation={evaluation} error={evaluationError} retry={() => setAttempt(value => value + 1)}
         sessionId={submissionId} casePath={evaluationPath} chart={chart} evidence={evidence} />}
-      {evaluation ? <details className="debrief-disclosure debrief-record"><summary>Consultation record</summary>{record}</details> : record}
       {checkupOnly && submissionId && casePath && !mock && <TeachingSubmission sessionId={submissionId} casePath={casePath} chart={chart} />}
 
       {!checkupOnly && !sample && view?.visit === 'results' && <BadNewsSection casePath={casePath} />}
