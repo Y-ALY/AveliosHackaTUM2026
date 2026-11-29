@@ -10,9 +10,9 @@ import GrowingTextarea from './GrowingTextarea';
 import Whiteboard from './Whiteboard';
 import PatientModel from '../components/PatientModel';
 import { getPatientAsset } from '../patientAssets';
-import { CRITERIA, communicationPenalties, cueTag, cueVerdict, downloadReviewPdf, incidentReason, reviewCues, topicLabel, withdrawalOf, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
+import { CRITERIA, communicationPenalties, cueTag, cueVerdict, downloadReviewPdf, incidentReason, summarise, topicLabel, withdrawalOf, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
 import TranscriptLine, { annotationLabels, marksOn, selectedPassage, type AnnotationTool, type Passage, type Speaker, type TranscriptAnnotation } from './TranscriptLine';
-import type { PatientCue } from '../debrief/cues';
+import { reviewHref } from './studentReviews';
 import './review.css';
 
 export type { ReviewSubmission };
@@ -34,7 +34,6 @@ const feedbackChips = [
 const SCORE_LABELS = ['Poor', 'Weak', 'Adequate', 'Good', 'Excellent'];
 export const RATINGS = GRADE_BANDS.map(band => ({ key: band.rating, label: band.label }));
 export const ratingLabel = (rating: Rating | null | undefined) => RATINGS.find(item => item.key === rating)?.label ?? '';
-type Turn = EncounterTurn & { option_id?: string };
 type InlineEditor = { annotation: TranscriptAnnotation; closing: boolean };
 type Suggestion = { id: string; text: string; source: 'ai' | 'bank' };
 function closeInlineEditor(current: InlineEditor | null) {
@@ -47,9 +46,15 @@ const EMPTY_BOARD: NonNullable<Feedback['board']> = { background: 'body', stroke
 const EMPTY: Feedback = { went_well: '', to_improve: '', notes: '', turns: {}, annotations: [], grade: { scores: {} }, dismissed_penalties: [] };
 const timeLabel = (date: string) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const DEFAULT_HINT = 'Can you tell me more about what you noticed?';
+const factStatus = {
+  found: { icon: '✓', label: 'uncovered' },
+  missed: { icon: '✗', label: 'missed' },
+  unconfirmed: { icon: '?', label: 'delivery unconfirmed' },
+  unassessed: { icon: '–', label: 'not assessed' },
+};
 
 const submissionUrl = (sessionId: string) => `/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}`;
-export const studentReviewLink = (sessionId: string) => `${location.origin}${location.pathname}?engine=local&review=${encodeURIComponent(sessionId)}`;
+export const studentReviewLink = (sessionId: string) => `${location.origin}${reviewHref(sessionId)}`;
 const feedbackUrl = (sessionId: string) => `/case-api/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}/feedback`;
 
 async function saveFeedback(sessionId: string, feedback: Feedback) {
@@ -265,17 +270,8 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     setFeedback(value => ({ ...value, annotations: change(value.annotations) }));
   };
 
-  const history = item.session.history as Turn[];
-  const analysis = useMemo(() => {
-    const dialogue = history.filter(turn => turn.kind === 'dialogue');
-    const exams = history.filter(turn => turn.kind === 'exam');
-    const revealed = new Set(dialogue.flatMap(turn => turn.facts_revealed ?? []));
-    const expected = review?.expected_facts ?? [];
-    const missed = expected.filter(fact => !revealed.has(fact));
-    const examined = new Set(exams.map(turn => turn.option_id));
-    const skippedExams = (review?.prepared_exams ?? []).filter(exam => !examined.has(exam.id));
-    return { dialogue, exams, revealed, expected, missed, skippedExams, cues: review ? reviewCues(item, review).patient : [] };
-  }, [history, review, item]);
+  const analysis = useMemo(() => summarise(item, review), [item, review]);
+  const { history, found } = analysis;
 
   function textAt(passage: Passage) {
     if (passage.sequence === 0) return item.session.opening.text;
@@ -411,7 +407,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
 
   /** Cue highlight tags under the line that dropped the cue. Keyword-matched, so the teacher has the final say. */
   function cueNotes(sequence: number, from: 'Patient' | 'companion') {
-    return analysis.cues.filter((cue: PatientCue) => cue.sequence === sequence && (cue.speaker === 'Patient') === (from === 'Patient'))
+    return analysis.cues.filter(cue => cue.sequence === sequence && (cue.speaker === 'Patient') === (from === 'Patient'))
       .map(cue => <p key={cue.id} className="review-cue" data-explored={cue.explored}>
         <span className="review-cue-tag">{cueTag(cue)}</span> “{cue.quote}” <b>{cueVerdict(cue).replace(/"(.*)"/, '“$1”')}</b>
       </p>);
@@ -441,7 +437,6 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     ? (feedback.dismissed_penalties ?? []).filter(value => value !== sequence)
     : [...(feedback.dismissed_penalties ?? []), sequence] });
   const submitted = new Date(item.submitted_at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' });
-  const found = analysis.expected.filter(fact => analysis.revealed.has(fact));
   const list = (items: string[]) => items.length ? items.join(', ') : 'none';
 
   return <section className="review" aria-label={`Review of ${item.student} · ${item.session.case.title}`}>
@@ -487,10 +482,9 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
         </dl>
         {!!analysis.expected.length && <>
           <h4>Key facts</h4>
-          <ul className="review-facts">{analysis.expected.map(fact => <li key={fact}
-            className={analysis.revealed.has(fact) ? 'found' : 'missed'}>
-            <span aria-hidden="true">{analysis.revealed.has(fact) ? '✓' : '✗'}</span>
-            {topicLabel(fact)}<span className="visually-hidden">{analysis.revealed.has(fact) ? ', uncovered' : ', missed'}</span>
+          <ul className="review-facts">{analysis.checklist.map(({ topic, status }) => <li key={topic} className={status}>
+            <span aria-hidden="true">{factStatus[status].icon}</span>
+            {topicLabel(topic)}<span className="visually-hidden">, {factStatus[status].label}</span>
           </li>)}</ul>
         </>}
       </aside>
@@ -510,7 +504,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
         <p><b>Student diagnosis:</b> {item.diagnosis || 'none entered'}</p>
         <p><b>Case diagnosis:</b> {review?.diagnosis ?? item.expected_diagnosis}</p>
         <p><b>Case checklist ({found.length} of {analysis.expected.length} captured):</b> {list(found.map(topicLabel))}.
-          {!!analysis.missed.length && <> <b>Missed:</b> {list(analysis.missed.map(topicLabel))}.</>}</p>
+          {analysis.checklistDetails.map(({ label, topics }) => <span key={label}> <b>{label}:</b> {topics.map(topicLabel).join(', ')}.</span>)}</p>
         {!!analysis.cues.length && <p><b>Cue highlights ({analysis.cues.filter(cue => cue.explored).length} of {analysis.cues.length} picked up):</b>
           {' '}{analysis.cues.filter(cue => !cue.explored).length
             ? <>glossed over {analysis.cues.filter(cue => !cue.explored).map(cue => `“${cue.quote}”`).join(', ')}, tagged in the transcript below.</>

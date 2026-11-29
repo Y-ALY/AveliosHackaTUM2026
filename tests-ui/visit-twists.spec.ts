@@ -1,4 +1,4 @@
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { expect, test } from '@playwright/test';
 import { voiceBrowser } from './helpers/voiceBrowser';
 
@@ -16,7 +16,7 @@ test('the case board credits a companion and the next visit remembers the previo
   await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'With companion' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.current-companion')).toContainText("Nora's sister");
 
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
@@ -49,7 +49,7 @@ test('the case board credits a companion and the next visit remembers the previo
   await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'Follow-up visit' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Oh. Hello again.');
   await expect(page.locator('.current-companion')).toHaveCount(0);
 });
@@ -72,7 +72,7 @@ test('live voice plays companion remarks after the patient and speaks the author
         this.onplaying?.();
         if (/\/speech\/\d+\/\d+$/.test(this.src)) {
           Object.assign(window, { finishPatient: () => this.onended?.() });
-        } else if (this.src.endsWith('/companion-1')) {
+        } else if (/\/companion-[01]$/.test(this.src)) {
           Object.assign(window, { finishCompanion: () => this.onended?.() });
         } else this.onended?.();
       }
@@ -92,7 +92,7 @@ test('live voice plays companion remarks after the patient and speaks the author
     const clips = (window as Window & { clips?: { url: string; voice: string; input: string }[] }).clips;
     return clips?.find(item => item.url.endsWith(url));
   }, suffix);
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect.poll(() => clip('/0')).toMatchObject({ voice: 'marin', input: 'Hello.' });
   await expect(page.locator('.current-companion')).toContainText("I'm Mia");
 
@@ -100,6 +100,10 @@ test('live voice plays companion remarks after the patient and speaks the author
   expect(await clip('/companion-0')).toBeUndefined();
   await finishPatient();
   await expect.poll(() => clip('/companion-0')).toMatchObject({ voice: 'sage', input: expect.stringContaining("I'm Mia") });
+  await page.reload();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Transcript' })).toContainText("I'm Mia");
+  await page.getByRole('button', { name: 'Close transcript' }).click();
 
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('Mia, what worries you most?');
@@ -118,7 +122,16 @@ test('live voice plays companion remarks after the patient and speaks the author
   await expect(page.locator('.plan-reactions')).toContainText('Waiting for Nora');
   await page.evaluate(() => (window as Window & { finishCompanion(): void }).finishCompanion());
   await expect(page.locator('.plan-reactions')).toContainText('Played in the live consultation.');
+  const evaluation = page.waitForRequest(request => request.url().endsWith('/evaluation'));
   await finishConsultation(page);
+  await page.getByText('View transcript', { exact: true }).click();
+  const transcript = page.getByRole('region', { name: 'Transcript', exact: true });
+  await expect(transcript).toContainText("I'm Mia");
+  await expect(transcript).toContainText("She's been fretting");
+  expect((await evaluation).postDataJSON().transcript_refs).toEqual(expect.arrayContaining([
+    { sequence: 0, speaker: 'companion' }, { sequence: 1, speaker: 'companion' },
+  ]));
+  await page.getByText('View transcript', { exact: true }).click();
   const panel = page.getByRole('region', { name: 'Results visit' });
   await panel.getByRole('button', { name: 'Start results visit' }).click();
   await expect.poll(() => clip('/results-opening')).toMatchObject({ voice: 'marin', input: expect.stringContaining('X-ray') });
@@ -163,7 +176,7 @@ test('browser speech uses separate voices and keeps a remark readable when only 
   await page.getByRole('button', { name: 'Open settings' }).click();
   await page.getByRole('radio', { name: 'With companion' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const spoken = () => page.evaluate(() => (window as Window & { spoken: string[] }).spoken);
   await expect.poll(spoken).toEqual(['Patient', 'Companion']);
   await page.evaluate(() => (window as Window & { voices: SpeechSynthesisVoice[] }).voices.pop());

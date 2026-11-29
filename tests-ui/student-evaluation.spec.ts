@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { voiceBrowser } from './helpers/voiceBrowser';
 import type { EvaluationRequest } from '../src/encounter/evaluation';
 
@@ -21,7 +21,7 @@ test('the student can retry an evaluation, submit its evidence, and read only re
   });
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
   const created = page.waitForResponse(res => res.url().endsWith('/api/v1/sessions') && res.status() === 201);
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const id = (await (await created).json()).session_id;
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
   await input.fill(question);
@@ -30,8 +30,12 @@ test('the student can retry an evaluation, submit its evidence, and read only re
   expect((await answered).ok()).toBe(true);
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await finishConsultation(page);
+  const practice = page.getByRole('region', { name: 'Next practice' });
+  await expect(practice).toContainText(question);
+  await expect(practice).toContainText('pins and needles or tingling');
   await page.getByRole('button', { name: 'Retry evaluation' }).click();
   await expect(page.getByRole('region', { name: /Jargon & empathy/ })).toContainText('pins and needles');
+  await expect(page.getByRole('region', { name: /Jargon & empathy/ })).toContainText(question);
   expect(evaluations).toHaveLength(2);
   expect(evaluations[0]).toEqual(evaluations[1]);
   expect(evaluations[0].transcript_refs).toEqual([

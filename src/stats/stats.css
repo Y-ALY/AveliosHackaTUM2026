@@ -179,27 +179,6 @@
   stroke-width: var(--border-width-strong);
 }
 
-.ds-stats .ds-details {
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-surface);
-}
-.ds-stats .ds-details summary {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  font: var(--font-control);
-  cursor: pointer;
-}
-.ds-activity-table { overflow-x: auto; }
-.ds-activity-table table { width: 100%; border-collapse: collapse; }
-.ds-activity-table caption { padding: var(--space-2); }
-.ds-activity-table :is(th, td) {
-  padding: var(--space-2);
-  border-top: var(--border-width) solid var(--color-border-subtle);
-  text-align: center;
-}
-.ds-activity-table th { font-weight: var(--font-weight-medium); }
-
 @media (width < 900px) {
   .ds-stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ds-stat-strip > div:nth-child(odd) { border-left: 0; }

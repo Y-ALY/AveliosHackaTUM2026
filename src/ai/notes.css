@@ -1,0 +1,33 @@
+.notes-panel:has(.discussion-draft) { overflow: auto; }
+.notes-panel:has(.discussion-draft) > textarea { flex: 1 0 calc(var(--notes-row) * 4); }
+.discussion-draft {
+  display: grid;
+  flex: none;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-1-5);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  overflow-wrap: anywhere;
+}
+.discussion-draft h3, .discussion-draft p { margin: 0; }
+.discussion-draft h3 { font: var(--font-title); }
+.discussion-draft p, .discussion-draft details { font: var(--font-label); }
+.discussion-draft p { color: var(--color-text-muted); }
+.discussion-draft [role="alert"] { color: var(--color-status-missed); }
+.discussion-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.discussion-draft summary { cursor: pointer; }
+.discussion-draft ol { padding-inline-start: 2em; }
+.discussion-draft li + li { margin-top: var(--space-2); }
+.notes-panel .discussion-draft textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-border-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  line-height: 1.5;
+  resize: vertical;
+}

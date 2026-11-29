@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PatientVoice, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
+import type { PatientEvidence, PatientVoice, ConnectionStatus, TranscriptLine, LogEvent, TurnLatency } from './types';
 import { personas } from '../personas';
 import { INITIAL_TRUST, mockTrustScore, TrustSession } from '../../shared/trust.js';
 import { trustAffect } from '../../shared/patient-affect.js';
+import { latestTrustTurn } from '../encounter/patientExpression';
 
 // UI demo only: no microphone capture, synthesized audio, or network calls.
 export function useRealtimePatient(): PatientVoice {
   const [status, setStatus] = useState<ConnectionStatus>('idle');
+  const [patientSessionId, setSessionId] = useState<string>();
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const [latencies, setLatencies] = useState<TurnLatency[]>([]);
   const [log, setLog] = useState<LogEvent[]>([]);
@@ -92,16 +94,28 @@ export function useRealtimePatient(): PatientVoice {
     cancel();
     const token = generation.current;
     persona.current = personas.find(p => p.id === personaId) ?? personas[0];
-    setStatus('connecting'); setTranscript([]); setLog([]); setLatencies([]);
+    setStatus('connecting'); setSessionId(undefined); setTranscript([]); setLog([]); setLatencies([]);
     setPatientSpeaking(false); setStudentSpeaking(false); turn.current = 0; lastPatient.current = '';
     setWaitingForReply(false); revealed.current.clear();
     exchange.current = { id: '', trust: INITIAL_TRUST };
     ledger.current = new TrustSession(mockTrustScore, event => setLog(events => [...events, event]));
     if (!(await wait(450)) || token !== generation.current) return;
-    live.current = true; busy.current = true; setStatus('live');
+    live.current = true; busy.current = true; setSessionId(crypto.randomUUID()); setStatus('live');
     void stream('patient', persona.current.greeting, token, 0).then(() => {
       if (token === generation.current) busy.current = false;
     });
+  };
+  const resumePreview = (id: string, personaId: string, evidence: PatientEvidence) => {
+    cancel();
+    persona.current = personas.find(p => p.id === personaId) ?? personas[0];
+    const lines = evidence.transcript.filter(line => line.final);
+    lastPatient.current = lines.filter(line => line.speaker === 'patient').at(-1)?.text ?? '';
+    turn.current = evidence.log.reduce((latest, item) => Math.max(latest, item.turn), lines.filter(line => line.speaker === 'student').length);
+    revealed.current = new Set(evidence.log.flatMap(item => item.factsRevealed ?? []));
+    ledger.current = new TrustSession(mockTrustScore, event => setLog(events => [...events, event]), latestTrustTurn(evidence.log)?.trustAfter);
+    live.current = true;
+    setPatientSpeaking(false); setStudentSpeaking(false); setWaitingForReply(false);
+    setSessionId(id); setTranscript(lines); setLog(evidence.log); setLatencies(evidence.latencies); setStatus('live');
   };
   const disconnect = () => { cancel(); setStatus('idle'); setPatientSpeaking(false); setStudentSpeaking(false); setWaitingForReply(false); };
   const sendText = (text: string) => {
@@ -116,8 +130,8 @@ export function useRealtimePatient(): PatientVoice {
     void answer(text, generation.current, currentTurn);
   };
   const system = (text: string) => setLog(events => [...events, { turn: turn.current, speaker: 'system', text, t: Date.now() }]);
-  return { status, isPreview: true, mode: 'text', transcript, latencies, log, patientSpeaking, studentSpeaking, waitingForReply,
-    connect, disconnect, sendText,
+  return { status, isPreview: true, patientSessionId, mode: 'text', transcript, latencies, log, patientSpeaking, studentSpeaking, waitingForReply,
+    connect, resumePreview, disconnect, sendText,
     setMode: () => {},
     sendSystemEvent: system, sendExamReaction: (_sessionId, reply) => system(reply.text), updateInstructions: instructions => system(`Mock instructions: ${instructions}`),
   };

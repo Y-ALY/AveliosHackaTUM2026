@@ -1,29 +1,32 @@
-import { useEffect, useState } from 'react';
-import { caseRequest, type Session } from '../encounter/api';
+import { useEffect, useRef, useState } from 'react';
+import { modeHref, navigateTo, useLocationHref } from '../roleNavigation';
+import { caseRequest } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
 import { SceneHeader, SceneTool } from '../v9/SceneShell';
 import AttemptReview, { RATINGS, ratingLabel, type ReviewSummary } from './AttemptReview';
 import CaseBuilder, { teachingError } from './CaseBuilder';
-import { CRITERIA } from './reviewDocument';
+import { CRITERIA, type ReviewSubmission } from './reviewDocument';
 import type { CueAnalysis } from '../encounter/evaluation';
 import './teaching.css';
 import './progress.css';
 
-interface Submission {
+interface Submission extends ReviewSubmission {
   cue_outcomes?: (Pick<CueAnalysis, 'id' | 'cue_type' | 'quote' | 'status'> & { trigger?: string })[];
-  student: string;
-  submitted_at: string;
-  session: Session;
-  diagnosis: string;
-  expected_diagnosis: string;
-  notes: string;
-  plan: string;
 }
 
 const dateLabel = (date: string) => new Date(date).toLocaleString();
 
 export default function TeacherDashboard({ onExit }: { onExit(): void }) {
-  const [page, setPage] = useState<'progress' | 'cases'>('progress');
+  const { pathname } = new URL(useLocationHref());
+  const [, , page, ...child] = pathname.replace(/\/+$/, '').split('/');
+  const cases = page === 'cases';
+  const lastCasePath = useRef('/teacher/cases');
+  useEffect(() => { if (cases) lastCasePath.current = pathname; }, [cases, pathname]);
+  function openPage(path: string, replace = false) {
+    const url = new URL(modeHref('/teacher'), location.origin);
+    url.pathname = path;
+    navigateTo(url.href, replace);
+  }
 
   return <main className="teacher">
     <SceneHeader toolbar="entry-bar teacher-bar" onHome={onExit} tools={<>
@@ -33,10 +36,11 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">
-        <button type="button" aria-pressed={page === 'progress'} onClick={() => setPage('progress')}>Student progress</button>
-        <button type="button" aria-pressed={page === 'cases'} onClick={() => setPage('cases')}>Patient case builder</button>
+        <button type="button" aria-pressed={!cases} onClick={() => openPage('/teacher')}>Student progress</button>
+        <button type="button" aria-pressed={cases} onClick={() => openPage(lastCasePath.current)}>Patient case builder</button>
       </nav>
-      {page === 'progress' ? <Progress /> : <CaseBuilder />}
+      {cases ? <CaseBuilder stepPath={child.join('/')} openPage={openPage} />
+        : <Progress reviewId={page === 'reviews' ? child.join('/') : ''} openPage={openPage} />}
     </div>
   </main>;
 }
@@ -93,14 +97,13 @@ function hasTeacherReview(summary: ReviewSummary | undefined) {
   return !!summary && !summary.ai_draft;
 }
 
-function Progress() {
+function Progress({ reviewId, openPage }: { reviewId: string; openPage(path: string): void }) {
   const [submissions, setSubmissions] = useState<Submission[]>();
   const [error, setError] = useState('');
   const [student, setStudent] = useState('');
   const [status, setStatus] = useState<'' | 'pending' | 'reviewed'>('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'submitted', descending: true });
-  const [reviewing, setReviewing] = useState('');
   const [reviewed, setReviewed] = useState<Record<string, ReviewSummary>>({});
   const refresh = () => {
     setError('');
@@ -111,9 +114,15 @@ function Progress() {
     }, e => setError(teachingError(e)));
   };
   useEffect(refresh, []);
-  const open = submissions?.find(item => item.session.session_id === reviewing);
-  if (open) return <AttemptReview key={reviewing} item={open} onBack={() => { setReviewing(''); refresh(); }}
-    onSaved={updated => setReviewed(items => ({ ...items, [reviewing]: updated }))} />;
+  const open = submissions?.find(item => encodeURIComponent(item.session.session_id) === reviewId);
+  if (open) return <AttemptReview key={reviewId} item={open} onBack={() => { openPage('/teacher'); refresh(); }}
+    onSaved={updated => setReviewed(items => ({ ...items, [open.session.session_id]: updated }))} />;
+  if (reviewId) return <section className="teacher-panel" aria-label="Consultation review">
+    <button type="button" className="secondary" onClick={() => openPage('/teacher')}>← All submissions</button>
+    {error ? <><p role="alert">{error}</p><button type="button" onClick={refresh}>Retry</button></>
+      : submissions ? <p role="alert">This consultation is unavailable in the submitted consultations.</p>
+      : <p role="status">Loading consultation…</p>}
+  </section>;
 
   const students = new Map<string, string>();
   for (const item of submissions ?? []) students.set(item.student.toLowerCase(), item.student);
@@ -194,7 +203,8 @@ function Progress() {
           const id = item.session.session_id;
           const turns = turnCount(item);
           const guest = item.session.companion;
-          return <tr key={id} onClick={() => setReviewing(id)}>
+          const openReview = () => openPage(`/teacher/reviews/${encodeURIComponent(id)}`);
+          return <tr key={id} onClick={openReview}>
             <th scope="row">{item.student}</th>
             <td><strong>{item.session.case.patient_name}</strong><span>{item.session.case.title}</span>
               {guest && <span>With {guest.name} · {guest.relation}</span>}
@@ -220,7 +230,7 @@ function Progress() {
                 {summary.score != null && <span>{summary.score}/{summary.max_score} points</span>}
               </>;
             })()}</td>
-            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); setReviewing(id); }}>
+            <td><button type="button" className="teacher-primary" onClick={event => { event.stopPropagation(); openReview(); }}>
               Open review<span className="visually-hidden"> of {item.student}, {item.session.case.patient_name}</span>
             </button></td>
           </tr>;

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StreakBadge } from '../streak/StreakBadge';
 import type { Persona } from '../personas';
 import type { InputMode, Mood } from '../voice/types';
@@ -20,6 +20,11 @@ interface EntryScreenProps {
   onBegin(): void;
   preview?: boolean;
   onStats(): void;
+  reviewsOpen: boolean;
+  onReviews(): void;
+  onReviewsBack(): void;
+  settingsOpen: boolean;
+  onSettings(open: boolean): void;
   signOutButton: ReactNode;
   draftPatient?: Persona;
   onContinue(): void;
@@ -47,10 +52,8 @@ const waitingRoomErrors = new Set([
 export default function EntryScreen({
   persona, appointments, onRestartQueue, engine, inputMode, busy, modelStatus, mood, onMood,
   preview, error, onBegin, onStats, settings, engineHref, signOutButton, draftPatient, onContinue,
-  onHome, followUp, companionName, companion = false, onCompanion,
+  onHome, followUp, companionName, companion = false, onCompanion, settingsOpen, onSettings, reviewsOpen, onReviews, onReviewsBack,
 }: EntryScreenProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [reviewsOpen, setReviewsOpen] = useState(false);
   const brief = moodBrief(persona.id);
   const assigned = new URLSearchParams(location.search).has('patient');
   const practiceControls = <>
@@ -70,29 +73,30 @@ export default function EntryScreen({
   </>;
   const canBegin = preview || appointments.length > 0 || Boolean(error);
 
-  return <SceneShell phase="interview" entryHeader showPhases={false} backdrop="blurred" onHome={onHome}
+  return <SceneShell phase="interview" showPhases={false} backdrop="blurred" onHome={onHome}
     tools={<>
       {!preview && <SceneTool label="View my stats" icon="M4 20h16M6 16v-4m6 4V5m6 11V9" disabled={busy} onClick={onStats}>Stats</SceneTool>}
       {!preview && <SceneTool label="My reviews" icon="M7 3h10l3 3v15H5V3zM9 10h7m-7 4h7" disabled={busy}
-        onClick={() => { setSettingsOpen(false); setReviewsOpen(true); }}>Reviews</SceneTool>}
-      <SceneTool className="session-tool" label="Open settings" aria-haspopup="dialog"
+        onClick={onReviews}>Reviews</SceneTool>}
+      {(!draftPatient || modelStatus) && <SceneTool className="session-tool" label="Open settings" aria-haspopup="dialog"
         icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
-        onClick={() => setSettingsOpen(true)}>Settings</SceneTool>
+        onClick={() => onSettings(true)}>Settings</SceneTool>}
+      <ThemeToggle />
       {signOutButton}
     </>}
     drawer={<SceneDrawer open={settingsOpen} active="Settings" title="Settings" tabs={[{
       id: 'Settings', label: 'Settings', panel: <div className="entry-settings">
-        {draftPatient ? <ThemeToggle /> : settings}
+        {!draftPatient && settings}
         {assigned && !preview && !draftPatient && appointments.length > 0 && practiceControls}
         {modelStatus && <span className="t-label" role="status">{modelStatus}</span>}
       </div>,
-    }]} onActive={() => setSettingsOpen(true)} onClose={() => setSettingsOpen(false)} />}>
+    }]} onActive={() => onSettings(true)} onClose={() => onSettings(false)} />}>
     <div className="entry-layout">
       <section className="entry-card entry-station" aria-labelledby="entry-name">
         {reviewsOpen ? <>
           <h1 id="entry-name">My reviews</h1>
           <MyReviews />
-          <button className="secondary" type="button" onClick={() => setReviewsOpen(false)}>
+          <button className="secondary" type="button" onClick={onReviewsBack}>
             {draftPatient ? 'Back to handoff' : 'Back to waiting room'}
           </button>
         </> : <>

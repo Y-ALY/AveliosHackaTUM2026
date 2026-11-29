@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from backend.dialogue import LocalDialogueAdapter
 from backend.dialogue_provider import ChatProvider, InvalidOutput
 from backend.evaluation_models import EvaluationPayload
-from backend.evaluator import transcript_lines, validate_evidence
+from backend.evaluator import grounded_schema, transcript_lines, validate_evidence
 from backend.main import create_app
 
 
@@ -22,6 +22,8 @@ class Model:
 
     def generate(self, system, data, schema, **options):
         assert schema["title"] == "EvaluationPayload"
+        assert all(field["minItems"] == field["maxItems"] == 1
+                   for field in schema["$defs"]["TeacherFeedbackDraft"]["properties"].values())
         self.calls.append(data)
         transcript = data["consultation_transcript"]
         student = next((i for i, line in enumerate(transcript) if line["speaker"] == "student"), None)
@@ -76,6 +78,8 @@ def test_delivered_cues_drafts_and_review_survive_restart(tmp_path):
         assert student.status_code == 200
         assert set(student.json()) == {"cues_analysis", "ice_coverage", "jargon_flags"}
         assert [cue["id"] for cue in student.json()["cues_analysis"]] == ["work"]
+        assert student.json()["cues_analysis"][0]["quote"] == case["opening"]
+        assert student.json()["ice_coverage"]["concerns"] == {"covered": True, "quote": question}
         assert student.json()["jargon_flags"][0]["transcript_index"] == 1
         data, = model.calls
         assert data["student_chart_plan"]["clinical_reasoning"] == work["clinical_reasoning"]
@@ -119,7 +123,7 @@ def test_output_rejects_wrong_speaker_index_quotes_and_scores():
     data = {"defined_cues": [{"id": "shift", "cue_type": "patient", "trigger": "a shift", "observed_quotes": ["I have a shift."]}],
             "consultation_transcript": [{"speaker": "student", "text": "What worries you about oedema?"},
                                         {"speaker": "patient", "text": "I have a shift."}]}
-    result = json.loads(Model().generate("", data, {"title": "EvaluationPayload"}))
+    result = json.loads(Model().generate("", data, grounded_schema(data)))
     validate_evidence(EvaluationPayload.model_validate(result), data)
     excerpt = EvaluationPayload.model_validate(result)
     excerpt.cues_analysis[0].quote = "a shift"

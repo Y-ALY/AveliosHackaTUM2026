@@ -6,6 +6,72 @@ import { voiceBrowser } from './helpers/voiceBrowser';
 test.use(voiceBrowser);
 
 for (const width of [1280, 320]) {
+  test(`the mode chooser fits at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/#choose');
+    await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+    const studentLink = page.getByRole('link', { name: 'Student mode', exact: true });
+    const teacherLink = page.getByRole('link', { name: 'Teacher mode', exact: true });
+    await expect(studentLink).toBeInViewport({ ratio: 1 });
+    await expect(teacherLink).toBeInViewport({ ratio: 1 });
+    const student = (await studentLink.boundingBox())!;
+    const teacher = (await teacherLink.boundingBox())!;
+    expect(student.width).toBeCloseTo(teacher.width, 0);
+    if (width === 320) {
+      expect(teacher.x).toBeCloseTo(student.x, 0);
+      expect(teacher.y).toBeGreaterThan(student.y + student.height);
+    } else {
+      expect(teacher.y).toBeCloseTo(student.y, 0);
+      expect(teacher.x).toBeGreaterThan(student.x + student.width);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test('the Student mode link opens the waiting room and browser Back returns to the chooser', async ({ page }) => {
+  await page.goto('/?engine=mock#choose');
+  const studentLink = page.getByRole('link', { name: 'Student mode', exact: true });
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(studentLink).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/student\?engine=mock$/);
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await expect(page.locator('.entry-card .streak-badge')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+  await page.reload();
+  await expect(studentLink).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+});
+
+test('the Teacher mode link opens the dashboard without a streak', async ({ page }) => {
+  await page.goto('/#choose');
+  await page.getByRole('link', { name: 'Teacher mode', exact: true }).click();
+  await expect(page).toHaveURL(/\/teacher$/);
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.streak-badge')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Patient case builder' })).toBeVisible();
+});
+
+for (const [role, heading] of [['student', 'Waiting room'], ['teacher', 'Teacher dashboard']]) {
+  test(`the legacy ${role} URL opens its mode and the Cue logo returns to the chooser`, async ({ page }) => {
+    await page.goto(`/?engine=mock&role=${role}`);
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/${role}\\?engine=mock$`));
+    await page.getByRole('link', { name: 'Cue: choose student or teacher mode' }).click();
+    await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+    const url = new URL(page.url());
+    expect(url.pathname).toBe('/');
+    expect(url.searchParams.has('role')).toBe(false);
+  });
+}
+
+for (const width of [1280, 320]) {
   test(`the sign-in fields, role buttons and student streak fit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/?engine=mock');
@@ -211,11 +277,11 @@ test('each scripted patient is accepted once per browser before the queue can re
       await expect(heading).toHaveText(name);
 
       const otherBrowser = await browser.newPage();
-      await otherBrowser.goto(page.url());
+      await otherBrowser.goto('/student?engine=mock');
       await expect(otherBrowser.getByRole('list', { name: 'Appointments' }).getByRole('listitem')).toHaveCount(personas.length);
       await otherBrowser.close();
     }
-    await page.reload();
+    await page.goto('/student?engine=mock');
   }
   const names = personas.map(patient => patient.name);
   expect(accepted.sort()).toEqual([...names].sort());

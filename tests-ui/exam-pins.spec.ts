@@ -3,11 +3,12 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import manifest from '../assets/manifest.json' with { type: 'json' };
 import ankle from '../backend/landmarks/ankle-twist-v2.json' with { type: 'json' };
 import wrist from '../backend/landmarks/wrist-fall-v2.json' with { type: 'json' };
+import { startConsultation } from './helpers/studentFlow';
 
 const leftAnkle = ankle.regions.find(region => region.finding_id === 'left-lateral-ankle-press')!;
 
 async function selectMeshPoint(page: Page, assetId: string, center: number[]) {
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const body = page.getByRole('group', { name: /full body view/ });

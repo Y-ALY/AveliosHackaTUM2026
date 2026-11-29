@@ -28,12 +28,12 @@
 .cue--hero { display: grid; align-content: end; justify-items: center; }
 .cue-hero-foot { display: grid; justify-items: center; gap: 22px; padding: 0 24px clamp(48px, 12vh, 120px); text-align: center; }
 .cue-hero-foot p { margin: 0; font: 450 20px/1.4 var(--font); color: var(--muted); letter-spacing: -.005em; }
-.cue-primary {
-  padding: 15px 30px; border: 0; border-radius: 999px; cursor: pointer;
+.cue .cue-primary {
+  padding: 15px 30px; border: 0; border-radius: 999px; cursor: pointer; text-decoration: none;
   background: var(--accent); color: var(--slate); font: 650 17px/1 var(--font); letter-spacing: -.005em;
   transition: transform 150ms ease, background-color 150ms ease;
 }
-.cue-primary:hover { transform: translateY(-1px); background: #c6d0de; }
+.cue .cue-primary:hover { transform: translateY(-1px); background: #c6d0de; }
 
 /* Choose a mode. */
 .cue--choose { display: grid; grid-template-rows: auto 1fr; }
@@ -44,7 +44,7 @@
 .cue-choose h1:focus { outline: none; }
 .cue-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 380px)); gap: 20px; }
 .cue-mode {
-  display: grid; align-content: start; gap: 12px; min-height: 220px; padding: 28px; text-align: left; cursor: pointer;
+  display: grid; align-content: start; gap: 12px; min-height: 220px; padding: 28px; text-align: left; cursor: pointer; text-decoration: none;
   border: 1px solid rgb(178 190 209 / .22); border-radius: 24px;
   background: linear-gradient(160deg, rgb(178 190 209 / .12), rgb(178 190 209 / .03)), rgb(23 30 43 / .72);
   backdrop-filter: blur(10px); color: var(--text); font-family: var(--font);
@@ -64,5 +64,5 @@
   .cue-mode { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cue-primary, .cue-mode { transition: none; }
+  .cue .cue-primary, .cue-mode { transition: none; }
 }

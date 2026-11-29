@@ -1,11 +1,11 @@
 // The consultation review as data, and as a downloadable PDF. Shared by the teacher's review and the student's copy,
 // so both download the same document.
 import type { Board } from './Whiteboard';
-import type { EncounterTurn, Session } from '../encounter/api';
-import type { EvaluationPayload } from '../encounter/evaluation';
+import type { CommunicationIncident, Session } from '../encounter/api';
+import type { EvaluationPayload, TranscriptRef } from '../encounter/evaluation';
 import { overallGrade, bandRanges, type Criterion } from '../../shared/grading.js';
 import type { TranscriptAnnotation } from './TranscriptLine';
-import { analyzeCues, CUE_LABELS, type CueTurn, type PatientCue } from '../debrief/cues';
+import { analyzeCues, CUE_LABELS, type PatientCue } from '../debrief/cues';
 
 export interface ReviewSubmission {
   student: string;
@@ -16,6 +16,7 @@ export interface ReviewSubmission {
   expected_diagnosis: string;
   notes: string;
   plan: string;
+  transcript_refs?: TranscriptRef[] | null;
 }
 export interface TurnFeedback { mark: 'good' | 'improve' | null; note: string; quote?: string }
 /** Only the rubric scores are stored. The overall grade follows from them (and, later, any penalty). */
@@ -28,18 +29,13 @@ export interface Feedback {
   dismissed_penalties?: number[];
 }
 
-/** Recorded by the case service on the offending turn (docs/superpowers/specs/2026-11-28-communication-penalties.md). */
-export interface CommunicationIncident {
-  reason: 'insult' | 'pressure'; points: number; quote: string; boundary: string; warning_level: 1 | 2 | 3;
-}
-type RecordedTurn = EncounterTurn & { communication_incident?: CommunicationIncident | null };
 export const incidentReason = (incident: CommunicationIncident) =>
   incident.reason === 'insult' ? 'insulted the patient' : 'pressed the patient after a refusal';
 
 /** Communication deductions for this consultation: recorded incidents, minus any the teacher dismissed. */
 export function communicationPenalties(submission: ReviewSubmission, feedback: Pick<Feedback, 'dismissed_penalties'>) {
   const dismissed = new Set(feedback.dismissed_penalties ?? []);
-  const incidents = (submission.session.history as RecordedTurn[]).flatMap(turn => turn.communication_incident
+  const incidents = submission.session.history.flatMap(turn => turn.communication_incident
     ? [{ sequence: turn.sequence, incident: turn.communication_incident, dismissed: dismissed.has(turn.sequence) }] : []);
   const points = incidents.reduce((total, item) => total + (item.dismissed ? 0 : item.incident.points || 1), 0);
   return { incidents, points };
@@ -47,7 +43,7 @@ export function communicationPenalties(submission: ReviewSubmission, feedback: P
 
 /** Set when the patient ended the consultation early. */
 export const withdrawalOf = (submission: ReviewSubmission) =>
-  (submission.session as typeof submission.session & { withdrawal?: { sequence: number; closing_line: string } | null }).withdrawal ?? null;
+  submission.session.withdrawal ?? null;
 /** The case key the teacher compares against, with the saved feedback. */
 export interface Review {
   evaluation?: EvaluationPayload | null;
@@ -70,28 +66,38 @@ export const CRITERIA: { key: Criterion; label: string; description: string }[] 
 export const topicLabel = (key: string) => key.replaceAll('_', ' ').replace(/^\w/, letter => letter.toUpperCase());
 export const submittedLabel = (date: string) => new Date(date).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' });
 
-type Turn = EncounterTurn & { option_id?: string };
+type FactStatus = 'found' | 'missed' | 'unconfirmed' | 'unassessed';
 
 /** What the summary box reports: the case checklist and examinations not performed. */
-export function summarise(submission: ReviewSubmission, review: Pick<Review, 'expected_facts' | 'prepared_exams'> | undefined) {
-  const history = submission.session.history as Turn[];
-  const dialogue = history.filter(turn => turn.kind === 'dialogue');
-  const exams = history.filter(turn => turn.kind === 'exam');
-  const revealed = new Set(dialogue.flatMap(turn => turn.facts_revealed ?? []));
+export function summarise(submission: ReviewSubmission, review: Pick<Review, 'facts' | 'expected_facts' | 'prepared_exams' | 'asides'> | undefined) {
+  const { history } = submission.session;
+  const { patient: cues, clinical } = reviewCues(submission, review);
   const expected = review?.expected_facts ?? [];
-  const examined = new Set(exams.map(turn => turn.option_id));
+  const assessment = new Map<string, FactStatus>();
+  for (const cue of clinical.caught) assessment.set(cue.topic, 'found');
+  for (const cue of clinical.missed) assessment.set(cue.topic, 'missed');
+  for (const cue of clinical.unconfirmed) assessment.set(cue.topic, 'unconfirmed');
+  for (const cue of clinical.unassessed) assessment.set(cue.topic, 'unassessed');
+  const fallback = submission.transcript_refs == null && !withdrawalOf(submission) ? 'missed' : 'unassessed';
+  const checklist = expected.map(topic => ({ topic, status: assessment.get(topic) ?? fallback }));
+  const topicsWith = (status: FactStatus) => checklist.filter(fact => fact.status === status).map(fact => fact.topic);
+  const missed = topicsWith('missed');
+  const checklistDetails = [
+    { label: 'Missed', topics: missed },
+    { label: 'Delivery unconfirmed', topics: topicsWith('unconfirmed') },
+    { label: 'Not assessed', topics: topicsWith('unassessed') },
+  ].filter(({ topics }) => topics.length);
+  const examined = new Set(history.flatMap(turn => turn.kind === 'exam' ? [turn.option_id] : []));
   return {
-    history, dialogue, exams, revealed, expected,
-    found: expected.filter(fact => revealed.has(fact)),
-    missed: expected.filter(fact => !revealed.has(fact)),
+    history, expected, checklist, found: topicsWith('found'), missed, checklistDetails, cues: review ? cues : [],
     skippedExams: (review?.prepared_exams ?? []).filter(exam => !examined.has(exam.id)),
   };
 }
 
 /** Cue highlights: moments the patient or a companion dropped a cue, and whether the student followed it up. */
-export function reviewCues(submission: ReviewSubmission, review: Pick<Review, 'facts' | 'expected_facts' | 'asides'> | undefined) {
-  return analyzeCues({ history: submission.session.history as CueTurn[], facts: review?.facts, expected: review?.expected_facts,
-    asides: review?.asides, endedAt: withdrawalOf(submission)?.sequence });
+function reviewCues(submission: ReviewSubmission, review: Pick<Review, 'facts' | 'expected_facts' | 'asides'> | undefined) {
+  return analyzeCues({ history: submission.session.history, facts: review?.facts, expected: review?.expected_facts,
+    asides: review?.asides, endedAt: withdrawalOf(submission)?.sequence, delivered: submission.transcript_refs });
 }
 export const cueTag = (cue: PatientCue) => `${cue.speaker === 'Patient' ? 'Patient' : cue.speaker} cue · ${CUE_LABELS[cue.kind]}`;
 export const cueVerdict = (cue: PatientCue) => cue.explored
@@ -154,7 +160,7 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
   };
 
   const facts = summarise(submission, review);
-  const cues = review ? reviewCues(submission, review).patient : [];
+  const { cues } = facts;
   const penalties = communicationPenalties(submission, feedback);
   const withdrawal = withdrawalOf(submission);
   const grade = overallGrade(feedback.grade.scores, penalties.points);
@@ -177,8 +183,11 @@ export async function downloadReviewPdf(submission: ReviewSubmission, review: Re
   write('Summary', { size: 12, style: 'bold', indent: 12, after: 4 });
   write(submission.diagnosis || 'none entered', { label: 'Student diagnosis:', indent: 12 });
   write(review?.diagnosis ?? submission.expected_diagnosis, { label: 'Case diagnosis:', indent: 12 });
-  write(`${facts.found.map(topicLabel).join(', ') || 'none'}.${facts.missed.length ? ` Missed: ${facts.missed.map(topicLabel).join(', ')}.` : ''}`,
+  write(`${facts.found.map(topicLabel).join(', ') || 'none'}.`,
     { label: `Case checklist (${facts.found.length} of ${facts.expected.length} captured):`, indent: 12 });
+  for (const { label, topics } of facts.checklistDetails) {
+    write(`${topics.map(topicLabel).join(', ')}.`, { label: `${label}:`, indent: 12 });
+  }
   if (cues.length) write(`${cues.filter(cue => cue.explored).length} of ${cues.length} picked up.`, { label: 'Cue highlights:', indent: 12 });
   if (facts.skippedExams.length) write(facts.skippedExams.map(exam => exam.label).join(', ') + '.', { label: 'Examinations not performed:', indent: 12 });
   if (penalties.incidents.length) write(`${penalties.points} point${penalties.points === 1 ? '' : 's'} deducted${penalties.incidents.some(item => item.dismissed) ? ' (some dismissed by the teacher)' : ''}.`,

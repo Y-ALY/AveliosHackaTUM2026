@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { voiceBrowser } from './helpers/voiceBrowser';
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 
 test.use(voiceBrowser);
 
@@ -23,7 +23,7 @@ test('the plan UI unlocks the social line only after the patient discloses it', 
   } }));
   await page.route('**/api/trust', route => route.fulfill({ status: 503, body: '' }));
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.getByText('My wrist hurts.', { exact: true })).toBeVisible();
   const planTab = page.getByRole('button', { name: 'Prescribe', exact: true });
   const explain = page.getByRole('button', { name: 'Explain to the patient' });
@@ -49,7 +49,8 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
   await page.route(/\/src\/voice\/useRealtimePatient\.ts(?:\?|$)/, route => route.fulfill({ contentType: 'text/javascript', body: `
     import { useRealtimePatient as useMock } from '/src/voice/mockPatient.ts';
     export function useRealtimePatient() {
-      return { ...useMock(), status: 'live', patientSessionId: 'nora',
+      const mock = useMock();
+      return { ...mock, patientSessionId: mock.status === 'live' ? 'nora' : undefined,
         sendPlanReaction: () => new Promise(resolve => window.finishPlan.push(resolve)) };
     }
   ` }));
@@ -57,6 +58,7 @@ test('the Plan screen labels the scripted fallback and confirms speech only when
     session_id: 'nora', case: { id: 'wrist-fall', patient_name: 'Nora Weber', asset: { id: 'adult-exam', version: 1 } }, history: [],
   } }));
   await page.goto('/?role=student&engine=live&patient=wrist-fall');
+  await startConsultation(page);
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   const management = page.getByRole('textbox', { name: 'Management & safety-netting' });
   const explain = page.getByRole('button', { name: /Explain to the patient|Retry patient reaction/i });
@@ -143,7 +145,7 @@ const failAudio = (page: Page) => page.evaluate(() => (window as any).__live.aud
 async function beginLive(page: Page, url = '/?role=student&engine=live&patient=wrist-fall') {
   const encounter = page.waitForResponse(response => response.url().endsWith('/api/voice/encounters'));
   await page.goto(url);
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const session = await (await encounter).json();
   await expect.poll(() => spoken(page)).toBe(session.opening.text);
   return session.session_id as string;
@@ -296,7 +298,7 @@ test('a granted microphone in the next consultation clears the unavailable notic
   await page.evaluate(() => { (window as any).__live.allowed = true; });
   await page.getByRole('button', { name: 'View my stats' }).click();
   await page.getByRole('button', { name: 'Start next consultation' }).click();
-  await page.getByRole('button', { name: 'Accept next patient', exact: true }).click();
+  await startConsultation(page);
   await expect(page.getByRole('button', { name: 'Voice', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(notice).toHaveCount(0);
 });

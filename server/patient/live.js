@@ -229,7 +229,9 @@ export function installLiveRoutes(app) {
   app.get(['/api/voice/:id/case', '/api/voice/:id/case/:operation'], async (req, res) => {
     const { id, operation } = req.params;
     if (!uuid.test(id) || (operation && !['debrief', 'exam-options', 'results-review'].includes(operation))) return res.sendStatus(404);
-    res.json(await caseApi(operation ? `${casePath(id)}/${operation}` : casePath(id)));
+    const state = await caseApi(operation ? `${casePath(id)}/${operation}` : casePath(id));
+    const session = sessions.get(id);
+    res.json(!operation && session ? { ...state, voice_provider: session.provider } : state);
   });
 
   app.post('/api/voice/:id/case/:operation', async (req, res) => {

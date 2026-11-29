@@ -71,3 +71,42 @@ test('a fact the companion says is not also tagged as the patient worrying', () 
     turn(1, 'Rosa, what worries him?', "I'll let them answer that.", { facts_revealed: ['concern'], companion_line: rosa })], facts });
   assert.deepEqual(patient.map(cue => cue.speaker), ['Rosa']);
 });
+
+test('voice cue feedback excludes patient replies that did not reach the student', () => {
+  const history = [
+    turn(1, 'What brings you in?', "I'm scared the pain will affect work.", { facts_revealed: ['function'] }),
+    turn(2, 'Any numbness?', 'No tingling.', { facts_revealed: ['sensation'] }),
+  ];
+  const delivered = [{ sequence: 1, speaker: 'student' }, { sequence: 2, speaker: 'student' }, { sequence: 2, speaker: 'patient' }];
+  const { patient, clinical } = analyzeCues({ history, delivered, facts, expected: ['mechanism', 'function'] });
+  assert.deepEqual(patient, []);
+  assert.deepEqual(clinical.caught.map(cue => cue.topic), ['sensation']);
+  assert.deepEqual(clinical.missed.map(cue => cue.topic), ['mechanism']);
+  assert.deepEqual(clinical.unconfirmed.map(cue => cue.topic), ['function']);
+});
+
+test('a delivered companion cue is matched to the first student question after it was heard', () => {
+  const history = [
+    turn(1, 'What brings you in?', "I'm worried about this pain.", { facts_revealed: ['concern', 'function'],
+      companion_line: { name: 'Rosa', text: 'He cannot reach the top shelf.', fact_id: 'function' } }),
+    turn(2, 'When did it start?', 'Six weeks ago.'),
+    turn(3, 'Tell me more about his work.', 'He stocks shelves.'),
+  ];
+  const delivered = [{ sequence: 1, speaker: 'student' }, { sequence: 2, speaker: 'student' },
+    { sequence: 1, speaker: 'companion' }, { sequence: 3, speaker: 'student' }];
+  const { patient, clinical } = analyzeCues({ history, delivered, facts, expected: ['concern', 'function'] });
+  assert.deepEqual(patient.map(cue => [cue.speaker, cue.followUp.sequence, cue.explored]), [['Rosa', 3, true]]);
+  assert.deepEqual(clinical.unconfirmed.map(cue => cue.topic), ['concern']);
+  assert.deepEqual(clinical.caught.map(cue => cue.topic), ['function']);
+});
+
+test('withdrawal leaves outstanding history unassessed and ignores later turns', () => {
+  const history = [turn(1, 'Any tingling?', 'No tingling.', { facts_revealed: ['sensation'] }),
+    turn(2, 'What worries you?', 'I am scared about work.', { facts_revealed: ['concern'] })];
+  const { patient, clinical } = analyzeCues({ history, facts, expected: ['concern', 'sensation'], endedAt: 1 });
+  assert.deepEqual(patient, []);
+  assert.deepEqual(clinical.caught.map(cue => cue.topic), ['sensation']);
+  assert.deepEqual(clinical.unassessed.map(cue => cue.topic), ['concern', 'fever']);
+  assert.deepEqual(clinical.missed, []);
+  assert.deepEqual(clinical.unscreened, []);
+});

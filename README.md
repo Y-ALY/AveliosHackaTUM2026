@@ -2,18 +2,20 @@
 
 Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
+See how the simulator compares with the challenge provider's product promises in the [Avelios alignment checklist](docs/AVELIOS_ALIGNMENT.md).
+
 | Patient | Case |
 | --- | --- |
 | Nora Weber | Wrist pain after a fall |
 | Lena Ortiz | Ankle pain after a twist |
 | Sam Idris | Shoulder pain with overhead use |
 
-Once the app is running (below), it opens on a **sign-in screen**. Enter your name and choose a role. The password field is for the demo and is ignored.
+Sign in on the home page, choose a role from the Cue mode chooser, or bookmark either view.
 
-- **Sign in as student** opens your waiting room. Choose **Voice** or **Text**, then **Accept next patient** to meet the patient and hear their concern. Each student’s numbered queue is saved in this browser. During an interview, **Handoff** lets you pause and return to the same consultation in the current page session.
-- **Sign in as teacher** opens the dashboard. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
+- **Student mode** opens the waiting room at `/student`. Select **Voice** or **Text**, then **Accept next patient** to meet the patient. Each student’s numbered queue is saved in this browser. Teacher-assigned links show one anonymous appointment. During an interview, **Handoff** lets you pause and return to the consultation. The browser keeps your chart draft in this tab when you refresh.
+- **Teacher mode** opens the dashboard at `/teacher`. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
-Use `?role=student` or `?role=teacher` to skip sign-in with a default name. Role and name survive reloads in the same tab. **Sign out** in the top-right tools returns to the entrance.
+Open Statistics at `/student/statistics`, saved reviews at `/student/reviews`, or the example debrief at `/student/sample-report`. Each encounter phase and teacher review has its own URL. Select **Cue** to return to the mode chooser. Existing `?role=student` and `?role=teacher` links also work.
 
 The student consultation has three phases:
 
@@ -30,9 +32,9 @@ The student consultation has three phases:
   follow-up, then **Explain to the patient** to hear their reaction.
   **Finish consultation** records the visit and opens the report card.
 
-Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, the companion speaks after the patient in a distinct voice. Their remarks also appear in a floating bubble, the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
+Teachers can add a companion in the case builder, choose how they participate, and give them an observation to share. A teacher-authored companion joins by default. For an assigned case with a companion, open **Settings** before accepting the patient to choose **Alone** or **With companion**. In **Live voice**, a companion can speak after the patient finishes. Their remarks are also displayed under their name and stay in the transcript, saved reviews, and review PDFs. The report card includes **Results visit** for the built-in cases.
 
-**Open settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
+The sun or moon in the toolbar switches the theme. **Open settings** holds the demo engine (Case text, Live voice, Scripted preview). Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
 add a draft when the check is unavailable.
 
@@ -41,6 +43,13 @@ The interface follows `docs/superpowers/specs/2026-11-28-fe-redesign-design.md` 
 titles, 16 body and controls, 13 labels), and `tests-ui/v9-shell.spec.ts` audits sizes and
 containment at 1100, 1300 and 1700 px.
 
+## Student AI tools
+
+During a simulated visit, open **Notes → Draft from discussion**. The draft uses the current visit’s delivered dialogue. Expand **Transcript sources** to check each point against the speaker’s words, edit the draft, and choose **Add to notes** to append it to the chart. Manual notes remain editable throughout.
+
+The default uses the app server’s local Ollama installation. To use your own model, open **Student mode → Settings → AI connections → Add connection**. Save a profile name, provider, model ID and key, then choose it as the default. You can keep several profiles for the same provider. The presets cover OpenAI, Anthropic, Google Gemini, OpenRouter, Groq and Mistral. An OpenAI-compatible endpoint can also be used if it accepts browser requests from the app’s origin.
+
+The app stores saved keys unencrypted in this browser profile. When you request a draft from a saved connection, the browser sends the eligible dialogue and that connection’s credential directly to its provider. To remove a saved key on a shared device, open **Edit → Remove connection**. Session exports contain the chart text you accepted.
 
 ## Run the app
 

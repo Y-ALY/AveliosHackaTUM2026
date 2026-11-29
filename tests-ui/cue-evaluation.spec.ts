@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 import type { EvaluationPayload, HiddenCue } from '../src/encounter/evaluation';
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 
 test.skip(process.env.TEST_CUE_EVALUATION !== '1', 'Enable the isolated evaluation provider with TEST_CUE_EVALUATION=1');
 const concern = 'What worries you about your shift?';
@@ -40,6 +40,10 @@ test.afterAll(async () => { if (model.listening) await new Promise<void>(resolve
 
 test('a teacher-authored cue reaches the student report, reviewed draft and cohort', async ({ page, context }) => {
   test.setTimeout(130000);
+  const debriefRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/debrief')) debriefRequests.push(request.url());
+  });
   const patient = 'Sam Cue ' + Date.now();
   await page.goto('/?role=teacher&engine=local');
   await page.getByRole('button', { name: 'Patient case builder' }).click();
@@ -66,7 +70,7 @@ test('a teacher-authored cue reaches the student report, reviewed draft and coho
   await page.getByRole('listitem').filter({ hasText: patient }).getByRole('link', { name: 'Student link' }).click();
   await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
   await expect(page.getByText(warning, { exact: false })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const input = page.getByRole('textbox', { name: 'Your question to the patient' });
   for (const message of [concern, 'Is the scaphoid sore?']) {
     await input.fill(message);
@@ -85,6 +89,7 @@ test('a teacher-authored cue reaches the student report, reviewed draft and coho
     await expect(page.getByRole('region', { name: /ICE framework tracker/i })).toContainText(concern);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+  expect(debriefRequests).toHaveLength(1);
   const student = 'Cue tester ' + Date.now();
   await page.getByLabel('Student name or demo ID').fill(student);
   await page.getByRole('button', { name: 'Submit for teacher review' }).click();

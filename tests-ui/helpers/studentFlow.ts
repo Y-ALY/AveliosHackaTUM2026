@@ -18,3 +18,7 @@ export async function exportSession(page: Page) {
   await page.getByRole('button', { name: 'Close settings' }).click();
   return download;
 }
+
+export async function startConsultation(page: Page) {
+  await page.getByRole('button', { name: /^(Accept next patient|Begin consultation)$/ }).click();
+}

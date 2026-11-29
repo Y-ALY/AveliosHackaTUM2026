@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SpokenExamReply } from '../../shared/patient-voice.js';
 import { affectDelivery, dialogueAffect, examAffect, type PatientAffect } from '../../shared/patient-affect.js';
-import type { EncounterContext, Session, UtteranceResult, Withdrawal } from '../encounter/api';
-import type { ConnectionStatus, InputMode, LogEvent, Mood, PatientVoice, TranscriptLine, TurnLatency } from './types';
+import { CaseRequestError, type EncounterContext, type Session, type UtteranceResult, type Withdrawal } from '../encounter/api';
+import type { ConnectionStatus, InputMode, LogEvent, Mood, PatientEvidence, PatientVoice, TranscriptLine, TurnLatency } from './types';
 import { heardFacts, type AudioDelivery } from './patientPlayback.js';
 import { TranscriptionTurns } from './transcription';
 import { createQuestionRecorder } from './questionRecorder';
@@ -113,9 +113,13 @@ export function useRealtimePatient(): PatientVoice {
   const isCurrent = (state: Runtime) => runtime.current === state && !state.abort.signal.aborted;
   const appendLog = (event: LogEvent) => setLog(items => [...items, event]);
   const mark = useCallback((id: string, delivery: TranscriptLine['delivery']) => {
-    // Once a line is no longer waiting on or playing audio, show all of it.
-    setTranscript(items => items.map(line => line.id === id
-      ? { ...line, delivery, revealed: delivery === 'pending' ? line.revealed : undefined } : line));
+    setTranscript(items => items.map(line => {
+      if (line.id !== id) return line;
+      // Companion text is already visible, even when its audio is interrupted.
+      const companion = line.speaker === 'companion';
+      return { ...line, delivery: companion && delivery === 'interrupted' ? 'text-only' : delivery,
+        revealed: !companion && delivery === 'pending' ? line.revealed : undefined };
+    }));
   }, []);
 
   const reveal = useCallback((id: string, revealed: number | undefined) => {
@@ -616,6 +620,45 @@ export function useRealtimePatient(): PatientVoice {
   }, [stopPlayback]);
   useEffect(() => () => close(false), [close]);
 
+  const attachSession = (session: NonNullable<Runtime['session']>) => {
+    runtime.current.session = session;
+    const forcePushToTalk = usesRecordedQuestions(session.voice_provider);
+    setRequiresPushToTalk(forcePushToTalk);
+    if (forcePushToTalk) {
+      preferences.current.pushToTalk = true;
+      setPushToTalkState(true);
+    }
+    setSessionId(session.session_id);
+    setWithdrawal(session.withdrawal ?? undefined);
+    setStatus('live');
+  };
+
+  const resume = (session: NonNullable<Runtime['session']>, evidence: PatientEvidence) => {
+    if (!session.voice_provider) throw new CaseRequestError('This live encounter has expired.', 410);
+    const context = runtime.current.context;
+    close(true);
+    const state = runtime.current;
+    state.context = context;
+    for (const event of evidence.log) {
+      if (event.speaker !== 'patient' || event.delivery !== 'played' || event.caseSequence === undefined) continue;
+      state.lastHeardSequence = event.caseSequence;
+      if (event.caseSequence > 0) state.deliveredSequences.add(event.caseSequence);
+    }
+    // A refresh ends any pending playback. Keep only the part already shown.
+    setTranscript(evidence.transcript.filter(line => line.final).map(line => {
+      if (line.speaker === 'companion' && (line.delivery === 'pending' || line.delivery === 'interrupted')) {
+        return { ...line, delivery: 'text-only', revealed: undefined };
+      }
+      return line.delivery === 'pending' ? { ...line, delivery: 'interrupted', revealed: line.revealed ?? 0 } : line;
+    }));
+    setLog(evidence.log);
+    setLatencies(evidence.latencies);
+    preferences.current.mode = 'text';
+    preferences.current.forcedText = false;
+    setModeState('text');
+    attachSession(session);
+  };
+
   const connect = async (id: string, mood: Mood = 'calm', companion = false) => {
     setWithdrawal(undefined);
     primeSpeechMeter(); // still inside the Begin click, so the browser lets the audio context start
@@ -627,15 +670,7 @@ export function useRealtimePatient(): PatientVoice {
     try {
       const session = await post<NonNullable<Runtime['session']>>('/api/voice/encounters', { case_id: id, mood, companion }, state.abort.signal);
       if (!isCurrent(state)) return;
-      state.session = session;
-      const forcePushToTalk = usesRecordedQuestions(session.voice_provider);
-      setRequiresPushToTalk(forcePushToTalk);
-      if (forcePushToTalk) {
-        preferences.current.pushToTalk = true;
-        setPushToTalkState(true);
-      }
-      setSessionId(session.session_id);
-      setStatus('live');
+      attachSession(session);
       patientLine(state, session.opening.text, speechPath(session, 0), { caseSequence: 0 });
       const guest = session.companion;
       if (guest) companionLine(state, session, 0, guest.intro, guest.name + ', ' + guest.relation);
@@ -727,7 +762,7 @@ export function useRealtimePatient(): PatientVoice {
 
   return {
     status, error, microphoneError, microphoneReady, audioError, patientSessionId, withdrawal, mode, transcript, latencies, log,
-    patientSpeaking, activeReply, studentSpeaking, waitingForReply, connect, disconnect: () => close(true), setMode,
+    patientSpeaking, activeReply, studentSpeaking, waitingForReply, connect, resume, disconnect: () => close(true), setMode,
     pushToTalk, setPushToTalk: requiresPushToTalk ? undefined : setPushToTalk, holdToTalk,
     setTurnContext: context => { runtime.current.context = context; },
     waitForContact: job => {

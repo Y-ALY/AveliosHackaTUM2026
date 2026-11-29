@@ -27,29 +27,24 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-bar) var(--space-gutter);
 }
-.scene-tools { display: flex; flex-wrap: wrap; gap: var(--space-1-5); align-items: baseline; justify-content: flex-end; margin-left: auto; }
-:where(.scene-bar:not(.scene-toolbar)) .scene-tools > button, .entry-brand, .scene-corner .latency-badge {
+.scene-tools { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.entry-brand, .scene-corner .latency-badge {
   padding: var(--pill-padding);
   border: var(--border-width) solid var(--color-border-control);
   border-radius: var(--radius-pill);
   background: var(--pill-bg);
   color: var(--pill-fg);
 }
-.scene-tools > button { display: inline-flex; align-items: center; gap: var(--space-1-5); font: var(--font-control); }
+.scene-tools > button { gap: var(--space-1-5); }
 .scene-toolbar .cue-header-start { flex-wrap: nowrap; gap: var(--space-1); align-items: center; }
 .scene-toolbar .cue-home-link {
   min-width: var(--control-size); min-height: var(--control-size);
   color: var(--color-text); background: var(--color-bg-accent-subtle);
 }
-.consultation-bar .locked-phase .scene-tool-icon { display: none; }
-:where(.scene-bar:not(.scene-toolbar)) .scene-tools > button:hover:enabled, .entry-choose:hover:enabled { background: var(--button-secondary-bg-hover); }
-:where(.scene-bar:not(.scene-toolbar)) .scene-tools > button:focus-visible, .entry-choose:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+.consultation-bar .debrief-phase .scene-tool-icon { display: none; }
+.consultation-bar .debrief-phase[aria-current="step"] { opacity: 1; }
 .scene-tool-icon { width: var(--size-icon); height: var(--size-icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.scene-bar:not(.scene-toolbar) .session-tool .scene-tool-icon { display: none; }
 
 .scene-toolbar {
   --control-size: var(--space-10);
@@ -138,8 +133,8 @@
   }
 }
 @media (max-width: 30rem) {
-  .consultation-bar .locked-phase span { display: none; }
-  .consultation-bar .locked-phase .scene-tool-icon { display: inline; }
+  .consultation-bar .debrief-phase span { display: none; }
+  .consultation-bar .debrief-phase .scene-tool-icon { display: inline; }
   .entry-bar:not(.teacher-bar) .scene-tools {
     flex-basis: 100%;
     justify-content: flex-end;
@@ -163,7 +158,9 @@
 @media (max-width: 23rem) {
   .consultation-bar { --group-gap: var(--space-1); }
   .consultation-bar nav button { padding-inline: var(--space-1); }
-  .consultation-bar .scene-tools { gap: 0; }
+  .consultation-bar .scene-tools { gap: 0; flex-wrap: nowrap; }
+  .consultation-bar .scene-tools > button { min-inline-size: 0; flex: 0 1 var(--control-size); }
+  .consultation-bar .scene-tools button:not(.record-tool, .session-tool) .scene-tool-label { display: none; }
   .consultation-bar .scene-tools button:not(.record-tool, .session-tool) { padding-inline: var(--space-0-5); }
 }
 @media (forced-colors: active) {
@@ -230,8 +227,6 @@
   .scene-shell:has(.scene-drawer[open]) :is(.scene-bar, .scene-dialogue) { margin-right: calc(var(--drawer-width) + var(--space-4)); }
 }
 @media (max-width: 760px) {
-  .scene-bar:not(.scene-toolbar) { padding: var(--space-3); }
-  :where(.scene-bar:not(.scene-toolbar)) .scene-tools > button { padding: var(--button-padding-sm); }
   .scene-toolbar { margin: var(--space-2); }
 }
 @media (max-width: 360px) {

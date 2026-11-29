@@ -1,10 +1,10 @@
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('the measured exam, patient response, notes and booked plan reach the review and download', async ({ page }, testInfo) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.transcript-line.patient').first()).toHaveText('Hello.');
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   const vitals = page.locator('.exam-vitals');
@@ -78,13 +78,14 @@ test('the measured exam, patient response, notes and booked plan reach the revie
   expect(saved.log.filter((event: { text: string }) => event.text.startsWith('Plan explained (scripted):'))).toHaveLength(1);
   await testInfo.attach('Exported case-text encounter', { path, contentType: 'application/json' });
 
-  await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Debrief' }))
+    .toHaveAttribute('aria-current', 'step');
 });
 
 test('the diagnosis form appends a coded line', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 810 });
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.locator('.scene-line')).toContainText('Hello.');
   await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Finish consultation' })).toBeInViewport({ ratio: 1 });
@@ -104,7 +105,7 @@ test('the diagnosis form appends a coded line', async ({ page }) => {
 for (const [caseId, pulse] of [['ankle-twist', '82 bpm'], ['shoulder-overhead', '72 bpm']]) {
   test(`${caseId} shows its own radial pulse only after measurement`, async ({ page }) => {
     await page.goto(`/?role=student&engine=local&patient=${caseId}`);
-    await page.getByRole('button', { name: 'Accept next patient' }).click();
+    await startConsultation(page);
     await expect(page.locator('.transcript-line.patient').first()).toBeVisible();
     await page.getByRole('button', { name: 'Examine', exact: true }).click();
     const vitals = page.locator('.exam-vitals');
@@ -124,7 +125,7 @@ test('exam tiles are disabled while a request is pending', async ({ page }) => {
     await route.continue();
   });
   await page.goto('/?role=student&engine=local');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await page.getByRole('button', { name: 'Examine', exact: true }).click();
   await page.getByRole('button', { name: 'Arms', exact: true }).click();
   const actions = page.getByRole('group', { name: 'arms exam actions' });
@@ -159,7 +160,7 @@ test('finish check-up waits for the exam and reviews the teacher-authored checkl
   });
 
   await page.goto('/?role=student&engine=local&patient=' + patient.id);
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   const debrief = page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Debrief' });
   await expect(debrief).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Check-up debrief' })).toHaveCount(0);
