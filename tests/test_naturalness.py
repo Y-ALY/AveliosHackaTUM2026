@@ -117,7 +117,7 @@ def test_a_greeting_by_name_with_a_request_to_ask_questions(client):
     turn = ask(client, start(client, "wrist-fall"),
                "Hi Nora, I'm one of the medical students. Is it okay if I ask you a few questions?")
     assert turn["reply"]["text"] == "Hi, nice to meet you. Yes, that's fine."
-    assert ask(client, start(client, "wrist-fall"), "Is that right?")["reply"]["text"] == "Yes, I think so."
+    assert ask(client, start(client, "wrist-fall"), "Is that right?")["reply"]["text"] == "Yes, that's right."
 
 
 def test_a_repeated_fact_is_acknowledged_once_per_reply(client):

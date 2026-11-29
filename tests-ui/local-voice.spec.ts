@@ -141,8 +141,8 @@ test('Kokoro changes its delivery for a rude question and a painful exam', async
   const painful = audioFor(2);
   await palpate.click();
   const body = page.getByRole('group', { name: /full body view of Nora/ });
-  await expect(body).toHaveAccessibleDescription(/distressed/);
-  expect((await (await painful).body()).readUInt32LE(24)).toBe(26880);
+  await expect(body).toHaveAccessibleDescription(/wince/);
+  expect((await (await painful).body()).readUInt32LE(24)).toBe(24648);
   await expect(page.locator('.scene-nametag').filter({ hasText: 'Responding to the exam' })).toBeVisible();
   await expect(body).toHaveAccessibleDescription(/annoyed/, { timeout: 15000 });
 });

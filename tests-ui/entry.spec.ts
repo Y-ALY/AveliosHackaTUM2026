@@ -70,7 +70,7 @@ for (const [role, heading] of [['student', 'Waiting room'], ['teacher', 'Teacher
   });
 }
 
-const patientDetails = /\b(Nora|Weber|Lena|Ortiz|Sam|Idris|Mia|Dani|Rosa|wrist|ankle|shoulder)\b/i;
+const patientDetails = /\b(Nora|Weber|Maya|Keller|Lena|Ortiz|Sam|Idris|Mia|Dani|Rosa|wrist|ankle|shoulder)\b/i;
 
 test('the Waiting room and its settings keep the queued patient anonymous', async ({ page }) => {
   await page.goto('/?role=student&engine=local');
@@ -78,12 +78,12 @@ test('the Waiting room and its settings keep the queued patient anonymous', asyn
   const accept = page.getByRole('button', { name: 'Accept next patient', exact: true });
   await expect(accept).toHaveCount(1);
   await expect(accept).toBeEnabled();
-  await expect(page.getByRole('button', { name: /choose another patient|begin consultation/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /choose another patient|demo patients|begin consultation/i })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Consultation phases' })).toHaveCount(0);
   expect(await page.locator('body').ariaSnapshot()).not.toMatch(patientDetails);
   await page.getByRole('button', { name: 'Open settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
-  await expect(settings.getByRole('link', { name: 'Case text' })).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Case text' })).toBeVisible();
   expect(await settings.ariaSnapshot()).not.toMatch(patientDetails);
   for (const href of await page.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href')!))) {
     expect(new URL(href, page.url()).searchParams.has('patient')).toBe(false);

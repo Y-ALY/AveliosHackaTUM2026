@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { authoredSpeech, createSpeechCache, readMonoPcm, withoutLeadingSilence } from "../server/patient/speechCache.js";
 import { monoPcmWav } from "../server/patient/wav.js";
+import { patientVoice, speechProsody } from "../shared/patient-voice.js";
 
 const RATE = 24000;
 const quiet = { info() {}, warn() {} };
@@ -65,6 +66,18 @@ test("a reply with an unrecorded part, another voice or another affect is synthe
   assert.equal(cache.compose("af_heart", "neutral", ""), null);
 });
 
+test("local recordings are reused only for the same voice and delivery settings", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "speech-"));
+  const nora = patientVoice("wrist-fall");
+  const prosody = speechProsody(nora, "neutral");
+  const entries = lines(["Hello."]);
+  const cache = createSpeechCache({ directory, log: quiet });
+  await cache.prepare(entries, fakeSpeech([]));
+  assert.equal(cache.compose(nora.kokoro, "neutral", "Hello.", prosody), null);
+  await cache.prepare(entries.map(line => ({ ...line, prosody })), fakeSpeech([]));
+  assert.ok(cache.compose(nora.kokoro, "neutral", "Hello.", prosody));
+});
+
 test("preparation waits while a reply is synthesized live and serves the started patient first", async () => {
   const cache = createSpeechCache({ directory: mkdtempSync(join(tmpdir(), "speech-")), log: quiet });
   const calls = [];
@@ -99,6 +112,7 @@ test("the authored inventory covers every case reply, exam reaction and plan lin
     "wrist-fall|neutral|About a seven.", "ankle-twist|neutral|I felt you pressing on my left ankle.",
   ]) assert.ok(texts.has(expected), expected);
   assert.ok(inventory.filter(line => line.caseId === "wrist-fall").length > 100);
+  assert.ok(inventory.some(line => line.caseId === "wrist-fall-maya" && line.affect === "distressed" && line.text.includes("ease up")));
   // An exam reaction is recorded once, in the affect the live route gives it.
   const ow = [...texts].filter(text => text.endsWith("|Ow, right there."));
   assert.equal(ow.length, 1);

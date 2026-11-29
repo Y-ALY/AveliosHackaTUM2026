@@ -9,7 +9,8 @@ LINES = json.loads((Path(__file__).resolve().parents[1] / "shared/patient-lines.
 
 SMALL_TALK = {
     # A greeting with a self-introduction gets a reply to the introduction, so it is matched first.
-    "introduction": r"(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? )?"
+    "introduction": r"(?:(?:sorry|oh|oops),? )?(?:i should have|i forgot to|i didn't|let me|i'd like to) introduce(?:d)? myself\b.*|"
+                    r"(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| [a-z]+)?,? )?"
                     r"(?:my name(?: is|'s) .+|"
                     r"i(?:'m| am) (?:dr|doctor|the (?:student|doctor)|one of the (?:students|doctors)|"
                     r"an? (?:[a-z-]+ )?(?:medical )?student)\b.*)|"
@@ -22,7 +23,7 @@ SMALL_TALK = {
     "weather": r".*\b(?:weather|sunny|raining|rainy|snowing|(?:nice|lovely|cold|warm) (?:day|out(?:side)?))\b.*",
     "thanks_for_coming": r"(?:(?:okay|ok|right|well),? )?(?:thanks|thank you)(?: (?:so|very) much)? for (?:coming(?: in)?(?: today)?|"
                          r"(?:your|the) (?:visit|time)|(?:waiting|being here|seeing me))\b.*",
-    "thanks": r"(?:thanks|thank you)\b.*",
+    "thanks": r"(?:thanks|thank you)\b(?!.*\b(?:bye|goodbye|take care|see you)\b).*",
     # Empathy for the pain itself: "That must be really painful."
     "empathy": r"(?:oh(?: no| dear)?,? |aw,? |ouch,? )?(?:i(?:'m| am) (?:so |really |very )?sorry(?: to hear (?:that|about that|it))?|"
                r"that (?:must (?:be|have been)|sounds|looks) (?:really |so |very |quite |pretty )?(?:painful|sore|awful|horrible|"
@@ -40,6 +41,9 @@ SMALL_TALK = {
                    r"we(?:'ll| will) (?:take (?:good )?care of (?:you|it)|look after you|get (?:you|this|it) sorted)|"
                    r"you(?:'ll| will| should) be (?:fine|okay|ok|alright|all right)|you(?:'re| are) in good hands))?)",
     # "Let me know if anything hurts." The patient says they will.
+    "sorry_hurt": r"(?:oh,? |ah,? )?(?:i(?:'m| am) )?(?:so |really |very )?sorry(?: about that| for that| if that hurt(?: you)?|"
+                  r" (?:to|for) hurt(?:ing)? you| i hurt you| that hurt(?: you)?| that was sore)(?:,? (?:i'll be (?:gentle|careful)|"
+                  r"nearly done|almost done|i'll be quick))?",
     "will_tell": r"(?:(?:and|okay|ok|so),? )?(?:(?:just |please )?(?:let me know|tell me|say(?: so)?|shout)|you can (?:tell me|stop me)) "
                  r"(?:if|when|as soon as) (?:it|anything|something|that|this) (?:hurts?|is (?:too )?(?:sore|painful|uncomfortable)|"
                  r"gets (?:too )?(?:sore|painful|uncomfortable)|starts to hurt)(?: at all| too much)?",
@@ -68,6 +72,14 @@ SMALL_TALK = {
     "call_me": r"(?:(?:is it|would it be) (?:ok|okay|all right|alright)|do you mind|would you mind) if i call you [a-z]+|"
                r"(?:can|may|could) i call you [a-z]+|what (?:would you like|do you (?:want|prefer)|should i)(?: me)? (?:to )?call you|"
                r"how (?:would you like me to|should i|do you (?:like|prefer) to be) (?:address|call)(?:ed)?(?: you)?",
+    # "Can you make a fist for me?" During history taking the patient tries it and says how it went.
+    "try_movement": r"(?:(?:okay|ok|now|so|and),? )?(?:(?:can|could) you|(?:please |just )?try to|i(?:'d| would) like you to)(?: just| please)? "
+                    r"(?:make a fist|(?:bend|straighten|rotate|twist|raise|lift|flex|extend|turn|circle|point) "
+                    r"(?:your |the |it|that|this)(?! (?:fingers|toes)))[^?]*",
+    # "The nurse will be with you shortly." Handing over to someone else.
+    "handover": r"(?:(?:okay|ok|right|great|so),? )?(?:the |a |my |our )?(?:nurse|doctor|consultant|radiographer|physio(?:therapist)?|"
+                r"colleague|registrar|someone|somebody) will (?:be with you|come|see you|be in|be back|take (?:you|it) from here|call you)\b.*|"
+                r"(?:please )?(?:wait|take a seat) (?:here|outside|in the waiting room)\b.*",
     "farewell": r"(?:(?:okay|ok|right|alright|all right|thanks|thank you),? )?(?:bye(?: bye| for now)?|goodbye|see you(?: later| soon| next time)?|take care(?: of yourself)?|"
                 r"(?:have|enjoy) a (?:good|nice|great) (?:day|evening|weekend))(?:,? (?:bye(?: bye)?|goodbye|take care(?: of yourself)?|"
                 r"see you(?: later| soon)?|(?:have|enjoy) a (?:good|nice|great) (?:day|evening|weekend)))*(?:,? [a-z]+)?",
@@ -88,11 +100,21 @@ SMALL_TALK = {
 }
 SMALL_TALK = {key: re.compile(pattern) for key, pattern in SMALL_TALK.items()}
 
+# "What do you mean?" The patient puts the last answer another way.
+CLARIFY = re.compile(r"(?:sorry,? )?(?:what do you mean(?: by that)?|meaning|what does that mean|how do you mean|in what sense)")
+# "Really?" The patient stands by what they said.
+REALLY = re.compile(r"(?:oh,? )?(?:really|seriously|is that so|are you sure|honestly)")
+
 # Asking the patient to say the last reply again.
 REPEAT_REQUEST = re.compile(
-    r"(?:sorry,? )?(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
+    r"(?:(?:okay|ok|sorry|um|uh|so|i'm sorry|sorry about that),? )*(?:(?:can|could|would) you (?:please )?(?:repeat|say) (?:that|it|what you said)(?: again)?(?: please)?|"
     r"(?:can|could) you say that one more time|what did you (?:just )?say|(?:sorry|pardon)(?: me)?|come again|what|huh|"
     r"i didn't (?:quite )?(?:catch|hear) (?:that|you|what you said))"
+)
+
+ASKS_FOR_QUESTIONS = re.compile(
+    r"(?:(?:and |so |okay,? )?(?:is there )?anything (?:you(?:'d| would) like|you want) to ask(?: me)?(?: about)?|"
+    r"(?:do you have|have you got) any questions(?: for me)?(?: at all| so far)?)"
 )
 
 # Noticing the patient's mood: "You seem a bit worried." The patient owns up to it and says what about.
@@ -107,7 +129,7 @@ TELL_MORE = re.compile(
     r"(?:(?:can|could|would) you )?(?:tell me|say) (?:a (?:bit|little) )?more(?: about (?:that|it|this|what happened))?|"
     r"(?:can|could) you (?:elaborate|expand)(?: (?:on|a bit on) (?:that|it|this))?|talk me through (?:it|that|this|what happened)|"
     r"(?:okay,? |and )?(?:go on|carry on|keep going|and then(?: what)?|what happened (?:next|then|after that)|"
-    r"what else|anything more|is there more)"
+    r"what else|anything more|is there more|how so|in what way|like what|such as|why|why's that|why is that)"
 )
 # Asking the patient to point: "Can you show me where?", "Point to where it hurts."
 SHOW_WHERE = re.compile(r"\b(?:show me|point (?:to|at|out)|put your finger on)\b")
@@ -120,7 +142,8 @@ QUESTIONS_DONE = re.compile(
 
 # Telling the patient what comes next, e.g. "Okay, I'm going to examine your wrist now."
 EXAM_ANNOUNCEMENT = re.compile(
-    r"\b(?:i(?:'m| am) (?:going to|gonna|about to)|i(?:'ll| will)|let me|i(?:'d| would) like to|i want to|"
+    r"\b(?:what i(?:'m| am| would like to|'d like to) (?:going to |gonna )?do (?:now |next )?is(?: to)?|"
+    r"i(?:'m| am) (?:going to|gonna|about to)|i(?:'ll| will)|let me|i(?:'d| would) like to|i want to|"
     r"we(?:'re| are) going to|we(?:'ll| will)|let's)(?: just| now| quickly)? "
     r"(?:examine|take a (?:quick )?look|have a (?:quick )?look|look at|check|feel|press|palpate|test|move)\b"
 )
@@ -131,7 +154,8 @@ ANYTHING_ELSE = re.compile(
     r"any other (?:concerns?|worries|questions?|problems?)|any (?:concerns?|worries|questions?)"
     r"(?: (?:for me|you(?:'d| would) like to (?:ask|raise|mention)))?|"
     r"anything (?:on your mind|you(?:'re| are) worried about))"
-    r"(?: (?:that )?(?:you(?:'d| would) like to (?:tell me|mention|add|share|ask|talk about)|you want(?: me)? to "
+    r"(?: (?:that )?(?:you(?:'d| would) like me to know|you want me to know|"
+    r"you(?:'d| would) like to (?:tell me|mention|add|share|ask|talk about)|you want(?: me)? to "
     r"(?:tell me|mention|add|know)|i should know|on your mind|bothering you|worrying you|you(?:'re| are) worried about|"
     r"we should (?:talk about|discuss)))?(?: (?:at all|today|before we (?:start|go on|finish)))?"
 )
@@ -203,8 +227,8 @@ JARGON = re.compile(
 # The student explains what happens next: "We'll get an X-ray of your wrist."
 PLAN_STATEMENT = re.compile(
     r"\b(?:we(?:'ll| will| are going to|'re going to| need to| should)|i(?:'ll| will| am going to|'m going to| want to| would like to)|"
-    r"let's|you(?:'ll| will) need(?: to)?) (?:probably |definitely |also |just |first |likely )?(?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
-    r"put|try)\b.*\b(?:x-?rays?|scans?|mri|ct|ultrasound|tests?|bloods?|referral|specialist|physio\w*|splint|cast|sling|"
+    r"let's|you(?:'ll| will) need(?: to)?|i(?:'d| would) like to|we(?:'d| would) like to) (?:probably |definitely |also |just |first |likely )?(?:get|order|arrange|send|refer|organi[sz]e|book|do|take|start|give|prescribe|"
+    r"put|try)\b.*\b(?:x[- ]?rays?|scans?|mri|ct|ultrasound|tests?|bloods?|referral|specialist|physio\w*|splint|cast|sling|"
     r"brace|painkillers?|pain relief|ibuprofen|paracetamol|medication|prescription|follow-?up|appointment|imaging|"
     r"dressing|bandage|ice)\b"
 )
@@ -261,8 +285,15 @@ def jargon_term(clause: str) -> str | None:
     return found[1] if found else None
 
 
+SPOKEN_FILLER = re.compile(r"^(?:(?:okay|ok|alright|all right|right|so|um|uh|er|well|yeah|great|cool|perfect|lovely)[, ]+)+")
+
+
 def small_talk(clause: str) -> str | None:
-    return next((topic for topic, pattern in SMALL_TALK.items() if pattern.fullmatch(clause)), None)
+    for text in dict.fromkeys((clause, SPOKEN_FILLER.sub("", clause))):
+        topic = next((topic for topic, pattern in SMALL_TALK.items() if pattern.fullmatch(text)), None)
+        if topic:
+            return topic
+    return None
 
 
 def line_options(case_id: str, key: str, mood: str | None = None) -> list[str]:

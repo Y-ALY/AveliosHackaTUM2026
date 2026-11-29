@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isInterviewCase } from "../patient/cases.js";
 import { pickList } from "../../src/plan/planExtras.js";
+import personas from "../../shared/persona-cards.json" with { type: "json" };
 
 // These NHS comparisons apply only to the named common adult oral formulations.
 const references = {
@@ -59,11 +60,12 @@ export async function reviewPrescription({ caseId, prescription }) {
   const unavailable = { status: "unavailable", message: "Prescription review is unavailable. Your draft can still be added to the simulated plan." };
   if (!process.env.OPENAI_API_KEY) return unavailable;
   try {
-    const { history, instructor_diagnosis } = JSON.parse(await readFile(new URL(`../../backend/cases/${caseId}/v1.json`, import.meta.url), "utf8"));
-    const options = pickList(caseId).medication;
+    const clinicalCaseId = personas[caseId]?.clinicalCaseId ?? caseId;
+    const { history, instructor_diagnosis } = JSON.parse(await readFile(new URL(`../../backend/cases/${clinicalCaseId}/v1.json`, import.meta.url), "utf8"));
+    const options = pickList(clinicalCaseId).medication;
     const optionIds = [...options.map(o => o.id), "unlisted"];
     // Only these two prior exposures are authored. None of the three records confirms a drug contraindication.
-    const prior = { "wrist-fall": "paracetamol", "shoulder-overhead": "ibuprofen" }[caseId];
+    const prior = { "wrist-fall": "paracetamol", "shoulder-overhead": "ibuprofen" }[clinicalCaseId];
     const priorDose = history.medications.split(". ")[0];
     const riskEvidence = [];
     if (prior && priorDose.includes(prior) && /^I (took|tried) one /.test(priorDose)) {

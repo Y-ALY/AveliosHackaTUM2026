@@ -53,7 +53,7 @@ export function useCasePatient(): PatientVoice {
     setStatus('connecting'); setError(undefined); setSessionId(undefined);
     setTranscript([]); setLog([]); setLatencies([]);
     try {
-      const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId, mood, companion });
+      const result = await caseRequest<Session>('/api/v1/sessions', { case_id: caseId, mood, companion, case_text: true });
       if (token !== generation.current) return;
       session.current = result; setSessionId(result.session_id);
       // Each patient's personality sets where trust starts (trust only, never grading).
@@ -160,7 +160,7 @@ export function useCasePatient(): PatientVoice {
     sendText, sendSystemEvent: text => setLog(items => [...items, { speaker: 'system', text, turn: 0, t: Date.now() }]),
     sendExamReaction: (id, reply, sequence) => {
       if (id === session.current?.session_id && !session.current.withdrawal) {
-        line('patient', reply.text, sequence ?? 0, { caseSequence: sequence });
+        line('patient', reply.text, sequence ?? 0, { caseSequence: sequence, affect: examAffect(reply, session.current.case.id) });
       }
     },
     noteExamTurn: (id, turn) => {

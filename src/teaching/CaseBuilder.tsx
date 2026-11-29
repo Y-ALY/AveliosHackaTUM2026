@@ -366,7 +366,7 @@ export default function CaseBuilder({ stepPath, openPage }: { stepPath: string; 
           </label>
           <label className="teacher-field">Age<input {...field('age', '35')} type="number" min={18} max={120} required /></label>
           <label className="teacher-field">3D body model<select name="template_id" value={model} onChange={event => edit({ model: event.target.value })}>
-            {personas.map(template => <option value={template.id} key={template.id}>{template.name} model</option>)}
+            {personas.filter(template => !template.clinicalCaseId).map(template => <option value={template.id} key={template.id}>{template.name} model</option>)}
           </select></label>
           <div className="teacher-field">
             <label htmlFor="teacher-personality">Personality</label>

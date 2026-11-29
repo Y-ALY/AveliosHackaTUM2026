@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node --watch server/index.js\" \"node scripts/run-case.mjs --reload\"",
-    "demo": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node server/index.js\" \"node scripts/run-case.mjs --authored\"",
+    "demo": "node scripts/demo.mjs",
+    "demo:local": "concurrently -k -n web,voice,cases -c cyan,magenta,green \"vite\" \"node server/index.js\" \"node scripts/run-case.mjs --authored\"",
     "dev:case": "node scripts/run-case.mjs --reload",
     "avatar:check": "node scripts/avatar-check.mjs",
     "seed:teaching": "node scripts/seed-teaching.mjs",
@@ -18,6 +19,7 @@
     "test": "node --test tests-js/*.test.js",
     "setup:voice": "node scripts/setup-local-voice.mjs",
     "preflight": "node scripts/preflight.mjs",
+    "preflight:demo": "node scripts/preflight.mjs --presentation",
     "validate:assets": "node scripts/validate-patient-assets.mjs"
   },
   "dependencies": {

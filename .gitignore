@@ -5,6 +5,7 @@ __pycache__/
 node_modules/
 dist/
 .env
+.env.presentation
 .local-voice/
 .local-models/
 *.gguf

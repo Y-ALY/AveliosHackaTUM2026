@@ -1,15 +1,11 @@
 """The results visit: breaking the imaging result to the patient, scored on SPIKES."""
 
-import json
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import create_app
+from backend.results_visit import RESULTS
 
-ROOT = Path(__file__).resolve().parents[1]
-RESULTS = {path.stem: json.loads(path.read_text()) for path in (ROOT / "backend/results").glob("*.json")}
 SPIKES_NORA = [
     "Hi Nora, is now a good time to talk about the results?",
     "What do you understand about why we did the X-ray?",
@@ -57,6 +53,16 @@ def test_starting_the_visit_gives_the_student_the_report_and_is_idempotent(api):
     fresh = api.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
     assert fresh["visit"] == "history" and fresh["results"] is None and fresh["results_available"]
     assert api.get(f"/api/v1/sessions/{fresh['session_id']}/results-review").status_code == 404
+
+
+def test_the_wrist_pair_shares_the_report_and_checklist_with_distinct_reactions(api):
+    nora_path, nora = visit(api, "wrist-fall")
+    maya_path, maya = visit(api, "wrist-fall-maya")
+    assert nora["results"]["finding"] == maya["results"]["finding"]
+    assert "Nora" not in maya["results"]["teaching"]
+    steps = [line.replace("Hi Nora", "Hello") for line in SPIKES_NORA]
+    assert say(api, nora_path, *steps) != say(api, maya_path, *steps)
+    assert met(review(api, nora_path)) == met(review(api, maya_path))
 
 
 def test_a_full_spikes_conversation_meets_every_step_and_settles_the_patient(api):

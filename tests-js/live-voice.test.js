@@ -32,3 +32,31 @@ test('the bridge uses pre-turn trust, deduplicates concurrent requests and score
   evaluations[1]();
   assert.equal((await b).trust.trustAfter, 53);
 });
+
+test('presentation plays a verified answer while its rating is pending and fences the next disclosure', async () => {
+  const scores = [];
+  let finishFirstRating;
+  const session = createTurnState(({ exchangeId }) => exchangeId === 'first'
+    ? new Promise(resolve => { finishFirstRating = () => resolve({
+      exchangeId, delta: 3, reason: 'specific concern acknowledged', feedbackFlag: 'specific_acknowledgment', source: 'mock',
+    }); }) : { exchangeId, delta: 0, source: 'mock' });
+  const execute = trust => {
+    scores.push(trust);
+    return { result: { sequence: scores.length, reply: { text: 'My wrist.' } }, previousPatientText: '' };
+  };
+  const request = { request_id: 'first', text: 'What brings you in?' };
+  const first = enqueueTurn(session, request, execute, true);
+  const next = enqueueTurn(session, { request_id: 'next', text: 'Does it hurt?' }, execute, true);
+  assert.equal(enqueueTurn(session, request, execute, true), first);
+  const early = await first;
+  assert.equal(early.reply.text, 'My wrist.');
+  assert.equal(early.rating_pending, true);
+  assert.deepEqual(scores, [50]);
+  const final = enqueueTurn(session, request, execute);
+  await setImmediate();
+  finishFirstRating();
+  assert.equal((await final).trust.trustAfter, 53);
+  assert.equal((await final).affect, early.affect);
+  await next;
+  assert.deepEqual(scores, [50, 53]);
+});

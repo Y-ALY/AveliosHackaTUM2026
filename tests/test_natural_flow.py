@@ -154,3 +154,85 @@ def test_everyday_history_wording_reaches_the_right_fact(client, question, topic
 def test_permission_to_examine_is_answered_once(client):
     session = start(client, "wrist-fall")
     assert ask(client, session, "I'm going to examine you now, is that okay?")["reply"]["text"] in line_options("wrist-fall", "exam_announce")
+
+
+@pytest.mark.parametrize("case_id", CASES)
+def test_short_follow_ups_get_an_answer(client, case_id):
+    session = start(client, case_id)
+    timing = facts(client, session)["timing"]
+    ask(client, session, "When did it start?")
+    assert ask(client, session, "Really?")["reply"]["text"].endswith(first_sentence(timing)[1:])
+    clarified = ask(client, session, "What do you mean?")["reply"]["text"]
+    assert clarified.startswith(tuple(line_options(case_id, "clarify")))
+    assert clarified.endswith(first_sentence(timing)[1:])
+
+
+@pytest.mark.parametrize("question, topic", [
+    ("Ok so whats the pain like", "pain_quality"), ("Wehre exactly does it hurt?", "location"),
+    ("Have you ever broken a bone?", "background"), ("Do you have any other health problems?", "background"),
+    ("How do you feel about all this?", "concern"), ("How are you coping?", "function"),
+])
+def test_casual_and_mistyped_questions_reach_their_fact(client, question, topic):
+    session = start(client, "wrist-fall")
+    assert ask(client, session, question, trust_score=70)["facts_revealed"][0] == topic
+
+
+@pytest.mark.parametrize("case_id", CASES)
+def test_once_the_worry_is_out_the_patient_asks_their_question(client, case_id):
+    session = start(client, case_id)
+    assert ask(client, session, "What are you worried about?", trust_score=70)["facts_revealed"] == ["concern"]
+    asked = ask(client, session, "Is there anything you'd like to ask me?", trust_score=70)["reply"]["text"]
+    assert asked in line_options(case_id, "patient_question")
+    again = ask(client, session, "Is there anything you're worried about?", trust_score=70)
+    assert again["facts_revealed"] == ["concern"]
+
+
+@pytest.mark.parametrize("case_id, remark, key", [
+    ("wrist-fall", "Can you make a fist for me?", "try_movement"),
+    ("ankle-twist", "Can you make a fist for me?", "unaffected_movement"),
+    ("shoulder-overhead", "Can you lift your arm above your head?", "try_movement"),
+    ("wrist-fall", "Okay, the nurse will be with you shortly.", "handover"),
+    ("wrist-fall", "What do you think might be wrong?", "diagnosis"),
+])
+def test_requests_and_handovers_get_a_patients_answer(client, case_id, remark, key):
+    assert ask(client, start(client, case_id), remark)["reply"]["text"] in line_options(case_id, key)
+
+
+def test_a_planned_splint_is_heard(client):
+    reply = ask(client, start(client, "wrist-fall"), "I'd like to put a splint on it for now.")["reply"]["text"]
+    assert reply in line_options("wrist-fall", "plan_heard")
+
+
+@pytest.mark.parametrize("utterance, key", [
+    ("okay sorry can you say that again", None), ("okay thank you so much", "thanks"), ("thanks bye", "farewell"),
+    ("so what i'm going to do now is examine your wrist is that okay", "exam_announce"),
+    ("okay i think we'll get an x ray", "plan_heard"),
+])
+def test_spoken_wording_without_punctuation(client, utterance, key):
+    session = start(client, "wrist-fall")
+    location = facts(client, session)["location"]
+    ask(client, session, "Where does it hurt?")
+    reply = ask(client, session, utterance)["reply"]["text"]
+    if key:
+        assert reply in line_options("wrist-fall", key)
+    else:
+        assert reply == f"Sure. {location}"
+
+
+def test_a_spoken_introduction_with_how_are_you_gets_both_answers(client):
+    reply = ask(client, start(client, "wrist-fall"), "hi there my name is alex im a medical student how are you")["reply"]["text"]
+    assert any(reply.endswith(line) for line in line_options("wrist-fall", "wellbeing"))
+
+
+@pytest.mark.parametrize("question, topic", [
+    ("okay um does it hurt anywhere else", "negatives"), ("okay so how is it affecting you day to day", "function"),
+])
+def test_spoken_history_questions_reach_their_fact(client, question, topic):
+    assert ask(client, start(client, "wrist-fall"), question, trust_score=60)["facts_revealed"][0] == topic
+
+
+def test_a_withdrawn_patient_says_they_will_keep_it_brief_once(client):
+    session = start(client, "wrist-fall")
+    first = ask(client, session, "When did it start?", trust_score=35)["reply"]["text"]
+    second = ask(client, session, "Where does it hurt?", trust_score=35)["reply"]["text"]
+    assert first.startswith("I'll keep it brief.") and not second.startswith("I'll keep it brief.")

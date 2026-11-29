@@ -19,7 +19,7 @@ process.on('message', async message => {
   const finished = await recordLines({
     directory: message.directory, queue, paused: () => paused,
     // Each line is recorded with the prosody of the affect it will be played in.
-    synthesize: (text, voice, affect) => speakKokoro(text, voice, undefined, affectDelivery(affect)),
+    synthesize: (text, voice, affect, prosody = affectDelivery(affect)) => speakKokoro(text, voice, undefined, prosody),
     onRecorded: recorded => process.send({ recorded }),
   });
   process.send({ finished }, () => process.exit(0));

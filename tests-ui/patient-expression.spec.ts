@@ -149,9 +149,9 @@ test('severe pain is visible in the exam close-up without leaving the body view'
   const closeup = page.locator('.exam-expression .patient-model-viewport');
   await expect(closeup).toHaveAttribute('aria-busy', 'false', { timeout: 20000 });
   await page.getByRole('button', { name: /palpate.*right wrist/i }).click();
-  await expect(body).toHaveAccessibleDescription(/distressed/);
+  await expect(body).toHaveAccessibleDescription(/wince/);
   await expect(closeup).toBeVisible();
-  await expect(closeup).toHaveAccessibleDescription(/distressed/);
+  await expect(closeup).toHaveAccessibleDescription(/wince/);
   await expect(body).toHaveAccessibleDescription(/neutral/);
   await expect(closeup).toBeHidden();
 });

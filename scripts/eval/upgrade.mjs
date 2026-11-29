@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { requireOfflineCaseService } from './offline.mjs';
 
 const baseline = process.env.AVELIOS_BASELINE_CASE_API_URL || 'http://127.0.0.1:8002';
 const generated = process.env.AVELIOS_CASE_API_URL || 'http://127.0.0.1:8000';
@@ -176,6 +177,7 @@ async function checkTurn(base, name, caseId, path, state, { text, clues = [], al
       error: status >= 400 ? result.detail : undefined, latencyMs };
 }
 
+await Promise.all([requireOfflineCaseService(baseline), requireOfflineCaseService(generated)]);
 const [before, after] = await Promise.all([run(baseline, 'authored'), run(generated, 'generated')]);
 console.log(JSON.stringify({ before, after }, null, 2));
 if (process.argv.includes('--assert') && (

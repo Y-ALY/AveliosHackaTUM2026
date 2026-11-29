@@ -12,7 +12,8 @@ export default function DiscussionDraft({ transcript, liveVoice, onAppend, onCon
 }) {
   const id = useId();
   const { connections, selectedId } = useConnections();
-  const connection = connections.find(item => item.id === selectedId);
+  const presentation = import.meta.env.VITE_PRESENTATION_MODE === 'openai';
+  const connection = presentation ? undefined : connections.find(item => item.id === selectedId);
   const destination = connection
     ? `${connection.label} (${connection.provider === 'compatible' ? connection.baseUrl : providerLabels[connection.provider]} · ${connection.model})`
     : 'Local Ollama';
@@ -93,7 +94,7 @@ export default function DiscussionDraft({ transcript, liveVoice, onAppend, onCon
       <div className="discussion-actions">
         <button type="button" className="secondary" onClick={generate}
           aria-disabled={pending || undefined} disabled={!transcript.some(line => isDeliveredLine(line, liveVoice))}>Draft from discussion</button>
-        <button type="button" className="text-button" onClick={onConnections}>Change connection</button>
+        {!presentation && <button type="button" className="text-button" onClick={onConnections}>Change connection</button>}
       </div>
       {pending && <p role="status">Drafting notes…</p>}
       {empty && <p role="status">The discussion has no details to document yet.</p>}

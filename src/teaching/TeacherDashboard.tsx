@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { modeHref, navigateTo, useLocationHref } from '../roleNavigation';
+import { personas } from '../personas';
 import { caseRequest } from '../encounter/api';
 import ThemeToggle from '../components/ThemeToggle';
 import { SceneHeader } from '../v9/SceneShell';
@@ -20,6 +21,7 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   const { pathname } = new URL(useLocationHref());
   const [, , page, ...child] = pathname.replace(/\/+$/, '').split('/');
   const cases = page === 'cases';
+  const demos = page === 'demos';
   const lastCasePath = useRef('/teacher/cases');
   useEffect(() => { if (cases) lastCasePath.current = pathname; }, [cases, pathname]);
   function openPage(path: string, replace = false) {
@@ -33,10 +35,21 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>
       <nav className="teacher-tabs" aria-label="Teacher dashboard">
-        <button type="button" aria-pressed={!cases} onClick={() => openPage('/teacher')}>Student progress</button>
+        <button type="button" aria-pressed={!cases && !demos} onClick={() => openPage('/teacher')}>Student progress</button>
         <button type="button" aria-pressed={cases} onClick={() => openPage(lastCasePath.current)}>Patient case builder</button>
+        <button type="button" aria-pressed={demos} onClick={() => openPage('/teacher/demos')}>Demo patients</button>
       </nav>
-      {cases ? <CaseBuilder stepPath={child.join('/')} openPage={openPage} />
+      {demos ? <nav className="teacher-panel" aria-labelledby="demo-patients">
+        <h2 id="demo-patients">Demo patients</h2>
+        <ul className="teacher-list">{personas.map(patient => {
+          const url = new URL(modeHref('/student'), location.origin);
+          url.searchParams.set('patient', patient.id);
+          url.searchParams.delete('mood');
+          return <li className="teacher-row" key={patient.id}>
+            <a href={url.href}>{patient.name}</a><span>{patient.detail}</span>
+          </li>;
+        })}</ul>
+      </nav> : cases ? <CaseBuilder stepPath={child.join('/')} openPage={openPage} />
         : <Progress reviewId={page === 'reviews' ? child.join('/') : ''} openPage={openPage} />}
     </div>
   </main>;

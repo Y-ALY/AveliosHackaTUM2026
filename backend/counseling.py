@@ -59,7 +59,7 @@ def assess_counseling(text, context, provider):
     terms = unexplained_terms(text)
     result = CounselingAssessment(finding_sequence=None, diagnosis=False, next_step=False, relevance="unclear",
                                   unexplained_terms=list(terms))
-    if provider.kind != "authored":
+    if provider is not None and provider.kind != "authored":
         prior = [turn for turn in context.history if getattr(turn, "counseling", None)]
         data = {"statement": text, "case": context.case.title, "working_diagnosis": context.case.instructor_diagnosis,
                 "performed_exams": [turn.model_dump(include={"sequence", "side", "region", "finding"}) for turn in exams],
@@ -75,7 +75,10 @@ def assess_counseling(text, context, provider):
                 if judgment.finding_sequence not in {turn.sequence for turn in exams}:
                     judgment.finding_sequence = None
                 return CounselingAssessment(**judgment.model_dump(), unexplained_terms=list(terms))
-        except (ProviderUnavailable, InvalidOutput, ValidationError):
+        except ProviderUnavailable:
+            if provider.kind == "openai":
+                raise
+        except (InvalidOutput, ValidationError):
             pass
 
     case = context.case

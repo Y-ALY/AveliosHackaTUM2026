@@ -1,5 +1,6 @@
 import { communicationCue, INITIAL_TRUST } from './trust.js';
 import levels from './trust-levels.json' with { type: 'json' };
+import personas from './persona-cards.json' with { type: 'json' };
 
 export function trustAffect(trust = INITIAL_TRUST) {
   if (trust < levels.withdrawnBelow) return 'withdrawn';
@@ -23,8 +24,10 @@ export function dialogueAffect(text = '', feedback, trust = INITIAL_TRUST) {
   return baseline;
 }
 
-export function examAffect({ pain_score, expression } = {}) {
-  if (pain_score >= 7) return 'distressed';
+export function examAffect({ pain_score, expression } = {}, patientId) {
+  if (pain_score >= 7) {
+    return pain_score <= 8 && personas[patientId]?.painExpression === 'restrained' ? 'wince' : 'distressed';
+  }
   if (pain_score >= 4 || expression === 'wince') return 'wince';
   return expression === 'concerned' ? 'distressed' : 'neutral';
 }

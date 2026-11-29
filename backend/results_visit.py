@@ -21,6 +21,13 @@ from .models import Reply
 RESULTS = {path.stem: json.loads(path.read_text(encoding="utf-8"))
            for path in sorted((Path(__file__).resolve().parent / "results").glob("*.json"))}
 
+for case_id, data in tuple(RESULTS.items()):
+    if clinical_case_id := data.get("clinical_case_id"):
+        source = RESULTS[clinical_case_id]
+        if data["lines"].keys() != source["lines"].keys():
+            raise ValueError(f"Results visit reactions do not match the clinical case for {case_id}")
+        RESULTS[case_id] = {**source, **data, "report": {**source["report"], **data["report"]}}
+
 MOVES = {
     # S: a private moment, the patient comfortable, someone with them if they want.
     "setting": r"\b(?:is (?:now|this) (?:a good|an ok(?:ay)?|an all right) time|(?:have|take) a seat|sit down|"
@@ -63,7 +70,9 @@ MOVES = {key: re.compile(pattern) for key, pattern in MOVES.items()}
 # Saying what a term means right away counts as explaining it.
 EXPLAINS = re.compile(r"\b(?:which (?:means|is)|that means|in other words|in (?:plain|simple) (?:words|terms|english)|"
                       r"basically|a (?:small|little) bone|a bone (?:in|at|near)|a tendon|the (?:tendon|bone|ligament) (?:that|which)|"
-                      r"meaning)\b")
+                      r"meaning|called|known as|one of the (?:small )?bones|a (?:small )?(?:crack|break) in)\b")
+# "How has it been?" before the news: the patient answers, then asks for the result.
+HOW_IS_IT = re.compile(r"\bhow(?:'s| is| has| are)(?: it| the \w+| your \w+| you)(?: been| feeling| doing)?\b")
 
 
 def has_term(text: str, terms: list[str]) -> list[str]:
@@ -178,6 +187,9 @@ class ResultsVisit:
                 if not parts:
                     if greeting in {"greeting", "introduction"}:
                         parts.append(line_options(case_id, "greeting")[0])
+                    elif HOW_IS_IT.search(lowered) and "since" not in state.said:
+                        state.said["since"] = 1
+                        parts.append(data["lines"]["since"][0])
                     parts.append(line("waiting"))
         else:
             if unexplained:

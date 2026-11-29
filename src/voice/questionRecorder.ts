@@ -20,18 +20,22 @@ function wav(samples: Int16Array, length: number, sampleRate: number) {
   return buffer;
 }
 
-export async function createQuestionRecorder(stream: MediaStream, onRecording: (audio: ArrayBuffer) => void) {
-  const context = new AudioContext({ sampleRate: 16000 });
+export async function createQuestionRecorder(stream: MediaStream, output: ((audio: ArrayBuffer) => void) | { chunk(pcm: Uint8Array): void; end(): void }, sampleRate = 16000) {
+  const context = new AudioContext({ sampleRate });
   try {
     await context.audioWorklet.addModule(workletUrl);
     const source = context.createMediaStreamSource(stream);
     const recorder = new AudioWorkletNode(context, 'question-recorder');
-    recorder.port.onmessage = ({ data: { samples, length } }) => onRecording(wav(samples, length, context.sampleRate));
+    recorder.port.onmessage = ({ data }) => {
+      if (typeof output === 'function') output(wav(data.samples, data.length, context.sampleRate));
+      else if (data.end) output.end();
+      else output.chunk(new Uint8Array(data.chunk.buffer));
+    };
     // The worklet outputs silence. Connecting it keeps the capture graph running.
     source.connect(recorder).connect(context.destination);
     return {
       start: () => {
-        recorder.port.postMessage('start');
+        recorder.port.postMessage(typeof output === 'function' ? 'start' : 'stream');
         return context.resume();
       },
       stop: () => recorder.port.postMessage('stop'),

@@ -23,7 +23,7 @@ test.beforeEach(() => {
   });
 });
 
-test('student streak carries through yesterday and finishing today moves the deadline', () => {
+test('each local day earns one streak day and its countdown ends at the next midnight', () => {
   recordStudent(date(25, 12));
   recordStudent(date(26, 12));
   recordStudent(date(26, 14));
@@ -33,9 +33,14 @@ test('student streak carries through yesterday and finishing today moves the dea
   });
   recordStudent(now);
   assert.deepEqual(getStreakStatus(now), {
-    days: 3, activeToday: true, state: 'safe', deadline: date(29), msLeft: 37 * 3_600_000,
+    days: 3, activeToday: true, state: 'safe', deadline: date(28), msLeft: 13 * 3_600_000,
   });
   assert.equal(getStreakStatus(now).days, loadStats(now).currentStreak);
+  recordStudent(date(27, 23, 59));
+  assert.equal(getStreakStatus(date(27, 23, 59)).days, 3);
+  assert.equal(getStreakStatus(date(28)).activeToday, false);
+  assert.equal(getStreakStatus(date(28)).days, 3);
+  assert.equal(getStreakStatus(date(29)).days, 0);
 });
 
 test('threshold is strictly below three hours and midnight breaks an unextended streak', () => {
@@ -73,6 +78,8 @@ test('calendar-day deadlines account for spring and autumn DST transitions', () 
       assert.equal(status.deadline.getTime(), new Date(2026, month, day + 1).getTime());
       assert.equal(status.msLeft, hours * 3_600_000);
       assert.equal(status.state, 'safe');
+      recordStudent(now);
+      assert.equal(getStreakStatus(now).msLeft, hours * 3_600_000);
     }
   } finally {
     if (originalTZ === undefined) delete process.env.TZ;
