@@ -28,6 +28,13 @@ export default function NotionExport({ notes }: { notes?: string }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [exported, setExported] = useState<{ text: string; url: string }>();
+  const [mailPulse, setMailPulse] = useState(0);
+  useEffect(() => {
+    if (!mailPulse) return;
+    const timer = window.setTimeout(() => setMailPulse(0), 1800);
+    return () => window.clearTimeout(timer);
+  }, [mailPulse]);
+
   useEffect(() => {
     const controller = new AbortController();
     async function refresh() {
@@ -99,7 +106,20 @@ export default function NotionExport({ notes }: { notes?: string }) {
   }
 
   return <section className={notes === undefined ? 'connection-settings' : 'discussion-draft'} aria-labelledby={id}>
-    <h3 id={id}>Notion</h3>
+    <div className="notion-heading">
+      <h3 id={id}>Notion</h3>
+      {notes === undefined && <>
+        <span className="notion-mail-feedback" aria-live="polite" aria-atomic="true">
+          {mailPulse > 0 && <span key={mailPulse}>+1</span>}
+        </span>
+        <button className="secondary notion-mail" type="button" aria-label="Preview mail notification" title="Preview mail notification"
+          onClick={() => setMailPulse(value => value + 1)}>
+          <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 7 5a2 2 0 0 0 2 0l7-5" />
+          </svg>
+        </button>
+      </>}
+    </div>
     <p>{notes === undefined
       ? 'Export reviewed clinical notes from the Notes drawer.' : 'Export the clinical notes above to a new private page.'}</p>
     <small role="status">{message || connectionLabels[connection]}</small>

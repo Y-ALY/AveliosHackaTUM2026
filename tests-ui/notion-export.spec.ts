@@ -4,6 +4,19 @@ import { voiceBrowser } from './helpers/voiceBrowser';
 
 test.use(voiceBrowser);
 
+test('the Settings mail button previews a temporary +1 by mouse and keyboard', async ({ page }) => {
+  await page.goto('/student?engine=mock&panel=settings');
+  const connector = page.getByRole('region', { name: 'Notion' });
+  const mail = connector.getByRole('button', { name: 'Preview mail notification' });
+  const badge = connector.getByText('+1', { exact: true });
+  await mail.click();
+  await expect(badge).toBeVisible();
+  await expect(badge).toBeHidden();
+  await mail.press('Enter');
+  await expect(badge).toBeVisible();
+  await expect(connector.getByRole('status')).toHaveText('Not connected.');
+});
+
 test('a student connects Notion and explicitly exports only the reviewed chart text to a private page', async ({ page, context, playwright }) => {
   await page.goto('/student?engine=local&patient=wrist-fall');
   await page.getByRole('button', { name: 'Open settings' }).click();
