@@ -34,7 +34,7 @@ interface ExamScreenProps {
   onFindingsOpenChange: (open: boolean) => void;
   /** The spot or exam the next question refers to. */
   reference: EncounterContext;
-  onReference: (context: EncounterContext) => void;
+  onReference: (context: EncounterContext, automatic?: boolean) => void;
   children?: ReactNode;
 }
 
@@ -95,7 +95,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
         const result = await caseRequest<T>(`${sessionPath(session.session_id, live)}/${path}`, body);
         if (!stillCurrent()) return;
         const context = apply(result);
-        onReference(context);
+        onReference(context, path === 'exams');
         complete(context);
         onRefresh();
       } catch (e) {

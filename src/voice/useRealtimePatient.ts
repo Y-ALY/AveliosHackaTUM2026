@@ -29,7 +29,8 @@ async function post<T>(path: string, body: unknown, signal: AbortSignal, timeout
 type Snapshot = { context: EncounterContext; settling?: Promise<EncounterContext | undefined>; interrupted: boolean; generation: number; ended?: number; previousSequence?: number; origin: "voice" | "typed" };
 type SpokenLine = {
   text: string; url: string; lineId: string; exchangeId: string;
-  sequence?: number; questionEnded?: number; origin?: TurnLatency['inputOrigin']; affect?: PatientAffect;
+  sequence?: number; questionEnded?: number; approvedAt?: number;
+  origin?: TurnLatency['inputOrigin']; affect?: PatientAffect;
 };
 type Playback = { line: SpokenLine; started: boolean; cancel: () => void;
   /** Reports once whether the whole line played. */
@@ -138,7 +139,7 @@ export function useRealtimePatient(): PatientVoice {
     stopPlayback(state);
     state.retry = undefined;
     setAudioError(undefined);
-    const { text, url, lineId, exchangeId, sequence, questionEnded, origin } = line;
+    const { text, url, lineId, exchangeId, sequence, questionEnded, approvedAt, origin } = line;
     let settlePlayback!: Playback['done'];
     state.playback = new Promise<boolean>(settle => {
       settlePlayback = settle;
@@ -188,7 +189,10 @@ export function useRealtimePatient(): PatientVoice {
     const started = () => {
       if (!active()) return;
       if (!playing.started && questionEnded !== undefined && sequence !== undefined) {
-        setLatencies(items => [...items, { turn: sequence, ms: Math.round(performance.now() - questionEnded), inputOrigin: origin }]);
+        const end = performance.now();
+        performance.measure('patient.question-to-audio', { start: questionEnded, end });
+        if (approvedAt !== undefined) performance.measure('patient.approved-to-audio', { start: approvedAt, end });
+        setLatencies(items => [...items, { turn: sequence, ms: Math.round(end - questionEnded), inputOrigin: origin }]);
       }
       playing.started = true;
       setPatientSpeaking(true);
@@ -270,7 +274,8 @@ export function useRealtimePatient(): PatientVoice {
     appendLog({ speaker: 'patient', text, t, turn: event.caseSequence ?? 0, ...event, exchangeId,
       delivery: 'unconfirmed', factsRevealed: [] });
     if (!interrupted) play(state, { text, url, lineId: id, exchangeId, sequence: event.caseSequence,
-      questionEnded: snapshot?.ended, origin: snapshot?.origin, affect: event.affect }, done);
+      questionEnded: snapshot?.ended, approvedAt: snapshot?.ended === undefined ? undefined : performance.now(),
+      origin: snapshot?.origin, affect: event.affect }, done);
     else done?.(false);
   };
 
@@ -391,6 +396,9 @@ export function useRealtimePatient(): PatientVoice {
             const { text } = await post<{ text: string }>(
               `${voicePath(session.session_id)}/recording`, audio, recordingRequest.signal, 23000, 'audio/wav');
             if (!alive()) return;
+            if (snapshot.ended !== undefined) {
+              performance.measure('patient.mic-release-to-transcript', { start: snapshot.ended, end: performance.now() });
+            }
             if (!text) setError('No complete question was transcribed. Please repeat it.');
             else {
               const id = crypto.randomUUID();

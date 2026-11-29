@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.casebook import Casebook
 from backend.dialogue_provider import ChatProvider, InvalidOutput, ProviderUnavailable
-from backend.generated_dialogue import Draft, Evidence, Verdict
+from backend.generated_dialogue import Draft, Evidence, GeneratedDialogue, ShortExamDraft, Verdict
 from backend.main import create_app
 
 
@@ -20,6 +20,7 @@ class StubProvider:
 
     def __init__(self):
         self.drafts = []
+        self.short_exams = []
         self.verdicts = []
         self.evidence = []
         self.inputs = []
@@ -33,7 +34,8 @@ class StubProvider:
         self.inputs.append((kind, data))
         if not self.available:
             raise ProviderUnavailable
-        outputs = {Draft.__name__: self.drafts, Verdict.__name__: self.verdicts, Evidence.__name__: self.evidence}[kind]
+        outputs = {Draft.__name__: self.drafts, ShortExamDraft.__name__: self.short_exams,
+                   Verdict.__name__: self.verdicts, Evidence.__name__: self.evidence}[kind]
         if not outputs:
             raise InvalidOutput("no remaining stub output")
         output = outputs.pop(0)
@@ -67,6 +69,161 @@ def audit(supported=True):
 def ask(client, state, text, **kwargs):
     return client.post(f"/api/v1/sessions/{state['session_id']}/utterances",
                        json={**request(text, **kwargs), "case_version": state["case"]["version"]})
+
+
+def test_direct_question_uses_one_eligible_fact_and_retries_with_full_context(encounter):
+    client, provider, path = encounter
+    provider.drafts.extend([
+        draft("I landed on my right hand.", ["mechanism"]),
+        draft("I'm not sure."),
+        draft("It hurt right away.", ["timing"]),
+    ])
+    provider.verdicts.extend([audit()] * 3)
+    direct = client.post(path + "/utterances", json=request("Which hand did you land on?"))
+    assert direct.json()["facts_revealed"] == ["mechanism"]
+    timing = client.post(path + "/utterances", json=request("Did it hurt right away or later?"))
+    assert timing.json()["facts_revealed"] == ["timing"]
+    first, second, retry = [data for kind, data in provider.inputs if kind == Draft.__name__]
+    assert set(first["facts"]) == {"mechanism"}
+    assert set(second["facts"]) == {"timing"}
+    assert {"timing", "mechanism"} <= retry["facts"].keys()
+    assert "alcohol" not in retry["facts"]
+
+    provider.drafts.append(draft("I landed on my right hand. It hurt right away.", ["mechanism", "timing"]))
+    provider.verdicts.append(audit())
+    compound = client.post(path + "/utterances",
+                           json=request("Which hand did you land on? Did it hurt right away or later?"))
+    assert compound.json()["facts_revealed"] == ["mechanism", "timing"]
+    assert {"mechanism", "timing", "chief_complaint"} <= provider.inputs[-2][1]["facts"].keys()
+
+
+def test_split_dialogue_keeps_exam_ambiguity_and_gated_facts_on_primary(monkeypatch, tmp_path):
+    primary, direct = StubProvider(), StubProvider()
+    monkeypatch.setattr("backend.main.GeneratedDialogue",
+                        lambda provider, **options: GeneratedDialogue(provider, direct_provider=direct))
+    app = create_app(teaching_path=tmp_path / "teacher.db", text_provider=primary)
+    with TestClient(app) as client:
+        state = client.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+        direct.drafts.append(draft("It hurt right away.", ["timing"]))
+        direct.verdicts.append(audit())
+        assert ask(client, state, "When did the pain start?").json()["facts_revealed"] == ["timing"]
+        assert [kind for kind, _ in direct.inputs] == ["Draft", "Verdict"]
+        assert set(direct.inputs[0][1]["facts"]) == {"timing"}
+        assert not primary.inputs
+
+        primary.drafts.extend([draft("What do you mean?"), draft("I'd rather leave that for later.")])
+        primary.verdicts.extend([audit(), audit()])
+        assert ask(client, state, "And what about that?").json()["facts_revealed"] == []
+        assert ask(client, state, "How much alcohol do you drink?", trust=30).json()["facts_revealed"] == []
+        assert "alcohol" not in primary.inputs[-2][1]["facts"]
+
+        path = f"/api/v1/sessions/{state['session_id']}/exams"
+        exam = client.post(path, json={"action": "regional", "option_id": "palpate-right-wrist",
+                                       "asset": state["case"]["asset"]}).json()
+        primary.short_exams.append({"reply": "Seven out of ten."})
+        response = ask(client, state, "How much did that hurt?", exam_event_id=exam["event_id"]).json()
+        assert response["exam_event_id"] == exam["event_id"]
+        assert response["reply"]["pain_score"] == 7
+        assert response["facts_revealed"] == []
+        kind, inputs = primary.inputs[-1]
+        assert kind == ShortExamDraft.__name__
+        assert set(inputs) == {"persona", "pain_out_of_ten"}
+        assert inputs["pain_out_of_ten"] == 7
+        assert len(direct.inputs) == 2
+
+        primary.short_exams.append({"reply": "Six out of ten."})
+        primary.drafts.append(draft("Seven out of ten.", exam=exam["event_id"]))
+        primary.verdicts.append(audit())
+        corrected = ask(client, state, "How much did it hurt?", exam_event_id=exam["event_id"]).json()
+        assert corrected["reply"]["text"] == "Seven out of ten."
+        assert corrected["facts_revealed"] == []
+        assert [kind for kind, _ in primary.inputs[-3:]] == ["ShortExamDraft", "Draft", "Verdict"]
+
+        primary.short_exams.append({"reply": "It hurt at my right wrist."})
+        location = ask(client, state, "Where did it hurt when you pressed?", exam_event_id=exam["event_id"]).json()
+        assert location["exam_event_id"] == exam["event_id"]
+        assert location["reply"]["pain_score"] == 7
+        assert location["facts_revealed"] == []
+        assert location["interpreter"] == "generated"
+        kind, inputs = primary.inputs[-1]
+        assert kind == ShortExamDraft.__name__
+        assert set(inputs) == {"persona", "location"}
+        assert inputs["location"] == "my right wrist"
+
+        primary.short_exams.append({"reply": "My left wrist."})
+        primary.drafts.append(draft("It hurt at my right wrist.", exam=exam["event_id"]))
+        primary.verdicts.append(audit())
+        corrected_location = ask(client, state, "Where did it hurt when you pressed?",
+                                 exam_event_id=exam["event_id"]).json()
+        assert corrected_location["reply"]["text"] == "It hurt at my right wrist."
+        assert corrected_location["facts_revealed"] == []
+        assert [kind for kind, _ in primary.inputs[-3:]] == ["ShortExamDraft", "Draft", "Verdict"]
+
+        direct.drafts.append(draft("I landed on my right hand.", ["mechanism"]))
+        direct.verdicts.append(audit())
+        history_turn = ask(client, state, "Which hand did you land on?").json()
+        assert history_turn["facts_revealed"] == ["mechanism"]
+        assert history_turn["exam_event_id"] is None
+        assert direct.inputs[-2][1]["recorded_exams"] == {}
+        assert direct.inputs[-2][1]["recent_patient_turns"] == []
+
+        teacher = client.post("/api/v1/teaching/cases", json={
+            "patient_name": "Alex Test", "age": 35, "title": "Ankle pain", "template_id": "ankle-twist",
+            "diagnosis": "Instructor diagnosis", "opening": "Hello.", "complaint": "My ankle hurts.",
+            "style": "reserved", "personality": "Quiet.", "resting_pain": 2,
+            "history": {"mechanism": "I slipped on a ladder."}, "expected_facts": ["mechanism"],
+            "disclosure_thresholds": {"mechanism": 70}, "regional_findings": {}, "measurements": {},
+        }).json()
+        alex = client.post("/api/v1/sessions", json={"case_id": teacher["id"]}).json()
+        primary.drafts.append(draft("I'd rather leave that for later."))
+        primary.verdicts.append(audit())
+        assert ask(client, alex, "How did you fall?", trust=69).json()["facts_revealed"] == []
+        assert len(direct.inputs) == 4
+        assert "ladder" not in json.dumps(primary.inputs[-2:])
+
+        direct.drafts.append(draft("I slipped on a ladder.", ["mechanism"]))
+        direct.verdicts.append(audit())
+        assert ask(client, alex, "How did you fall?", trust=70).json()["facts_revealed"] == ["mechanism"]
+
+
+@pytest.mark.parametrize("unavailable", [False, True])
+def test_split_dialogue_retries_failed_direct_turn_on_primary(monkeypatch, tmp_path, unavailable):
+    primary, direct = StubProvider(), StubProvider()
+    direct.available = not unavailable
+    direct.drafts.append(draft("I landed on my right hand.", ["mechanism"]))
+    direct.verdicts.append(audit(False))
+    primary.drafts.append(draft("I caught myself with my right hand.", ["mechanism"]))
+    primary.verdicts.append(audit())
+    monkeypatch.setattr("backend.main.GeneratedDialogue",
+                        lambda provider, **options: GeneratedDialogue(provider, direct_provider=direct))
+    app = create_app(teaching_path=tmp_path / "teacher.db", text_provider=primary)
+    with TestClient(app) as client:
+        state = client.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+        response = ask(client, state, "Which hand did you land on?")
+        assert response.status_code == 200
+        turn = response.json()
+        assert turn["interpreter"] == "generated"
+        assert turn["reply"]["text"] == "I caught myself with my right hand."
+        assert turn["facts_revealed"] == ["mechanism"]
+        assert {"mechanism", "timing"} <= primary.inputs[0][1]["facts"].keys()
+        history = client.get(f"/api/v1/sessions/{state['session_id']}").json()["history"]
+        assert history == [turn]
+
+
+def test_prepare_dialogue_loads_the_model_for_the_next_phase(monkeypatch, tmp_path):
+    loaded = []
+    monkeypatch.setenv("PATIENT_DIALOGUE_DIRECT_MODEL", "smaller-local")
+    monkeypatch.setattr(ChatProvider, "preload", lambda self: loaded.append(self.model))
+    provider = ChatProvider("ollama", "http://127.0.0.1:11434", "primary-local")
+    with TestClient(create_app(teaching_path=tmp_path / "teacher.db", text_provider=provider)) as client:
+        state = client.post("/api/v1/sessions", json={"case_id": "wrist-fall"}).json()
+        path = f"/api/v1/sessions/{state['session_id']}"
+        assert client.post(path + "/prepare-history").json() == {"queued": False}
+        assert client.post(path + "/prepare-exam").json() == {"queued": True}
+        assert client.post(path + "/exams", json={"action": "regional", "option_id": "palpate-right-wrist",
+                                                 "asset": state["case"]["asset"]}).status_code == 200
+        assert client.post(path + "/prepare-history").json() == {"queued": True}
+        assert loaded == ["primary-local", "smaller-local"]
 
 
 def test_new_case_file_and_older_version_use_the_same_generator(monkeypatch, tmp_path):

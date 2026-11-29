@@ -142,7 +142,9 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const examAsset = phase === 'exam' && session?.case.id === persona.id ? session.case.asset : undefined;
   const asset = getPatientAsset(persona.id, examAsset ?? persona.asset);
   const [reference, setReference] = useState<EncounterContext>({});
-  const onReference = (next: EncounterContext) => {
+  const automaticExamReference = useRef(false);
+  const onReference = (next: EncounterContext, automatic = false) => {
+    automaticExamReference.current = automatic;
     voice.setTurnContext?.(next);
     setReference(next);
   };
@@ -230,6 +232,16 @@ function Consultation({ selectedEngine, useVoice, notice }: {
   const changePhase = (next: Phase) => {
     setDrawer(null);
     if (phase === 'debrief' && next !== phase) setSampleReview(false);
+    if (selectedEngine === 'live' && voice.patientSessionId && next !== phase) {
+      const path = sessionPath(voice.patientSessionId);
+      if (next === 'exam') {
+        void caseRequest(`${path}/prepare-exam`, {}).catch(() => {});
+      } else if (phase === 'exam' && next === 'interview'
+          && (automaticExamReference.current || (!reference.exam_event_id && !reference.selection_id))) {
+        if (automaticExamReference.current) onReference({});
+        void caseRequest(`${path}/prepare-history`, {}).catch(() => {});
+      }
+    }
     setPhase(next);
   };
   const examSession = session?.session_id === voice.patientSessionId && persona.id === consultationPersonaId ? session : null;

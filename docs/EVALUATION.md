@@ -112,6 +112,14 @@ Use the following loopback-only trace server with the same provider settings to 
 .venv/bin/python -m scripts.eval.trace_dialogue --port 18001
 ```
 
+For latency measurements without transcript content, use the regular case service logs. Each inference entry records the stage, attempt number, duration, and parsing outcome. The browser's Performance timeline exposes `patient.mic-release-to-transcript`, `patient.approved-to-audio`, and `patient.question-to-audio` for the live interview. Measure the first turn after unloading the model separately from turns with the model already resident.
+
+With loopback Ollama, set `PATIENT_DIALOGUE_DIRECT_MODEL=qwen3.5:4b` and keep `PATIENT_DIALOGUE_MODEL=qwen3.5:latest` to evaluate split routing. The small model drafts and verifies only explicitly recognized single-fact history questions with eligible evidence and no active exam reference. Compound, ambiguous, and exam turns go to the primary model. A failed small-model attempt retries with the primary model and broader evidence. The case log identifies each inference as `route=direct` or `route=primary`. Session metadata and health continue to report the primary model.
+
+In split mode, a question that asks only how much a resolved exam hurt or where a painful press hurt uses one primary-model call. The case service checks the spoken number or location against the exam record, links the reply to that exam, and gives it zero history-fact credit. Other exam questions and unusable short drafts use the standard verified dialogue path.
+
+To measure a model switch, ask a clear history question in Talk, switch to Examine, palpate Nora's right wrist, and ask “How much did that hurt?” Return to Talk and ask “Which hand did you land on?” In live mode, the app requests a background load of the primary model when entering Examine and of the direct model when returning to Talk without an explicit exam or spot reference. The automatic exam reference clears when returning to Talk. Ollama can evict a model when both models exceed available memory.
+
 Pass `--assert` to make the evaluator exit with a failure status on missed clues, failed conversation checks, unsupported claims, contradictions, restricted disclosures, or failed turns. With the dialogue provider variables exported and the local audio models installed, use `TEST_VOICE_PROVIDER=local npm run test:ui -- local-voice.spec.ts -g 'Kokoro speaks typed'` for the browser microphone and audio test. It injects a recording into the browser’s microphone stream and runs Whisper.cpp, the configured dialogue model, and Kokoro.
 
 Use `TEST_GENERATED_DIALOGUE=1 npm run test:ui -- generated-dialogue.spec.ts` with the provider variables exported to exercise a teacher-created patient in the browser.
