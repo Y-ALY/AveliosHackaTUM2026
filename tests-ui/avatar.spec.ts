@@ -37,7 +37,7 @@ async function setUp(page: Page, { idle = 180, seconds = 1.2, keyed = false } = 
       throw new DOMException('Denied by the test', 'NotAllowedError');
     } });
   });
-  await page.goto('/?engine=live');
+  await page.goto('/?role=student&engine=live');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   return { sessions, ended };
 }
@@ -69,7 +69,7 @@ test('the video fades in over the 3D patient and says the reply in the patient v
   await expect(latest).toContainText('wet steps');
   await expect.poll(async () => (await avatarAudio(page)).src).toMatch(/^blob:/);
   await expect.poll(async () => (await avatarAudio(page)).ended, { timeout: 10000 }).toBe(true);
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient').last()).not.toContainText('interrupted');
 });
 
@@ -80,7 +80,7 @@ test('a new question cuts the video patient off, as it does the audio voice', as
   await expect.poll(async () => (await avatarAudio(page)).paused, { timeout: 10000 }).toBe(false);
   await expect(status(page)).toHaveText('Video test signal');
   await ask(page, 'Where do you work?');
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'Open transcript', exact: true }).click();
   const lines = page.getByRole('dialog', { name: 'Transcript' }).locator('.transcript-line.patient');
   await expect(lines.filter({ hasText: 'wet steps' })).toContainText('interrupted');
 });

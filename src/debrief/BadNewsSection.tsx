@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { caseRequest } from '../encounter/api';
-import { Empty, Section, Tag } from './DebriefSections';
 import '../results/results.css';
 
 interface Quote { sequence: number; quote: string }
@@ -27,6 +26,7 @@ const TIPS: Record<string, string> = {
 };
 
 /**
+ * Breaking the news, scored on SPIKES (Baile et al. /**
  * Breaking the news, scored on SPIKES (Baile et al. 2000) by the case service from the results visit. Every step
  * quotes the student's own words, so a teacher can see why it was met or missed.
  */
@@ -41,31 +41,29 @@ export default function BadNewsSection({ casePath }: { casePath?: string }) {
     return () => { live = false; };
   }, [casePath]);
   const met = review?.steps.filter(step => step.met).length ?? 0;
-  return <Section wide id="debrief-bad-news" title="Breaking the news (SPIKES)"
-    badge={review && <Tag tone={met === review.steps.length ? 'good' : met >= review.steps.length - 2 ? 'warn' : 'bad'}>
-      {met} of {review.steps.length} steps</Tag>}>
-    {!review ? <Empty title={error ? 'Review unavailable' : 'Loading the results visit…'}>{error}</Empty> : <>
-      <p><strong>{review.report.test}:</strong> {review.report.finding}</p>
-      <p className="debrief-meta">{review.report.teaching}</p>
-      <p><Tag tone={review.settled ? 'good' : 'bad'}>{review.settled ? 'Patient settled' : 'Patient not settled'}</Tag> {review.outcome}</p>
-      <ol className="spikes-steps">{review.steps.map(step => <li key={step.id} className={step.met ? 'met' : 'missed'}>
-        <span className="spikes-letter" aria-hidden="true">{step.letter}</span>
-        <div>
-          <strong>{step.label}</strong> <span className="debrief-meta">{step.met ? 'Met' : 'Missed'}</span>
-          {step.evidence.slice(0, 2).map(item => <p key={`${step.id}:${item.sequence}`} className="debrief-quote">
-            Turn {item.sequence}: “{item.quote}”</p>)}
-          {!step.met && TIPS[step.id] && <p className="debrief-ask">{TIPS[step.id]}</p>}
-        </div>
-      </li>)}</ol>
-      <h3>How the news landed</h3>
-      <ul className="debrief-list compact">
-        <li>{review.disclosure.sequence == null ? 'The result was never given.'
-          : `News given at turn ${review.disclosure.sequence}, after ${review.disclosure.turns_before_news} turn${review.disclosure.turns_before_news === 1 ? '' : 's'} of preparation${review.disclosure.blunt ? ', without warning: it landed hard.' : '.'}`}</li>
-        {review.disclosure.unexplained_jargon.length > 0 && <li>Unexplained terms: {review.disclosure.unexplained_jargon.join(', ')}.</li>}
-        <li>Emotional reactions: {review.cues.offered} offered, {review.cues.answered} acknowledged, {review.cues.missed} passed over.</li>
-        {review.cues.missed_evidence.map(item => <li key={item.sequence} className="missed">
-          Turn {item.sequence}, moved on while the patient was upset: “{item.quote}”</li>)}
-      </ul>
+  const missed = review?.steps.filter(step => !step.met) ?? [];
+  return <section className="debrief-brief" id="debrief-bad-news" aria-labelledby="debrief-bad-news-title">
+    <h2 id="debrief-bad-news-title">Breaking the news</h2>
+    {!review ? <p role="status">{error ? `Review unavailable. ${error}` : 'Loading the results visit…'}</p> : <>
+      <p><strong>SPIKES</strong> {met} of {review.steps.length} steps met. {review.settled ? 'The patient settled.' : 'The patient did not settle.'} {review.outcome}</p>
+      <p>{review.disclosure.sequence == null ? 'The result was never given.'
+        : `News given at turn ${review.disclosure.sequence}, after ${review.disclosure.turns_before_news} turn${review.disclosure.turns_before_news === 1 ? '' : 's'} of preparation${review.disclosure.blunt ? ', without warning: it landed hard.' : '.'}`}
+        {' '}Emotional reactions: {review.cues.offered} offered, {review.cues.answered} acknowledged.</p>
+      {missed[0] && TIPS[missed[0].id] && <p><strong>Next time</strong> {TIPS[missed[0].id]}</p>}
+      <details className="debrief-disclosure">
+        <summary>View SPIKES steps</summary>
+        <p><strong>{review.report.test}:</strong> {review.report.finding} {review.report.teaching}</p>
+        <ol className="spikes-steps">{review.steps.map(step => <li key={step.id} className={step.met ? 'met' : 'missed'}>
+          <span className="spikes-letter" aria-hidden="true">{step.letter}</span>
+          <div>
+            <strong>{step.label}</strong> {step.met ? 'Met' : 'Missed'}
+            {step.evidence.slice(0, 2).map(item => <p key={`${step.id}:${item.sequence}`}>Turn {item.sequence}: “{item.quote}”</p>)}
+            {!step.met && TIPS[step.id] && <p>{TIPS[step.id]}</p>}
+          </div>
+        </li>)}</ol>
+        {review.disclosure.unexplained_jargon.length > 0 && <p>Unexplained terms: {review.disclosure.unexplained_jargon.join(', ')}.</p>}
+        {review.cues.missed_evidence.map(item => <p key={item.sequence}>Turn {item.sequence}, moved on while the patient was upset: “{item.quote}”</p>)}
+      </details>
     </>}
-  </Section>;
+  </section>;
 }

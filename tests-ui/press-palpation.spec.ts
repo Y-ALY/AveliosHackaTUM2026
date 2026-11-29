@@ -31,7 +31,7 @@ function pixels(box: { width: number; height: number }, point: number[], steps: 
 
 async function openExam(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?engine=local&patient=wrist-fall');
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
   const viewer = bodyView(page);
@@ -44,10 +44,10 @@ async function openExam(page: Page) {
 }
 
 async function record(page: Page) {
-  await page.getByRole('button', { name: /^Exam findings/ }).click();
+  await page.getByRole('button', { name: /^View exam findings/ }).click();
   const log = page.getByRole('log', { name: 'Exam record' });
   const headings = await log.getByRole('heading').allTextContents();
-  await page.getByRole('button', { name: 'Close' }).first().click();
+  await page.getByRole('button', { name: 'Close exam findings' }).click();
   return headings;
 }
 

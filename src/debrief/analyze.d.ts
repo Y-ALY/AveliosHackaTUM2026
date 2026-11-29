@@ -26,6 +26,8 @@ export interface SessionView {
   opening: Reply;
   history: HistoryTurn[];
   withdrawal?: Withdrawal | null;
+  /** "results" once the student came back to break the imaging result. */
+  visit?: 'history' | 'results';
 }
 export interface PreparedExam { id: string; label: string; finding: string }
 /** GET /api/v1/sessions/{id}/debrief. */

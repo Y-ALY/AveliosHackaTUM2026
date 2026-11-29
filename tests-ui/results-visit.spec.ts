@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { finishConsultation } from './helpers/studentFlow';
 
 const latest = (page: Page) => page.locator('.scene-line .current-utterance:visible').last();
 
@@ -11,11 +12,11 @@ async function say(page: Page, text: string, reply: string | RegExp) {
 }
 
 test('the student goes back with the X-ray, breaks the news to Nora and gets a SPIKES review', async ({ page }) => {
-  await page.goto('/?engine=local&patient=wrist-fall');
+  await page.goto('/?role=student&engine=local&patient=wrist-fall');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   await say(page, 'What happened?', 'wet steps');
   const phases = page.getByRole('navigation', { name: 'Consultation phases' });
-  await phases.getByRole('button', { name: 'Plan', exact: true }).click();
+  await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('button', { name: 'The X-ray is back: tell Nora' }).click();
 
   // Back in Talk with the report the patient has not heard.
@@ -33,28 +34,26 @@ test('the student goes back with the X-ray, breaks the news to Nora and gets a S
     'I can live with that');
   await say(page, 'Does that make sense? Any questions?', 'will it heal properly?');
 
-  await phases.getByRole('button', { name: 'Plan', exact: true }).click();
+  await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await expect(page.getByRole('button', { name: /is back: tell Nora/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Finish and view debrief' }).click();
-  await page.getByText('View review').click();
+  await finishConsultation(page);
   const section = page.locator('#debrief-bad-news');
-  await expect(section).toContainText('7 of 7 steps');
-  await expect(section).toContainText('Patient settled');
+  await expect(section).toContainText('7 of 7 steps met');
+  await expect(section).toContainText('The patient settled.');
   await expect(section).toContainText('Turn 3: “What do you understand about why we did the X-ray?”');
   await expect(section).toContainText('News given at turn 5, after 3 turns of preparation.');
 });
 
 test('blunt news with jargon is reviewed with the moments to practise', async ({ page }) => {
-  await page.goto('/?engine=local&patient=shoulder-overhead');
+  await page.goto('/?role=student&engine=local&patient=shoulder-overhead');
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const phases = page.getByRole('navigation', { name: 'Consultation phases' });
-  await phases.getByRole('button', { name: 'Plan', exact: true }).click();
+  await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
   await page.getByRole('button', { name: 'The ultrasound is back: tell Sam' }).click();
   await say(page, 'The ultrasound shows a partial-thickness supraspinatus tear.', "I'm afraid I don't know what supraspinatus means.");
   await say(page, 'You need physio for a few months.', 'still processing');
-  await phases.getByRole('button', { name: 'Plan', exact: true }).click();
-  await page.getByRole('button', { name: 'Finish and view debrief' }).click();
-  await page.getByText('View review').click();
+  await phases.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await finishConsultation(page);
   const section = page.locator('#debrief-bad-news');
   await expect(section).toContainText('landed hard');
   await expect(section).toContainText('Unexplained terms: partial-thickness, supraspinatus.');
