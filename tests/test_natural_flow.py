@@ -116,3 +116,41 @@ def test_the_next_part_of_the_story_follows_without_a_lead_in(client):
     assert reply["facts_revealed"] == ["mechanism", "timing"]
     assert reply["reply"]["text"] == f"{authored['mechanism']} {authored['timing']}"
     assert not any(lead in reply["reply"]["text"] for lead in all_lines("volunteer_lead"))
+
+
+@pytest.mark.parametrize("case_id", CASES)
+@pytest.mark.parametrize("remark, key", [
+    ("Thanks for coming in.", "thanks_for_coming"),
+    ("Let me know if anything hurts.", "will_tell"),
+    ("How did you get here today?", "travel"),
+    ("Have you seen anyone else about this?", "first_visit"),
+    ("Did anyone see it happen?", "not_noticed"),
+    ("It might be a fracture.", "bad_news_hint"),
+    ("Bye, take care.", "farewell"),
+    ("Don't worry, we'll sort it out.", "reassurance"),
+])
+def test_everyday_remarks_get_a_patients_answer(client, case_id, remark, key):
+    session = start(client, case_id)
+    assert ask(client, session, remark)["reply"]["text"] in line_options(case_id, key)
+
+
+@pytest.mark.parametrize("case_id", CASES)
+def test_you_seem_worried_draws_out_the_worry(client, case_id):
+    session = start(client, case_id)
+    reply = ask(client, session, "You seem a bit worried.", trust_score=70)
+    assert reply["facts_revealed"] == ["concern"]
+    assert reply["reply"]["text"].startswith(tuple(line_options(case_id, "seem_worried")))
+
+
+@pytest.mark.parametrize("question, topic", [
+    ("Has it gotten any better?", "progress"), ("How are you getting on at work with this?", "work_capacity"),
+    ("What were you doing when it happened?", "mechanism"), ("Is the pain constant or does it come and go?", "pain_quality"),
+])
+def test_everyday_history_wording_reaches_the_right_fact(client, question, topic):
+    session = start(client, "wrist-fall")
+    assert ask(client, session, question, trust_score=60)["facts_revealed"][0] == topic
+
+
+def test_permission_to_examine_is_answered_once(client):
+    session = start(client, "wrist-fall")
+    assert ask(client, session, "I'm going to examine you now, is that okay?")["reply"]["text"] in line_options("wrist-fall", "exam_announce")

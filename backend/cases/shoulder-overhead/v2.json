@@ -36,7 +36,13 @@
     "fever": "No fever or chills.",
     "dominance": "I'm right-handed.",
     "pain_quality": "It's a faint ache with my arm down, then a sharp catch when I reach up.",
-    "radiation": "I feel it around the outside of the shoulder and top of the arm. It doesn't go down to my hand."
+    "radiation": "I feel it around the outside of the shoulder and top of the arm. It doesn't go down to my hand.",
+    "weakness": "My hand and fingers work fine. It's only reaching up that's a problem.",
+    "hobbies": "I like long walks at the weekend. Nothing that needs my arm much.",
+    "work_capacity": "I can still do the desk and the lower shelves. The top rows I've been handing to a colleague.",
+    "smoking": "I don't smoke.",
+    "alcohol": "A glass of wine at the weekend, now and then.",
+    "household": "I live with my partner."
   },
   "overview": [
     "timing",

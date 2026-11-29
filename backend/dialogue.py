@@ -8,7 +8,7 @@ from uuid import UUID
 from .casebook import Case
 from .conversation import (
     ANYTHING_ELSE, APOLOGY, calms, EXAM_ANNOUNCEMENT, GREETING_NAME, LAUGH, NOT_A_NAME, PLAN_STATEMENT, QUESTION_START,
-    QUESTIONS_DONE, REGION_WORDS, SHOW_WHERE, SIDE_MENTION, TELL_MORE,
+    QUESTIONS_DONE, REGION_WORDS, SEEMS_WORRIED, SHOW_WHERE, SIDE_MENTION, TELL_MORE,
     REPEAT_REQUEST, RESPONSES, UNKNOWN_HISTORY,
     WAIT_QUESTION, LinePicker, all_lines, jargon_term, line_options, opening_text, reaction, said, small_talk,
 )
@@ -118,7 +118,9 @@ RATING_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "
 TOPICS = {
     "identity": r"\b(?:who are you|your name|how old|age|date of birth)\b",
     "mechanism": r"\b(?:what were you doing (?:just )?before|fall|fell|slip(?:ped)?|land(?:ed)?|mechanism|twist\w*|roll(?:ed)?|"
-                 r"how (?:did (?:it|this|that) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused)\b",
+                 r"how (?:did (?:it|this|that) happen|did you (?:hurt|injure|fall|land)|it happened)|what caused|"
+                 r"what were you doing (?:when|at the time)|where were you(?: when)?|trauma|injur(?:e|ed) yourself|"
+                 r"how did you (?:do|get) (?:it|this|that))\b",
     "timing": r"\b(?:when|how long|since when|onset|start(?:ed)?|how sudden)\b",
     "location": r"\b(?:where|(?:which|what) (?:side|wrist|ankle|shoulder|hand|arm|foot|leg|part of your (?:wrist|ankle|shoulder))|"
                 r"(?:left|right) or (?:left|right)|"
@@ -139,7 +141,7 @@ TOPICS = {
                    r"(?:when|if) you (?:move|bend|grip|walk|reach|lift|rotate|raise)|"
                    r"does (?:moving|bending|gripping|walking|reaching|lifting|raising)\b|"
                    r"movements? (?:hurt|make it worse)|worse (?:with|when|if)|overhead)\b",
-    "relief": r"\b(?:relie(?:f|ves?)|better|ease(?:s)?|what (?:do you think )?helps|does (?:anything|ice|heat|rest) help|"
+    "relief": r"\b(?:relie(?:f|ves?)|(?<!getting )(?<!gotten )(?<!got )(?<!any )(?<!been )better|ease(?:s)?|what (?:do you think )?helps|does (?:anything|ice|heat|rest) help|"
               r"what have you tried|what did you try|ice(?: pack)?)\b",
     "function": r"\b(?:can(?:not|'t) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work|move)|"
                 r"(?:can|could) you (?:do|use|walk|grip|hold|lift|turn|reach|carry|dress|work)|"
@@ -171,9 +173,10 @@ TOPICS = {
     "social": r"\b(?:job|occupat\w*|employ\w*|where (?:do|you) (?:you )?work|"
               r"(?:do|doing) for (?:work|a living)|what do you do|\bwork\b|dominant|handed|hobb\w*|"
               r"social history|sports?|activity level|smok\w*|alcohol|drink\w*|live with)\b",
-    "concern": r"\b(?:worry|worried|worries|concern\w*|hoping|hopes|what (?:do|would) you (?:want|like))\b",
+    "concern": r"\b(?:worry|worried|worries|concern\w*|hoping|hopes|what (?:do|would) you (?:want|like)|"
+               r"you (?:seem|look|sound) (?:a (?:bit|little) |quite |really |rather )?(?:anxious|nervous|stressed|upset|uneasy))\b",
     "progress": r"\b(?:since (?:the|it)|getting (?:worse|better)|chang\w*|progress\w*|"
-                r"how has it|is it improving)\b",
+                r"how has it|is it improving|improv\w*|(?:got|gotten|any|been) (?:better|worse)|settl\w* (?:down|at all))\b",
 }
 TOPICS = {key: re.compile(pattern) for key, pattern in TOPICS.items()}
 SPECIFIC = {
@@ -183,18 +186,22 @@ SPECIFIC = {
     "regular_medications": r"\b(?:(?:regular|daily|usual) (?:meds?|medications?|medicines?|prescriptions?)|"
                            r"(?:take|taking) (?:anything|meds?|medications?|medicines?) (?:regularly|every day))\b",
     "work_capacity": r"\b(?:(?:can|could) you (?:still )?(?:go to )?work|(?:are|were) you able to (?:go to )?work|"
-                     r"(?:time|day) off work|off work|(?:manage|cope with|do) your (?:job|work|shifts?))\b",
+                     r"(?:time|day) off work|off work|(?:manage|cope with|do) your (?:job|work|shifts?)|"
+                     r"(?:getting on|getting by|managing|coping) (?:at|with) (?:work|your job)|at work with (?:this|it|that)|"
+                     r"how(?:'s| is| has) work (?:going|been)|affect(?:ing|ed|s)? (?:your )?work)\b",
     "substances": r"\b(?:substance use|drinking or smoking history)\b",
     "smoking": r"\b(?:smok\w*|cigarettes?|tobacco)\b",
     "alcohol": r"\b(?:alcohol|do you drink(?: alcohol)?|alcoholic drinks?|beers?|wine)\b",
     "recreational_drugs": r"\b(?:recreational drugs?|cannabis|marijuana|street drugs?)\b",
-    "household": r"\b(?:live with|live alone|who.+home)\b",
+    "household": r"\b(?:live with|live alone|who.+home|are you married|(?:do you have|have you got) (?:a |any )?"
+                 r"(?:kids|children|partner|husband|wife|boyfriend|girlfriend|family)|anyone at home)\b",
     "head_injury": r"\b(?:hit your head|head injury|black(?:ed)? out|consciousness)\b",
     "sensation": r"\b(?:numb(?:ness)?|tingl\w*|pins and needles|can you feel)\b",
     "fever": r"\b(?:fever|chills)\b",
     "dominance": r"\b(?:dominant|handed|which hand do you (?:write|use))\b",
     "hobbies": r"\b(?:hobb\w*|sports?|exercise|instruments?|(?:in|play in) a band|for fun)\b",
     "pain_quality": r"\b(?:describe (?:the|your) pain|what (?:does (?:it|the pain) feel like|kind of pain)|quality|"
+                    r"constant|come and go|comes and goes|on and off|(?:there )?all the time|"
                     r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting)(?: pain| ache)? or (?:more (?:of )?)?(?:a )?"
                     r"(?:sharp|dull|throbbing|burning|stabbing|aching|shooting))\b",
     "radiation": r"\b(?:radiat\w*|spread|go anywhere else|does it travel|"
@@ -341,6 +348,10 @@ def matching_topics(clause: str) -> list[str]:
     if specific["head_injury"] and re.search(r"\b(?:when|as) you (?:fell|slipped|landed)", clause):
         matched.pop("mechanism", None)
         matched.pop("timing", None)
+    if re.search(r"\bwhat were you doing (?:when|at the time)\b", clause):
+        matched.pop("timing", None)
+    if re.search(r"\bwhere were you\b", clause):
+        matched.pop("location", None)
     if matched.get("concern") and matched.get("social") and "work" in clause:
         matched.pop("social")
     # "How is it affecting your work?" asks about function, not the job itself.
@@ -452,6 +463,16 @@ CONTENT_WORD = re.compile(r"[a-z]{5,}")
 def echoes(addition: str, reply: str) -> bool:
     """Whether a volunteered fact would repeat the reply's own words ("holding it still helps" twice)."""
     return len(set(CONTENT_WORD.findall(addition.lower())) & set(CONTENT_WORD.findall(reply.lower()))) >= 2
+
+
+def smooth(parts: list[str]) -> list[str]:
+    """Join reply pieces the way people talk: no "Yeah, a little. Yeah, like I said" twice over."""
+    for index in range(1, len(parts)):
+        opener = re.match(r"(Yeah|Okay|Oh|Well|Sure),? (?=[A-Za-z])", parts[index])
+        if opener and re.search(rf"\b{opener[1]}\b", parts[index - 1], re.IGNORECASE):
+            rest = parts[index][opener.end():]
+            parts[index] = rest[:1].upper() + rest[1:] if not rest.startswith("I ") else rest
+    return parts
 
 
 def first_sentence(text: str) -> str:
@@ -786,6 +807,10 @@ class LocalDialogueAdapter:
                 replies.append(pick(odd))
                 continue
             conversation = small_talk(clause)
+            # "I'm going to examine you now, is that okay?" The okay to the exam is the whole answer.
+            if conversation == "confirm" and any(
+                    EXAM_ANNOUNCEMENT.search(other) or PLAN_STATEMENT.search(other) for other in clauses if other != clause):
+                continue
             if conversation:
                 replies.append(conversation_reply(conversation))
                 if conversation == "personal":  # "Where did you grow up?" can be answered from the persona card.
@@ -798,10 +823,17 @@ class LocalDialogueAdapter:
                                     if isinstance(turn, ExamTurn) or turn.facts_revealed), None)
                 last = informative or next((turn.reply.text for turn in reversed(context.history)), context.case.opening)
                 sure = pick("repeat_request")
-                replies.append(f"{sure} {last.removeprefix(sure + ' ')}")
+                # A puzzled "Sorry, what do you mean?" is said again as it was, not as "Sure. Sorry, what do you mean?".
+                puzzled = any(said(line, last) for key in ("confused", "unknown") for line in all_lines(key))
+                replies.append(last if puzzled else f"{sure} {last.removeprefix(sure + ' ')}")
                 continue
             if TELL_MORE.fullmatch(clause):
                 elaborate()
+                continue
+            if SEEMS_WORRIED.fullmatch(clause):
+                replies.append(pick("seem_worried"))
+                if not guarded:  # Still fed up, the patient says so and leaves it there.
+                    reveal(["concern"], clause)
                 continue
             if QUESTIONS_DONE.fullmatch(clause):
                 replies.append(pick("questions_done"))
@@ -895,7 +927,7 @@ class LocalDialogueAdapter:
                 revealed.append(volunteered.id)
                 offered = volunteered.id
         pain = scores[0] if scores and len(set(scores)) == 1 else None
-        reply_text = " ".join(dict.fromkeys(replies))
+        reply_text = " ".join(smooth(list(dict.fromkeys(replies))))
         style_prefix = {"reserved": "Well… ", "anxious": "Let me think… ", "talkative": "Let me tell you. "}
         if revealed and trust is not None and trust < TRUST_LEVELS["withdrawnBelow"]:
             reply_text = "I'll keep it brief. " + reply_text
