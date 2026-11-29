@@ -184,7 +184,7 @@
 .teacher-trust-preview p, .teacher-trust-preview ul { margin: 0; }
 .teacher-trust-preview ul { padding-inline-start: 20px; display: grid; gap: 4px; }
 .teacher-trust-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.teacher-trust-badge { padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--color-text-on-accent, #fff); font-weight: 700; font-size: .85em; }
+.teacher-trust-badge { padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--color-text-on-accent, #fff); font: var(--font-label); font-weight: 700; }
 .teacher-trust-recovery, .teacher-trust-note { color: var(--muted); }
-.teacher-trust-note { font-size: .85em; }
+.teacher-trust-note { font: var(--font-label); }
 .teacher-trust-start { max-width: 12rem; }
