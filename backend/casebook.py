@@ -8,7 +8,7 @@ from .evaluation_models import HiddenCues
 
 from .models import (
     Action, CaseSummary, CompanionIdentity, CompanionProfile, ExamOption, ExamSide, Expression, Identifier, Maneuver,
-    PainScore, PreparedExam, Reply, Side, Sound, Vital,
+    PainScore, PersonalityProfile, PreparedExam, Reply, Side, Sound, Vital,
 )
 
 
@@ -60,6 +60,8 @@ class Case(CaseSummary):
     opening: str
     hidden_cues: HiddenCues = Field(default_factory=list)
     personality: str
+    # Trust-only modifiers; never grading. Optional: cases without one use the standard trust rules.
+    personality_profile: PersonalityProfile | None = None
     companion_profile: CompanionProfile | None = None
     history: dict[str, str]
     patient_history: dict[str, str] = Field(default_factory=dict)

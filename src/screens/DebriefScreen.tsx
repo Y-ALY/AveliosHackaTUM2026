@@ -10,6 +10,7 @@ import type { DebriefFixture } from '../debrief/fixture';
 import { useDebriefSession, type LiveSession, type LoadedSession } from '../debrief/useDebriefData';
 import { caseRequest, sessionPath } from '../encounter/api';
 import CounselingScore from '../debrief/CounselingScore';
+import TrustCard from '../debrief/TrustCard';
 import type { EvaluationRequest, StudentEvaluation, TranscriptRef } from '../encounter/evaluation';
 import EvaluationCards from '../debrief/EvaluationCards';
 import { deliveredTranscript } from '../debrief/transcriptEvidence';
@@ -233,6 +234,8 @@ export default function DebriefScreen({ log, transcript, notes, plan, personaId,
         {!!confirmedTopics?.length && <p>This exchange confirmed {confirmedTopics.join(', ')}.</p>}
       </section>}
     </div>}
+
+    {!checkupOnly && view?.personality && <TrustCard personality={view.personality} history={view.history} log={sourceLog} />}
 
     {exams && (sessionReady || performed > 0) && <section className="debrief-brief" aria-labelledby="debrief-exam-title">
       <h2 id="debrief-exam-title">Exam actions</h2>

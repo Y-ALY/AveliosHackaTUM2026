@@ -11,6 +11,8 @@ import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
 import DebriefScreen from './screens/DebriefScreen';
 import NotesPanel from './components/NotesPanel';
+import ConnectionSettings from './ai/ConnectionSettings';
+import DiscussionDraft from './ai/DiscussionDraft';
 import { StatsScreen } from './stats/StatsScreen';
 import { recordConsultation } from './stats/store';
 import PatientPortrait from './components/PatientPortrait';
@@ -71,18 +73,23 @@ export default function App() {
   } else if (params.get('debrief') === 'fixture') {
     url.pathname = '/student/sample-report';
     params.delete('debrief');
-  } else if (url.pathname === '/' && (preview || legacyRole === 'teacher' || legacyRole === 'student')) {
+  } else if (url.pathname === '/' && !url.hash && (preview || legacyRole === 'teacher' || legacyRole === 'student')) {
     url.pathname = preview ? '/teacher' : `/${legacyRole}`;
   }
   params.delete('role');
+  // The patient a student opened from the waiting room has its own page; ?choose= is the older form of that link.
   if (/^\/student\/?$/.test(url.pathname) && params.get('choose') && !params.has('patient')) {
     url.pathname = `/student/patients/${encodeURIComponent(params.get('choose')!)}`;
     params.delete('choose');
   }
+  const [, role, section, encodedId, step, ...extra] = url.pathname.replace(/\/+$/, '').split('/');
+  if (params.get('panel') === 'notes' && (section === 'sample-report' || (section === 'encounters' && step === 'debrief'))) {
+    params.delete('panel');
+  }
   const canonical = url.href;
   useLayoutEffect(() => { if (href !== canonical) navigateTo(canonical, true); }, [href, canonical]);
 
-  const [, role, section, encodedId, step, ...extra] = url.pathname.replace(/\/+$/, '').split('/');
+  // No sign-in: the mode chooser is the front door, and each hub opens directly.
   if ((role !== 'teacher' && role !== 'student') || url.hash === '#choose' || url.hash === '#hero') return <HeroScreen />;
   if (role === 'teacher' && !preview) return <TeacherDashboard onExit={() => navigateTo(modeHref())} />;
   let item: string | undefined;
@@ -99,11 +106,9 @@ export default function App() {
   const sampleReview = section === 'sample-report';
   const requested = params.get('engine') ?? import.meta.env.VITE_PATIENT_VOICE;
   const explicit = requested === 'live' || requested === 'local' || requested === 'mock' ? requested : undefined;
-  const studentName = !preview && sessionStorage.getItem('avelios.sign-in.role') === 'student'
-    ? sessionStorage.getItem('avelios.sign-in.name') ?? undefined : undefined;
   return <PatientApp key={`${sampleReview}/${preview}/${params.get('input')}`} explicit={explicit}
     url={url} section={section} routeId={section === 'encounters' ? item : undefined}
-    chosenId={section === 'patients' ? item : undefined} step={step} sampleReview={sampleReview} studentName={studentName} />;
+    chosenId={section === 'patients' ? item : undefined} step={step} sampleReview={sampleReview} />;
 }
 
 type PatientAppProps = {
@@ -220,19 +225,20 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   // Free practice lets the student pick any patient; an assigned link (?patient=) stays blind.
   const setChosenId = (id?: string) => navigateTo(destination(id ? `/student/patients/${encodeURIComponent(id)}` : '/student'));
   useEffect(() => {
-    const controller = new AbortController();
     if (showStats || reviewsOpen) return;
-    if (useMock || sampleReview) { setCatalog(personas); return; }
+    const controller = new AbortController();
+    const open = (list: readonly Persona[]) => setCatalog(list);
+    if (useMock || sampleReview) { open(personas); return; }
     void caseRequest<CaseSummary[]>('/api/v1/cases').then(cases => {
       if (controller.signal.aborted) return;
-      setCatalog(cases.map(item => {
+      open(cases.map(item => {
         const demo = personas.find(person => person.id === item.id);
         return { ...demo, id: item.id, name: item.patient_name, asset: item.asset, companion: item.companion, detail: demo?.detail ?? item.title };
       }));
     }, error => {
       if (controller.signal.aborted) return;
       setCatalogError(error.message);
-      setCatalog(personas);
+      open(personas);
     });
     return () => controller.abort();
   }, [useMock, sampleReview, showStats, reviewsOpen]);
@@ -544,6 +550,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
         <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={engineHref(value)}>{label}</a>)}
     </nav>
     <p>{notice ? `${notice} ` : ''}Changing mode starts a new session. Export first to keep your chart.</p>
+    {!teacherPreview && <ConnectionSettings />}
     {(startedAt !== null || sampleReview) && <button className="secondary" onClick={exportSession}>Export session ↗</button>}
     {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && !showStats && phase === 'interview' && asset && <>
@@ -552,11 +559,15 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     </>}
   </div>;
   const records = drawer === 'Notes' || drawer === transcriptLabel;
+  const canEditNotes = phase !== 'debrief';
   const panel = drawer !== 'Exam findings' && <SceneDrawer open={drawer !== null} title={records ? 'Interview records' : 'Settings'} active={drawer ?? 'Settings'}
     tabs={records ? [
-      { id: 'Notes', label: 'Notes', panel: <NotesPanel saved={notesSaved} notes={notes} onNotesChange={onNotesChange} /> },
-      { id: transcriptLabel, label: transcriptLabel, panel: <><DialoguePanel lines={voice.transcript} onQuote={quote} />
-        {quoted && <small role="status">Quote added to notes</small>}</> },
+      ...(canEditNotes ? [{ id: 'Notes', label: 'Notes', panel: <NotesPanel saved={notesSaved} notes={notes} onNotesChange={onNotesChange}>
+        {!teacherPreview && <DiscussionDraft key={encounterId} transcript={voice.transcript} liveVoice={selectedEngine === 'live'} onConnections={() => setDrawer('Settings')}
+          onAppend={text => onNotesChange(notes ? `${notes}\n\n${text}` : text)} />}
+      </NotesPanel> }] : []),
+      { id: transcriptLabel, label: transcriptLabel, panel: <><DialoguePanel lines={voice.transcript} onQuote={canEditNotes ? quote : undefined} />
+        {canEditNotes && quoted && <small role="status">Quote added to notes</small>}</> },
     ] : [{ id: 'Settings', label: 'Settings', panel: settings }]}
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
 

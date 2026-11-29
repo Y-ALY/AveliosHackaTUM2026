@@ -3,6 +3,34 @@ import { finishConsultation, startConsultation } from './helpers/studentFlow';
 
 const latest = (page: Page) => page.locator('.scene-line .current-utterance:visible').last();
 
+test('results visit sits beside the report on desktop and below it on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/student/patients/wrist-fall?engine=local');
+  await startConsultation(page);
+  await page.getByRole('button', { name: 'Prescribe', exact: true }).click();
+  await finishConsultation(page);
+  const report = page.getByRole('article', { name: 'Consultation report card' });
+  const visit = page.getByRole('region', { name: 'Results visit' });
+  await expect(visit).toBeVisible();
+  const left = (await report.boundingBox())!;
+  const right = (await visit.boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(right.y).toBeCloseTo(left.y, 0);
+
+  await visit.getByRole('button', { name: 'Start results visit' }).click();
+  await expect(visit.getByRole('textbox')).toBeEditable();
+  for (const width of [1280, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await visit.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  const above = (await report.boundingBox())!;
+  expect((await visit.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height);
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(visit).toBeHidden();
+  await expect(report).toBeVisible();
+});
+
 async function say(page: Page, text: string, reply: string | RegExp) {
   const field = page.getByRole('textbox', { name: 'Your question to the patient' });
   await expect(field).toBeEnabled();

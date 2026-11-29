@@ -136,6 +136,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
       setSites(previous => ({ ...previous, [result.sequence]: { region: examRegion, point: input.point } }));
       setReaction(result);
       voice.sendExamReaction(session.session_id, result.reply, result.sequence);
+      voice.noteExamTurn?.(session.session_id, result);
       if (result.sound) void audio.play(result.sound, playback);
       return { exam_event_id: result.event_id };
     });

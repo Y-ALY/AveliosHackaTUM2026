@@ -158,7 +158,9 @@
 @media (max-width: 23rem) {
   .consultation-bar { --group-gap: var(--space-1); }
   .consultation-bar nav button { padding-inline: var(--space-1); }
-  .consultation-bar .scene-tools { gap: 0; }
+  .consultation-bar .scene-tools { gap: 0; flex-wrap: nowrap; }
+  .consultation-bar .scene-tools > button { min-inline-size: 0; flex: 0 1 var(--control-size); }
+  .consultation-bar .scene-tools button:not(.record-tool, .session-tool) .scene-tool-label { display: none; }
   .consultation-bar .scene-tools button:not(.record-tool, .session-tool) { padding-inline: var(--space-0-5); }
 }
 @media (forced-colors: active) {

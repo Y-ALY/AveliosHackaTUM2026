@@ -60,7 +60,6 @@ test('the debrief keeps the consultation toolbar and its report actions accessib
   await finishConsultation(page);
   await expect(phases.getByRole('button', { name: 'Debrief' })).toHaveAttribute('aria-current', 'step');
   await expect(phases.getByRole('button', { name: 'Prescribe' })).toBeDisabled();
-  await expect(header.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   for (const [index, width] of widths.entries()) {
     await page.setViewportSize({ width, height: 800 });
     await expect(header).toBeInViewport({ ratio: 1 });

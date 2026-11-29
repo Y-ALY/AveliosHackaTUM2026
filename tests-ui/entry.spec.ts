@@ -8,7 +8,7 @@ test.use(voiceBrowser);
 for (const width of [1280, 320]) {
   test(`the mode chooser fits at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/');
+    await page.goto('/#choose');
     await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
     const studentLink = page.getByRole('link', { name: 'Student mode', exact: true });
     const teacherLink = page.getByRole('link', { name: 'Teacher mode', exact: true });
@@ -29,7 +29,7 @@ for (const width of [1280, 320]) {
 }
 
 test('the Student mode link opens the waiting room and browser Back returns to the chooser', async ({ page }) => {
-  await page.goto('/?engine=mock');
+  await page.goto('/?engine=mock#choose');
   const studentLink = page.getByRole('link', { name: 'Student mode', exact: true });
   await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeFocused();
   await page.keyboard.press('Tab');
@@ -49,7 +49,7 @@ test('the Student mode link opens the waiting room and browser Back returns to t
 });
 
 test('the Teacher mode link opens the dashboard without a streak', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#choose');
   await page.getByRole('link', { name: 'Teacher mode', exact: true }).click();
   await expect(page).toHaveURL(/\/teacher$/);
   await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
@@ -132,12 +132,12 @@ test('a student assignment stays blind and starts its assigned case after switch
     expect(await page.locator('body').innerText()).not.toMatch(patientDetails);
   }
   const response = page.waitForResponse('**/api/voice/encounters');
-  await startConsultation(page);
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   expect((await response).request().postDataJSON().case_id).toBe('ankle-twist');
   await expect(page.getByRole('heading', { name: 'Lena Ortiz', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'View case handoff' }).click();
   await expect(page.getByRole('button', { name: 'Continue consultation with Lena Ortiz' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^(Begin consultation|Accept next patient)$/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Accept next patient' })).toHaveCount(0);
 });
 
 test('voice mode never claims the microphone is ready before connecting', async ({ page }) => {
@@ -205,7 +205,7 @@ test('the kept-waiting practice setting changes the opening and the response to 
   await mood.getByRole('radio', { name: 'Kept waiting' }).click();
   expect(await page.getByRole('dialog', { name: 'Settings' }).innerText()).not.toMatch(patientDetails);
   await page.getByRole('button', { name: 'Close settings' }).click();
-  await startConsultation(page);
+  await page.getByRole('button', { name: 'Accept next patient' }).click();
   await expect(page.locator('.scene-line')).toContainText('Finally.', { timeout: 20000 });
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill("I'm so sorry about the long wait.");
@@ -232,4 +232,16 @@ test('arrows and arrow keys move between patients like a carousel and wrap aroun
   await expect(page.getByText(`Patient ${count} of ${count}`)).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(heading).toHaveText(names[0]);
+});
+
+test('there is no sign-in: the app opens on the mode chooser and each hub opens directly', async ({ page }) => {
+  await page.goto('/?engine=mock');
+  await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Student mode', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await page.goto('/teacher?engine=mock');
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });

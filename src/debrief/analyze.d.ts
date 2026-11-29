@@ -2,7 +2,7 @@ import type { ExamKey, RubricItem } from "./caseKeys.js";
 import type { CaseSummary, DialogueTurn, EncounterTurn as HistoryTurn, ExamTurn, Session } from '../encounter/api';
 export type { EncounterTurn as HistoryTurn } from '../encounter/api';
 
-export interface SessionView extends Pick<Session, 'session_id' | 'opening' | 'history' | 'withdrawal' | 'visit'> {
+export interface SessionView extends Pick<Session, 'session_id' | 'opening' | 'history' | 'withdrawal' | 'visit' | 'personality'> {
   case: Pick<CaseSummary, 'id' | 'version' | 'title' | 'patient_name'>;
   revision?: number;
 }

@@ -14,7 +14,7 @@ for (const theme of ['light', 'dark'] as const) {
     page.on('console', message => {
       if (/same key|unique "key" prop/.test(message.text())) reactWarnings.push(message.text());
     });
-    await page.goto('/?engine=local&patient=wrist-fall');
+    await page.goto('/?engine=local&patient=wrist-fall#choose');
     await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
     await capture('entrance');
     await page.getByRole('link', { name: 'Student mode', exact: true }).click();

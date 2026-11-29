@@ -67,8 +67,8 @@
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
 }
-.talk-scene .mode-toggle { gap: var(--space-3); align-items: center; }
-.talk-scene .mode-toggle button, .talk-scene .end-interview {
+:is(.talk-scene, .plan-conversation) .mode-toggle { gap: var(--space-3); align-items: center; }
+:is(.talk-scene, .plan-conversation) .mode-toggle button, :is(.talk-scene, .plan-conversation) .end-interview {
   display: inline-grid;
   place-items: center;
   padding: 0;
@@ -79,10 +79,10 @@
   background: var(--icon-button-bg);
   color: var(--color-text);
 }
-.talk-scene .mode-toggle button:hover:enabled, .talk-scene .end-interview:hover:enabled {
+:is(.talk-scene, .plan-conversation) .mode-toggle button:hover:enabled, :is(.talk-scene, .plan-conversation) .end-interview:hover:enabled {
   background: var(--color-bg-raised);
 }
-.talk-scene .mode-toggle button[aria-pressed="true"] {
+:is(.talk-scene, .plan-conversation) .mode-toggle button[aria-pressed="true"] {
   background: var(--color-bg-selected);
   color: var(--color-text-on-selected);
   border-color: var(--color-border-selected);
@@ -116,9 +116,9 @@
   color: var(--orb-fg-error);
   border-color: currentColor;
 }
-.talk-scene .end-interview { color: var(--button-danger-fg); }
-.talk-scene .mode-toggle button span, .talk-scene .end-interview span { display: none; }
-.talk-scene .scene-control-icon { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+:is(.talk-scene, .plan-conversation) .end-interview { color: var(--button-danger-fg); }
+:is(.talk-scene, .plan-conversation) .mode-toggle button span, :is(.talk-scene, .plan-conversation) .end-interview span { display: none; }
+:is(.talk-scene, .plan-conversation) .scene-control-icon { width: var(--size-icon); height: var(--size-icon); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .talk-scene :is(.text-composer, .ptt-row, .controls-hint, .ptt-toggle) { order: 1; }
 .talk-scene .mic-status { min-width: 0; margin: 0 auto 0 0; }
 .talk-scene .mic-status strong { font-weight: var(--font-weight-medium); }
@@ -131,7 +131,7 @@
 
 .scene-drawer :is(.notes-panel, .dialogue-panel):not(:fullscreen) { background: transparent; border: 0; }
 .scene-drawer .notes-panel:not(:fullscreen) .panel-heading { padding: var(--space-2) var(--space-1-5) var(--space-4); }
-.scene-drawer .notes-panel:not(:fullscreen) textarea { width: calc(100% - var(--space-3)); margin-inline: var(--space-1-5); background-color: transparent; }
+.scene-drawer .notes-panel:not(:fullscreen) > textarea { width: calc(100% - var(--space-3)); margin-inline: var(--space-1-5); background-color: transparent; }
 .scene-drawer .notes-panel:not(:fullscreen) .panel-footer { padding: var(--space-3) var(--space-1-5) 0; }
 
 @container (max-width: 520px) {

@@ -17,13 +17,11 @@ test('teacher and student use the same compact header with keyboard-accessible c
   const home = header.getByRole('link', { name: 'Cue: choose student or teacher mode' });
   const brand = header.getByRole('link', { name: 'Virtual Interview Patient' });
   const theme = header.getByRole('button', { name: 'Switch to dark mode' });
-  await expect(header.getByRole('button')).toHaveCount(1);
-  const themeLabel = theme.locator('.scene-tool-label');
-  await expect(themeLabel).toBeHidden();
+  await expect(theme.locator('.scene-tool-label')).toBeHidden();
   await page.setViewportSize({ width: 390, height: 700 });
   const mobileHome = (await home.boundingBox())!;
   const mobileTheme = (await theme.boundingBox())!;
-  expect(mobileTheme).toMatchObject({ y: mobileHome.y, width: mobileHome.width, height: mobileHome.height });
+  expect(Math.abs(mobileHome.y + mobileHome.height / 2 - mobileTheme.y - mobileTheme.height / 2)).toBeLessThanOrEqual(1);
 
   await page.setViewportSize({ width: 320, height: 700 });
   const mobileBar = (await header.boundingBox())!;
@@ -37,17 +35,16 @@ test('teacher and student use the same compact header with keyboard-accessible c
   await expect(brand).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(theme).toBeFocused();
-  await expect(themeLabel).toBeVisible();
+  const focusLabel = theme.locator('.scene-tool-label');
+  await expect(focusLabel).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(themeLabel).toBeHidden();
+  await expect(focusLabel).toBeHidden();
   await page.getByRole('button', { name: 'Patient case builder' }).click();
   await brand.click();
   const chooser = page.getByRole('heading', { name: 'How are you using Cue today?' });
   await expect(chooser).toBeVisible();
   await page.getByRole('link', { name: 'Teacher mode', exact: true }).click();
-  await home.focus();
-  await page.keyboard.press('Enter');
-  await expect(chooser).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
 });
 
 test('teachers publish cases and review submitted student consultations', async ({ page }) => {

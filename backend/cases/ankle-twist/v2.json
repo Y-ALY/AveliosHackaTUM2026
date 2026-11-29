@@ -13,6 +13,7 @@
     {"id": "ankle-show", "cue_type": "patient", "trigger": "show Saturday", "expected_follow_up": "Explore what playing the show involves and what the patient is worried about."}
   ],
   "personality": "Lena is energetic and impatient to get moving. She makes quick jokes when she's nervous and gets specific about her band's weekend show.",
+  "personality_profile": {"archetype": "impatient"},
   "history": {
     "chief_complaint": "My ankle hurts.",
     "identity": "I'm Lena Ortiz. I'm 24.",

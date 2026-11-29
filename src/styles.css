@@ -112,3 +112,46 @@
   border-radius: var(--radius-lg);
   background: var(--color-bg-surface);
 }
+
+/* Status pages: loading, an expired or missing consultation, an unavailable report. A centred card, not raw text. */
+.app-checking {
+  box-sizing: border-box;
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  padding: var(--space-6, 24px);
+}
+.app-checking:has(h1) > * { max-width: 34rem; }
+.app-checking:has(h1) {
+  place-content: start stretch;
+  justify-items: start;
+  gap: var(--space-3, 12px);
+  width: min(100% - 32px, 34rem);
+  min-height: auto;
+  margin: 18vh auto 0;
+  padding: var(--space-6, 24px) var(--space-6, 28px);
+  border: var(--border-width, 1px) solid var(--card-border);
+  border-radius: var(--entry-card-radius, 16px);
+  background: var(--card-bg);
+  box-shadow: var(--entry-card-shadow);
+}
+.app-checking h1 { margin: 0; font: var(--font-title, 700 24px/1.25 var(--font-sans)); color: var(--color-text); }
+.app-checking p { margin: 0; color: var(--color-text-muted); }
+.app-checking button, .app-checking a {
+  display: inline-block;
+  margin: var(--space-1, 4px) var(--space-2, 8px) 0 0;
+  padding: var(--button-padding-lg, 10px 22px);
+  border: var(--border-width, 1px) solid var(--card-border);
+  border-radius: var(--button-radius, 999px);
+  background: transparent;
+  color: var(--color-text);
+  font: var(--button-font, inherit);
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-checking button:last-child, .app-checking a:last-child {
+  border-color: transparent;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+}
+.app-checking button:hover, .app-checking a:hover { filter: brightness(1.08); }

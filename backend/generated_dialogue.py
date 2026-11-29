@@ -324,6 +324,8 @@ class GeneratedDialogue:
             persona.append(MOOD_NOTES[context.mood])
         elif context.mood == "returning":
             persona.append(MOOD_NOTES["returning"])
+        if context.reaction_cue:
+            persona.append(f"React in character to the student's last turn: {context.reaction_cue}")
         text = utterance.text.lower().replace("’", "'")
         hint = None
         instructions = GENERATE

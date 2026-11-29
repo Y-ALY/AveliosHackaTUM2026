@@ -208,3 +208,20 @@ a.entry-brand:focus-visible { outline: 3px solid var(--accent); outline-offset: 
   .entry-carousel { gap: var(--space-1); }
   .entry-arrow { width: 36px; height: 36px; }
 }
+
+/* Header brand mark and the single assigned-appointment row (from the entrance work). */
+.entry-brand span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--radius-round);
+  background: var(--color-bg-accent);
+  color: var(--color-text-on-accent);
+  font-weight: var(--font-weight-bold);
+}
+.entry-appointments li + li { border-block-start: var(--border-width) solid var(--card-border); }
+.entry-appointments li:first-child { background: var(--color-bg-accent-subtle); }
+.entry-appointments li span { color: var(--color-text-muted); font: var(--font-label); }
+.entry-appointments li:first-child span { color: var(--color-text); }
