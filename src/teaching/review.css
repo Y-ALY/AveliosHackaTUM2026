@@ -283,3 +283,17 @@
 .review-draft-preview { border-inline-start: 3px solid var(--warning); padding: .5rem 1rem; margin-block: .5rem; }
 .review-draft-rationale { display: block; color: var(--muted); margin-block-start: .35rem; }
 @media print { .review-draft-actions, .review-chips, .review-draft-preview { display: none; } }
+
+/* Cue highlights: a deliberate cue from the patient or a companion, and whether the student picked it up. */
+.review-doc .review-cue {
+  margin: 2px 0 4px 1.6em; padding: 5px 10px; border-left: 3px solid var(--accent); border-radius: 3px;
+  background: #eef5f2; color: var(--ink); font-size: 13.5px; user-select: none;
+}
+.review-doc .review-cue[data-explored="false"] { border-left-color: var(--warning, #b7791f); background: #fdf6e8; }
+.review-doc .review-cue b { font-weight: 700; color: var(--accent); }
+.review-doc .review-cue[data-explored="false"] b { color: var(--warning, #8a5a00); }
+.review-cue-tag {
+  display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: #fff;
+  border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ink);
+}
+.review-legend li[data-kind="cue"]::before { background: #eef5f2; border-left: 3px solid var(--accent); }

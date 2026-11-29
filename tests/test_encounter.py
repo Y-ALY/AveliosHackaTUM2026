@@ -608,3 +608,11 @@ def test_each_published_mesh_node_resolves_to_a_region(client, assets, case_id):
             "asset": asset, "action": "palpation", "point": point.tolist(), "node": node,
         })
         assert result.status_code == 200 and result.json()["region"], (node, result.text)
+
+
+def test_the_debrief_lists_each_authored_aside_once_for_cue_tagging(client):
+    session = start(client, "shoulder-overhead")
+    asides = client.get(path(session) + "/debrief").json()["asides"]
+    assert "It's probably nothing much." in asides
+    assert "Shelving is a big part of the job." in asides
+    assert len(asides) == len(set(asides))

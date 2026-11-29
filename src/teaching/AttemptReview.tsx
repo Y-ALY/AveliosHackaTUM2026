@@ -10,9 +10,10 @@ import GrowingTextarea from './GrowingTextarea';
 import Whiteboard from './Whiteboard';
 import PatientModel from '../components/PatientModel';
 import { getPatientAsset } from '../patientAssets';
-import { CRITERIA, communicationPenalties, downloadReviewPdf, incidentReason, topicLabel, withdrawalOf, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
+import { CRITERIA, communicationPenalties, cueTag, cueVerdict, downloadReviewPdf, incidentReason, reviewCues, topicLabel, withdrawalOf, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
 import TranscriptLine, { annotationLabels, marksOn, selectedPassage, type AnnotationTool, type Passage, type Speaker, type TranscriptAnnotation } from './TranscriptLine';
 import { reviewHref } from './studentReviews';
+import type { PatientCue } from '../debrief/cues';
 import './review.css';
 
 export type { ReviewSubmission };
@@ -274,8 +275,8 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     const missed = expected.filter(fact => !revealed.has(fact));
     const examined = new Set(exams.map(turn => turn.option_id));
     const skippedExams = (review?.prepared_exams ?? []).filter(exam => !examined.has(exam.id));
-    return { dialogue, exams, revealed, expected, missed, skippedExams };
-  }, [history, review]);
+    return { dialogue, exams, revealed, expected, missed, skippedExams, cues: review ? reviewCues(item, review).patient : [] };
+  }, [history, review, item]);
 
   function textAt(passage: Passage) {
     if (passage.sequence === 0) return item.session.opening.text;
@@ -409,6 +410,14 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
     </div>;
   }
 
+  /** Cue highlight tags under the line that dropped the cue. Keyword-matched, so the teacher has the final say. */
+  function cueNotes(sequence: number, from: 'Patient' | 'companion') {
+    return analysis.cues.filter((cue: PatientCue) => cue.sequence === sequence && (cue.speaker === 'Patient') === (from === 'Patient'))
+      .map(cue => <p key={cue.id} className="review-cue" data-explored={cue.explored}>
+        <span className="review-cue-tag">{cueTag(cue)}</span> “{cue.quote}” <b>{cueVerdict(cue).replace(/"(.*)"/, '“$1”')}</b>
+      </p>);
+  }
+
   let lineNumber = 0;
   function renderLine(sequence: number, speaker: Speaker, text: string, extra?: ReactNode) {
     lineNumber += 1;
@@ -481,7 +490,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
           <h4>Key facts</h4>
           <ul className="review-facts">{analysis.expected.map(fact => <li key={fact}
             className={analysis.revealed.has(fact) ? 'found' : 'missed'}>
-            <span aria-hidden="true">{analysis.revealed.has(fact) ? '?' : '?'}</span>
+            <span aria-hidden="true">{analysis.revealed.has(fact) ? '✓' : '✗'}</span>
             {topicLabel(fact)}<span className="visually-hidden">{analysis.revealed.has(fact) ? ', uncovered' : ', missed'}</span>
           </li>)}</ul>
         </>}
@@ -503,6 +512,10 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
         <p><b>Case diagnosis:</b> {review?.diagnosis ?? item.expected_diagnosis}</p>
         <p><b>Case checklist ({found.length} of {analysis.expected.length} captured):</b> {list(found.map(topicLabel))}.
           {!!analysis.missed.length && <> <b>Missed:</b> {list(analysis.missed.map(topicLabel))}.</>}</p>
+        {!!analysis.cues.length && <p><b>Cue highlights ({analysis.cues.filter(cue => cue.explored).length} of {analysis.cues.length} picked up):</b>
+          {' '}{analysis.cues.filter(cue => !cue.explored).length
+            ? <>glossed over {analysis.cues.filter(cue => !cue.explored).map(cue => `“${cue.quote}”`).join(', ')}, tagged in the transcript below.</>
+            : 'every cue was followed up.'}</p>}
         {!!analysis.skippedExams.length && <p><b>Examinations not performed:</b> {list(analysis.skippedExams.map(exam => exam.label))}.</p>}
         {!!penalties.incidents.length && <p><b>Communication deductions:</b> {penalties.points} point{penalties.points === 1 ? '' : 's'} off the grade
           {penalties.incidents.some(entry => entry.dismissed) ? ` (${penalties.incidents.filter(entry => entry.dismissed).length} dismissed)` : ''}.</p>}
@@ -522,6 +535,7 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
         <ul className="review-legend" aria-label="What can be annotated">
           <li data-kind="dialogue"><b>Student and patient</b> Select words to highlight, strike through or comment.</li>
           <li data-kind="exam"><b>Context</b> Exams and companion statements support the review.</li>
+          <li data-kind="cue"><b>Cue highlights</b> Worries, hesitations and asides, and whether the student picked them up.</li>
         </ul>
         <div className="review-script">
           {renderLine(0, 'patient', item.session.opening.text)}
@@ -556,9 +570,11 @@ export default function AttemptReview({ item, onBack, onSaved }: { item: ReviewS
                 <button type="button" data-review-comment disabled={!review || !line.length}
                   onClick={() => applyTool('comment', { sequence: turn.sequence, speaker, start: 0, end: line.length })}>Comment on line</button>
               </span>)}
+              {cueNotes(turn.sequence, 'Patient')}
               {turn.companion_line && <p className="review-companion" title="Companion statement shown for context">
                 <strong>{turn.companion_line.name}</strong> {turn.companion_line.text}
               </p>}
+              {cueNotes(turn.sequence, 'companion')}
               {withdrawal?.sequence === turn.sequence && <p className="review-withdrawal">The patient ended the consultation here.</p>}
             </div>;
           })}

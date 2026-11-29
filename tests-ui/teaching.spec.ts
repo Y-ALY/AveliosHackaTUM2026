@@ -1,4 +1,4 @@
-import { finishConsultation } from './helpers/studentFlow';
+import { finishConsultation, startConsultation } from './helpers/studentFlow';
 import { expect, test, type Page } from '@playwright/test';
 
 async function openTeacherMode(page: Page) {
@@ -164,7 +164,7 @@ test('teachers publish cases and review submitted student consultations', async 
   await card.getByRole('link', { name: 'Student link' }).click();
   await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
   await expect(page.getByText(patient, { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.getByRole('heading', { name: patient })).toBeVisible();
   const question = page.getByRole('textbox', { name: 'Your question to the patient' });
   await question.fill('When did it start?');

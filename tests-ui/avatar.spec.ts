@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { monoPcmWav } from '../server/patient/wav.js';
+import { startConsultation } from './helpers/studentFlow';
 
 // The video patient flow with the test-signal provider: no service, no cost. The real voice bridge and case session
 // answer; the avatar endpoints and speech are routed so the reply has real audio of a known length.
@@ -38,7 +39,7 @@ async function setUp(page: Page, { idle = 180, seconds = 1.2, keyed = false } = 
     } });
   });
   await page.goto('/?role=student&engine=live&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   return { sessions, ended };
 }
 

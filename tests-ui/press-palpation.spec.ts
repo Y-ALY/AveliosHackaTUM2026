@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import type { PatientAsset } from '../src/patientAssets';
+import { startConsultation } from './helpers/studentFlow';
 
 const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { assets: PatientAsset[] };
 const asset = manifest.assets.find(entry => entry.id === 'adult-exam' && entry.version === 2)!;
@@ -32,7 +33,7 @@ function pixels(box: { width: number; height: number }, point: number[], steps: 
 async function openExam(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await page.getByRole('navigation', { name: 'Consultation phases' }).getByRole('button', { name: 'Examine', exact: true }).click();
   const viewer = bodyView(page);
   await expect(viewer).toHaveAttribute('aria-busy', 'false');

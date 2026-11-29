@@ -6,7 +6,6 @@ import EntryScreen from './screens/EntryScreen';
 import HeroScreen from './screens/HeroScreen';
 import { modeHref } from './roleNavigation';
 import { followUpMood, followUpNote, lastVisit, rememberVisit } from './encounter/visitMemory';
-import { acceptAppointment, loadRound, newRound, waitingAppointments, type AppointmentRound } from './encounter/appointmentQueue';
 import InterviewScreen from './screens/InterviewScreen';
 import ExamScreen from './screens/ExamScreen';
 import PlanScreen from './screens/PlanScreen';
@@ -162,15 +161,18 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   const [companionChoice, setCompanionChoice] = useState<boolean>();
   const [catalog, setCatalog] = useState<readonly Persona[] | null>(null);
   const [catalogError, setCatalogError] = useState('');
-  const queueOwner = requestedPatient || sampleReview ? undefined : studentName ?? 'Student';
-  const [round, setRound] = useState<AppointmentRound>([]);
-  const pendingAppointment = useRef<string | undefined>(undefined);
+  // Free practice lets the student pick any patient; an assigned link (?patient=) stays blind.
+  // The choice lives in the URL (?choose=), so switching Voice or Text keeps the same patient.
+  const [chosenId, setChosenIdState] = useState(() => query.get('choose') ?? undefined);
+  const setChosenId = (id: string | undefined) => {
+    setChosenIdState(id);
+    const params = new URLSearchParams(location.search);
+    if (id) params.set('choose', id); else params.delete('choose');
+    history.replaceState(null, '', `?${params}`);
+  };
   useEffect(() => {
     const controller = new AbortController();
-    const open = (list: readonly Persona[]) => {
-      setCatalog(list);
-      if (queueOwner) setRound(loadRound(queueOwner, list.map(item => item.id)));
-    };
+    const open = (list: readonly Persona[]) => setCatalog(list);
     if (useMock || sampleReview) { open(personas); return; }
     void caseRequest<CaseSummary[]>('/api/v1/cases').then(cases => {
       if (controller.signal.aborted) return;
@@ -184,11 +186,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       open(personas);
     });
     return () => controller.abort();
-  }, [useMock, sampleReview, queueOwner]);
-  const caseIds = catalog?.map(item => item.id) ?? [];
-  // Without the full catalog, keep custom tickets in place until the case service is available.
-  const waiting = waitingAppointments(round, useMock || catalogError ? undefined : caseIds);
-  const nextPersona = catalog?.find(item => item.id === (requestedPatient ?? waiting[0]?.caseId));
+  }, [useMock, sampleReview]);
+  const nextPersona = catalog?.find(item => item.id === (requestedPatient ?? chosenId));
   const companionFor = (patient?: Persona) => useMock || !patient ? undefined
     : patient.companion?.name ?? personas.find(item => item.id === patient.id)?.companionName;
   const companionName = companionFor(nextPersona);
@@ -273,14 +272,10 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     if (voice.status === 'live' && previousStatus.current !== 'live') {
       setStartedAt(Date.now());
       setEndedAt(null);
-      if (queueOwner && pendingAppointment.current) {
-        setRound(acceptAppointment(queueOwner, round, pendingAppointment.current));
-        pendingAppointment.current = undefined;
-      }
     }
     if (voice.status !== 'live' && previousStatus.current === 'live') setEndedAt(ended => ended ?? Date.now());
     previousStatus.current = voice.status;
-  }, [voice.status, queueOwner, round]);
+  }, [voice.status]);
   // Keep local notes out of sendSystemEvent: note taking should not prompt a patient response.
   const onNotesChange = useCallback((value: string) => {
     setNotes(value);
@@ -314,6 +309,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setDrawer(null);
     setShowStats(false);
     setNewConsultation(true);
+    if (!draftPatient) setChosenId(undefined);
     if (!draftPatient) setPhase('interview');
   };
   const onStart = async () => {
@@ -321,7 +317,6 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     avatar.unlock();
     const patient = showEntry ? nextPersona : persona;
     if (!patient || voice.status === 'connecting' || (showEntry && draftPatient)) return;
-    pendingAppointment.current = showEntry && queueOwner ? patient.id : undefined;
     setPersona(patient);
     setConnectError('');
     setNewConsultation(false);
@@ -460,7 +455,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     onActive={setDrawer} onClose={() => setDrawer(null)} />;
 
   if (!catalog) return <main className="app-checking"><p role="status">Loading appointments…</p></main>;
-  if (showEntry && !draftPatient && !nextPersona && (requestedPatient || waiting.length > 0)) {
+  if (showEntry && !draftPatient && !nextPersona && requestedPatient) {
     return <main className="app-checking"><p role="status">{catalogError ? 'The appointment catalog is unavailable.' : 'This appointment is unavailable in this mode.'}</p>
       {catalogError && <button onClick={() => location.reload()}>Retry connection</button>}
       {useMock && <a href={engineHref('local')}>Open in Case text</a>}
@@ -475,10 +470,10 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     </SceneShell>}
 
     {showEntry && !showStats && <EntryScreen persona={nextPersona ?? persona}
-      appointments={requestedPatient ? [1] : waiting.map(ticket => ticket.number)}
-      onRestartQueue={queueOwner ? () => {
-        if (!draftPatient && !waiting.length) setRound(newRound(queueOwner, caseIds));
-      } : undefined}
+      assignedAppointment={Boolean(requestedPatient)}
+      patients={requestedPatient ? [] : catalog.map(patient => ({ persona: patient, accompanied: Boolean(companionFor(patient)) }))}
+      selectedId={requestedPatient ? undefined : nextPersona?.id}
+      onSelect={id => { setChosenId(id); setCompanionChoice(undefined); }}
       mood={mood} onMood={setMood} followUp={followUp}
       companionName={companionName} companion={companion} onCompanion={setCompanionChoice} onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}
       engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}

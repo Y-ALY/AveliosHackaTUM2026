@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { voiceBrowser } from './helpers/voiceBrowser';
+import { startConsultation } from './helpers/studentFlow';
 
 test.use(voiceBrowser);
 
@@ -17,7 +18,7 @@ test('Space talks on the visible station and activates focused controls normally
     `,
   }));
   await page.goto('/?role=student&engine=live');
-  await page.getByRole('button', { name: 'Accept next patient' }).click();
+  await startConsultation(page);
   await expect(page.getByRole('button', { name: 'Hold to talk' })).toBeVisible();
   const holds = await page.evaluateHandle(() => {
     const calls: boolean[] = [];
