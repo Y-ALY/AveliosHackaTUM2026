@@ -6,6 +6,7 @@ dialogue engine, then submits each one for teacher review. No API keys or networ
 
 All names and clinical content are fictional demo data.
 
+    npm run seed:teaching -- --reset                                  # any platform
     .venv/Scripts/python.exe scripts/seed_teaching_demo.py            # Windows
     .venv/bin/python scripts/seed_teaching_demo.py                    # macOS / Linux
     ... --reset      replace an existing teaching database
@@ -16,11 +17,13 @@ Restart `npm run dev` afterwards if the case service was started before the teac
 import argparse
 import json
 import os
+import random
 import sqlite3
 import sys
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -121,6 +124,59 @@ CASES = {
 # --- Fictional student consultations ------------------------------------------------------------------------
 # case: a built-in case id or a key of CASES. days_ago spreads submissions over the past two weeks.
 ATTEMPTS = [
+    # Long consultations (12+ questions): a full, document-length transcript to review and annotate.
+    {"student": "Priya Raman", "case": "wrist-fall", "days_ago": 7,
+     "questions": ["Hello, I'm Priya, a third-year medical student. Is it okay if I ask you some questions?",
+                   "What brings you in today?", "Can you tell me exactly how it happened?", "When did it happen?",
+                   "Where exactly does it hurt?", "Can you point to the worst spot?", "Does the pain spread anywhere?",
+                   "How bad is it right now, out of ten?", "What makes it worse?", "Has anything helped?",
+                   "Is there any swelling or bruising?", "Any numbness or tingling in your fingers?",
+                   "Which hand do you write with?", "What do you do for work?", "Have you taken anything for the pain?",
+                   "Do you take any regular medication?", "Do you have any allergies?",
+                   "Have you ever injured this wrist before?", "Is there anything you're worried about?",
+                   "That sounds really stressful with your shift tomorrow.", "Is there anything else you'd like to tell me?"],
+     "exams": ["palpate-right-wrist", "extend-right-wrist", "palpate-left-wrist", "pulse"],
+     "notes": "29F, slipped on wet steps yesterday evening, FOOSH right hand. Pain on the thumb side, 3/10 at rest, "
+              "worse with extension and grip. Mild swelling overnight, no bruising. No numbness. Right-handed baker. "
+              "One paracetamol last night. No regular meds, NKDA. Worried about her shift tomorrow.\n\n"
+              "Exam: tender in the anatomical snuffbox, pain on wrist extension. Left wrist normal. Pulse 78.",
+     "plan": {"summary": "FOOSH with snuffbox tenderness in a right-handed baker.",
+              "differential": "Scaphoid fracture until proven otherwise; distal radius fracture; wrist sprain.",
+              "investigations": "Scaphoid series X-ray. If normal but still tender, repeat in 10-14 days or MRI.",
+              "management": "Thumb spica splint, regular paracetamol, fit note for work. "
+                            "Safety-net: return if numbness or worsening pain."},
+     "diagnosis": "Suspected scaphoid fracture"},
+    {"student": "Carla Mendes", "case": "shoulder-overhead", "days_ago": 12,
+     "questions": ["Hi, I'm Carla. What's been going on with your shoulder?", "When did it start?",
+                   "Did anything happen to start it off?", "Where does it hurt?", "Does it go down your arm?",
+                   "What kind of pain is it, sharp or dull?", "What makes it worse?", "What helps?",
+                   "Does it wake you at night?", "Any fever or feeling unwell?", "Any numbness or weakness?",
+                   "Which is your dominant hand?", "What do you do for work?", "What medicines do you take?",
+                   "Any allergies?", "How is this affecting your daily life?", "What are you hoping we can do today?"],
+     "exams": ["raise-right-arm", "palpate-right-shoulder", "raise-left-arm"],
+     "notes": "Gradual right shoulder pain over 6 weeks. Lateral shoulder, sharp catch reaching overhead, aches lying on it. "
+              "No fever, no numbness. Right-handed librarian, struggles with top shelves and coats. Ibuprofen once.",
+     "plan": {"differential": "Subacromial pain / rotator cuff tendinopathy",
+              "management": "Activity modification, physiotherapy, simple analgesia. Review in 6 weeks."},
+     "diagnosis": "Rotator cuff tendinopathy"},
+    {"student": "Jonas Becker", "case": "ankle-twist", "days_ago": 10,
+     "questions": ["Hello, my name is Jonas. What happened to your ankle?", "When did this happen?",
+                   "Where does it hurt the most?", "Is it swollen?", "Could you walk straight afterwards?",
+                   "What makes it worse?", "Have you taken anything for it?", "Any allergies?",
+                   "Do you play any sports?", "Any numbness in your foot?", "Has this happened before?",
+                   "What worries you about it?"],
+     "exams": ["palpate-left-ankle", "invert-left-ankle", "check-toe-sensation"],
+     "notes": "Inversion injury stepping off a curb. Lateral ankle pain and swelling. Walked with a limp afterwards.",
+     "plan": {"differential": "Lateral ankle sprain", "investigations": "Ottawa rules negative, no X-ray.",
+              "management": "RICE, analgesia, early weight bearing, physio if slow to recover."},
+     "diagnosis": "Lateral ankle sprain"},
+    # Very short: one question and no examination.
+    {"student": "Marek Novak", "case": "ankle-twist", "days_ago": 0.2,
+     "questions": ["Is it broken?"],
+     "exams": [],
+     "notes": "",
+     "plan": {},
+     "diagnosis": "Broken ankle"},
     # Lea improves over three attempts.
     {"student": "Lea Hoffmann", "case": "wrist-fall", "days_ago": 13,
      "questions": ["What happened?", "Does it hurt?"],
@@ -215,43 +271,55 @@ ATTEMPTS = [
 
 
 # --- Sample teacher feedback, so the dashboard shows reviewed consultations ---------------------------------
-# turns: student turn number (1 = first question) -> mark and comment. Drawing points are fractions of the board.
-def circle(cx, cy, r=0.035, steps=24):
-    import math
-    return [[round(cx + r * math.cos(2 * math.pi * i / steps), 4), round(cy + r * 0.75 * math.sin(2 * math.pi * i / steps), 4)]
-            for i in range(steps + 1)]
-
-
+# turns: student turn number (1 = first question) -> mark and comment.
 FEEDBACK = {
+    # annotations: (question number, "student" or "patient", exact words, kind, what they could have said, comment)
+    ("Priya Raman", "wrist-fall"): {
+        "went_well": "A thorough, well-ordered history. You covered mechanism, timing, site, radiation, severity, "
+                     "aggravating factors, neurovascular symptoms, function and her concerns, then examined both wrists.",
+        "to_improve": "Your opening asked two things at once. When she says she can't remember, follow up rather than "
+                      "moving on. Acknowledge her worry about work before closing.",
+        "notes": "Strong attempt. Good use of the snuffbox finding in your plan.",
+        "grade": {"scores": {"history": 5, "communication": 4, "examination": 4, "reasoning": 5}},
+        "turns": {1: {"mark": "improve"}, 3: {"mark": "good"}, 12: {"mark": "good"}, 19: {"mark": "good"},
+                  20: {"mark": "improve"}},
+        "annotations": [
+            (1, "student", "Is it okay if I ask you some questions?", "strike",
+             "What brings you in today?", "Lead with one open question. Consent to talk is implied once she sits down."),
+            (3, "student", "exactly how it happened", "highlight", "", ""),
+            (10, "patient", "I couldn't tell you off the top of my head.", "comment",
+             "No problem. Did you try anything at home, like ice, rest or painkillers?",
+             "When the patient can't answer, make the question more concrete."),
+            (12, "student", "numbness or tingling", "highlight", "", "Good neurovascular screen after a fall."),
+            (20, "student", "That sounds really stressful with your shift tomorrow.", "comment",
+             "That sounds stressful. What would help you most with work this week?",
+             "Nice empathy. Turn it into an open question so she can tell you what she needs."),
+        ],
+    },
     ("Lea Hoffmann", "cycling-wrist"): {
         "went_well": "Clear introduction and a structured history. You checked for head injury, allergies and medication "
                      "before planning, and you picked up her worry about the grandchildren.",
         "to_improve": "Ask about hand dominance and what she needs to do with the hand. Examine the other wrist for comparison "
                       "and check sensation and circulation in the fingers before splinting.",
         "notes": "Big improvement compared with your first attempt.",
+        "grade": {"scores": {"history": 4, "communication": 4, "examination": 3, "reasoning": 4}},
         "turns": {
             1: {"mark": "good", "note": "Good introduction and an open opening question."},
             5: {"mark": "good", "note": "Important safety question after a fall from a bike."},
             7: {"mark": "improve", "note": "Fine, but also ask what she took for the pain today."},
             8: {"mark": "good", "note": "Exploring her concern builds trust."},
         },
-        "board": {"background": "body", "strokes": [
-            {"tool": "pen", "color": "#b5452f", "width": 0.006, "points": circle(0.415, 0.585)},
-            {"tool": "highlighter", "color": "#f2c230", "width": 0.035, "points": [[0.53, 0.47], [0.53, 0.6]]},
-        ]},
     },
     ("Tom Nguyen", "basketball-ankle"): {
         "went_well": "You examined the injured ankle.",
         "to_improve": "Let the patient tell the story before jumping to 'Is it broken?'. Cover timing, location, swelling, "
                       "weight bearing and his concerns, then apply the Ottawa ankle rules before deciding on an X-ray.",
         "notes": "",
+        "grade": {"scores": {"history": 1, "communication": 2, "examination": 2, "reasoning": 1}},
         "turns": {
             1: {"mark": "good", "note": "Open question, good start."},
             2: {"mark": "improve", "note": "Leading and too early. Ask how it happened and what he could do afterwards."},
         },
-        "board": {"background": "body", "strokes": [
-            {"tool": "pen", "color": "#2f6fb3", "width": 0.006, "points": circle(0.6, 0.95, 0.03)},
-        ]},
     },
 }
 
@@ -286,8 +354,10 @@ def main():
 
         dated = []
         sessions = {}
-        # Oldest first: the dashboard lists submissions in the order they were saved, newest on top.
-        for attempt in sorted(ATTEMPTS, key=lambda item: -item["days_ago"]):
+        # Saved in a shuffled order, neither by date nor by name, so the dashboard's sorting is what orders the list.
+        order = list(ATTEMPTS)
+        random.Random(2026).shuffle(order)
+        for attempt in order:
             case_id = case_ids.get(attempt["case"], attempt["case"])
             encounter = api.post("/api/v1/sessions", json={"case_id": case_id})
             encounter.raise_for_status()
@@ -306,7 +376,9 @@ def main():
                 "diagnosis": attempt["diagnosis"]})
             submitted.raise_for_status()
             # Spread submissions over the past two weeks, at plausible teaching hours.
-            when = (now - timedelta(days=attempt["days_ago"])).replace(hour=9 + len(dated) % 8, minute=7 * len(dated) % 60)
+            when = now - timedelta(days=attempt["days_ago"])
+            if attempt["days_ago"] >= 1:  # Older work at plausible teaching hours; today's stays in the past.
+                when = when.replace(hour=8 + 7 * len(dated) % 10, minute=11 * len(dated) % 60)
             dated.append((encounter["session_id"], when.isoformat()))
             sessions[(attempt["student"], attempt["case"])] = (encounter["session_id"], api.get(path).json()["history"])
             print(f"attempt  {attempt['student']:<14} {encounter['case']['patient_name']:<14} "
@@ -316,9 +388,16 @@ def main():
             session_id, history = sessions[(student, case)]
             # Map "nth question" to the turn sequence numbers the review uses.
             dialogue = [turn["sequence"] for turn in history if turn["kind"] == "dialogue"]
-            turns = {str(dialogue[n - 1]): mark for n, mark in feedback["turns"].items()}
+            turns = {str(dialogue[n - 1]): {"mark": None, "note": "", **mark} for n, mark in feedback["turns"].items()}
+            annotations = []
+            for n, speaker, quote, kind, note, follow_up in feedback.get("annotations", []):
+                turn = next(turn for turn in history if turn["sequence"] == dialogue[n - 1])
+                text = turn["student_text"] if speaker == "student" else turn["reply"]["text"]
+                start = text.index(quote)
+                annotations.append({"id": str(uuid4()), "sequence": turn["sequence"], "speaker": speaker, "start": start,
+                                    "end": start + len(quote), "kind": kind, "note": note, "follow_up": follow_up})
             api.put(f"/api/v1/teaching/submissions/{session_id}/feedback",
-                    json={**feedback, "turns": turns}).raise_for_status()
+                    json={**feedback, "turns": turns, "annotations": annotations}).raise_for_status()
             print(f"feedback {student:<14} {case}")
 
     with closing(sqlite3.connect(db)) as conn, conn:

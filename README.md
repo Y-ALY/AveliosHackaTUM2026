@@ -1,6 +1,6 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
-Interview a fictional patient, explore the full-body model, perform deliberate examinations, and review your practice in student stats or open a sample debrief as a teacher.
+Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
 | Patient | Case |
 | --- | --- |
@@ -11,7 +11,7 @@ Interview a fictional patient, explore the full-body model, perform deliberate e
 Once the app is running (below), it opens on a **sign-in screen**. Enter your name and choose a role. The password field is for the demo and is ignored.
 
 - **Sign in as student** opens the case handoff. Choose **Voice** or **Text** and press **Begin consultation**. Use **Choose another patient** to switch patients. The handoff offers **Continue consultation with <patient name>** if you have unfinished work in the current page session. Text mode needs no API credentials.
-- **Sign in as teacher** opens a list of consultations finished on this device. Select **Open sample debrief** to see the bundled report.
+- **Sign in as teacher** opens the dashboard. Open a submitted consultation to annotate the transcript, grade the work, download a PDF, or send feedback. **Patient case builder** lets you preview and publish new cases.
 
 Use `?role=student` or `?role=teacher` to skip sign-in with a default name. Role and name survive reloads in the same tab. **Sign out** in the top-right tools returns to the entrance.
 
@@ -27,10 +27,12 @@ The student consultation has three phases:
   **Ask about this exam** and **Add to notes**.
 - **Prescribe**: write the four chart entries (History, Diagnosis, Referral, Treatment), optionally
   add an ICD-10-GM coded diagnosis, sign an e-prescription or check a free-text one, book a
-  follow-up, then **Explain the plan** to hear the patient's reaction.
-  **Finish consultation** records the visit and opens your stats.
+  follow-up, then **Explain to the patient** to hear their reaction.
+  **Finish consultation** records the visit and opens the report card.
 
-**Settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
+On the case handoff, select a companion or revisit a patient you previously saw on this browser. The report card includes **Results visit** for the built-in cases.
+
+**Open settings** (top right) holds the demo engine (Case text, Live voice, Scripted preview) and the theme. Changing the engine reloads the app and starts a new consultation.
 Bookings are simulated. The optional prescription check uses the server's OpenAI key; you can still
 add a draft when the check is unavailable.
 
@@ -59,7 +61,9 @@ On Windows, use `.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 
 Open **Examine** while the interview is active. **Ask about this spot** marks a body contact for the next question. **Palpate** and the movement actions create exam events. Use **Ask about this exam** beside any finding to refer back to that action. Notes, dialogue, findings, and the plan remain associated with the consultation across views. Export the session before switching modes or restarting services.
 
-### Local dialogue for Nora
+### Local patient dialogue
+
+The same dialogue engine serves saved demo and teacher-created cases. It uses each encounter’s saved speaking style and eligible patient facts. In Teacher mode, **Randomise persona** fills in a speaking style that you can preview and edit before publishing.
 
 Use the [verified llama.cpp and Qwen3 setup](docs/EVALUATION.md#run-the-local-comparison) for the configuration used in the local interview. The default adapter also supports [Ollama](https://ollama.com/download) with the smaller Qwen2.5 model. After installing Ollama, run the second command only if the installer hasn't already started the service.
 
@@ -77,9 +81,11 @@ cp -n .env.example .env
 npm run dev
 ```
 
-Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"ready"`. The model and status also appear on Nora’s consultation screen. Choose **Case text** for keyboard-only use. For local audio, run `npm run setup:voice` after installing `whisper-cli`. Once models are downloaded, both modes can run using loopback services and empty hosted credentials.
+With the settings above unset, the case service detects a running `qwen3-4b-instruct` server on loopback port 8080 at startup. Otherwise it uses the Ollama defaults. Reload the app and start a fresh consultation after changing providers. **Authored dialogue enabled** indicates the legacy evaluation mode.
 
-Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. See [the evaluation runbook](docs/EVALUATION.md#noras-generated-dialogue) for the measured local configuration and comparison commands.
+Check `curl -fsS http://127.0.0.1:8000/api/v1/dialogue-health` for `"status":"ready"`. The consultation screen and session export show the provider and model used for the encounter. Choose **Case text** for keyboard-only use. For local audio, run `npm run setup:voice` after installing `whisper-cli`. Once models are downloaded, both modes can run using loopback services and empty hosted credentials.
+
+Configure `PATIENT_DIALOGUE_PROVIDER`, `PATIENT_DIALOGUE_URL`, and `PATIENT_DIALOGUE_MODEL` in `.env` and restart the case service to switch models. `openai-compatible` uses an endpoint ending in `/v1` with model listing and JSON-schema chat support. Set `PATIENT_DIALOGUE_API_KEY` server-side if required by that endpoint. Match `PATIENT_DIALOGUE_CONTEXT` to the runtime context size. See [the evaluation runbook](docs/EVALUATION.md#generated-patient-dialogue) for the local configuration and comparison commands.
 
 ## Verify
 

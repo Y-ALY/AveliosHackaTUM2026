@@ -202,8 +202,11 @@ class ExamResolver:
             if {finding.id for _, finding in pairs} != findings.keys():
                 raise ValueError(f"Incomplete landmark map for {key}")
             self.landmarks[key] = pairs
-        if self.landmarks.keys() != casebook.cases.keys():
-            raise ValueError("Every published case version requires a landmark map")
+        for key, case in casebook.cases.items():
+            if (case.asset.id, case.asset.version) not in self.assets:
+                raise ValueError(f"Unknown examination asset for {key}")
+            if case.findings and key not in self.landmarks:
+                raise ValueError(f"Clinical landmarks require a map for {key}")
 
     def contact(self, case: Case, request: Contact) -> tuple[Side, str]:
         if request.asset != case.asset:

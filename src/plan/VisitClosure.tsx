@@ -9,7 +9,8 @@ const deliveryText: Record<PlanDelivery, string> = {
 };
 type Reaction = { line: string; delivery: PlanDelivery | 'pending' };
 
-export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, onSpeakPlan, onPlanExplained, children }: {
+export default function VisitClosure({ hasBooking, line, patientName, patientAdvice, live, withdrawn, onSpeakPlan, onPlanExplained, children }: {
+  withdrawn?: boolean;
   children?: ReactNode;
   patientAdvice: string[];
   hasBooking: boolean; line?: string; patientName: string; live: boolean;
@@ -21,6 +22,11 @@ export default function VisitClosure({ hasBooking, line, patientName, patientAdv
   const closed = useRef(false);
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); timer.current = null; }, []);
   const firstName = patientName.split(' ')[0];
+
+  if (withdrawn) return <section className="scene-card plan-dialogue" aria-label="Visit closure">
+    <p>The patient has ended the consultation.</p>
+    {children}
+  </section>;
 
   async function explain() {
     if (timer.current !== null || closed.current || !line) return;

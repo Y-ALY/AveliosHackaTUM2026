@@ -7,7 +7,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
   const hintId = useId();
   const questionId = useId();
   const talkButton = useRef<HTMLButtonElement>(null);
-  const active = voice.status === 'live';
+  const active = voice.status === 'live' && !voice.withdrawal;
   const waiting = voice.waitingForReply ?? voice.transcript.at(-1)?.speaker === 'student';
   const blockedReason = !active
     ? voice.status === 'connecting' ? 'Connecting… You can write your question now.' : 'Start the interview to send. You can write your question now.'
@@ -43,6 +43,7 @@ export default function InterviewControls({ voice, visible = true }: { voice: Pa
         : patientLine?.delivery === 'interrupted' ? 'interrupted'
           : voice.microphoneReady !== false ? 'listening' : 'idle';
   const state = !active ? (voice.status === 'connecting' ? 'Connecting…' : 'Microphone inactive') : voice.patientSpeaking ? 'Patient speaking' : voice.studentSpeaking ? 'Student speaking' : orbState === 'interrupted' ? 'Patient interrupted' : waiting ? 'Preparing reply' : voice.mode === 'voice' ? (voice.microphoneReady === false ? 'Connecting microphone…' : voice.pushToTalk ? 'Microphone ready' : 'Listening') : 'Ready for your question';
+  if (voice.withdrawal) return <p role="status">The patient has ended the consultation.</p>;
   return <footer className="interview-controls">
     <div className="mic-status" role="status"><span className={`mic-dot ${active ? 'active' : ''}`} /><div><strong>{state}</strong><small>{voice.mode === 'voice' ? (voice.pushToTalk ? 'Push to talk' : 'Voice input') : 'Keyboard input'}</small></div></div>
     <div className="mode-toggle" aria-label="Input mode">{(['text', 'voice'] as const).map(mode =>

@@ -1,4 +1,6 @@
 import json
+import re
+import secrets
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, time, timezone
@@ -7,16 +9,29 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 
 from .casebook import Case, Casebook
 from .dialogue import SPECIFIC, TOPICS
-from .models import Identifier, Input, PainScore, Vital
+from .models import Identifier, Input, PainScore, TrustScore, Vital
 from .sessions import SessionStore, UnknownSessionError
 from .symptoms import SYMPTOM_PATTERNS
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 CaseText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+PERSONALITY_CONFIG = json.loads(
+    (Path(__file__).resolve().parents[1] / "shared" / "personality-presets.json").read_text(encoding="utf-8")
+)
+PERSONALITY_PRESETS = {preset["id"]: preset for preset in PERSONALITY_CONFIG["personalities"]}
+DEFAULT_REASSURANCE = PERSONALITY_CONFIG["default_reassurance"]
+
+# Model anatomy is the fallback when the selected gender does not specify a body.
+MODEL_BODIES = {"wrist-fall": "female", "ankle-twist": "female", "shoulder-overhead": "male"}
+ANATOMY_EXAMPLES = {
+    "female": {"Uterus": "Uterine fibroids", "Ovaries": "Ovarian cyst"},
+    "male": {"Prostate": "Benign prostate enlargement"},
+}
 
 
 class CaseDraft(Input):
@@ -34,16 +49,26 @@ class CaseDraft(Input):
     title: ShortText
     template_id: Identifier
     diagnosis: CaseText
+    anatomy_example: ShortText | None = None
     opening: CaseText
     complaint: CaseText
-    style: Literal["direct", "reserved", "anxious", "talkative"]
+    style: Literal["direct", "reserved", "anxious", "talkative"] = "direct"
+    personality_preset: Identifier | None = None
     personality: CaseText | None = None
     reassurance_reply: CaseText | None = None
     resting_pain: PainScore
-    history: dict[str, CaseText]
+    history: dict[str, CaseText] = Field(default_factory=dict)
+    disclosure_thresholds: dict[str, TrustScore] = Field(default_factory=dict)
     expected_facts: list[str]
     regional_findings: dict[Identifier, CaseText]
     measurements: dict[Vital, ShortText]
+
+    @field_validator("history", mode="before")
+    @classmethod
+    def remove_blank_responses(cls, value):
+        if isinstance(value, dict):
+            return {key: text for key, text in value.items() if not isinstance(text, str) or text.strip()}
+        return value
 
 
 class Submission(Input):
@@ -53,16 +78,59 @@ class Submission(Input):
     diagnosis: Annotated[str, Field(max_length=20000)]
 
 
+# Review codes avoid letters and digits that are easy to confuse when read aloud or copied (0/O, 1/I/L).
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+SCHEMA_VERSION = 2
+
+
+def normalise_code(code: str) -> str:
+    """'k7qm 2xpf' or 'K7QM2XPF' -> 'K7QM-2XPF'."""
+    letters = re.sub(r"[^A-Z0-9]", "", code.upper())
+    return f"{letters[:4]}-{letters[4:]}" if len(letters) == 8 else ""
+
+
 class TeachingStore:
+    """The teacher's data: authored cases, submitted consultations and feedback, in one SQLite file.
+
+    Students have no accounts or table of their own. A student reaches their review with the consultation's
+    review code (or link); only reviews the teacher has sent are shown.
+    """
+
     def __init__(self, path: Path):
         self.path = path
 
     def connect(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(self.path, isolation_level=None)
+        db = sqlite3.connect(self.path, isolation_level=None, timeout=5)
+        # WAL lets students read reviews while the teacher's autosave writes, without "database is locked".
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA busy_timeout=5000")
+        if db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+            self.migrate(db)
+        return db
+
+    @staticmethod
+    def migrate(db):
+        """Create or upgrade the schema in one place. Every step is safe to run twice."""
         db.execute("CREATE TABLE IF NOT EXISTS teaching_cases (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
-        return db
+        db.execute("CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        # Version 2: a short code per submission, so a student can open their review on any device.
+        db.execute("CREATE TABLE IF NOT EXISTS review_codes (code TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE)")
+        for (session_id,) in db.execute(
+                "SELECT id FROM submissions WHERE id NOT IN (SELECT session_id FROM review_codes)").fetchall():
+            TeachingStore.review_code(db, session_id)
+        db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    @staticmethod
+    def review_code(db, session_id: str) -> str:
+        """The submission's review code, created on first use."""
+        row = db.execute("SELECT code FROM review_codes WHERE session_id = ?", (session_id,)).fetchone()
+        while row is None:
+            letters = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+            db.execute("INSERT OR IGNORE INTO review_codes VALUES (?, ?)", (f"{letters[:4]}-{letters[4:]}", session_id))
+            row = db.execute("SELECT code FROM review_codes WHERE session_id = ?", (session_id,)).fetchone()
+        return row[0]
 
     def cases(self) -> list[Case]:
         if not self.path.exists():
@@ -88,15 +156,28 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             "templates": [casebook.get(case_id).summary() for case_id in dict.fromkeys(key[0] for key in casebook.cases)],
             "topics": [topic for topic in topics if topic not in {"timing", "location", "radiation"}],
             "symptom_patterns": [{"id": key, **pattern} for key, pattern in SYMPTOM_PATTERNS.items()],
+            "personalities": list(PERSONALITY_PRESETS.values()),
+            "model_bodies": MODEL_BODIES,
+            "anatomy_examples": ANATOMY_EXAMPLES,
             "exams": [{"id": option.id, "label": option.label, "region": option.region}
                       for option in casebook.procedures.values() if not option.vital],
         }
 
     @router.post("/teaching/cases", status_code=201)
     def publish(draft: CaseDraft):
+        preset = PERSONALITY_PRESETS.get(draft.personality_preset)
+        if draft.personality_preset is not None and preset is None:
+            raise HTTPException(422, "Choose a listed personality.")
         template = casebook.get(draft.template_id)
         if template is None:
             raise HTTPException(422, "Select an available 3D model.")
+        if draft.anatomy_example is not None:
+            body = {"woman": "female", "man": "male"}.get((draft.gender or "").casefold(), MODEL_BODIES.get(draft.template_id))
+            example = ANATOMY_EXAMPLES.get(body, {}).get(draft.anatomy_example)
+            if example is None or draft.diagnosis != example:
+                raise HTTPException(422, "Choose an anatomy example that matches the patient's body and diagnosis.")
+        if not draft.history:
+            raise HTTPException(422, "Add at least one interview response.")
         if not draft.history.keys() <= set(topics):
             raise HTTPException(422, "Select supported interview topics.")
         if draft.symptom_onset and draft.symptom_onset > date.today():
@@ -126,10 +207,16 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
             history["gender"] = f"I identify as {draft.gender}."
         if draft.clinical_context:
             history["clinical_context"] = draft.clinical_context
+        if not draft.disclosure_thresholds.keys() <= history.keys() | available_facts:
+            raise HTTPException(422, "Disclosure thresholds must refer to patient facts.")
         case = Case(
             id=f"custom-{uuid4().hex}", version=1, title=draft.title, patient_name=draft.patient_name,
-            asset=template.asset, opening=draft.opening, personality=draft.personality or draft.style,
-            dialogue_style=draft.style, reassurance_reply=draft.reassurance_reply, history=history,
+            asset=template.asset, opening=draft.opening,
+            personality=preset["personality"] if preset else (draft.personality or draft.style),
+            dialogue_style=preset["style"] if preset else draft.style,
+            reassurance_reply=preset["reassurance_reply"] if preset else DEFAULT_REASSURANCE[draft.style],
+            history=history,
+            disclosure_thresholds=draft.disclosure_thresholds,
             overview=list(dict.fromkeys(draft.expected_facts)), resting_pain=draft.resting_pain,
             instructor_diagnosis=draft.diagnosis, simulation_note="Teacher-authored fictional case.",
             mentor_review=[], sources=[], findings=[], regional_findings=draft.regional_findings,
@@ -156,7 +243,8 @@ def teaching_router(store: TeachingStore, casebook: Casebook, sessions: SessionS
                   "session": evidence, "expected_diagnosis": expected}
         with closing(store.connect()) as db:
             saved = db.execute("INSERT OR IGNORE INTO submissions VALUES (?, ?)", (str(session_id), json.dumps(record)))
-        return {"session_id": session_id, "already_submitted": saved.rowcount == 0}
+            code = store.review_code(db, str(session_id))
+        return {"session_id": session_id, "already_submitted": saved.rowcount == 0, "review_code": code}
 
     @router.get("/teaching/submissions")
     def submissions():

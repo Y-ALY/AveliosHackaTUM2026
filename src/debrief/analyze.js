@@ -63,6 +63,7 @@ const setOnce = (map, key, value) => { if (!map.has(key)) map.set(key, value); }
  *   asked      the student asked, but the patient did not confirm (backend unconfirmed_topics)
  *   missed     an author-designated expected fact (expected_facts) with none of the above
  *   not-asked  any other authored fact nobody asked about; never counted as missed
+ *   unassessed an untouched fact in an encounter ended by the patient
  * A patient LogEvent joined by caseSequence overrides the backend approval for that exchange:
  *   delivery text           -> every approved fact was shown in full
  *   delivery played         -> only its factsRevealed were spoken (a played reply can paraphrase or omit)
@@ -70,7 +71,7 @@ const setOnce = (map, key, value) => { if (!map.has(key)) map.set(key, value); }
  * With no LogEvent, or one without a delivery field (historical logs), `voice` decides:
  * true -> unconfirmed (never heard), false -> text (heard).
  */
-export function analyzeFacts({ facts, expectedFacts = [], history = [], log = [], voice = false }) {
+export function analyzeFacts({ facts, expectedFacts = [], history = [], log = [], voice = false, withdrawn = false }) {
   if (!facts || !Object.keys(facts).length) return null;
   const expected = new Set(expectedFacts.filter(topic => topic in facts));
   const heard = new Map();
@@ -100,8 +101,15 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
     };
     for (const topic of topics) {
       if (!(topic in facts)) continue;
-      setOnce(approved, topic, evidence);
-      if (confirmed.has(topic)) setOnce(heard, topic, evidence);
+      const companion = turn.companion_line;
+      if (companion?.fact_id === topic) {
+        const disclosure = { ...evidence, said: companion.text, delivery: "text", speakerName: companion.name };
+        setOnce(approved, topic, disclosure);
+        setOnce(heard, topic, disclosure);
+      } else {
+        setOnce(approved, topic, evidence);
+        if (confirmed.has(topic)) setOnce(heard, topic, evidence);
+      }
     }
     for (const key of turn.unconfirmed_topics ?? []) {
       setOnce(asked, key, evidence);
@@ -131,13 +139,14 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
 
   const order = [...[...expected], ...Object.keys(facts).filter(topic => !expected.has(topic))];
   const items = order.map(topic => {
-    const status = heard.has(topic) ? "heard" : approved.has(topic) ? "not-heard" : asked.has(topic) ? "asked" : expected.has(topic) ? "missed" : "not-asked";
+    const status = heard.has(topic) ? "heard" : approved.has(topic) ? "not-heard" : asked.has(topic) ? "asked"
+      : withdrawn ? "unassessed" : expected.has(topic) ? "missed" : "not-asked";
     const evidence = heard.get(topic) ?? approved.get(topic) ?? asked.get(topic) ?? null;
     return {
       topic, text: facts[topic], expected: expected.has(topic), status, revealed: status === "heard",
       sequence: evidence?.sequence ?? null, exchangeId: evidence?.exchangeId ?? null,
       question: evidence?.question, said: evidence?.said ?? null, delivery: evidence?.delivery ?? null,
-      trustAtDisclosure: evidence?.trustAtDisclosure ?? null,
+      trustAtDisclosure: evidence?.trustAtDisclosure ?? null, speakerName: evidence?.speakerName,
     };
   });
   const askedOther = [...asked].filter(([key]) => !(key in facts)).map(([key, evidence]) => ({ key, ...evidence }));
@@ -149,7 +158,11 @@ export function analyzeFacts({ facts, expectedFacts = [], history = [], log = []
     asked: [...of("asked"), ...askedOther.map(entry => ({ topic: entry.key, text: null, expected: false, status: "asked", revealed: false, sequence: entry.sequence, exchangeId: entry.exchangeId, question: entry.question, said: entry.said, delivery: entry.delivery }))],
     missed: of("missed"),
     notAsked: of("not-asked"),
-    expected: { heard: items.filter(item => item.expected && item.status === "heard").length, total: expected.size },
+    unassessed: of("unassessed"),
+    expected: {
+      heard: items.filter(item => item.expected && item.status === "heard").length,
+      total: items.filter(item => item.expected && item.status !== "unassessed").length,
+    },
   };
 }
 
@@ -207,14 +220,15 @@ export function compareFacts(factAnalysis, notesAnalysis) {
   // Questions outside the authored facts (e.g. "Blood type?") stay visible with their exact words.
   const askedOther = factAnalysis.asked.filter(item => !authored.has(item.topic));
   return [...factAnalysis.items, ...askedOther]
-    .filter(item => item.expected || item.status !== "not-asked" || notes.get(item.topic)?.noted)
+    .filter(item => item.expected || ["heard", "not-heard", "asked"].includes(item.status) || notes.get(item.topic)?.noted)
     .map(item => {
       const note = notes.get(item.topic);
       const noteLinesFor = note?.lines ?? [];
       return {
         topic: item.topic, expected: item.expected, status: item.status, spec: item.text, question: item.question,
         said: item.status === "heard" || item.status === "not-heard" || item.status === "asked" ? item.said : null,
-        delivery: item.delivery, notes: noteLinesFor, sequence: item.sequence ?? null, exchangeId: item.exchangeId ?? null,
+        delivery: item.delivery, speakerName: item.speakerName, notes: noteLinesFor,
+        sequence: item.sequence ?? null, exchangeId: item.exchangeId ?? null,
         discrepancy: item.status === "heard" && !note?.noted ? "not-in-notes" : item.status !== "heard" && note?.noted ? "noted-not-heard" : null,
       };
     });
@@ -272,10 +286,13 @@ export function trustTimeline(log = [], threshold = SIGNIFICANT_TRUST_DROP, hist
   const sorted = [...log].sort((a, b) => a.t - b.t);
   const backendDisclosure = new Map(history.filter(isDialogueTurn).filter(turn => typeof turn.trust_at_disclosure === "number").map(turn => [turn.sequence, turn.trust_at_disclosure]));
   const studentByExchange = new Map();
+  const sequenceByExchange = new Map();
   const disclosureByExchange = new Map();
   for (const event of sorted) {
     if (event.speaker === "student" && event.exchangeId) studentByExchange.set(event.exchangeId, event);
-    if (event.speaker === "patient" && event.exchangeId && typeof event.trustAtDisclosure === "number") setOnce(disclosureByExchange, event.exchangeId, event.trustAtDisclosure);
+    if (event.speaker !== "patient" || !event.exchangeId) continue;
+    if (event.caseSequence != null) setOnce(sequenceByExchange, event.exchangeId, event.caseSequence);
+    if (typeof event.trustAtDisclosure === "number") setOnce(disclosureByExchange, event.exchangeId, event.trustAtDisclosure);
   }
   const studentFor = event => event.speaker === "student" ? event
     : (event.exchangeId && studentByExchange.get(event.exchangeId))
@@ -313,12 +330,32 @@ export function trustTimeline(log = [], threshold = SIGNIFICANT_TRUST_DROP, hist
       feedbackQuote: origin ? origin.text?.trim() || null : flag ? student?.text?.trim() || null : null,
     });
   }
+  // Match drops to case history even when exams occupy sequence numbers or text requests fail.
+  const dialogue = history.filter(isDialogueTurn);
+  const positionBySequence = new Map(dialogue.map((turn, index) => [turn.sequence, index + 1]));
+  const position = point => positionBySequence.get(sequenceByExchange.get(point.exchangeId)) ?? point.turn;
+  const firstDisclosure = new Map();
+  for (const turn of dialogue) {
+    for (const fact of turn.facts_revealed ?? []) setOnce(firstDisclosure, fact, turn.sequence);
+  }
+  const heldBack = dialogue.flatMap((turn, index) => (turn.withheld_facts ?? [])
+    .filter(fact => (firstDisclosure.get(fact) ?? Infinity) > turn.sequence)
+    .map(fact => ({
+      fact, turn: index + 1, quote: turn.student_text?.trim() || null, laterShared: firstDisclosure.has(fact),
+    })));
+  const drops = points.filter(point => point.delta < 0).map(point => {
+    const start = position(point);
+    const end = Math.min(Infinity, ...points.filter(other => other.delta < 0 && position(other) > start).map(position));
+    const cost = heldBack.filter(item => item.turn > start && item.turn <= end)
+      .filter((item, position, items) => items.findIndex(other => other.fact === item.fact) === position);
+    return Object.assign(point, { heldBack: cost });
+  });
   return {
     points,
     start: points[0]?.before ?? null,
     end: points.at(-1)?.after ?? null,
     threshold,
-    drops: points.filter(point => point.delta < 0),
+    drops,
     largeDrops: points.filter(point => point.significant),
     flags: points.filter(point => point.feedbackFlag),
   };

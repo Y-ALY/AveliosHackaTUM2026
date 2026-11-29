@@ -9,6 +9,13 @@ import uvicorn
 from backend.main import create_app
 
 
+@pytest.fixture(autouse=True)
+def authored_patient_by_default(monkeypatch):
+    """Tests that build their own app get the authored patient unless they choose a provider themselves,
+    so the suite never depends on a local model (Ollama) or a .env setting being present."""
+    monkeypatch.setenv("PATIENT_DIALOGUE_PROVIDER", "authored")
+
+
 @pytest.fixture(scope="session")
 def client():
     """Exercise the app over HTTP on an ephemeral loopback port."""

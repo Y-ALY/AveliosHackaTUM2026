@@ -1,9 +1,10 @@
-import type { EncounterContext } from "../encounter/api";
+import type { EncounterContext, Withdrawal } from "../encounter/api";
 import type { SpokenExamReply } from "../../shared/patient-voice.js";
 import type { PatientAffect } from "../../shared/patient-affect.js";
 
 export type Phase = "interview" | "exam" | "plan" | "debrief";
-export type Speaker = "student" | "patient";
+/** companion: someone the patient brought along, who speaks up when the patient holds something back. */
+export type Speaker = "student" | "patient" | "companion";
 export type ConnectionStatus = "idle" | "connecting" | "live" | "error";
 export type InputMode = "voice" | "text";
 
@@ -16,6 +17,9 @@ export interface TranscriptLine {
   /** Display only: characters of `text` voiced so far. Undefined means show all of it. `text` always stays complete. */
   revealed?: number;
   t: number;
+  caseSequence?: number;
+  /** Companion lines: who is speaking, e.g. "Mia, Nora's sister". */
+  name?: string;
 }
 
 export interface TurnLatency {
@@ -24,7 +28,8 @@ export interface TurnLatency {
   inputOrigin?: "voice" | "typed";
 }
 
-export type Mood = "calm" | "irritated";
+/** How the patient arrives. returning / wary are a follow-up visit after a good / poor last visit. */
+export type Mood = "calm" | "irritated" | "returning" | "wary";
 
 export interface LogEvent {
   turn: number;
@@ -61,6 +66,8 @@ export interface PatientVoice {
   setTurnContext?(context: EncounterContext): void;
   waitForContact?(contact: Promise<EncounterContext | undefined>): void;
   patientSessionId?: string;
+  withdrawal?: Withdrawal;
+  acknowledgeReply?(sequence: number): void;
   mode: InputMode;
   transcript: TranscriptLine[];
   latencies: TurnLatency[];
@@ -69,7 +76,7 @@ export interface PatientVoice {
   studentSpeaking: boolean;
   log: LogEvent[];
   /** Starts a consultation. An irritated patient has been kept waiting and is curt until the student acknowledges it. */
-  connect(personaId: string, mood?: Mood): Promise<void>;
+  connect(personaId: string, mood?: Mood, companion?: boolean): Promise<void>;
   disconnect(): void;
   setMode(mode: InputMode): void;
   /** True when live voice has no usable microphone track (e.g. permission denied); typing stays available. */

@@ -1,14 +1,25 @@
+import json
+from pathlib import Path
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from random import choice
 from threading import Lock
+from typing import Callable, Literal
 from uuid import UUID, uuid4
 
 from .casebook import Case
 from .conversation import LINES, opening_text
+from .dialogue import (
+    BARE_DEMAND, BROADER, COMMUNICATION_CLOSING, COMMUNICATION_LINES, COMMUNICATION_REPAIR, DIRECT_INSULT,
+    PRESSURE_DEMAND, PRIVACY_REPAIR, REFUSAL_CALLBACK, RESPECT_REPAIR, communication_evidence, matching_topics,
+)
 from .exam import ExamRecord
-from .models import DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView, SessionView
+from .models import (
+    Companion, CommunicationIncident, DialogueSource, DialogueTurn, EncounterWrite, ExamTurn, Reply, SelectionView,
+    SessionView, Utterance, Withdrawal,
+)
+from .persona import speaking_style
 from .symptoms import onset_reply
 
 
@@ -16,18 +27,140 @@ class UnknownSessionError(LookupError):
     pass
 
 
+COMPANIONS = {key: value for key, value in json.loads(
+    (Path(__file__).resolve().parents[1] / "shared" / "companions.json").read_text(encoding="utf-8")).items()
+    if not key.startswith("_")}
+
+
 @dataclass
 class Session:
     case: Case
     mood: str = "calm"
-    generated_dialogue: bool = False
+    dialogue: DialogueSource = field(default_factory=DialogueSource)
+    persona: tuple[str, ...] = ()
     id: UUID = field(default_factory=uuid4)
     history: list[DialogueTurn | ExamTurn] = field(default_factory=list)
     exams: dict[UUID, ExamRecord] = field(default_factory=dict)
     revision: int = 1
     selections: dict[UUID, SelectionView] = field(default_factory=dict)
     writes: dict[tuple[str, UUID], tuple[EncounterWrite, DialogueTurn | ExamTurn | SelectionView]] = field(default_factory=dict)
+    withdrawal: Withdrawal | None = None
+    withdrawal_outcome: bool | None = None
+    delivered_dialogue: set[int] = field(default_factory=set)
+    refusals: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    repaired_at: dict[str, int] = field(default_factory=dict)
+    companion: dict | None = None
+    companion_said: set[str] = field(default_factory=set)
     lock: Lock = field(default_factory=Lock, repr=False)
+
+    def companion_speaks(self, withheld: tuple[str, ...]) -> tuple[str, str] | None:
+        """The companion says, once per fact, what the patient just held back. Returns (fact id, line)."""
+        if not self.companion:
+            return None
+        for fact_id in withheld:
+            line = self.companion["lines"].get(fact_id)
+            if line and fact_id not in self.companion_said and fact_id in self.case.history:
+                self.companion_said.add(fact_id)
+                return fact_id, line
+        return None
+
+    def communication_reply(
+        self, utterance: Utterance, draw: Callable[[], bool],
+    ) -> tuple[str | None, CommunicationIncident | None, int | None]:
+        history = [turn for turn in self.history if isinstance(turn, DialogueTurn)]
+        if utterance.delivered_sequences is None:
+            # Older text clients display each returned reply before sending their next turn.
+            self.delivered_dialogue.update(turn.sequence for turn in history)
+        else:
+            reported = set(utterance.delivered_sequences)
+            self.delivered_dialogue.update(turn.sequence for turn in history if turn.sequence in reported)
+
+        warnings: dict[str, DialogueTurn] = {}
+        for turn in history:
+            incident = turn.communication_incident
+            if (incident and incident.warning_level < 3 and turn.sequence in self.delivered_dialogue
+                and turn.sequence > self.repaired_at.get(incident.boundary, 0)):
+                previous = warnings.get(incident.boundary)
+                if previous is None or incident.warning_level >= previous.communication_incident.warning_level:
+                    warnings[incident.boundary] = turn
+
+        delivered = [turn for turn in history if turn.sequence in self.delivered_dialogue]
+        refused: set[str] = set()
+        for turn in delivered:
+            refused.update(self.refusals.get(turn.sequence, ()))
+            refused.difference_update(turn.facts_revealed)
+        latest = delivered[-1] if delivered else None
+        nearby = set(self.refusals.get(latest.sequence, ())) if latest else set()
+        if latest and latest.communication_incident and latest.communication_incident.reason == "pressure":
+            nearby.add(latest.communication_incident.boundary)
+        if history and history[-1] != latest:
+            pending = history[-1].communication_incident
+            nearby &= {pending.boundary} if pending and pending.reason == "pressure" else set()
+
+        text = communication_evidence(utterance.text)
+        insult = DIRECT_INSULT.search(text)
+        demand = PRESSURE_DEMAND.search(text)
+        callback = REFUSAL_CALLBACK.search(text)
+        privacy_repair = PRIVACY_REPAIR.match(text)
+        topic = None
+        if demand:
+            quote = demand["quote"].strip()
+            named = {
+                key if key in self.case.history else BROADER.get(key, key)
+                for key in matching_topics(quote.lower())
+            }
+            possible = named & refused
+            if not named and BARE_DEMAND.fullmatch(quote):
+                possible = (nearby or refused) & refused if callback else nearby & refused
+            # A named topic can refer back to an earlier refusal if the demand explicitly does so.
+            if not callback and not quote.lower().endswith(" anyway"):
+                possible &= nearby
+            if len(possible) == 1:
+                topic = next(iter(possible))
+
+        sequence = len(self.history) + 1
+        if not insult and topic is None:
+            repair = None
+            if RESPECT_REPAIR.match(text) and any(
+                turn.communication_incident and turn.communication_incident.boundary == "respect"
+                and turn.sequence > self.repaired_at.get("respect", 0) for turn in history
+            ):
+                repair = "respect"
+            elif privacy_repair:
+                active = {
+                    turn.communication_incident.boundary for turn in history
+                    if turn.communication_incident and turn.communication_incident.reason == "pressure"
+                    and turn.sequence > self.repaired_at.get(turn.communication_incident.boundary, 0)
+                }
+                named = set(matching_topics(privacy_repair[0].lower()))
+                candidates = (named if named else nearby or active) & active
+                if len(candidates) == 1:
+                    repair = next(iter(candidates))
+            if repair is None:
+                return None, None, None
+            self.repaired_at[repair] = sequence
+            return COMMUNICATION_REPAIR, None, None
+
+        reason: Literal["insult", "pressure"] = "insult" if insult else "pressure"
+        boundary = topic if topic is not None and not insult else "respect"
+        prior = warnings.get(boundary)
+        related = prior.sequence if prior else next(
+            (turn.sequence for turn in reversed(delivered) if boundary in self.refusals.get(turn.sequence, ())), None,
+        )
+        level = 1 if prior is None else prior.communication_incident.warning_level + 1
+        evidence = insult if insult else demand
+        start, end = evidence.span("quote")
+        incident = CommunicationIncident(
+            reason=reason, quote=utterance.text[start:start + len(text[start:end].rstrip())],
+            boundary=boundary, warning_level=level,
+        )
+        first, final = COMMUNICATION_LINES["respect" if insult else "privacy"]
+        if level == 3 and self.withdrawal_outcome is None:
+            self.withdrawal_outcome = draw()
+            if self.withdrawal_outcome:
+                self.withdrawal = Withdrawal(sequence=sequence, closing_line=COMMUNICATION_CLOSING)
+                return COMMUNICATION_CLOSING, incident, related
+        return (final if level == 2 else first), incident, related
 
     def view(self) -> SessionView:
         return SessionView(
@@ -36,9 +169,12 @@ class Session:
             mood=self.mood,
             revision=self.revision,
             selection=next(reversed(self.selections.values()), None),
-            generated_dialogue=self.generated_dialogue,
+            generated_dialogue=self.dialogue.mode == "generated",
+            dialogue=self.dialogue,
             opening=Reply(text=opening_text(self.case, self.mood), expression="concerned"),
             history=list(self.history),
+            withdrawal=self.withdrawal,
+            companion=Companion(**{key: self.companion[key] for key in ("name", "relation", "intro")}) if self.companion else None,
         )
 
 
@@ -49,20 +185,25 @@ class SessionStore:
         self.sessions: dict[UUID, Session] = {}
         self.lock = Lock()
 
-    def start(self, case: Case, mood: str = "calm", *, generated_dialogue: bool = False) -> Session:
-        # A patient-built case has no irritated lines, so it always arrives calm.
-        if mood != "calm" and f"{case.id}:{mood}" not in LINES:
+    def start(self, case: Case, mood: str = "calm", dialogue: DialogueSource | None = None,
+              companion: bool = False) -> Session:
+        # A patient-built case has no irritated lines, so it arrives calm; follow-up moods have default lines.
+        if mood != "calm" and f"{case.id}:{mood}" not in LINES and f"default:{mood}" not in LINES:
             mood = "calm"
         if case.symptom_onset or case.symptom_areas:
             history = dict(case.history)
+            overrides = dict(case.patient_history)
             if case.symptom_onset:
                 history["timing"] = onset_reply(case.symptom_onset, case.onset_precision, date.today(), case.symptom_onset_time)
+                overrides.pop("timing", None)
             if case.symptom_areas:
                 areas = [choice(case.symptom_areas)] if case.symptom_area_mode == "one" else case.symptom_areas
                 detail = " and ".join(areas) if len(areas) <= 2 else ", ".join(areas[:-1]) + ", and " + areas[-1]
                 history["location"] = f"I feel it around {detail}."
-            case = case.model_copy(update={"history": history})
-        session = Session(case, mood, generated_dialogue=generated_dialogue)
+                overrides.pop("location", None)
+            case = case.model_copy(update={"history": history, "patient_history": overrides})
+        session = Session(case, mood, dialogue=dialogue or DialogueSource(), persona=speaking_style(case),
+                          companion=COMPANIONS.get(case.id) if companion else None)
         with self.lock:
             self.sessions[session.id] = session
         return session

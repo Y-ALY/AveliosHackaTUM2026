@@ -53,11 +53,12 @@ test('the patient name shows when the patient is responding', async ({ page }) =
   await page.getByRole('button', { name: 'Begin consultation' }).click();
   const interview = page.getByRole('region', { name: 'Interview with your patient' });
   const status = interview.locator('.scene-nametag span');
+  await expect(interview.locator('.current-utterance')).toHaveText('Hello.', { timeout: 20000 });
   await expect(interview.getByRole('heading', { name: 'Nora Weber' })).toBeVisible();
-  await expect(status).toHaveText('Listening');
+  await expect(status).toHaveText('Listening', { timeout: 15000 });
   await interview.getByRole('textbox', { name: 'Your question to the patient' }).fill('When did the pain start?');
   await interview.getByRole('button', { name: 'Send question' }).click();
   await expect(status).toHaveText('Responding');
   await expect(status).toHaveCSS('font-size', '13px');
-  await expect(status).toHaveText('Listening');
+  await expect(status).toHaveText('Listening', { timeout: 15000 });
 });

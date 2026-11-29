@@ -22,6 +22,8 @@ test('the live bridge requires a case decision before speech and records withhel
     opening: { text: 'I fell yesterday.' }, history: [] };
   const lookups = [];
   const synthesized = [];
+  const authoredReply = "I'd rather leave that for later.";
+  const generatedReply = "It's my left heel.";
   let transcription;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const path = new URL(url).pathname;
@@ -33,12 +35,12 @@ test('the live bridge requires a case decision before speech and records withhel
     if (path === '/v1/chat/completions') {
       const input = JSON.parse(body.messages[1].content);
       if (body.response_format.json_schema.name === 'encounter_intents') {
-        assert.equal(input.text, 'What worries you?');
+        assert.ok(['What worries you?', 'Stop complaining.'].includes(input.text));
         assert.doesNotMatch(body.messages[1].content, /scaphoid|bakery|tenderness/i);
         return Response.json({ choices: [{ message: { content: JSON.stringify({ intents: [{ topic: 'concern', exam_event_id: null }] }) } }] });
       }
       assert.equal(input.previousPatientText, 'I fell yesterday.');
-      assert.equal(input.patientReply, "I'd rather leave that for later.");
+      assert.equal(input.patientReply, state.generated_dialogue ? generatedReply : authoredReply);
       return Response.json({ choices: [{ message: { content: JSON.stringify({
         exchangeId: input.exchangeId, delta: 0, reason: 'Neutral exchange.', feedbackFlag: null,
         feedbackExchangeId: null, studentQuote: '', patientQuote: '',
@@ -48,12 +50,19 @@ test('the live bridge requires a case decision before speech and records withhel
       synthesized.push(body);
       return new Response('audio bytes');
     }
-    if (path === '/api/v1/sessions' || path === `/api/v1/sessions/${id}`) return Response.json(state);
+    if (path === '/api/v1/sessions') {
+      assert.equal(body.case_id, state.case.id);
+      return Response.json(state);
+    }
+    if (path === `/api/v1/sessions/${id}`) return Response.json(state);
     if (path === `/api/v1/sessions/${id}/utterances`) {
       lookups.push(body);
       if (body.exam_event_id === examId) return Response.json({ detail: 'Foreign exam event' }, { status: 422 });
       const event = { kind: 'dialogue', sequence: state.history.length + 1, student_text: body.text,
-        facts_revealed: [], unconfirmed_topics: ['concern'], reply: { text: "I'd rather leave that for later." } };
+        facts_revealed: state.generated_dialogue ? ['chief_complaint'] : [],
+        unconfirmed_topics: state.generated_dialogue ? [] : ['concern'],
+        interpreter: state.generated_dialogue ? 'generated' : 'semantic',
+        reply: { text: state.generated_dialogue ? generatedReply : authoredReply } };
       state.history.push(event);
       return Response.json(event);
     }
@@ -91,4 +100,24 @@ test('the live bridge requires a case decision before speech and records withhel
   assert.equal(synthesized[0].input, answer.reply.text);
   assert.match(synthesized[0].instructions, /steady, conversational pace/);
   assert.equal((await post(endpoint, { ...question, exam_event_id: examId, request_id: crypto.randomUUID() })).status, 422);
+  const rude = await (await post(endpoint, {
+    ...question, text: 'Stop complaining.', request_id: crypto.randomUUID(),
+  })).json();
+  assert.equal(rude.trust.trustAfter, 45);
+  assert.equal(rude.affect, 'annoyed');
+  await (await nativeFetch(`${base}/api/voice/${id}/speech/1/${rude.sequence}`)).text();
+  assert.equal(synthesized.at(-1).input, rude.reply.text);
+  assert.match(synthesized.at(-1).instructions, /irritated but controlled/);
+
+  state.case = { id: 'custom-example', version: 1 };
+  state.history = [];
+  state.generated_dialogue = true;
+  assert.equal((await post('/api/voice/encounters', { case_id: state.case.id })).status, 200);
+  const novel = { ...question, case_version: 1, text: 'Where do you feel it?', request_id: crypto.randomUUID() };
+  const generated = await (await post(endpoint, novel)).json();
+  assert.equal(generated.interpreter, 'generated');
+  assert.equal(lookups.at(-1).text, novel.text);
+  assert.equal(lookups.at(-1).intents, undefined);
+  assert.equal((await nativeFetch(speechUrl)).status, 200);
+  assert.equal(synthesized.at(-1).input, generated.reply.text);
 });

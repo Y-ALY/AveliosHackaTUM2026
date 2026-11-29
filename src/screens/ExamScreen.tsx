@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PatientAsset } from '../patientAssets';
 import type { Persona } from '../personas';
 import type { PatientVoice } from '../voice/types';
@@ -63,10 +63,16 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   }, [reaction, reacting]);
   const pending = useRef(false);
   // Choosing a spot or area stays open while the patient speaks; an exam waits until the reply has finished.
-  const selecting = busy || voice.studentSpeaking || Boolean(voice.waitingForReply);
+  const withdrawal = voice.withdrawal ?? session?.withdrawal;
+  const selecting = Boolean(withdrawal) || busy || voice.studentSpeaking || Boolean(voice.waitingForReply);
   const blocked = selecting || voice.patientSpeaking || reacting;
   const id = session?.session_id;
   const audio = useExamAudio(active);
+  const lastPatient = voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1) : undefined;
+
+  useLayoutEffect(() => {
+    if (active && lastPatient?.caseSequence) voice.acknowledgeReply?.(lastPatient.caseSequence);
+  }, [active, lastPatient, voice.acknowledgeReply]);
 
   useEffect(() => {
     if (!id || !active) return;
@@ -83,11 +89,11 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
    * network failure cannot record the exam twice. The next spoken or typed question waits for it to settle.
    */
   const write = async <T,>(path: 'exams' | 'selections', input: object, apply: (result: T) => EncounterContext) => {
-    if (!session || pending.current) return;
+    if (!session || withdrawal || pending.current) return;
     const body = { ...input, revision: session.revision, request_id: crypto.randomUUID() };
     const stillCurrent = () => encounter.current?.session_id === session.session_id && encounter.current.revision === session.revision;
     const submit = async () => {
-      if (pending.current || !stillCurrent()) return;
+      if (pending.current || encounter.current?.withdrawal || !stillCurrent()) return;
       pending.current = true; setBusy(true); setError(''); setRetry(null);
       let complete: (value?: EncounterContext) => void = () => {};
       voice.waitForContact?.(new Promise(resolve => { complete = resolve; }));
@@ -159,9 +165,8 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
   const sounds = [...new Set(exams.flatMap(turn => turn.sound ? [turn.sound] : []))];
   const latest = reaction ?? exams.at(-1);
   // In a consultation, show the patient's latest line, whether it answered a question or reacted to an exam.
-  const lastPatient = voice.status === 'live' ? voice.transcript.filter(line => line.speaker === 'patient').at(-1) : undefined;
   // A live line follows its audio, so it may still be (partly) hidden; only fall back when there is no live line.
-  const patientLine = lastPatient ? visibleText(lastPatient) : latest?.reply.text;
+  const patientLine = lastPatient ? visibleText(lastPatient) : withdrawal?.closing_line ?? latest?.reply.text;
   const spot = selection ?? session?.selection ?? null;
   const referredExam = exams.find(turn => turn.event_id === reference.exam_event_id);
   const referenceText = referredExam ? `${[referredExam.side, referredExam.region].filter(Boolean).join(' ')} · ${(referredExam.maneuver || referredExam.action || 'exam').replaceAll('_', ' ')}`
@@ -173,7 +178,8 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
     return point ? [{ id: String(index + 1), label: [turn.side, turn.region].filter(Boolean).join(' '), point }] : [];
   });
 
-  const expression = patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice));
+  const expression = (!reaction ? voice.activeReply?.affect : undefined)
+    ?? patientExpression(voice.status === 'live' ? voice.log : [], reaction?.reply, pendingQuestion(voice));
   return <>
     <div className="exam-scene talk-scene" onKeyDown={event => {
       if (region && event.key === 'Escape' && !findingsOpen) closeActions();
@@ -186,7 +192,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
             speaking={voice.patientSpeaking} onHit={session && !selecting ? hitPatient : undefined} />
         </div>
         <div className="exam-summary">
-          <p className="exam-hint t-label">Select a body area to examine</p>
+          <p className="exam-hint t-label">{withdrawal ? 'Consultation ended' : 'Select a body area to examine'}</p>
           <dl className="exam-vitals" aria-label="Recorded vital signs">{vitalLabels.map(([key, label]) =>
             <div key={key}><dt className="t-label">{label}</dt>
               <dd className={vitals[key] ? 'exam-reading' : 't-label'}>{vitals[key] ?? 'No reading'}</dd></div>)}</dl>
@@ -200,7 +206,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
                 setRegion(region === item && !hit ? null : item);
               }}>{item[0].toUpperCase() + item.slice(1)}</button>)}
           </div>
-          {region && session && <ExamPopover region={region} spot={hit ? contactTitle(hit.contact) : undefined}
+          {region && session && !withdrawal && <ExamPopover region={region} spot={hit ? contactTitle(hit.contact) : undefined}
             movement={movement} disabled={blocked} selectDisabled={selecting}
             options={options?.filter(option => option.region === region) ?? []} result={regionalResult}
             onOption={option_id => examine({ action: 'regional', option_id, asset: session.case.asset })}
@@ -223,7 +229,7 @@ export default function ExamScreen({ session, voice, persona, asset, active, moc
       </div>
       <div className="scene-dialogue exam-dialogue">
         <div className="scene-card">
-          <div className="scene-nametag"><h1>{session?.case.patient_name ?? persona.name}</h1><span>Responding to the exam</span></div>
+          <div className="scene-nametag"><h1>{session?.case.patient_name ?? persona.name}</h1><span>{withdrawal ? 'Consultation ended' : 'Responding to the exam'}</span></div>
           {error && <div role="alert" className="error-banner">{error}{retry && <button type="button" onClick={retry}>Retry exam action</button>}</div>}
           {referenceText && <p className="exam-reference t-label" role="status">Next question refers to: {referenceText}
             <button type="button" className="text-button" disabled={busy} onClick={() => onReference({})}>Clear exam reference</button></p>}

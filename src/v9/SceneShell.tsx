@@ -7,13 +7,14 @@ type SceneShellProps = {
   tools: ReactNode;
   backdrop?: 'clear' | 'blurred';
   drawer?: ReactNode;
+  onHome?(): void;
   children: ReactNode;
 } & ({ showPhases?: true; onPhase(phase: Phase): void } | { showPhases: false; onPhase?: never });
 
-export function SceneShell({ phase, onPhase, showPhases, tools, backdrop = 'clear', drawer, children }: SceneShellProps) {
+export function SceneShell({ phase, onPhase, showPhases, tools, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
     <header className="scene-bar">
-      {showPhases === false ? <div className="entry-brand"><span aria-hidden="true">V</span>Virtual Interview Patient</div> :
+      {showPhases === false ? <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}><span aria-hidden="true">V</span>Virtual Interview Patient</a> :
       <nav aria-label="Consultation phases">
         {([['interview', 'Talk'], ['exam', 'Examine'], ['plan', 'Prescribe']] as const).map(([id, label]) =>
           <button type="button" key={id} aria-current={id === phase ? 'step' : undefined} onClick={() => onPhase(id)}>{label}</button>)}

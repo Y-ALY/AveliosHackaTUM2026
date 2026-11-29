@@ -4,15 +4,28 @@ export type ExamRegion = 'head' | 'chest' | 'abdomen' | 'arms' | 'legs';
 export type ExamVital = 'pulse' | 'blood_pressure' | 'oxygen' | 'temperature';
 export type ExamSound = 'heart' | 'lungs';
 export interface ExamOption { id: string; region: ExamRegion; label: string }
+export interface CommunicationIncident {
+  reason: 'insult' | 'pressure'; points: 1; quote: string; boundary: string; warning_level: 1 | 2 | 3;
+}
+export interface Withdrawal { sequence: number; closing_line: string }
 export interface EncounterTurn {
   kind: 'dialogue' | 'exam'; sequence: number; reply: Reply; facts_revealed?: string[];
   student_text?: string; trust_at_disclosure?: number; unconfirmed_topics?: string[]; interpreter?: string;
   event_id?: string; action?: string; region?: string; region_id?: string | null; side?: string; maneuver?: string;
   finding?: string | null; vital?: ExamVital | null; sound?: ExamSound | null;
+  communication_incident?: CommunicationIncident | null;
+  /** Facts held back on this turn because trust was too low. */
+  withheld_facts?: string[];
+  companion_line?: CompanionLine | null;
 }
+export interface CompanionLine { name: string; relation: string; text: string; fact_id: string }
+export interface Companion { name: string; relation: string; intro: string }
+export interface UtteranceResult extends EncounterTurn { withdrawal?: Withdrawal | null }
 export interface EncounterContext { selection_id?: string; exam_event_id?: string }
 export interface Selection { selection_id: string; point: [number, number, number]; node: string; side: string; region: string }
-export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[] }
+export interface DialogueSource { mode: 'generated' | 'authored'; provider: string; model: string | null }
+export interface DialogueHealth extends DialogueSource { status: 'ready' | 'unavailable' | 'authored' }
+export interface Session { session_id: string; revision: number; selection?: Selection | null; case: CaseSummary; opening: Reply; history: EncounterTurn[]; withdrawal?: Withdrawal | null; dialogue?: DialogueSource; companion?: Companion | null }
 /** Versioned writes carry the encounter revision and a request ID so a retry cannot apply twice. */
 type EncounterWrite = { revision?: number; request_id?: string };
 export type ExamInput = { asset: CaseSummary['asset'] } & EncounterWrite & (
@@ -27,10 +40,24 @@ export class CaseRequestError extends Error {
 }
 export async function caseRequest<T>(path: string, body?: unknown): Promise<T> {
   const url = path.startsWith('/api/v1/') ? `/case-api${path}` : path;
-  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 120000 : 15000) });
+  const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path.endsWith('/utterances') ? 175000 : 15000) });
   if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    const message = data?.detail ?? data?.error;
+    const data = await response.json().catch(() => undefined);
+    const detail = data?.detail;
+    const message = detail ?? data?.error;
+    const service = url.startsWith('/api/') && !url.startsWith('/api/v1/') ? 'voice server' : 'case service';
+    if (response.status === 422 && Array.isArray(detail) && detail.some(issue =>
+      issue?.type === 'extra_forbidden' || (
+        issue?.type === 'missing' && Array.isArray(issue.loc) && issue.loc.length === 2 &&
+        issue.loc[0] === 'body' && typeof issue.loc[1] === 'string' &&
+        body !== null && typeof body === 'object' && !Object.hasOwn(body, issue.loc[1])
+      )
+    )) {
+      throw new CaseRequestError('The case service is running older code than this page. Restart npm run dev, then try again.', response.status);
+    }
+    if (data === undefined && [500, 502, 503, 504].includes(response.status)) {
+      throw new CaseRequestError(`The ${service} is not running. Restart npm run dev.`, response.status);
+    }
     throw new CaseRequestError(typeof message === 'string' ? message : `Case service returned ${response.status}. Check that the Python service is running.`, response.status, response.headers.has('X-Patient-Dialogue-Error'));
   }
   return response.json();

@@ -1,0 +1,66 @@
+{
+  "personalities": [
+    {
+      "id": "calm",
+      "label": "Calm and matter-of-fact",
+      "personality": "Stays composed and describes what they have noticed in plain language. They want to know what to expect and ask practical questions.",
+      "style": "direct",
+      "reassurance_reply": "Thanks, that helps. What should I expect next?"
+    },
+    {
+      "id": "worried",
+      "label": "Anxious and worried",
+      "personality": "Worries that something serious might be wrong. Speaks quickly when nervous and asks for explanations in plain language.",
+      "style": "anxious",
+      "reassurance_reply": "That's a relief. Can you tell me what happens next?"
+    },
+    {
+      "id": "reserved",
+      "label": "Quiet and reserved",
+      "personality": "Speaks softly and gives brief answers. Worries about taking up too much time and is more comfortable with specific questions.",
+      "style": "reserved",
+      "reassurance_reply": "Okay. Thank you."
+    },
+    {
+      "id": "chatty",
+      "label": "Friendly and chatty",
+      "personality": "Thinks aloud, gives detailed answers, and sometimes goes off on tangents. Worries about leaving out something that might matter.",
+      "style": "talkative",
+      "reassurance_reply": "Oh, I'm glad you said that. I've been going over it in my head."
+    },
+    {
+      "id": "impatient",
+      "label": "Busy and impatient",
+      "personality": "Worries about fitting the visit into a busy day. Gets to the point quickly and asks for a clear next step.",
+      "style": "direct",
+      "reassurance_reply": "Good to hear. What do I need to do now?"
+    },
+    {
+      "id": "stoic",
+      "label": "Stoic and understated",
+      "personality": "Downplays discomfort and worries about making a fuss. Answers in a steady voice and rarely elaborates without a follow-up question.",
+      "style": "reserved",
+      "reassurance_reply": "All right. I appreciate it."
+    },
+    {
+      "id": "frightened",
+      "label": "Frightened and tearful",
+      "personality": "Gets tearful when they feel overwhelmed and may pause mid-sentence. Worries about what might happen and responds best to a gentle pace.",
+      "style": "anxious",
+      "reassurance_reply": "Thank you. I just need a moment."
+    },
+    {
+      "id": "sceptical",
+      "label": "Sceptical and questioning",
+      "personality": "Worries their concerns might be dismissed and asks how the clinician reached a conclusion. Uses pointed questions and wants concrete reasons.",
+      "style": "direct",
+      "reassurance_reply": "I hear you. What makes you confident about that?"
+    }
+  ],
+  "default_reassurance": {
+    "direct": "Thanks, that helps.",
+    "reserved": "Thank you. That's good to hear.",
+    "anxious": "Okay, I feel a little less worried now.",
+    "talkative": "I'm glad you explained that. I feel better about it now."
+  }
+}

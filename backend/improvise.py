@@ -12,22 +12,20 @@ dropped, and the authored line is used. Without PATIENT_LLM_BASE_URL and PATIENT
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
 from collections import OrderedDict
 from dataclasses import dataclass
-from pathlib import Path
 from threading import Lock
 
 import httpx
 
 from .casebook import Case
 from .conversation import line_options
+from .persona import CARDS
 
 LOG = logging.getLogger("avelios.improvise")
-CARDS = json.loads((Path(__file__).resolve().parents[1] / "shared/persona-cards.json").read_text(encoding="utf-8"))
 # Authored lines that show the model how this patient talks.
 STYLE_KEYS = ("greeting", "wellbeing", "confused", "thanks", "reassurance")
 
@@ -60,7 +58,8 @@ UNSAFE = {
 STOP = set("""about after again also always another because been before being could didn't doesn't don't every going
 gonna have having here just know like little made make maybe more most much myself never only other over really right
 should since some something still than that that's their them then there these they thing think this those though
-through today very want well were what when where which while will with would yeah your you're yourself""".split())
+through today very want well were what when where which while will with would yeah your you're yourself
+last later rather sure sorry okay fine good glad nice mean guess kind sort bit time thanks thank back""".split())
 
 
 @dataclass(frozen=True)
@@ -142,7 +141,9 @@ def messages(request: ImproviseRequest, recent: int = 6) -> list[dict[str, str]]
 def unsaid_words(request: ImproviseRequest) -> set[str]:
     """Distinctive words from facts the patient hasn't said, so a reply can't hint at them."""
     card = card_for(request.case.id)
-    allowed = " ".join([*card.get("background", []), card["voice"], *(turn.patient for turn in request.history),
+    # The prompt hands the model these lines as examples of the patient's voice, so echoing them is not a leak.
+    examples = [line for key in (*STYLE_KEYS, "refusal") for line in line_options(request.case.id, key, request.mood)[:1]]
+    allowed = " ".join([*card.get("background", []), card["voice"], *examples, *(turn.patient for turn in request.history),
                         *(request.case.history[fact] for fact in request.known_facts if fact in request.case.history)])
     allowed_words = set(re.findall(r"[a-z']+", allowed.lower()))
     hidden = " ".join(text for fact, text in request.case.history.items() if fact not in request.known_facts)

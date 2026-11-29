@@ -1,9 +1,16 @@
 from datetime import date, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import create_app
 from backend.symptoms import onset_reply
+from backend.teaching import TeachingStore
+
+
+@pytest.fixture(autouse=True)
+def authored_baseline(monkeypatch):
+    monkeypatch.setenv("PATIENT_DIALOGUE_PROVIDER", "authored")
 
 
 def test_teacher_case_and_student_evidence_survive_service_restart(tmp_path):
@@ -46,7 +53,7 @@ def test_teacher_case_and_student_evidence_survive_service_restart(tmp_path):
         context = api.post(f"{path}/utterances", json={"text": "Can you tell me about your reproductive history?"}).json()
         assert context["facts_revealed"] == ["clinical_context"]
         reassured = api.post(f"{path}/utterances", json={"text": "That sounds painful."}).json()
-        assert reassured["reply"]["text"] == "Thanks. It's a relief to hear that."
+        assert reassured["reply"]["text"] == "Thank you. That's good to hear."
         assert api.get(f"{path}/debrief").json()["case_diagnosis"] == "Wrist sprain"
         work = {"student": "Demo Student", "notes": "Pain began today.", "plan": "Discuss follow-up.", "diagnosis": "Sprain"}
         assert api.post(f"{path}/submission", json=work).json()["already_submitted"] is False
@@ -59,6 +66,71 @@ def test_teacher_case_and_student_evidence_survive_service_restart(tmp_path):
         assert record["session"]["history"] == [spoke, exam, nationality, gender, context, reassured]
 
 
+@pytest.fixture
+def case_draft():
+    return {
+        "patient_name": "Alex Demo", "age": 38, "title": "Sore wrist",
+        "template_id": "ankle-twist", "diagnosis": "Wrist sprain",
+        "opening": "Hello.", "complaint": "My wrist hurts.", "resting_pain": 3,
+        "history": {"medications": "I haven't taken anything."},
+        "expected_facts": ["chief_complaint"], "regional_findings": {}, "measurements": {},
+    }
+
+
+def test_teacher_publishes_preset_and_custom_personalities(tmp_path, case_draft):
+    db = tmp_path / "personalities.sqlite3"
+    store = TeachingStore(db)
+    draft = case_draft
+    with TestClient(create_app(teaching_path=db)) as api:
+        options = api.get("/api/v1/teaching/builder").json()
+        preset = next(option for option in options["personalities"] if option["id"] == "worried")
+        published = api.post("/api/v1/teaching/cases", json={**draft, "personality_preset": preset["id"]})
+        assert published.status_code == 201, published.text
+        case = store.case(published.json()["id"], None)
+        assert case.personality == preset["personality"]
+        assert case.dialogue_style == preset["style"] == "anxious"
+        assert case.reassurance_reply == preset["reassurance_reply"]
+
+        custom = "Speaks deliberately and asks several follow-up questions."
+        published = api.post("/api/v1/teaching/cases", json={**draft, "personality": custom, "style": "talkative"})
+        assert published.status_code == 201, published.text
+        case = store.case(published.json()["id"], None)
+        assert case.personality == custom
+        assert case.dialogue_style == "talkative"
+        assert case.reassurance_reply == "I'm glad you explained that. I feel better about it now."
+
+        invalid = api.post("/api/v1/teaching/cases", json={**draft, "personality_preset": "unknown"})
+        assert invalid.status_code == 422
+        assert invalid.json() == {"detail": "Choose a listed personality."}
+
+
+@pytest.mark.parametrize("history", [None, {}, {"medications": " \t\n "}])
+def test_teacher_must_write_an_interview_response(tmp_path, case_draft, history):
+    case_draft.pop("history")
+    if history is not None:
+        case_draft["history"] = history
+    case_draft["symptom_onset"] = "2025-01-15"
+    with TestClient(create_app(teaching_path=tmp_path / "teaching.sqlite3")) as api:
+        response = api.post("/api/v1/teaching/cases", json=case_draft)
+        assert response.status_code == 422
+        assert response.json() == {"detail": "Add at least one interview response."}
+
+
+def test_teacher_anatomy_example_must_match_body(tmp_path, case_draft):
+    case_draft.update(gender="Man", diagnosis="Uterine fibroids", anatomy_example="Uterus")
+    with TestClient(create_app(teaching_path=tmp_path / "teaching.sqlite3")) as api:
+        response = api.post("/api/v1/teaching/cases", json=case_draft)
+        assert response.status_code == 422
+        assert response.json() == {"detail": "Choose an anatomy example that matches the patient's body and diagnosis."}
+
+        automatic_example = api.post("/api/v1/teaching/cases", json={**case_draft, "gender": "Nonbinary"})
+        assert automatic_example.status_code == 201, automatic_example.text
+
+        case_draft.pop("anatomy_example")
+        manually_written = api.post("/api/v1/teaching/cases", json=case_draft)
+        assert manually_written.status_code == 201, manually_written.text
+
+
 def test_sourced_areas_stay_fixed_within_an_encounter(tmp_path, monkeypatch):
     choices = iter([0, 1])
     monkeypatch.setattr("backend.sessions.choice", lambda values: values[next(choices)])
@@ -67,7 +139,8 @@ def test_sourced_areas_stay_fixed_within_an_encounter(tmp_path, monkeypatch):
             "patient_name": "Alex Demo", "age": 38, "title": "Shoulder pain",
             "template_id": "shoulder-overhead", "diagnosis": "Rotator cuff tendinitis",
             "opening": "Hello.", "complaint": "My shoulder hurts.", "style": "direct",
-            "resting_pain": 3, "history": {}, "expected_facts": ["timing", "location"],
+            "resting_pain": 3, "history": {"medications": "I haven't taken anything."},
+            "expected_facts": ["timing", "location"],
             "regional_findings": {}, "measurements": {},
             "symptom_onset": (date.today() - timedelta(weeks=3)).isoformat(),
             "onset_precision": "unsure", "symptom_pattern": "rotator-cuff-tendinitis",

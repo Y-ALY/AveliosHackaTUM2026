@@ -8,6 +8,7 @@ import { localVoiceStatus } from "./patient/localVoice.js";
 import { getSessionConfig, runTool } from "./patient/index.js";
 import { scoreTrust, validTrustInput } from "./trust/index.js";
 import { reviewPrescription, validPrescriptionInput } from "./prescription/index.js";
+import { suggestWording } from "./teaching/suggestions.js";
 import { INITIAL_TRUST, trustInstructions } from "../shared/trust.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -125,6 +126,19 @@ app.post("/api/prescription-review", async (req, res) => {
   if (!validPrescriptionInput(req.body)) return res.status(400).json({ error: "Choose a supported case and enter a prescription of 1–1000 characters." });
   const result = await reviewPrescription(req.body);
   res.status(result.status === "unavailable" ? 503 : 200).json(result);
+});
+
+app.post("/api/teaching/suggestion", async (req, res) => {
+  const { quote, focus, speaker, student_line: studentLine = "", patient_reply: patientReply = "", avoid = "" } = req.body ?? {};
+  const optional = [studentLine, patientReply, avoid];
+  if (typeof quote !== "string" || !quote.trim() || quote.length > 4000
+    || typeof focus !== "string" || !focus.trim() || focus.length > 400
+    || (speaker !== undefined && speaker !== "student" && speaker !== "patient")
+    || optional.some(value => typeof value !== "string" || value.length > 4000)) {
+    return res.status(400).json({ error: "Select dialogue to suggest wording." });
+  }
+  const text = await suggestWording({ quote, focus, speaker: speaker ?? "student", student_line: studentLine, patient_reply: patientReply, avoid });
+  res.json({ text });
 });
 
 // --- 3. Logging --------------------------------------------------------------

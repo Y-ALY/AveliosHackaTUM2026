@@ -35,7 +35,8 @@ class CaseSummary(BaseModel):
     asset: AssetRef
 
 
-Mood = Literal["calm", "irritated"]
+# calm, irritated (kept waiting), and for a follow-up visit: returning (the last visit went well) or wary (it did not).
+Mood = Literal["calm", "irritated", "returning", "wary"]
 
 
 class StartSession(Input):
@@ -43,6 +44,8 @@ class StartSession(Input):
     case_version: Version | None = None
     # How the patient arrives. An irritated patient is curt and guarded until the student acknowledges the wait.
     mood: Mood = "calm"
+    # Someone the patient brought along, who speaks up when the patient holds something back.
+    companion: bool = False
 
 
 class EncounterWrite(Input):
@@ -62,6 +65,7 @@ class Utterance(EncounterWrite):
     selection_id: UUID | None = None
     case_version: Version | None = None
     intents: Annotated[list[Intent], Field(min_length=1, max_length=6)] | None = None
+    delivered_sequences: list[Version] | None = None
 
 
 class FactRequest(Input):
@@ -135,6 +139,32 @@ class TurnBase(BaseModel):
     reply: Reply
 
 
+class CommunicationIncident(BaseModel):
+    reason: Literal["insult", "pressure"]
+    points: Literal[1] = 1
+    quote: str
+    boundary: str
+    warning_level: Literal[1, 2, 3]
+
+
+class Withdrawal(BaseModel):
+    sequence: int
+    closing_line: str
+
+
+class CompanionLine(BaseModel):
+    name: str
+    relation: str
+    text: str
+    fact_id: str
+
+
+class Companion(BaseModel):
+    name: str
+    relation: str
+    intro: str
+
+
 class DialogueTurn(TurnBase):
     kind: Literal["dialogue"] = "dialogue"
     student_text: str
@@ -143,6 +173,15 @@ class DialogueTurn(TurnBase):
     unconfirmed_topics: list[str] = Field(default_factory=list)
     interpreter: Literal["semantic", "local", "improvised", "generated"] = "local"
     exam_event_id: UUID | None = None
+    communication_incident: CommunicationIncident | None = None
+    communication_warning_sequence: int | None = None
+    # Facts the patient held back on this turn because trust was too low (the debrief links them to trust drops).
+    withheld_facts: list[str] = Field(default_factory=list)
+    companion_line: CompanionLine | None = None
+
+
+class UtteranceResult(DialogueTurn):
+    withdrawal: Withdrawal | None = None
 
 
 class ExamTurn(TurnBase):
@@ -159,6 +198,12 @@ class ExamTurn(TurnBase):
     sound: Sound | None = None
 
 
+class DialogueSource(BaseModel):
+    mode: Literal["generated", "authored"] = "authored"
+    provider: str = "authored"
+    model: str | None = None
+
+
 class SessionView(BaseModel):
     session_id: UUID
     case: CaseSummary
@@ -167,7 +212,10 @@ class SessionView(BaseModel):
     revision: Version = 1
     selection: SelectionView | None = None
     generated_dialogue: bool = False
+    dialogue: DialogueSource = Field(default_factory=DialogueSource)
     history: list[Annotated[DialogueTurn | ExamTurn, Field(discriminator="kind")]]
+    withdrawal: Withdrawal | None = None
+    companion: Companion | None = None
 
 
 class DebriefView(SessionView):

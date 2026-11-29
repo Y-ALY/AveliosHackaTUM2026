@@ -36,7 +36,7 @@ for (const id of cases) {
       assert.equal(node.morphTargetDictionary.jawOpen, index);
       assert.equal(node.geometry.morphAttributes.position[index], target);
     }
-    for (const name of ['annoyed', 'guarded', 'open', 'distressed', 'wince', 'jawOpen']) {
+    for (const name of ['annoyed', 'guarded', 'withdrawn', 'open', 'relaxed', 'distressed', 'wince', 'jawOpen']) {
       const index = skin.morphTargetDictionary[name];
       const delta = skin.geometry.morphAttributes.position[index];
       assert.equal(skin.morphTargetInfluences[index], 0);

@@ -1,7 +1,7 @@
 // "What you should have asked": a plain-language question for every history topic the cases use.
 // Keyed by topic so every case (and the scripted mock personas) share one list; a per-case entry overrides.
 // tests-js/communication.test.js fails if a backend case gains a topic with no suggestion here.
-import factTrust from "../../shared/fact-trust.json" with { type: "json" };
+import { factTrustThreshold } from "../../shared/trust.js";
 
 export const ASK_HINTS = {
   identity: "Can you tell me your name and how old you are?",
@@ -47,6 +47,6 @@ const CASE_HINTS = {
 /** Suggested question for a missed fact, plus the trust level the patient needs before sharing it (if gated). */
 export function askHint(caseId, topic) {
   const question = CASE_HINTS[caseId]?.[topic] ?? ASK_HINTS[topic] ?? null;
-  const minTrust = factTrust[caseId]?.[topic] ?? null;
+  const minTrust = factTrustThreshold(caseId, topic) || null;
   return question || minTrust != null ? { question, minTrust } : null;
 }
