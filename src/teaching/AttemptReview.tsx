@@ -12,6 +12,7 @@ import PatientModel from '../components/PatientModel';
 import { getPatientAsset } from '../patientAssets';
 import { CRITERIA, communicationPenalties, downloadReviewPdf, incidentReason, topicLabel, withdrawalOf, type Feedback, type Grade, type Review, type ReviewSubmission, type TurnFeedback } from './reviewDocument';
 import TranscriptLine, { annotationLabels, marksOn, selectedPassage, type AnnotationTool, type Passage, type Speaker, type TranscriptAnnotation } from './TranscriptLine';
+import { reviewHref } from './studentReviews';
 import './review.css';
 
 export type { ReviewSubmission };
@@ -48,7 +49,7 @@ const timeLabel = (date: string) => new Date(date).toLocaleTimeString([], { hour
 const DEFAULT_HINT = 'Can you tell me more about what you noticed?';
 
 const submissionUrl = (sessionId: string) => `/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}`;
-export const studentReviewLink = (sessionId: string) => `${location.origin}${location.pathname}?engine=local&review=${encodeURIComponent(sessionId)}`;
+export const studentReviewLink = (sessionId: string) => `${location.origin}${reviewHref(sessionId)}`;
 const feedbackUrl = (sessionId: string) => `/case-api/api/v1/teaching/submissions/${encodeURIComponent(sessionId)}/feedback`;
 
 async function saveFeedback(sessionId: string, feedback: Feedback) {

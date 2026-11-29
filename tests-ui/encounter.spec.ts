@@ -75,17 +75,16 @@ test('one case remains shared through interview, examination, plan and export', 
 });
 
 test('mock fallback, themes, notes, and fullscreen controls remain available', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/?role=student&engine=mock');
-  await page.getByRole('button', { name: 'Open settings' }).click();
-  await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click();
-  await page.getByRole('button', { name: 'Close settings' }).click();
-  const theme = await page.locator('html').getAttribute('data-theme');
+  await page.locator('header.scene-toolbar').getByRole('button', { name: 'Switch to dark mode', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await page.getByRole('textbox', { name: 'Clinical notes', exact: true }).fill('Saved fallback notes');
   page.once('dialog', dialog => dialog.accept());
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', theme!);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: 'Accept next patient' }).click();
   await page.getByRole('button', { name: 'Open notes', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Clinical notes', exact: true })).toHaveValue('Saved fallback notes');

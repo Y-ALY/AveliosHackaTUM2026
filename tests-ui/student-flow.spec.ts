@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { signInStudent } from './helpers/studentFlow';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`student finishes a consultation and returns to entry in ${theme} mode`, async ({ page }) => {
@@ -15,8 +14,10 @@ for (const theme of ['light', 'dark'] as const) {
       if (/same key|unique "key" prop/.test(message.text())) reactWarnings.push(message.text());
     });
     await page.goto('/?engine=local&patient=wrist-fall');
+    await expect(page.getByRole('heading', { name: 'How are you using Cue today?' })).toBeVisible();
     await capture('entrance');
-    await signInStudent(page);
+    await page.getByRole('link', { name: 'Student mode', exact: true }).click();
+    await expect(page).toHaveURL(/\/student\?engine=local&patient=wrist-fall$/);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await capture('handoff');
     await page.getByRole('button', { name: 'Accept next patient' }).click();

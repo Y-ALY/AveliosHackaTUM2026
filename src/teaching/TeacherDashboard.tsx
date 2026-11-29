@@ -28,7 +28,7 @@ export default function TeacherDashboard({ onExit }: { onExit(): void }) {
   return <main className="teacher">
     <SceneHeader toolbar="entry-bar teacher-bar" onHome={onExit} tools={<>
       <ThemeToggle compact />
-      <SceneTool className="session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={onExit} />
+      <SceneTool className="session-tool" label="Choose mode" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={onExit} />
     </>} />
     <div className="teacher-content">
       <h1>Teacher dashboard</h1>

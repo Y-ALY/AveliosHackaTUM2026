@@ -28,7 +28,7 @@ export const teachingError = (error: Error) => error instanceof CaseRequestError
     ? 'The case service is not reachable. Start it with npm run dev (or npm run dev:case), then select Retry.'
     : error.message;
 const caseLink = (id: string, preview = false) =>
-  `?engine=local&patient=${encodeURIComponent(id)}${preview ? '&teacherPreview=1' : '&role=student'}`;
+  `/${preview ? 'teacher' : 'student'}?engine=local&patient=${encodeURIComponent(id)}${preview ? '&teacherPreview=1' : ''}`;
 
 const BUILDER_STEPS = ['Patient profile', 'Condition', 'Interview responses', 'Examination findings', 'Companion'] as const;
 

@@ -4,7 +4,7 @@ import { useRealtimePatient as useLivePatient } from './voice/useRealtimePatient
 import type { InputMode, LogEvent, Mood, Phase, TranscriptLine } from './voice/types';
 import EntryScreen from './screens/EntryScreen';
 import HeroScreen from './screens/HeroScreen';
-import EntranceScreen, { type Role, type SignIn } from './entrance/EntranceScreen';
+import { modeHref } from './roleNavigation';
 import { followUpMood, followUpNote, lastVisit, rememberVisit } from './encounter/visitMemory';
 import { acceptAppointment, loadRound, newRound, waitingAppointments, type AppointmentRound } from './encounter/appointmentQueue';
 import InterviewScreen from './screens/InterviewScreen';
@@ -45,59 +45,46 @@ const requestedPatient = query.get('patient');
 const teacherPreview = Boolean(requestedPatient && query.get('teacherPreview') === '1');
 /** A teacher's review sent to the student: ?review=<consultation id>. */
 const studentReviewId = query.get('review');
+const sampleReview = query.get('debrief') === 'fixture';
 
-const roleKey = 'avelios.sign-in.role';
-const nameKey = 'avelios.sign-in.name';
 const isCueHome = () => location.hash === '#choose' || location.hash === '#hero';
 
 export default function App() {
   const [atCueHome, setAtCueHome] = useState(isCueHome);
-  const [preferredRole, setPreferredRole] = useState<Role>();
-  const [signIn, setSignIn] = useState<SignIn | null>(() => {
-    const role = query.get('role') ?? sessionStorage.getItem(roleKey);
-    if (role !== 'student' && role !== 'teacher') return null;
-    const defaultName = role === 'teacher' ? 'Teacher' : 'Student';
-    return { role, name: sessionStorage.getItem(roleKey) === role ? sessionStorage.getItem(nameKey) ?? defaultName : defaultName };
-  });
-  const sampleReview = query.get('debrief') === 'fixture';
+  const requestedRole = location.pathname.replace(/^\/|\/$/g, '') || query.get('role');
+  const role = studentReviewId || sampleReview ? 'student' : teacherPreview ? 'teacher'
+    : requestedRole === 'student' || requestedRole === 'teacher' ? requestedRole : null;
   useEffect(() => {
     const followHome = () => setAtCueHome(isCueHome());
     window.addEventListener('hashchange', followHome);
     return () => window.removeEventListener('hashchange', followHome);
   }, []);
   useEffect(() => {
-    if (!signIn) return;
-    sessionStorage.setItem(roleKey, signIn.role);
-    sessionStorage.setItem(nameKey, signIn.name);
-  }, [signIn]);
-  const onSignOut = () => {
-    sessionStorage.removeItem(roleKey);
-    sessionStorage.removeItem(nameKey);
-    query.delete('role');
-    if (query.get('debrief') === 'fixture') query.delete('debrief');
-    if (teacherPreview) { location.href = '?engine=local'; return; }
+    if (atCueHome || !role) return;
     const url = new URL(location.href);
-    url.search = query.toString();
+    if (url.pathname === `/${role}` && !url.searchParams.has('role')) return;
+    url.pathname = `/${role}`;
+    url.searchParams.delete('role');
     history.replaceState(history.state, '', url);
-    setSignIn(null);
-    setPreferredRole(undefined);
-  };
+  }, [atCueHome, role]);
 
-  const chooseMode = (role: Role) => {
-    onSignOut();
-    setPreferredRole(role);
-    setAtCueHome(false);
-  };
-
-  if (atCueHome) return <HeroScreen onStudent={() => chooseMode('student')} onTeacher={() => chooseMode('teacher')} />;
-  if (studentReviewId) return <StudentReview id={studentReviewId} onBack={() => { location.href = '?engine=local&role=student'; }} />;
-  if (sampleReview) return <PatientApp sampleReview onSignOut={onSignOut} />;
-  if (!signIn && !teacherPreview) return <EntranceScreen onSignIn={setSignIn} preferredRole={preferredRole} />;
-  if (signIn?.role === 'teacher' && !teacherPreview) return <TeacherDashboard onExit={onSignOut} />;
-  return <PatientApp studentName={signIn?.name} onSignOut={onSignOut} />;
+  if (atCueHome || !role) return <HeroScreen />;
+  if (studentReviewId) return <StudentReview id={studentReviewId} onBack={() => {
+    const url = new URL(location.href);
+    url.pathname = '/student';
+    url.searchParams.delete('review');
+    if (!url.searchParams.has('engine')) url.searchParams.set('engine', 'local');
+    location.assign(url);
+  }} />;
+  if (sampleReview) return <PatientApp sampleReview />;
+  if (role === 'teacher' && !teacherPreview) return <TeacherDashboard onExit={() => location.assign(modeHref())} />;
+  // An old named student can still reach the queue saved under that name in this tab.
+  const studentName = role === 'student' && sessionStorage.getItem('avelios.sign-in.role') === 'student'
+    ? sessionStorage.getItem('avelios.sign-in.name') ?? undefined : undefined;
+  return <PatientApp studentName={studentName} />;
 }
 
-type PatientAppProps = { sampleReview?: boolean; studentName?: string; onSignOut(): void };
+type PatientAppProps = { sampleReview?: boolean; studentName?: string };
 
 function PatientApp(props: PatientAppProps) {
   const [engine, setEngine] = useState<Engine | undefined>(explicit ?? (props.sampleReview ? 'mock' : undefined));
@@ -124,7 +111,7 @@ function PatientApp(props: PatientAppProps) {
   return <Consultation selectedEngine={engine} useVoice={engines[engine]} notice={notice} {...props} />;
 }
 
-function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, studentName, onSignOut }: PatientAppProps & {
+function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, studentName }: PatientAppProps & {
   selectedEngine: Engine;
   useVoice: typeof useCasePatient;
   notice: string;
@@ -319,6 +306,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     if (voice.status === 'connecting') return;
     if (sampleReview || teacherPreview || (requestedPatient && finished)) {
       const url = new URL(location.href);
+      url.pathname = teacherPreview ? '/teacher' : '/student';
       for (const key of ['debrief', 'patient', 'teacherPreview', 'mood']) url.searchParams.delete(key);
       location.assign(url);
       return;
@@ -328,10 +316,6 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     setNewConsultation(true);
     if (!draftPatient) setPhase('interview');
   };
-  const signOutButton = <SceneTool className="sign-out session-tool" label="Sign out" icon="M9 4H4v16h5m7-12 4 4-4 4m-8-4h12" onClick={() => {
-    voice.disconnect();
-    onSignOut();
-  }} />;
   const onStart = async () => {
     // Still inside the click: let the video patient's voice play once its stream arrives.
     avatar.unlock();
@@ -425,6 +409,8 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
   }, [finished, sampleReview, session, encounterId, startedAt, consultationPersonaId, trust]);
   const transcriptLabel = 'Transcript';
   const examCount = examSession?.history.filter(turn => turn.kind === 'exam').length ?? 0;
+  const settingsButton = <SceneTool className="session-tool" label="Open settings" icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
+    aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Settings</SceneTool>;
   const tools = <>
     {!sampleReview && draftPatient && <SceneTool label="View case handoff" icon="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12h8m-8 4h5" onClick={() => {
       setDrawer(null);
@@ -440,18 +426,16 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       <SceneTool key={name} className="record-tool" label={`Open ${name.toLowerCase()}`} aria-haspopup="dialog"
         icon={name === 'Notes' ? 'M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M16 5l3 3m-9 9-4 1 1-4L17 4a2.1 2.1 0 0 1 3 3z' : 'M3 4h18v13H9l-5 4v-4H3zM7 8h10M7 12h7'}
         onClick={() => { setQuoted(''); setDrawer(name); }}>{name}</SceneTool>)}
-    {finished && !teacherPreview && <button type="button" onClick={() => { setDrawer(null); setShowStats(true); }}>View my stats</button>}
+    {finished && !teacherPreview && <SceneTool label="View my stats" icon="M4 20h16M6 16v-4m6 4V5m6 11V9"
+      onClick={() => { setDrawer(null); setShowStats(true); }}>Stats</SceneTool>}
     {phase === 'debrief' && <>
-      <button type="button" onClick={() => window.print()}>
-        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z" /></svg>Print or save as PDF
-      </button>
-      <button type="button" onClick={exportSession}>
-        <svg className="scene-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-7 5-5 5 5M5 15v6h14v-6" /></svg>Export my session (JSON)
-      </button>
+      <SceneTool label="Print or save as PDF" icon="M6 9V3h12v6M6 18H3v-8h18v8h-3M6 14h12v7H6z"
+        onClick={() => window.print()}>PDF</SceneTool>
+      <SceneTool label="Export my session (JSON)" icon="M12 3v12m-5-7 5 5 5-5M5 15v6h14v-6"
+        onClick={exportSession}>Export</SceneTool>
     </>}
-    <SceneTool className="session-tool" label="Open settings" icon="M9.5 3h5l.6 2.5 2 .9 2.2-.7 2.2 3.8-1.7 1.8v2l1.7 1.8-2.2 3.8-2.3-.7-1.9 1-.6 2.4h-5l-.6-2.4-1.9-1-2.3.7-2.2-3.8 1.7-1.8v-2L2.5 9.5l2.2-3.8 2.2.7 2-.9z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"
-      aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>{phase === 'debrief' ? 'Open settings' : 'Settings'}</SceneTool>
-    {signOutButton}
+    {settingsButton}
+    {!showEntry && !showStats && <ThemeToggle />}
   </>;
   const settings = <div className="scene-settings">
     <nav className="settings-engines" aria-label="Session engine">
@@ -459,7 +443,6 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
         <a key={value} aria-current={selectedEngine === value ? 'page' : undefined} href={engineHref(value)}>{label}</a>)}
     </nav>
     <p>{notice ? `${notice} ` : ''}Changing mode starts a new session. Export first to keep your chart.</p>
-    <ThemeToggle />
     {(startedAt !== null || sampleReview) && <button className="secondary" onClick={exportSession}>Export session ↗</button>}
     {phase === 'exam' && asset && <FullscreenButton target={scene} label="examination" />}
     {!showEntry && !showStats && phase === 'interview' && asset && <>
@@ -481,11 +464,13 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
     return <main className="app-checking"><p role="status">{catalogError ? 'The appointment catalog is unavailable.' : 'This appointment is unavailable in this mode.'}</p>
       {catalogError && <button onClick={() => location.reload()}>Retry connection</button>}
       {useMock && <a href={engineHref('local')}>Open in Case text</a>}
-      {requestedPatient && <a href="?engine=local">Back to waiting room</a>}</main>;
+      {requestedPatient && (teacherPreview
+        ? <a href="/teacher?engine=local">Back to teacher dashboard</a>
+        : <a href="/student?engine=local">Back to waiting room</a>)}</main>;
   }
   return <>
     {showStats && <SceneShell phase="stats" showPhases={false} backdrop="blurred" onHome={returnHome} drawer={panel}
-      tools={<><button type="button" aria-haspopup="dialog" onClick={() => setDrawer('Settings')}>Open settings</button>{signOutButton}</>}>
+      tools={<>{settingsButton}<ThemeToggle /></>}>
       <StatsScreen studentName={studentName} onStartNext={returnHome} />
     </SceneShell>}
 
@@ -497,7 +482,7 @@ function Consultation({ selectedEngine, useVoice, notice, sampleReview = false, 
       mood={mood} onMood={setMood} followUp={followUp}
       companionName={companionName} companion={companion} onCompanion={setCompanionChoice} onHome={returnHome} inputMode={voice.mode} modelStatus={modelStatus} preview={teacherPreview}
       engine={useMock ? 'mock' : selectedEngine === 'live' ? 'live' : 'local'} engineHref={engineHref} settings={settings}
-      signOutButton={signOutButton} draftPatient={draftPatient} onContinue={() => setNewConsultation(false)}
+      draftPatient={draftPatient} onContinue={() => setNewConsultation(false)}
       busy={voice.status === 'connecting'} error={connectError || (voice.status === 'error' ? voice.error || 'Unable to connect.' : undefined)}
       onBegin={onStart} onStats={() => { setDrawer(null); setShowStats(true); }} />}
 

@@ -9,15 +9,14 @@ type SceneShellProps = {
   phase: Phase | 'stats';
   tools: ReactNode;
   timer?: ReactNode;
-  entryHeader?: boolean;
   backdrop?: 'clear' | 'blurred';
   drawer?: ReactNode;
   onHome?(): void;
   children: ReactNode;
 } & ({ showPhases?: true; onPhase(phase: ActivePhase): void } | { showPhases: false; onPhase?: never });
 
-export function SceneShell({ phase, onPhase, showPhases, entryHeader, tools, timer, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
-  const toolbar = showPhases !== false ? 'consultation-bar' : entryHeader ? 'entry-bar' : '';
+export function SceneShell({ phase, onPhase, showPhases, tools, timer, backdrop = 'clear', drawer, children, onHome }: SceneShellProps) {
+  const toolbar = showPhases === false ? 'entry-bar' : 'consultation-bar';
   return <main className="scene-shell" data-phase={phase} data-backdrop={backdrop}>
     <SceneHeader toolbar={toolbar} tools={tools} timer={timer} onHome={onHome}>
       {showPhases !== false &&
@@ -36,24 +35,22 @@ export function SceneShell({ phase, onPhase, showPhases, entryHeader, tools, tim
 }
 
 export function SceneHeader({ toolbar, tools, timer, onHome, children }: {
-  toolbar: '' | 'consultation-bar' | 'entry-bar' | 'entry-bar teacher-bar';
+  toolbar: 'consultation-bar' | 'entry-bar' | 'entry-bar teacher-bar';
   tools: ReactNode;
   timer?: ReactNode;
   onHome?(): void;
   children?: ReactNode;
 }) {
   const [hintDismissed, setHintDismissed] = useState(false);
-  return <header className={toolbar ? `scene-bar scene-toolbar ${toolbar}` : 'scene-bar'}>
+  return <header className={`scene-bar scene-toolbar ${toolbar}`}>
     <div className="cue-header-start">
       <CueHomeLink />
       {children || <a className="entry-brand" href="/" onClick={onHome ? event => { event.preventDefault(); onHome(); } : undefined}>Virtual Interview Patient</a>}
     </div>
     {timer}
-    <div className="scene-tools" {...(toolbar && {
-      'data-hint-dismissed': hintDismissed || undefined,
-      onFocus: () => setHintDismissed(false),
-      onKeyDown: event => { if (event.key === 'Escape') setHintDismissed(true); },
-    })}>{tools}</div>
+    <div className="scene-tools" data-hint-dismissed={hintDismissed || undefined}
+      onFocus={() => setHintDismissed(false)}
+      onKeyDown={event => { if (event.key === 'Escape') setHintDismissed(true); }}>{tools}</div>
   </header>;
 }
 

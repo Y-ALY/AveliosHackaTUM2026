@@ -246,6 +246,7 @@ test('a teacher downloads the review as a PDF and sends it to the student, who r
   // Before the teacher sends it, the student's link explains that the review is not ready.
   await page.goto(`/?engine=local&review=${sessionId}`);
   await expect(page.getByRole('alert')).toHaveText('Your teacher has not sent this review yet.');
+  expect(new URL(page.url()).pathname).toBe('/student');
 
   await page.goto('/?role=student&engine=local');
   const list = await openTeacherReview(page, student);
@@ -378,8 +379,11 @@ test('teacher mode has its own light and dark switch, shared with student mode',
   const background = await page.locator('.teacher').evaluate(element => getComputedStyle(element).backgroundColor);
   expect(background).not.toBe('rgb(241, 233, 220)'); // The light paper background is gone.
 
-  await page.reload();
+  await page.goto('/student?engine=local');
+  await expect(page.locator('header.scene-toolbar').getByRole('button', { name: 'Switch to light mode' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await openTeacherMode(page);
+  await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('.teacher-bar').getByRole('button', { name: 'Switch to light mode' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

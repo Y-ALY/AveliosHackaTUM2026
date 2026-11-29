@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { signInStudent } from './helpers/studentFlow';
 
 test('a quick quote survives a reload before Notes is opened', async ({ page }) => {
   await page.goto('/?role=student&engine=local&patient=wrist-fall');
@@ -14,14 +13,15 @@ test('a quick quote survives a reload before Notes is opened', async ({ page }) 
 });
 
 test('engine links keep the explicit assignment and other URL settings', async ({ page }) => {
-  await page.goto('/?engine=local&patient=ankle-twist&lang=en');
-  await signInStudent(page);
+  await page.goto('/student?engine=local&patient=ankle-twist&lang=en');
 
   await expect(page.getByRole('heading', { name: 'Waiting room' })).toBeVisible();
   const voice = new URL(await page.getByRole('link', { name: 'Voice' }).getAttribute('href') ?? '', page.url());
+  expect(voice.pathname).toBe('/student');
   expect(Object.fromEntries(voice.searchParams)).toEqual({ engine: 'live', patient: 'ankle-twist', lang: 'en', input: 'voice' });
   await page.getByRole('button', { name: 'Open settings' }).click();
   const mock = new URL(await page.getByRole('link', { name: 'Scripted preview' }).getAttribute('href') ?? '', page.url());
+  expect(mock.pathname).toBe('/student');
   expect(Object.fromEntries(mock.searchParams)).toEqual({ engine: 'mock', patient: 'ankle-twist', lang: 'en' });
 });
 
@@ -30,6 +30,7 @@ test('the bundled sample debrief opens as white paper in dark mode without the c
   await page.route('**/case-api/**', route => route.abort());
   await page.route('**/api/v1/**', route => route.abort());
   await page.goto('/?engine=local&debrief=fixture');
+  await expect(page).toHaveURL(/\/student\?engine=local&debrief=fixture$/);
   await expect(page.getByText('Sample · incomplete encounter')).toBeVisible();
   await expect(page.getByRole('article', { name: 'Debrief' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
