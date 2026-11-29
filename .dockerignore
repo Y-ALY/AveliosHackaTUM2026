@@ -1,0 +1,15 @@
+**
+!assets/
+!backend/
+!deploy/
+!public/
+!server/
+!shared/
+!src/
+!index.html
+!package.json
+!package-lock.json
+!requirements.txt
+!tsconfig.json
+!vite.config.ts
+**/__pycache__/

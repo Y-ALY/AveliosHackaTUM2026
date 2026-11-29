@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: cue-virtual-patient
+    region: frankfurt
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: CUE_DEMO_PASSWORD
+        generateValue: true

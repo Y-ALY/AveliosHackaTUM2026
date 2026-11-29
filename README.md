@@ -1,5 +1,7 @@
 # Avelios HackaTUM 2026 · Virtual Interview Patient
 
+![Cue](design/assets/cue-project-cover.png)
+
 Interview a fictional patient, examine the 3D model, and review your practice in the report card and student stats. Teachers can publish patient cases and review student submissions.
 
 See how the simulator compares with the challenge provider's product promises in the [Avelios alignment checklist](docs/AVELIOS_ALIGNMENT.md).
@@ -50,6 +52,14 @@ During a simulated visit, open **Notes → Draft from discussion**. The draft us
 The default uses the app server’s local Ollama installation. To use your own model, open **Student mode → Settings → AI connections → Add connection**. Save a profile name, provider, model ID and key, then choose it as the default. You can keep several profiles for the same provider. The presets cover OpenAI, Anthropic, Google Gemini, OpenRouter, Groq and Mistral. An OpenAI-compatible endpoint can also be used if it accepts browser requests from the app’s origin.
 
 The app stores saved keys unencrypted in this browser profile. When you request a draft from a saved connection, the browser sends the eligible dialogue and that connection’s credential directly to its provider. To remove a saved key on a shared device, open **Edit → Remove connection**. Session exports contain the chart text you accepted.
+
+## Deploy on Render
+
+[Deploy Cue to Render](https://render.com/deploy?repo=https://github.com/Y-ALY/AveliosHackaTUM2026/tree/cue-render) provisions a single free web service in Frankfurt. On the Blueprint form, select the `cue-render` branch and leave **Blueprint Path** blank. When the service shows **Live**, open its HTTPS address. Use the username `demo` and the generated `CUE_DEMO_PASSWORD` in the service’s **Environment** tab.
+
+Text interviews, exams and teacher review run with the built-in cases. To enable spoken consultations, add the server-side `OPENAI_API_KEY` in **Environment** and restart the service. Open `/student?patient=wrist-fall`, accept Nora and ask where it hurts to check the consultation. With `CUE_DEMO_PASSWORD` in your shell environment, `node scripts/verify-render.mjs https://YOUR-SERVICE.onrender.com` checks access and routing.
+
+Everyone with the demo password can enter Teacher mode. Use fictional submissions. The free instance sleeps after 15 idle minutes and its SQLite records are temporary. To retain records, attach a paid disk and set `AVELIOS_TEACHING_DB` to a file on its mount, such as `/var/data/teaching.sqlite3`, before collecting submissions. An active interview ends on restart. [Render free service limits](https://render.com/docs/free) · [Persistent disks](https://render.com/docs/disks) · [Hosting comparison](reports/Avelios%20deployment%20options.md)
 
 ## Run the app
 
